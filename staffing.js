@@ -218,11 +218,14 @@ window.staffingView = async function(v){
   css();
   v.innerHTML = `<div class="page stf"><p class="muted">Loading…</p></div>`;
   const today = dkey(Date.now()), w = SS.week || wk(today);
-  const [pp, cr, wr, pl, hw] = await Promise.all([sb.rpc("clock_people"), sb.from("hub_clock").select("*").gte("at", addK(w, -7) + "T00:00:00Z").order("at"),
+  // 2026-11-29: one clock-in read for the week + who's in now (the week read has no end date, so it holds the last 30 h too); pending + time off run alongside
+  const [pp, cr, wr, pl, hw, pend, tor] = await Promise.all([sb.rpc("clock_people"), sb.from("hub_clock").select("*").gte("at", addK(w, -7) + "T00:00:00Z").order("at"),
     sb.from("hub_clock_weeks").select("*").order("approved_at", { ascending:false }), places().catch(() => []),
-    sb.from("hub_work_check").select("user_id,day,tracked_h").gte("day", w).lte("day", addK(w, 6))]);   // Hubstaff hours while both run (RLS: your team)
-  const [nr, sgr] = await Promise.all([sb.from("hub_clock").select("*").eq("status", "ok").gte("at", new Date(Date.now() - 30 * 36e5).toISOString()).order("at"),   // right now, whatever week is shown
-    sb.rpc("sched_get", { p_from:w < addK(today, -1) ? w : addK(today, -1), p_to:addK(w, 6) > today ? addK(w, 6) : today })]);
+    sb.from("hub_work_check").select("user_id,day,tracked_h").gte("day", w).lte("day", addK(w, 6)),   // Hubstaff hours while both run (RLS: your team)
+    sb.from("hub_clock").select("*").eq("status", "pending").order("at"),
+    sb.from("hub_timeoff_requests").select("user_id,kind,day,end_day,hours,status").in("status", ["approved", "pending"]).lte("day", addK(w, 6)).gte("end_day", w).order("day")]);
+  const since30 = new Date(Date.now() - 30 * 36e5).toISOString(), nr = { data:(cr.data || []).filter(x => x.status === "ok" && new Date(x.at).toISOString() >= since30) };   // right now, whatever week is shown
+  const [sgr] = await Promise.all([sb.rpc("sched_get", { p_from:w < addK(today, -1) ? w : addK(today, -1), p_to:addK(w, 6) > today ? addK(w, 6) : today })]);
   const nowRows = nr.data || [], curW = w === wk(today), sg = (sgr && sgr.data) || { shifts:[], cov:[] };
   const scOf = u => { const fl = schedCheck(u, (cr.data || []).filter(x => x.user_id === u), sg, w, addK(w, 6));
     return (sg.cov || []).some(c => c.startsWith(u + "|") && c.slice(-10) >= w && c.slice(-10) <= addK(w, 6)) ? { u, sg, fl } : null; };
@@ -230,8 +233,6 @@ window.staffingView = async function(v){
   const hsH = u => ((hw && hw.data) || []).filter(x => x.user_id === u).reduce((a, x) => a + (+x.tracked_h || 0), 0), hsOn = u => ((hw && hw.data) || []).some(x => x.user_id === u);
   const ppl = pp.data || [], all = cr.data || [], weeks = wr.data || [];
   const meP = ppl.find(p => p.is_me), myId = meP && meP.user_id, meOn = !!meP, team = ppl.filter(p => !p.is_me);
-  const pend = await sb.from("hub_clock").select("*").eq("status", "pending").order("at");
-  const tor = await sb.from("hub_timeoff_requests").select("user_id,kind,day,end_day,hours,status").in("status", ["approved", "pending"]).lte("day", addK(w, 6)).gte("end_day", w).order("day");
   const toRows = (tor && tor.data) || [];
   const pendAll = pend.data || [];
   const wkOk = (u, wk_) => weeks.find(x => x.user_id === u && x.week === wk_);
