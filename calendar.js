@@ -1415,7 +1415,7 @@ window.calHomeCard = async function(el){
 const SOON = { data:null, at:0, el:null, tick:null };
 async function soonData(){
   if(SOON.data && Date.now() - SOON.at < 300000) return SOON.data;
-  const t = today(), b = addD(t, 1);
+  const t = today(), b = addD(t, 6);   // same 7 days as "Your week", so both Home cards share one answer (2026-11-29); soonDraw only shows the next 15 min
   const [ms, evs, ppl, hm, olr] = await Promise.all([meetings(true), events(t, b), people(), sb.rpc("meet_mine", { p_from:t, p_to:b }), sb.rpc("ms_cal_mine", { p_from:t, p_to:b })]);
   const myId = (ppl.find(p => p.name === ME.name) || {}).id, nt = x => (x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), L = [];
   ms.forEach(m => occurs(m, t, b).forEach(s => { const w = mAt(m, s); if(w.start) L.push({ d:s, s:w.start, min:w.minutes || 60, title:(NAMES[m.meet] || m.meet) + " meeting", join:m.link || null, open:"#/" + m.meet, agenda:1, k:s + nt(NAMES[m.meet]) }); }));
