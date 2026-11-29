@@ -611,12 +611,12 @@ async function reviews(v, pre, desk){   // desk = the Reservations / Guest ▸ R
   let K = []; try { const k = await sb.from("review_kudos").select("*").order("submitted_at", { ascending:false }).limit(300); K = k.data || []; } catch(e){}
   const TN = Object.fromEntries(THEMES.map(t => [t[0], t[1]])), hoods = [...new Set(A.map(x => x.hood).filter(Boolean))].sort(), homes = [...new Set(A.map(x => x.code).filter(Boolean))].sort();
   // tabs (2026-10-30, Reviews desk 2026-11-03): Alerts · Respond · Research · Patterns · Improvements · Listing ideas (#/reviews/<tab>)
-  const TABS = { alerts:"alerts", respond:"respond", research:"list", patterns:"patterns", improvements:"improve", listing:"listing" };
+  const TABS = { superhost:"superhost", alerts:"alerts", respond:"respond", research:"list", patterns:"patterns", improvements:"improve", listing:"listing" };
   let tab = TABS[String(pre || "").toLowerCase()] || "list"; if(TABS[String(pre || "").toLowerCase()]) pre = "";
   let only = null;   // review ids picked from an improvement ("Read the N reviews")
   let cplt = false;  // "With a complaint" tile tapped (Brandon 2026-11-17)
   v.innerHTML = `<div class="page wide">${bk}<h2>${h2}</h2>
-    <div class="anbar" id="rvtabs" style="gap:6px">${[["alerts", "Alerts"], ["respond", "Respond"], ["list", "Research"], ["patterns", "Patterns"], ["improve", "Improvements"], ["listing", "Listing ideas"]].map(([k, t]) =>
+    <div class="anbar" id="rvtabs" style="gap:6px">${[["superhost", "🏆 Superhost"], ["alerts", "Alerts"], ["respond", "Respond"], ["list", "Research"], ["patterns", "Patterns"], ["improve", "Improvements"], ["listing", "Listing ideas"]].map(([k, t]) =>
       `<button class="btn small" data-tab="${k}">${t}</button>`).join("")}</div>
     <div id="rvins" hidden></div><div id="rvmain">
     <p class="muted">Every guest review (Airbnb, Vrbo, our website, Google, Trustpilot) with what guests bring up, by home and neighborhood. Topics are a keyword count: a <b>complaint</b> is a sentence that reads negative ("the hot tub was cold"), a <b>mention</b> is any sentence with the topic's words. Read the reviews before acting on a count. Click a topic or a home to filter.</p>
@@ -709,7 +709,7 @@ async function reviews(v, pre, desk){   // desk = the Reservations / Guest ▸ R
   const clear = () => { ["rvh", "rvt", "rvr", "rvc", "rva"].forEach(i => $("#" + i).value = ""); $("#rvu").value = $("#rvq").value = ""; cplt = false; shown = 30; };
   const setTab = t => { tab = t; v.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("primary", b.dataset.tab === t));
     $("#rvmain").hidden = t !== "list"; $("#rvins").hidden = t === "list";
-    if(t === "alerts" || t === "respond" || t === "listing") revMore($("#rvins"), t, ctx); else if(t !== "list") insights($("#rvins"), t, ctx); };
+    if(t === "superhost") revSuperhost($("#rvins"), ctx); else if(t === "alerts" || t === "respond" || t === "listing") revMore($("#rvins"), t, ctx); else if(t !== "list") insights($("#rvins"), t, ctx); };
   const ctx = {
     all: async () => (await load("730")) || [],
     showIds: async ids => { if($("#rvs").value !== "730" && $("#rvs").value !== "all"){ $("#rvs").value = "730"; try { A = await load("730"); } catch(e){ return oops(e); } }
@@ -862,6 +862,74 @@ async function insights(el, tab, ctx){
         p_area:f.querySelector("#rfA").value, p_homes:f.querySelector("#rfH").value.split(",").map(s => s.trim()).filter(Boolean), p_teams:[f.querySelector("#rfTm").value].filter(Boolean), p_review_ids:[], p_priority:f.querySelector("#rfP").value });
       if(r.error){ f.querySelector("#rfM").textContent = (window.niceErr ? niceErr(r.error) : r.error.message); return; } insights(el, tab, ctx); }; };
   draw(); runBtn(); vwire();
+}
+
+/* Reviews ▸ Superhost (Brandon 2026-11-29: "lets focus on getting super host for airbnb").
+   superhost_status() (hub_superhost.sql): Airbnb 12-month rating now, what coming reviews must average on each Airbnb check date,
+   homes + categories pulling it down, arrivals in 14 days at homes at risk. Criteria: airbnb.com/help/article/829. */
+async function revSuperhost(el, ctx){
+  el.innerHTML = `<p class="muted">Loading…</p>`;
+  const r = await sb.rpc("superhost_status");
+  if(r.error){ el.innerHTML = `<div class="card"><p class="muted">Couldn't load: ${esc(window.niceErr ? niceErr(r.error) : r.error.message)}</p></div>`; return; }
+  const S = r.data; if(!S){ el.innerHTML = `<div class="card"><p class="muted">Nothing to show.</p></div>`; return; }
+  const N = S.now || {}, AB = S.airbnb || {}, fx = (x, d = 2) => x == null ? "—" : (+x).toFixed(d);
+  const dd = s => s ? dt(String(s).slice(0, 10) + "T12:00") : "—";
+  const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
+  const ok = (good, txt) => `<span class="pill ${good ? "green" : "red"}">${good ? "✓" : "✗"} ${txt}</span>`;
+  const verdict = n => n == null ? ["", "—"] : n > 5 ? ["red", "Out of reach"] : n > 4.9 ? ["amber", "Very hard"] : n > 4.82 ? ["amber", "Hard but doable"] : ["green", "Doable"];
+  const ch = S.checks || [], best = ch.find(c => c.need != null && c.need <= 5);
+  el.innerHTML = `
+    <div class="card" style="margin:0 0 12px;padding:14px 16px">
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">
+        <div><small class="muted">Airbnb rating, last 12 months</small><div style="font-size:34px;font-weight:800;line-height:1.1">${fx(N.avg)}★</div><small class="muted">${(N.n || 0).toLocaleString()} reviews · needs 4.80</small></div>
+        <div style="flex:1;min-width:240px"><b>What Airbnb checks</b> (Jan 1, Apr 1, Jul 1, Oct 1, over the past 12 months)<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          ${ok((AB.rating || 0) >= 4.8, `Rating ${AB.rating} (needs 4.8)`)} ${ok((AB.response || 0) >= 90, `Response ${AB.response}% (needs 90%)`)}
+          ${ok((AB.stays || 0) >= 10, `${(AB.stays || 0).toLocaleString()} stays (needs 10)`)} ${ok((AB.cancel ?? 9) < 1, `Cancellations ${AB.cancel}% (needs under 1%)`)}</div>
+          <p style="margin:8px 0 0">The rating is the only thing standing between us and Superhost.${best ? ` The first check we can realistically make is <b>${esc(dd(best.d))}</b>: every Airbnb review from now until then needs to average <b>${fx(best.need)}★</b>.` : ""}</p></div></div>
+      <p class="ansrc" style="margin:8px 0 0">Airbnb's numbers: ${esc(AB.source || "")}. Our rating: Airbnb reviews in the hub (Track), which matches Airbnb's own number. Rules: airbnb.com/help/article/829.</p></div>
+    <h3 class="anh3">Each check date</h3>
+    <div class="ankpi">${ch.map(c => { const [cl, t] = verdict(c.need), five = c.need == null ? null : Math.max(0, Math.min(100, Math.round((c.need - 4) * 100)));
+      return `<div class="card"><small>${esc(dd(c.d))}</small><b>${c.need == null ? "—" : c.need > 5 ? "&gt; 5★" : fx(c.need) + "★"}</b>
+        <small><span class="pill ${cl}">${t}</span></small>
+        <small>${c.n_keep} reviews still count (avg ${fx(c.avg_keep)}) + about ${c.n_fut} new${five != null && c.need <= 5 ? ` · ≈ ${five}% five-star, rest 4★, no 3★ or less` : ""}</small></div>`; }).join("")}</div>
+    <p class="ansrc">"Needs" = what the new Airbnb reviews from today to that date must average so the 12-month rating is 4.80. New reviews expected = how many came in the same weeks last year. Reviews older than 12 months drop off on each date.</p>
+    <div class="anch2">
+      <div><h3 class="anh3">Where we lose stars</h3>
+        <p style="margin:0 0 6px">${N.five || 0} five-star (${pct(N.five, N.n)}), ${N.four || 0} four-star, <b>${N.low || 0} at 3★ or less</b> (${pct(N.low, N.n)}). Each 3★-or-less review costs as much as 10–20 four-stars.</p>
+        <div id="shcat"></div></div>
+      <div><h3 class="anh3">Rating by month (Airbnb)</h3><div id="shmon"></div></div></div>
+    <h3 class="anh3">Coming in the next 14 days at homes at risk (${(S.risk || []).length} of ${S.arrivals || 0} arrivals)</h3><div id="shrisk"></div>
+    <h3 class="anh3">Homes pulling the rating down (last 12 months)</h3><div id="shhm"></div>
+    <div class="card" style="margin:14px 0 0;padding:12px 14px"><b>Next steps being built</b>
+      <ul style="margin:6px 0 0;padding-left:18px"><li>A day-1 message to guests ("anything not perfect? tell us and we'll fix it") so problems reach us before the review. The wording waits for Brandon's OK.</li>
+      <li>A bell 3 days before each stay above goes to admins and the maintenance + housekeeping managers.</li></ul></div>`;
+  const cats = S.cats || [], CN = { value:"Value", checkin:"Check-in", cleanliness:"Cleanliness", accuracy:"Accuracy", communication:"Communication", location:"Location" };
+  el.querySelector("#shcat").innerHTML = cats.map(c => { const w = Math.max(2, Math.min(100, (c.a - 4) * 100));
+    return `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="width:110px">${esc(CN[c.k] || c.k)}</span>
+      <span style="flex:1;background:var(--line,#e6e9e2);border-radius:6px;height:12px;position:relative"><span style="position:absolute;left:0;top:0;bottom:0;width:${w}%;border-radius:6px;background:${c.a >= 4.8 ? "#3c7a2a" : "#c98a1a"}"></span>
+      <span style="position:absolute;left:80%;top:-3px;bottom:-3px;border-left:2px dashed #555" title="4.8"></span></span><b style="width:40px;text-align:right">${fx(c.a)}</b></div>`; }).join("")
+    + `<p class="ansrc">Airbnb's category stars, last 12 months. Dashed line = 4.8.</p>`;
+  const M = S.months || [];
+  el.querySelector("#shmon").innerHTML = `<div style="display:flex;gap:3px;align-items:flex-end;height:120px">${M.map(m => { const h = Math.max(4, Math.min(100, (m.a - 4) * 100));
+    return `<div title="${esc(m.m)}: ${fx(m.a)}★ from ${m.n} reviews, ${m.low} at 3★ or less" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%">
+      <div style="height:${h}%;background:${m.a >= 4.8 ? "#3c7a2a" : m.a >= 4.6 ? "#c98a1a" : "#b3412f"};border-radius:3px 3px 0 0"></div>
+      <small style="font-size:9px;text-align:center">${esc(m.m.slice(5))}</small></div>`; }).join("")}</div>
+    <p class="ansrc">Each bar = one month's Airbnb reviews (green 4.8+, amber 4.6+, red lower). Hover for numbers.</p>`;
+  const R = S.risk || [];
+  el.querySelector("#shrisk").innerHTML = R.length ? R.map(x => `<div class="card" style="margin:0 0 8px;padding:10px 14px">
+      <b>${esc(x.code)}</b> <span class="muted">arrives ${esc(dd(x.arrival))} · ${x.nights} night${x.nights === 1 ? "" : "s"} · ${esc(String(x.channel || "").trim() || "—")} · res #${esc(x.reservation_id)}</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${x.low6 ? `<span class="pill red">${x.low6} review${x.low6 === 1 ? "" : "s"} at 3★ or less in 6 months</span>` : ""}
+        ${x.a != null && x.a < 4.8 ? `<span class="pill amber">Airbnb ${fx(x.a)}★ (12 mo)</span>` : ""}
+        ${x.jobs ? `<a class="pill" href="#/maintenance">${x.jobs} open repair job${x.jobs === 1 ? "" : "s"}</a>` : ""}
+        <a class="anlink" href="#" data-u="${esc(x.code)}">Read its reviews</a> · <a class="anlink" href="#/reservations/${esc(x.reservation_id)}">Check list</a></div></div>`).join("")
+    : `<div class="card"><p class="muted">No arrivals in the next 14 days at homes with a recent bad review, a low rating or open repair jobs.</p></div>`;
+  table(el.querySelector("#shhm"), [
+    { k:"code", t:"Home", l:1, f:x => `<a class="anlink" href="#" data-u="${esc(x.code)}">${esc(x.code)}</a>` },
+    { k:"n", t:"Reviews" }, { k:"a", t:"Average", f:x => fx(x.a) }, { k:"low", t:"3★ or less" }, { k:"five", t:"5★" },
+    { k:"lost", t:"Stars lost", f:x => fx(x.lost, 0) }, { k:"last_review", t:"Last review", f:x => esc(dd(x.last_review)) }],
+    (S.homes || []).filter(x => x.lost > 0).slice(0, 25), "lost");
+  el.insertAdjacentHTML("beforeend", `<p class="ansrc">Stars lost = 5 minus each review's stars, added up: the homes at the top cost us the most. Top 25 shown. Arrivals: Track stays (our_bookings); repair jobs = open Workbench jobs that aren't routine reminders.</p>`);
+  el.onclick = e => { const a = e.target.closest("[data-u]"); if(!a) return; e.preventDefault(); ctx.showHome(a.dataset.u); };
 }
 
 /* Reviews ▸ Alerts · Respond · Listing ideas (Brandon 2026-11-03: "make reviews its own desk … a few chairs in it").
