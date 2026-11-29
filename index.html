@@ -327,7 +327,7 @@ body.ordrag{user-select:none;cursor:grabbing}
 <script src="meetings.js?v=20261124lich2"></script>
 <script src="owner_notes.js?v=20261118cb"></script>
 <script src="calendar.js?v=20261124arrows2"></script>
-<script src="hubcal.js?v=20261125ol8"></script>
+<script src="hubcal.js?v=20261129kb"></script>
 <script src="checks.js?v=20261124bell"></script>
 <script src="banners.js?v=20261113err"></script>
 <script src="staffing.js?v=20261123bq"></script>
@@ -413,7 +413,7 @@ function loginView(msg){
     <p id="msg" class="muted">${esc(msg||"")}</p></div>`;
   const fixEm = () => { let e = $("#em").value.trim().toLowerCase().replace(/\s+/g,"");
     e = e.replace(/@m[o0]+s[e]?m[a-z]*ment\.c[o0]m?$/, "@moosemanagement.com"); $("#em").value = e; return e; };
-  $("#go").onclick = async () => { const pwv = $("#pw").value; const { data, error } = await sb.auth.signInWithPassword({ email:fixEm(), password:pwv });
+  $("#go").onclick = async () => { if(!$("#pw") || $("#go").disabled) return; $("#go").disabled = true; setTimeout(() => { const g = $("#go"); if(g) g.disabled = false; }, 4000); const pwv = $("#pw").value; const { data, error } = await sb.auth.signInWithPassword({ email:fixEm(), password:pwv });
     if(error){ const m = $("#msg"); if(m) m.textContent = "Wrong email or password."; return; }
     LASTPW = pwv;   // memory only: Supabase asks for it if they must pick a new password now
     if(data && data.weakPassword) TS.weak = true;   // older password that doesn't meet today's rules -> must pick a new one
@@ -424,7 +424,7 @@ function loginView(msg){
     const { error } = await sb.auth.signInWithOtp({ email, options:{ emailRedirectTo: location.origin + location.pathname } });
     if(!error){ $("#codebox").style.display = "block"; $("#otp").focus(); }
     $("#msg").textContent = !error ? "Code sent to " + email + "." : "Couldn't send the code (" + error.message + ")."; };
-  $("#otpgo").onclick = async () => { const { error } = await sb.auth.verifyOtp({ email:$("#em").value.trim().toLowerCase(), token:$("#otp").value.replace(/\D/g,""), type:"email" });
+  $("#otpgo").onclick = async () => { if(!$("#otp")) return; const { error } = await sb.auth.verifyOtp({ email:$("#em").value.trim().toLowerCase(), token:$("#otp").value.replace(/\D/g,""), type:"email" });
     if(error) $("#msg").textContent = "That code didn't work - send a new one."; else { try{ sessionStorage.setItem("mm_pw_offer", "1"); }catch(e){} boot(); } };
 }
 
@@ -2239,8 +2239,9 @@ async function hubReportsView(v){
   if(ME.admin) sb.from("hub_sync_requests").select("id").eq("status","needs_approval").then(w => { const n = (w.data || []).length;
     if(n && $("#rpwait")) $("#rpwait").innerHTML = `<div class="card" style="border-color:var(--amber)"><b>⏳ ${n} sync request${n === 1 ? "" : "s"} waiting for your OK</b> <a href="#/sync" style="margin-left:8px">Review →</a></div>`; });
   const r = await sb.from("hub_reports").select("*").order("sort");
+  if(!$("#rplist")) return;   // left the page while it loaded
   if(r.error) return $("#rplist").innerHTML = `<div class="card"><p class="muted">Couldn't load: ${esc(niceErr(r.error))}</p></div>`;
-  const name = k => k === "g_reviews" ? "Guest reviews" : k === "g_team" ? "Team" : k === "home" ? "Hub" : k === "patrick_log" ? "Ask Patrick & Penny" : k === "sync" ? "Admin" : k === "sync_status" ? "Sync" : k === "maint_money" ? "Maintenance · Expenses & Time" : k === "competitor" ? "Competitor Playbook" : ((DESKS.find(x => x.key === k) || {}).label || k);
+  const name = k => k === "g_reviews" ? "Guest reviews" : k === "g_team" ? "Team" : k === "home" ? "Hub" : k === "patrick_log" ? "Ask Patrick & Penny" : k === "sync" ? "Admin" : k === "sync_status" ? "Sync" : k === "maint_money" ? "Maintenance · Expenses & Time" : k === "competitor" ? "Competitor Playbook" : k === "rates_home_rater" ? "Rates · Home Rater" : ((DESKS.find(x => x.key === k) || {}).label || k);
   // Expenses & Time reports sit as a small section inside the Maintenance card (Brandon 2026-10-28); access still follows maint_money
   const SUB = { maint_money:["maintenance","Expenses & Time"] }, SUBWHO = { "Expenses & Time":"maintenance managers" };
   const GRP = { reviews_good:"g_reviews", reviews_staff_bad:"g_reviews", people_scores:"g_team", pto_balances:"g_team", pto_check:"g_team", work_check:"g_team", staff_calls:"g_team", cmp_open:"competitor", cmp_add:"competitor", hub_usage:"sync" };   // Guest reviews section (Brandon 2026-10-29)
