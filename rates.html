@@ -4732,8 +4732,11 @@ async function csFetch(keep) {
   if (tok !== CS.tok) return;
   if (r.error || !r.data) { $("csOut").innerHTML = `<p class="small muted">Couldn't load: ${pcEsc(r.error ? r.error.message : "no such comp set")}</p>`; return; }
   CS.data = r.data; if (!CS.sel) CS.sel = new Set();
-  try { const dq = await sb.from("rates_comp_dead").select("comp_id,why,kept_at").is("closed_at", null).in("comp_id", r.data.rows.map(x => x.id));   // dead-listing check (Mondays)
-    CS.dead = {}; (dq.data || []).forEach(x => { if (!x.kept_at || Date.now() - Date.parse(x.kept_at) > 60 * 864e5) CS.dead[x.comp_id] = x.why; }); } catch (e) { CS.dead = {}; }
+  // 2026-11-29 (Brandon "fix the comp sets calendar wait"): every read below starts at the same time instead of one after another
+  const deadP = Promise.resolve(sb.from("rates_comp_dead").select("comp_id,why,kept_at").is("closed_at", null).in("comp_id", r.data.rows.map(x => x.id))).catch(() => ({ data: [] }));
+  const deadDone = async () => { try { const dq = await deadP;   // dead-listing check (Mondays)
+    CS.dead = {}; (dq.data || []).forEach(x => { if (!x.kept_at || Date.now() - Date.parse(x.kept_at) > 60 * 864e5) CS.dead[x.comp_id] = x.why; }); } catch (e) { CS.dead = {}; } };
+  if (keep) await deadDone();
   if (!keep) { CS.sel = new Set(); CS.listMsg = ""; CS.listTxt = ""; CS.addMsg = "";
     CS.ask = {}; CS.tot = {}; CS.fresh = {}; CS.cal = {};
     const t = new Date(); t.setHours(12, 0, 0, 0); const today = t.toISOString().slice(0, 10);
@@ -4741,21 +4744,28 @@ async function csFetch(keep) {
     const mid = a => { a = a.slice().sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };
     const chOf = c => c === "ABNB" ? "ABNB" : c === "SITE" ? "SITE" : c === "VRBO_OWN" ? "VRBO_OWN" : /vrbo/i.test(c) ? "VRBO" : /airbnb/i.test(c) ? "Airbnb" : "Direct";
     const sids = r.data.set_ids || [];
-    const parts = await Promise.all(sids.flatMap(id => [sb.rpc("set_latest_nightly", { p_set: id }), sb.rpc("set_latest_checks", { p_set: id, p_from: today })]));
+    const oc = (r.data.ours || []).map(o => o.comp_id).filter(Boolean);   // our homes' own calendars (booked nights)
+    const codes = (r.data.ours || []).map(o => o.code);
+    const rowIds = (r.data.rows || []).map(x => x.id);
+    const calP = oc.length ? sb.from("latest_calendar").select("comp_id,start_date,avail").in("comp_id", oc) : Promise.resolve({ data: [] });
+    const snapP = codes.length ? sb.from("hub_price_snap").select("code,day,start_day,rates").in("code", codes).order("day", { ascending: false }).limit(codes.length * 3) : Promise.resolve({ data: [] });
+    const facP = sb.from("rates_direct_factor").select("domain,factor,samples,source").eq("off", false);
+    const mgrP = rowIds.length ? sb.from("comps").select("id,manager_domain").in("id", rowIds) : Promise.resolve({ data: [] });
+    const [parts, q0, q1, f1, m0] = await Promise.all([Promise.all(sids.flatMap(id => [sb.rpc("set_latest_nightly", { p_set: id }), sb.rpc("set_latest_checks", { p_set: id, p_from: today })])), calP, snapP, facP, mgrP]);
+    await deadDone();
     if (tok !== CS.tok) return;
     const n = { data: parts.filter((_, i) => i % 2 === 0).flatMap(p => p.data || []) }, c = { data: parts.filter((_, i) => i % 2 === 1).flatMap(p => p.data || []) };
     CS.nl = n.data; CS.ckr = c.data;
-    const oc = (r.data.ours || []).map(o => o.comp_id).filter(Boolean);   // our homes' own calendars (booked nights)
-    if (oc.length) { const q0 = await sb.from("latest_calendar").select("comp_id,start_date,avail").in("comp_id", oc); (q0.data || []).forEach(x => CS.cal[x.comp_id] = x); }
+    (q0.data || []).forEach(x => CS.cal[x.comp_id] = x);
     // our asking price = today's Track rack rate from the daily price record (hub_price_snap), newest per home
-    CS.snap = {}; const codes = (r.data.ours || []).map(o => o.code);
-    if (codes.length) { const q1 = await sb.from("hub_price_snap").select("code,day,start_day,rates").in("code", codes).order("day", { ascending: false }).limit(codes.length * 3);
-      for (const x of q1.data || []) if (!CS.snap[x.code]) CS.snap[x.code] = x; }
+    CS.snap = {};
+    for (const x of q1.data || []) if (!CS.snap[x.code]) CS.snap[x.code] = x;
     // Brandon 2026-11-23: estimated direct-site price for managers whose own site we can't read (rates_direct_factor); page only, never saved as a price
     CS.mgr = {}; CS.dfac = {};
     { const ids = [...new Set((c.data || []).concat(n.data || []).map(x => x.comp_id))];
-      const [m1, f1] = await Promise.all([ids.length ? sb.from("comps").select("id,manager_domain").in("id", ids) : { data: [] }, sb.from("rates_direct_factor").select("domain,factor,samples,source").eq("off", false)]);
-      (m1.data || []).forEach(x => { if (x.manager_domain) CS.mgr[x.id] = x.manager_domain; }); (f1.data || []).forEach(x => CS.dfac[x.domain] = x); }
+      const have = new Set(rowIds), miss = ids.filter(id => !have.has(id));   // comps priced but not in the rows (rare): one more small read
+      const m1 = miss.length ? await sb.from("comps").select("id,manager_domain").in("id", miss) : { data: [] };
+      (m0.data || []).concat(m1.data || []).forEach(x => { if (x.manager_domain) CS.mgr[x.id] = x.manager_domain; }); (f1.data || []).forEach(x => CS.dfac[x.domain] = x); }
     if (tok !== CS.tok) return;
     (n.data || []).forEach(x => { CS.cal[x.comp_id + "|" + chOf(x.channel)] = x; });
     (n.data || []).forEach(x => csSeen(x.comp_id, chOf(x.channel), x.captured_at));
