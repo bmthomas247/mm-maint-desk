@@ -24,12 +24,19 @@
   var HEAVY = ["bw-rcpt-", "bw-photos-", "bw-reports-"];
   var isHeavy = function(id){ return HEAVY.some(function(p){ return String(id).indexOf(p) === 0; }); };
   var LAZY = !!new URLSearchParams(location.search).get("only"), heavyOn = !LAZY, heavyHooks = [];
-  async function fetchAll(c, heavyOnly){
+  /* 2026-11-29 (Brandon: "fix the property details slow load too"): one-tab pages also fetch the Breezeway job history + inspection
+     feeds (~6.6 MB of the ~7.9 MB light feeds) in a second request at the same time, so the page draws as soon as the rest is in;
+     the jobs/inspection parts fill in a moment later (every snapshot re-derives everything). */
+  var LATER = ["jobs-", "bw-npi-", "bw-recent"], laterOn = !LAZY;
+  var isLater = function(id){ return LATER.some(function(p){ return String(id).indexOf(p) === 0; }); };
+  async function fetchAll(c, part){
     var out = [], from = 0;
     for(;;){
       var q = sb.from(T).select("id,data").eq("collection", c);
-      if(c === "feeds" && heavyOnly) q = q.or(HEAVY.map(function(p){ return "id.like." + p + "*"; }).join(","));
-      else if(c === "feeds" && !heavyOn) HEAVY.forEach(function(p){ q = q.not("id", "like", p + "*"); });
+      if(c === "feeds" && part === true) q = q.or(HEAVY.map(function(p){ return "id.like." + p + "*"; }).join(","));
+      else if(c === "feeds" && part === "later") q = q.or(LATER.map(function(p){ return "id.like." + p + "*"; }).join(","));
+      else if(c === "feeds"){ if(!heavyOn) HEAVY.forEach(function(p){ q = q.not("id", "like", p + "*"); });
+                              if(!laterOn) LATER.forEach(function(p){ q = q.not("id", "like", p + "*"); }); }
       var r = await q.order("id").range(from, from + 499);
       if(r.error) throw r.error;
       out = out.concat(r.data || []);
@@ -66,12 +73,15 @@
           var emit = function(){ clearTimeout(t); t = setTimeout(function(){ cb(snapOf(cache)); }, 60); };
           fetchAll(c).then(function(rows){ rows.forEach(function(r){ cache[r.id] = r.data; }); emit(); })
                      .catch(function(e){ console.error(e); if(err) err(e); });
+          if(c === "feeds" && !laterOn) fetchAll(c, "later").then(function(rows){ rows.forEach(function(r){ cache[r.id] = r.data; }); laterOn = true; emit(); })
+                     .catch(function(e){ console.error(e); laterOn = true; });
           if(c === "feeds" && !heavyOn) heavyHooks.push(function(){
             return fetchAll(c, true).then(function(rows){ rows.forEach(function(r){ cache[r.id] = r.data; }); emit(); }); });
           sb.channel("desk-" + c + "-" + Math.random().toString(36).slice(2, 7))
             .on("postgres_changes", { event:"*", schema:"public", table:T, filter:"collection=eq." + c }, async function(p){
               var id = (p.new && p.new.id) || (p.old && p.old.id); if(!id) return;
               if(c === "feeds" && !heavyOn && isHeavy(id)) return;   // picked up when the heavy feeds load
+              if(c === "feeds" && !laterOn && isLater(id)) return;   // picked up when the job/inspection feeds load
               var r = await sb.from(T).select("id,data").eq("collection", c).eq("id", id).maybeSingle();
               if(r.data) cache[id] = r.data.data; else delete cache[id];
               emit();
