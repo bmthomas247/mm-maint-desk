@@ -350,9 +350,11 @@ const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true,
 /* 2026-11-29 (Brandon "trim start-up"): the bell, banners and the page itself asked for the same read at the same moment.
    These read-only calls with no inputs now share one answer for 3 s; any other call (a save) clears it. */
 { const SHARE = new Set(["overtime_watch","overtime_mine","hub_checks_alerts","hub_checks_mine","work_app_mine","calls_upload_due","hub_banners_mine","maint_alerts","gateway_alerts_mine","cal_people","sched_req_list","hub_feedback_board","meet_bell","my_meeting_tasks"]);
+  // plain reads that run at start-up don't wipe the shared answers (only saves should)
+  const READ = new Set(["clock_people","sched_get","home_notes_recent","owner_notes_ok","owner_note_asks","cal_reminders_mine","hub_notify_mine","hub_me","hub_my_desks","hub_can","my_performance","my_pto","hub_my_prefs","hub_can_post_news","lock_must_change_pw","hub_two_step_mode","meet_mine","ms_cal_mine","cal_office","cal_meetings","cal_stays","hub_click_log","res_board","hubstaff_exit_status","home_quick","home_quick_q","maint_alerts","res_returning"]);
   const raw = sb.rpc.bind(sb), memo = new Map();
   sb.rpc = (fn, args, opts) => {
-    if(!SHARE.has(fn) || (args && Object.keys(args).length) || opts){ memo.clear(); return raw(fn, args, opts); }
+    if(!SHARE.has(fn) || (args && Object.keys(args).length) || opts){ if(!READ.has(fn)) memo.clear(); return raw(fn, args, opts); }
     const m = memo.get(fn); if(m && Date.now() - m.t < (fn === "work_app_mine" ? 60000 : 3000)) return m.p;
     const p = Promise.resolve(raw(fn)).then(r => { if(r && r.error) memo.delete(fn); return r; }, e => { memo.delete(fn); throw e; });
     memo.set(fn, { p, t:Date.now() }); return p; }; }
