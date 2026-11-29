@@ -556,7 +556,7 @@ function toast(msg, undo){ let t = document.getElementById("hctoast"); if(!t){ t
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), undo ? 8000 : 3500); }
 function popEl(){ let p = document.getElementById("hcpop"); if(!p){ p = document.createElement("div"); p.id = "hcpop"; p.className = "hc-pop hc-root"; document.body.appendChild(p);
     document.addEventListener("pointerdown", e => { if(p.classList.contains("on") && !p.contains(e.target) && !e.target.closest("[data-keep-pop]")) popClose(); }, true);
-    window.addEventListener("resize", () => popClose()); window.addEventListener("hashchange", () => popClose()); }
+    let pw0 = window.innerWidth; window.addEventListener("resize", () => { if(Math.abs(window.innerWidth - pw0) > 40){ pw0 = window.innerWidth; popClose(); } }); /* phones: keyboard = height-only resize (Kim #79) */ window.addEventListener("hashchange", () => popClose()); }
   return p; }
 function popClose(){ const p = document.getElementById("hcpop"); if(p){ p.classList.remove("on"); p.innerHTML = ""; } C.open = null; }
 function pop(inner, at, cls, below){ const p = popEl(); p.className = "hc-pop hc-root on " + (cls || ""); p.innerHTML = inner;
