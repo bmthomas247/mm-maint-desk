@@ -347,6 +347,15 @@ let HANDOFF = (location.hash.match(/^#mmapp=([A-Za-z0-9_-]{20,})(?:&u=[0-9a-f-]{
 const HANDOFF_U = (location.hash.match(/&u=([0-9a-f-]{36})$/) || [])[1] || null;   // Moose Time 1.3.1+: who the sign-in is for
 if(HANDOFF) history.replaceState(null, "", location.pathname + location.search + "#/home");   // signed in from an emailed link -> offer "Set a password?" (2026-11-02)
 const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" }, global:{ fetch:(...a) => window.MMOFF ? MMOFF.fetch(...a) : fetch(...a) } });   // offline.js: saved copy on this device (2026-10-30)
+/* 2026-11-29 (Brandon "trim start-up"): the bell, banners and the page itself asked for the same read at the same moment.
+   These read-only calls with no inputs now share one answer for 3 s; any other call (a save) clears it. */
+{ const SHARE = new Set(["overtime_watch","overtime_mine","hub_checks_alerts","hub_checks_mine","work_app_mine","calls_upload_due","hub_banners_mine","maint_alerts","gateway_alerts_mine","cal_people","sched_req_list","hub_feedback_board","meet_bell","my_meeting_tasks"]);
+  const raw = sb.rpc.bind(sb), memo = new Map();
+  sb.rpc = (fn, args, opts) => {
+    if(!SHARE.has(fn) || (args && Object.keys(args).length) || opts){ memo.clear(); return raw(fn, args, opts); }
+    const m = memo.get(fn); if(m && Date.now() - m.t < 3000) return m.p;
+    const p = Promise.resolve(raw(fn)).then(r => { if(r && r.error) memo.delete(fn); return r; }, e => { memo.delete(fn); throw e; });
+    memo.set(fn, { p, t:Date.now() }); return p; }; }
 /* weak / no signal (offline.js, Brandon 2026-10-30): these pages open from the saved copy; the rest say they need signal */
 const OFFK = ["homes", "homes_str", "homes_lease", "homes_2h", "homes_hoa", "homes_co", "staffing", "stf_sched", "stf_perf", "cal_off"];
 let OFFLINE = false;
@@ -942,7 +951,7 @@ function bellSetup(){
   document.querySelectorAll(".mboard").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const q = $("#boardpop"); $("#bellpop").classList.remove("on"); if($("#findpop")) $("#findpop").classList.remove("on");
     if(q.classList.contains("on")) return q.classList.remove("on");
     place(b, q); boardDraw(); q.classList.add("on"); });
-  findSetup(); hudSetup(); BELL.at = 0; bellLoad(true);
+  findSetup(); hudSetup(); BELL.at = Date.now(); setTimeout(() => { BELL.at = 0; bellLoad(true); }, 2500);   // 2026-11-29: page data first, bell 2.5 s later (tapping the bell still loads it at once)
 }
 /* 💬 Message board: the button opens a preview of the newest messages first (Brandon 2026-11-02); the board itself is built later.
    boardPreview() returns the newest posts [{who, text, at}] once the board exists. */
