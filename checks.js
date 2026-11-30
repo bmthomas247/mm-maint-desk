@@ -113,5 +113,5 @@ window.checksBanner = async function(force){
   if(force || Date.now() - KB.at > 5 * 60e3){ const r = await sb.rpc("hub_checks_alerts"); KB = { at:Date.now(), a: r.error ? [] : (r.data || []) }; }
   kbDraw();
 };
-const kboot = setInterval(() => { if(typeof ME !== "undefined" && ME && document.getElementById("view")){ clearInterval(kboot); checksBanner(true); setInterval(() => checksBanner(false), 60e3); window.addEventListener("hashchange", () => checksBanner(false)); } }, 1000);
+const kboot = setInterval(() => { if(typeof ME !== "undefined" && ME && document.getElementById("view")){ clearInterval(kboot); checksBanner(true); setInterval(() => checksBanner(false), 60e3); window.addEventListener("hashchange", () => checksBanner(false)); } }, 150);
 })();
