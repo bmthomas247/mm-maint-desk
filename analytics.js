@@ -609,6 +609,7 @@ async function reviews(v, pre, desk){   // desk = the Reservations / Guest ▸ R
   if(!A) return noAccess(v);
   // staff praised by name (review_kudos, found nightly by review_kudos.py; same readers as the reviews)
   let K = []; try { const k = await sb.from("review_kudos").select("*").order("submitted_at", { ascending:false }).limit(300); K = k.data || []; } catch(e){}
+  if(!v.isConnected) return;   // left the page while it loaded (Hub usage error 2026-11-30)
   const TN = Object.fromEntries(THEMES.map(t => [t[0], t[1]])), hoods = [...new Set(A.map(x => x.hood).filter(Boolean))].sort(), homes = [...new Set(A.map(x => x.code).filter(Boolean))].sort();
   // tabs (2026-10-30, Reviews desk 2026-11-03): Alerts · Respond · Research · Patterns · Improvements · Listing ideas (#/reviews/<tab>)
   const TABS = { superhost:"superhost", alerts:"alerts", respond:"respond", research:"list", patterns:"patterns", improvements:"improve", listing:"listing" };
