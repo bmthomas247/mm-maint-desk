@@ -118,15 +118,16 @@
     if(s) try{ var lv = (await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data;
       if(lv.currentLevel !== "aal2" && (lv.nextLevel === "aal2" || (await sb.rpc("hub_two_step_mode")).data === "all")){
         gate('<h2>One more step</h2><p>Type the code from your authenticator app to finish signing in.</p><p><a href="hub.html" target="_top" style="font-weight:700">Go to the Moose Hub →</a></p>'); return; } }catch(e){}
-    var me = (await sb.rpc("my_desk_identity")).data;
+    // 2026-11-30 (Brandon "time property details too"): who you are + the 3 access checks asked together (were one after another)
+    var _c = function(d){ return Promise.resolve(sb.rpc("hub_can", { p_desk:d })).then(function(r){ return !!(r && r.data); }, function(){ return false; }); };
+    var _all = await Promise.all([sb.rpc("my_desk_identity"), _c("maint_money"), _c("home_codes"), _c("home_entry")]);
+    var me = _all[0].data;
     me = me && me[0];
     if(!me){ if(!s){ gate('<h2>No signal</h2><p>Open Property Details once with service and it will open here next time.</p>'); return; }
       if(MMO) MMO.wipe(); gate('<h2>Not on the list</h2><p>' + s.user.email + " isn't set up. Ask Brandon to add it.</p>"); return; }
     window.MM_ROLE = me.role;
     // Moose Hub: Expenses & Time only for the maintenance manager + admins (RLS enforces it too)
-    try{ window.MM_MONEY = !!(await sb.rpc("hub_can", { p_desk:"maint_money" })).data; }catch(e){ window.MM_MONEY = false; }
-    try{ window.MM_CODES = !!(await sb.rpc("hub_can", { p_desk:"home_codes" })).data; }catch(e){ window.MM_CODES = false; }
-    try{ window.MM_ENTRY = window.MM_CODES || !!(await sb.rpc("hub_can", { p_desk:"home_entry" })).data; }catch(e){ window.MM_ENTRY = false; }
+    window.MM_MONEY = _all[1]; window.MM_CODES = _all[2]; window.MM_ENTRY = _all[2] || _all[3];
     var ONLY = new URLSearchParams(location.search).get("only") || "";
     if(ONLY) document.body.classList.add("only", "only-" + ONLY);
     if(ONLY) document.body.classList.add("locklook");   // Licensing, Vendors, Property Details = Moose Locks look (Brandon 2026-10-28)
