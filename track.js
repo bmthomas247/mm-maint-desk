@@ -252,6 +252,9 @@
         if (e && e.target && e.target !== window && e.target.tagName) {          // a picture / script / style that didn't load
           var tg = e.target, u = tg.src || tg.href || "";
           if (tg.tagName === "IMG") {
+            // a blank "data:," picture is put in on purpose (desk.html draws its home + follower pickers from its onerror):
+            // not a real photo, so never report it (2026-11-30: 3 false alarms on the Monday meeting)
+            if (/^data:/i.test(u) && !tg.getAttribute("data-msrc")) return;
             // media.js first asks for a small cached copy; the first time anyone sees a photo that copy doesn't exist yet, so the
             // first try fails and media.js makes the copy or falls back to the original. Only report a picture that never shows.
             if (tg.__mmTrkErr) return; tg.__mmTrkErr = 1;
@@ -268,6 +271,7 @@
           if (/^(SCRIPT|LINK)$/.test(tg.tagName)) err("Couldn't load " + (tg.tagName === "SCRIPT" ? "script" : "style") + ": " + String(u).split("?")[0].split("/").slice(-2).join("/"), u);
           return;
         }
+        if (/ResizeObserver loop/i.test(e.message || "")) return;   // harmless browser notice, not a page error (2026-11-30)
         err(e.message || "Page error", (e.error && where(e.error.stack)) || at(e.filename, e.lineno, e.colno));
       } catch (x) {}
     }, true);
