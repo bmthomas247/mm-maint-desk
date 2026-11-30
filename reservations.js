@@ -275,8 +275,8 @@ function conds(s){
     inhouse:s.arrive <= B.today && s.depart >= B.today, wspre:s.chan === "ws" && s.arrive > B.today,
     extdo:!(s.chan === "ws" && s.arrive > B.today), extfull:s.arrive <= B.today || daysTo(B.today, s.arrive) <= 14, extlater:s.arrive > B.today && daysTo(B.today, s.arrive) > 14,
     // round 4 (Kim + Janae 2026-10-30): Safely only on insured types; door code by home; Autohost review: who may approve; reminder when half done
-    safely:s.chan !== "owner" && !SAFELY_NO.test(s.type || ""), keycard:u.startsWith("PL ") || u.startsWith("WG "), wp129:u === "WP 129",
-    codehome:!(u.startsWith("PL ") || u.startsWith("WG ") || u === "WP 129"),
+    safely:s.chan !== "owner" && !SAFELY_NO.test(s.type || ""), keycard:u.startsWith("PL ") || u.startsWith("WG "), wp129:u === "WP 129" || u === "M-WP 129",
+    codehome:!(u.startsWith("PL ") || u.startsWith("WG ") || u === "WP 129" || u === "M-WP 129"),
     review:rv, review_easy:rv && easy, review_hard:rv && !easy,
     half:!cx && !["owner", "oguest"].includes(s.chan) && ahOk !== (s.agreement === "received") };   // owner guests do no ID check (Janae 2026-11-02)
 }
