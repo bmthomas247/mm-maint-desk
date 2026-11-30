@@ -1495,7 +1495,7 @@ function srGoalCards(list, one) { if (!list.length) return `<p class="small mute
     return `<div class="gfcard"><i>${srTgtIcon(t)}</i><div><b>${escH(srTgtSay(t))}</b><span>${srFd(t.from, 1)} – ${srFd(t.to, 1)}</span><small>${info}</small></div><button type="button" class="ovchipb" title="Remove this strategy" ${one ? `data-gfdel="${i}"` : `data-ardel="${escH(JSON.stringify(t))}" data-codes="${escH(codes.join("|"))}"`}>✕</button></div>`; }).join("") + `</div>`; }
 // one home: the goals box above Dynamic pricing
 function srGoalBox(Y, h) { const T = srTgts(Y); if (SR.gfOpen == null) SR.gfOpen = true;
-  return `<div class="ovc srgoals" id="srGoals"><div class="gfhead"><h3>🎯 Pricing strategy</h3><span class="cs">Tell the hub what you want for some dates; it works the prices out. <a href="#" id="gfArea">Use this strategy on more homes →</a></span><span class="sp"></span><button type="button" class="ovbtn dygo" id="gfOpen">${SR.gfOpen ? "Close" : "+ Add a strategy"}</button></div>
+  return `<div class="ovc srgoals" id="srGoals"><div class="gfhead"><h3>🎯 Build a pricing strategy for ${escH(srName(SR.code))}</h3><span class="cs">Tell the hub what you want for some dates; the calendar above shows the new prices right away. <a href="#" id="gfArea">Use this strategy on more homes →</a></span><span class="sp"></span><button type="button" class="ovbtn dygo" id="gfOpen">${SR.gfOpen ? "Close" : "+ Add a strategy"}</button></div>
     <div id="gfList">${srGoalCards(T.map((t, i) => ({ t, i })), true)}</div>
     <div id="gfFormBox" class="gfform"${SR.gfOpen ? "" : " hidden"}>${srGoalForm("one", "💾 Save this strategy")}</div></div>`; }
 const srAboutOpen = () => { try { return localStorage.getItem("mm_sr_about") !== "0"; } catch (e) { return true; } };
@@ -1511,7 +1511,12 @@ function srTgtWire() {
     $("gfList").innerHTML = srGoalCards(T.map((t, i) => ({ t, i })), true); return true; };
   srGfWire($("gfFormBox"), "one", () => srName(SR.code), async (t, say) => { const hh = SR.homes.find(x => x.code === SR.code) || {}, T = srTgts(SR.dyn);
     if (!await mmConfirm(`Save this strategy for ${srName(SR.code)}: "${srTgtSay(t)}", ${srFd(t.from, 1)} to ${srFd(t.to, 1)}? ${hh.auto_on ? `From the next morning re-price these dates follow it${hh.auto_send && hh.beyond_off ? " and the new prices go to Track" : " (saved as suggestions)"}.` : "The morning re-price is off for this home, so it only shows when you press ⚡ Build prices."} Where it overlaps an older strategy, this one wins.`)) return;
-    if (await persist([t, ...T])) { say("Saved ✓ Press ⚡ Build prices (in Dynamic pricing) to see the new prices now."); SR.gfOpen = false; $("gfFormBox").hidden = true; $("gfOpen").textContent = "+ Add a strategy"; } });
+    if (await persist([t, ...T])) { SR.gfOpen = false; $("gfFormBox").hidden = true; $("gfOpen").textContent = "+ Add a strategy";
+      // build the prices now so the calendar above shows the strategy (Brandon 2026-11-30); nothing is saved or sent until Save / Send
+      if (t.from >= SR.from && t.from <= SR.to) SR.calM = t.from.slice(0, 7);
+      if ($("srFill")) { $("srFill").click(); setTimeout(() => { $("srCalView")?.scrollIntoView({ behavior: "smooth", block: "start" }); }, 400);
+        say(t.to > SR.to ? "Saved ✓ The calendar shows the new prices through " + srFd(SR.to, 1) + " (pick more dates at the top to see the rest). Yellow = not saved yet: press 💾 Save as suggested to keep them." : "Saved ✓ The calendar above shows the new prices. Yellow = not saved yet: press 💾 Save as suggested to keep them."); }
+      else say("Saved ✓"); } });
   $("gfList").addEventListener("click", async e => { const b = e.target.closest("[data-gfdel]"); if (!b) return; const T = srTgts(SR.dyn), t = T[+b.dataset.gfdel]; if (!t) return;
     if (!await mmConfirm(`Remove "${srTgtSay(t)}" (${srFd(t.from, 1)} to ${srFd(t.to, 1)}) from ${srName(SR.code)}? Those dates go back to the normal pricing settings.`)) return; T.splice(+b.dataset.gfdel, 1); await persist(T); }); }
 // no home picked: goals for several homes at once (Track neighborhoods, community buttons, one builder)
@@ -1872,7 +1877,7 @@ function srDraw() {
      ${h.beyond_off ? ` · Beyond marked <b>off</b> for ${escH(h.code)} by ${escH(h.beyond_off_by || "")}${h.beyond_off_at ? " on " + new Date(h.beyond_off_at).toLocaleDateString() : ""}.` :
        ` · <b>Beyond is still on for ${escH(h.code)}</b>${SR.beyond?.enabled ? " (Beyond listing enabled as of " + new Date(SR.beyond.captured_at).toLocaleDateString() + ")" : ""}: it writes the same Track rate, so turn it off in Beyond (or ask Kolleen) before sending.`}
      <label style="display:inline-flex;gap:6px;align-items:center;margin-left:8px"><input type="checkbox" id="srBoff"${h.beyond_off ? " checked" : ""} style="width:auto;min-height:0"> Beyond is off for this home</label></div>`;
-  html += `<nav class="srjump"><span>Jump to</span><a href="#" data-jump="srGoals">🎯 Pricing strategy</a><a href="#" data-jump="dyacc">⚙️ Pricing settings</a><a href="#" data-jump="srNights">📅 Nights</a><a href="#" data-jump="srScoreBox">📈 Results</a><a href="#" data-jump="srSends">⇪ Sends to Track</a></nav>`;   // Jeff 2026-11-23: easier to get around
+  // Jump-to bar removed (Brandon 2026-11-30)
   const days = []; for (let k = SR.from; k <= SR.to && days.length < 541; k = addD(k, 1)) days.push(k);
   const R = days.map(k => ({ k, v: srVal(k), t: SR.track[k], b: srGrp(k)?.avg ?? null, g: srGrp(k), c: srComp(k), s: srShadow(k) }));
   const avg = a => { a = a.filter(x => x != null); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; };
