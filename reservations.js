@@ -180,23 +180,28 @@ window.resCtx = r => { const s = B && B.stays.find(x => String(x.res) === String
     heads:(s.heads || []).map(a => a.title || a.text || a.what || "").filter(Boolean).slice(0, 3) } : { res:String(r) }; };
 async function load(force){
   if(B && !force && Date.now() - loadedAt < 60000) return B;
-  const [r, al, ch, sn, rg] = await Promise.all([sb.rpc("res_board"), sb.rpc("hub_home_alerts"), sb.rpc("res_charge_allowed"), sb.rpc("res_auto_seen_list"), rgLoad()]); if(r.error) throw r.error;
+  /* Brandon 2026-11-30 "fix the check lists slow load": the 4 small reads below used to wait for each other; now all start together */
+  const _q = q => Promise.resolve(q).catch(e => ({ data:null, error:e }));
+  const [r, al, ch, sn, rg, ov, ak, fp, ab] = await Promise.all([sb.rpc("res_board"), sb.rpc("hub_home_alerts"), sb.rpc("res_charge_allowed"), sb.rpc("res_auto_seen_list"), rgLoad(),
+    _q(sb.from("res_overrides").select("res,hold,on_,reason,by_name,at").order("at").range(0, 9999)),
+    _q(sb.from("res_asks").select("id,res,step_key,note,by_name,at,status,answer,answered_by,answered_at,sent").gte("at", new Date(Date.now() - 3 * 864e5).toISOString()).order("id", { ascending:false })),
+    _q(sb.from("hub_check_runs").select("day,items").eq("check_key", "failed_payments").order("id", { ascending:false }).limit(1)),
+    _q(sb.rpc("res_abb_list"))]); if(r.error) throw r.error;
   B = r.data; loadedAt = Date.now();
   if(B) B.alerts = al.data || [];   // home heads-ups (hub_penny_3.sql, Brandon 2026-10-28): warn before booking a home with a big open problem
   if(B) B.canCharge = ch.data === true;   // charge-the-balance button (hub_res_charge.sql switch + access)
   /* Manager OKs on holds (2026-11-23, hub_res_overrides.sql): newest row per stay + hold wins */
-  if(B){ try { const ov = await sb.from("res_overrides").select("res,hold,on_,reason,by_name,at").order("at").range(0, 9999);
+  if(B){ try {
       B.ovr = {}; (ov.data || []).forEach(o => { const m = B.ovr[o.res] = B.ovr[o.res] || {}; if(o.on_) m[o.hold] = o; else delete m[o.hold]; }); } catch(e){ B.ovr = {}; } }
-  if(B){ const ak = await sb.from("res_asks").select("id,res,step_key,note,by_name,at,status,answer,answered_by,answered_at,sent")
-      .gte("at", new Date(Date.now() - 3 * 864e5).toISOString()).order("id", { ascending:false });
+  if(B){
     B.asks = (ak.data || []).filter(a => !/^Test entry/.test(a.answer || ""));
     // declined payments from the daily check (daily_checks.py failed_payments: Track payment plans that failed in the last 7 days)
     B.failed = {};
-    try { const fp = await sb.from("hub_check_runs").select("day,items").eq("check_key", "failed_payments").order("id", { ascending:false }).limit(1);
+    try {
       const run = (fp.data || [])[0];
       if(run && run.day >= addDay(B.today, -2)) (Array.isArray(run.items) ? run.items : []).forEach(i => { if(i && i.res) B.failed[String(i.res)] = i; });
     } catch(e){} }
-  if(B){ try { const ab = await sb.rpc("res_abb_list"); B.abb = ab.error ? null : ab.data; } catch(e){ B.abb = null; } }   // Airbnb payout matches (hub_res_abb_payouts.sql)
+  if(B){ try { B.abb = ab.error ? null : ab.data; } catch(e){ B.abb = null; } }   // Airbnb payout matches (hub_res_abb_payouts.sql)
   if(B) B.stays.forEach(prep);
   if(B) seenRecord(sn && sn.data);
   return B;
