@@ -1078,7 +1078,7 @@ function quick(k, at, el){
     <input class="qt" id="qa_t" placeholder="${isOff ? "e.g. Lunch with BHL 1403 owner" : "e.g. Dentist"}" autocomplete="off" enterkeyhint="done">
     <div class="qprev" id="qa_p">Tip: you can type the day and time too, like “Thu 2pm 1h”.</div>
     <div class="qrow"><input type="date" id="qa_d" value="${day0}" aria-label="Day"></div><div class="qrow"><select id="qa_s" aria-label="Starts">${tOpts(st0, 0, "All day")}</select><span class="muted">to</span><select id="qa_e" aria-label="Ends" ${st0 ? "" : "disabled"}>${tOpts(en0, 0, "—")}</select></div>
-    ${b ? `<div class="qcal"><label><input type="radio" name="qa_c" value="office" ${isOff ? "checked" : ""}>Office calendar (everyone)</label><label><input type="radio" name="qa_c" value="personal" ${isOff ? "" : "checked"}>Only me</label></div>` : ""}
+    <div class="qcal">${b ? `<label><input type="radio" name="qa_c" value="office" ${isOff ? "checked" : ""}>Office (everyone)</label>` : ""}<label><input type="radio" name="qa_c" value="personal" ${isOff ? "" : "checked"}>Only me</label><label title="The Office calendar shows your name and Busy, nothing else"><input type="radio" name="qa_c" value="busy">Only me, office sees Busy</label></div>
     <div class="pa"><button class="btn small primary" id="qa_go">Save</button><button class="btn small" id="qa_more">More options…</button></div><p class="muted" id="qa_m" style="margin:6px 0 0;font-size:12.5px"></p></div>`, el);
   const $q = s => p.querySelector(s), T0 = $q("#qa_t"), S = $q("#qa_s"), E = $q("#qa_e"), Dd = $q("#qa_d");
   let auto = { day:false, start:false };
@@ -1090,7 +1090,8 @@ function quick(k, at, el){
     else if(x.start){ S.innerHTML = tOpts(x.start, 0, "All day"); S.value = x.start; E.disabled = false; E.innerHTML = tOpts(x.end, 0, "—"); E.value = x.end; bits.push(frange(x.start, x.end)); }
     $q("#qa_p").innerHTML = bits.length ? `Got it: <b>${html(x.title || "…")}</b> · ${html(bits.join(" · "))}` : "Tip: you can type the day and time too, like “Thu 2pm 1h”."; };
   T0.focus();
-  const calNow = () => { const r = p.querySelector("[name=qa_c]:checked"); return r ? r.value : isOff ? "office" : "personal"; };
+  const calNow = () => { const r = p.querySelector("[name=qa_c]:checked"); return r ? (r.value === "busy" ? "personal" : r.value) : isOff ? "office" : "personal"; };
+  const busyQ = () => { const r = p.querySelector("[name=qa_c]:checked"); return !!r && r.value === "busy"; };
   const save = async () => { const x = qparse(T0.value, Dd.value), title = (x.title || T0.value).trim();
     if(!title) { $q("#qa_m").textContent = "Add a name for it."; return T0.focus(); }
     if(S.value && E.value && E.value <= S.value) return $q("#qa_m").textContent = "The end time has to be after the start.";
@@ -1099,12 +1100,13 @@ function quick(k, at, el){
     const r = await saveEv(k, null, { cal:c, kind:"event", title:title.slice(0, 200), day:Dd.value, end_day:null, start:S.value || null, end:S.value ? E.value || null : null, location:"", notes:"",
       attendees:c === "office" ? [] : null, virtual:!!x.link, link:x.link || null, remind:S.value && c === "personal" ? [15] : [], rule:null }, "one");
     if(r.error){ $q("#qa_go").disabled = false; return $q("#qa_m").textContent = "Couldn't save: " + nice(r.error); }
+    if(busyQ()){ const br = await sb.rpc("cal_event_busy", { p_id:r.data, p_on:true, p_scope:"one" }); if(br.error){ $q("#qa_go").disabled = false; return $q("#qa_m").textContent = "Saved, but not the Busy choice: " + nice(br.error); } }
     popClose(); toast(`Added “${title}” · ${fday(Dd.value)}${S.value ? " " + ftime(S.value) : ""}`, async () => { await saveEv(k, { id:r.data }, null, "one", true); afterSave(k); });
     T(k).sel = Dd.value; afterSave(k, "e" + r.data); };
   T0.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); save(); } };
   $q("#qa_go").onclick = save;
   $q("#qa_more").onclick = () => { const x = qparse(T0.value, Dd.value); popClose();
-    editor(k, null, { kind:"event", cal:calNow(), day:Dd.value, start:S.value || "", end:S.value ? E.value : "", title:(x.title || T0.value).trim(), link:x.link }); };
+    editor(k, null, { kind:"event", cal:calNow(), busy:busyQ(), day:Dd.value, start:S.value || "", end:S.value ? E.value : "", title:(x.title || T0.value).trim(), link:x.link }); };
 }
 function afterSave(k){ invalidate(); refresh(k, { force:true, quiet:true }); }
 
