@@ -115,16 +115,18 @@ window.gatewayView = async function(v){
   clearTimeout(window._gwT); if(open.some(g => g.status === "queued")) window._gwT = setTimeout(() => { if(location.hash.startsWith("#/gateways")) gatewayView(v); }, 20e3);
   drawGw();
 };
-async function loadGw(){ try { const r = await sb.rpc("gateway_alerts_mine"); if(!r.error) GW = r.data; } catch(_){ }
-  if(GW !== null){ try { const m = await sb.rpc("maint_alerts"); if(!m.error) MA = m.data; } catch(_){ } } }
+/* 2026-11-30 (Brandon "fix the banner chain too"): gateway + maintenance alerts asked together (maint_alerts is null for people without them) */
+async function loadGw(){ const sf = p => Promise.resolve(p).catch(() => ({ error:true }));
+  const [r, m] = await Promise.all([sf(sb.rpc("gateway_alerts_mine")), sf(sb.rpc("maint_alerts"))]);
+  if(!r.error) GW = r.data; if(GW !== null && !m.error) MA = m.data; }
 window.mmLoadAlerts = async () => { await loadGw(); drawGw(); return { GW, MA }; };
 window.customBanners = async function(force){
   if(typeof ME === "undefined" || !ME || typeof sb === "undefined") return;
-  if(force || Date.now() - CB.at > 5 * 60e3){ const r = await sb.rpc("hub_banners_mine"); CB = { at:Date.now(), a: r.error ? CB.a : (r.data || []) }; await loadGw(); }
+  if(force || Date.now() - CB.at > 5 * 60e3){ const [r] = await Promise.all([sb.rpc("hub_banners_mine"), loadGw()]); CB = { at:Date.now(), a: r.error ? CB.a : (r.data || []) }; }
   draw();
 };
 const boot = setInterval(() => { if(typeof ME !== "undefined" && ME && document.getElementById("view")){ clearInterval(boot); customBanners(true);
-  setInterval(() => customBanners(false), 60e3); window.addEventListener("hashchange", () => customBanners(false)); } }, 1000);
+  setInterval(() => customBanners(false), 60e3); window.addEventListener("hashchange", () => customBanners(false)); } }, 150);
 
 // ---- My settings card: post / edit / turn off ----
 const pad = n => String(n).padStart(2, "0");
