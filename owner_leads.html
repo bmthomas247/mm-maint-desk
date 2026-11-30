@@ -340,10 +340,24 @@ const fv = (k, v) => v == null || v === "" ? "—" : k === "stage" ? ((S.st[v] |
 function linky(s){ return esc(s).replace(/https:\/\/[^\s<"]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`); }
 async function notesAndHistory(id){
   const [n, h] = await Promise.all([
-    sb.from("hub_owner_lead_notes").select("kind,note,by_name,at").eq("lead_id", id).order("at", { ascending:false }),
+    sb.from("hub_owner_lead_notes").select("id,kind,note,by_name,at,edit_of,orig_at").eq("lead_id", id).order("at", { ascending:false }),
     sb.from("hub_owner_lead_log").select("op,old_row,new_row,by_name,at").eq("lead_id", id).order("at", { ascending:false }).limit(100)]);
   const nl = $("#nl"), hl = $("#hl"); if(!nl) return;
-  nl.innerHTML = (n.data || []).map(x => `<li class="${x.kind === "auto" ? "auto" : ""}">${NKI[x.kind] || ""} ${linky(x.note)}<small>${esc(x.by_name || "")} · ${esc(fmtDT(x.at))}</small></li>`).join("") || `<li class="muted">No notes yet.</li>`;
+  /* Kim #78 (2026-11-30): edit a note. An edit is a new row (edit_of); only the newest version shows, earlier text folded under it (hub_owner_lead_note_edit.sql) */
+  const all = n.data || [], byId = Object.fromEntries(all.map(x => [x.id, x])), replaced = new Set(all.filter(x => x.edit_of).map(x => x.edit_of));
+  const cur = all.filter(x => !replaced.has(x.id)).sort((p, q) => new Date(q.orig_at || q.at) - new Date(p.orig_at || p.at));
+  const older = x => { const o = []; let e = x; while(e && e.edit_of && byId[e.edit_of]){ e = byId[e.edit_of]; o.push(e); } return o; };
+  nl.innerHTML = cur.map(x => { const ol = older(x);
+    return `<li class="${x.kind === "auto" ? "auto" : ""}" data-nid="${x.id}"><span class="ntx">${NKI[x.kind] || ""} ${linky(x.note)}</span><small>${ol.length ? `${esc(ol[ol.length - 1].by_name || "")} · ${esc(fmtDT(x.orig_at || ol[ol.length - 1].at))} · edited by ${esc(x.by_name || "")} ${esc(fmtDT(x.at))}` : `${esc(x.by_name || "")} · ${esc(fmtDT(x.at))}`}${x.kind === "auto" ? "" : ` · <a href="#" data-ned="${x.id}">✎ Edit</a>`}</small>`
+      + (ol.length ? `<details style="margin-top:4px"><summary class="muted" style="font-size:12px;cursor:pointer">Earlier text (${ol.length})</summary>${ol.map(e => `<div style="font-size:12.5px;margin:4px 0;color:var(--muted)">${linky(e.note)}<small>${esc(e.by_name || "")} · ${esc(fmtDT(e.at))}</small></div>`).join("")}</details>` : "") + `</li>`; }).join("") || `<li class="muted">No notes yet.</li>`;
+  nl.querySelectorAll("[data-ned]").forEach(a => a.onclick = ev => { ev.preventDefault(); const x = byId[+a.dataset.ned], li = a.closest("li"); if(li.querySelector("textarea")) return;
+    const box = document.createElement("div"); box.innerHTML = `<textarea maxlength="4000" style="width:100%;min-height:80px;margin-top:6px"></textarea><div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn primary small" data-nsv>Save</button><button type="button" class="btn small" data-ncx>Cancel</button><span class="muted" style="font-size:12px" data-nmsg></span></div>`;
+    li.appendChild(box); const ta = box.querySelector("textarea"); ta.value = x.note || ""; ta.focus();
+    box.querySelector("[data-ncx]").onclick = () => box.remove();
+    box.querySelector("[data-nsv]").onclick = async b => { const t = ta.value.trim(); if(!t) return; if(t === (x.note || "").trim()) return box.remove();
+      b.target.disabled = true; const r = await sb.from("hub_owner_lead_notes").insert({ lead_id:id, note:t, edit_of:x.id });
+      if(r.error){ b.target.disabled = false; box.querySelector("[data-nmsg]").textContent = "Not saved: " + (r.error.message || ""); return; }
+      notesAndHistory(id); }; });
   hl.innerHTML = (h.data || []).map(x => {
     if(x.op === "insert") return `<li>Added<small>${esc(x.by_name || "")} · ${esc(fmtDT(x.at))}</small></li>`;
     const ch = Object.keys(FL).filter(k => JSON.stringify(x.old_row[k]) !== JSON.stringify(x.new_row[k])).map(k => `${FL[k]}: ${fv(k, x.old_row[k])} → ${fv(k, x.new_row[k])}`);
