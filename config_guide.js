@@ -4,8 +4,8 @@
    Text: hub_guide (RLS hub_can('config')), saved with hub_guide_save(); live lists: hub_guide_inventory() + the office PC snapshot
    (config_inventory.py, daily). This file holds page code only — never guide text, keys or names. */
 (function(){
-const TABS = [["kim", "For Kim & the team"], ["coder", "For a developer"], ["inv", "Live inventory"], ["hist", "Change history"]];
-let CG = { tab:"kim", rows:null, inv:null };
+const TABS = [["kim", "For Kim & the team"], ["coder", "For a developer"], ["feeds", "System feeds"], ["inv", "Live inventory"], ["hist", "Change history"]];
+let CG = { tab:"kim", rows:null, inv:null, feeds:null, ff:"bad", fq:"" };
 const fday = s => s ? new Date(s).toLocaleDateString(undefined, { month:"short", day:"numeric", year:"numeric" }) : "";
 const ftime = s => s ? new Date(s).toLocaleString(undefined, { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
 function css(){
@@ -29,6 +29,10 @@ function css(){
 .cg .ok{color:#2e7d32;font-weight:700} .cg .bad{color:#c62828;font-weight:700}
 .cg .names{font-size:12.5px;color:var(--ink-2);overflow-wrap:anywhere}
 .cg textarea{width:100%;min-height:340px;font:13px/1.5 ui-monospace,Consolas,monospace}
+.cg .fpill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+.cg .f-ok{background:#e6f4ea;color:#1e6b34} .cg .f-late{background:#fff3cd;color:#8a5a00} .cg .f-failed{background:#fde2e1;color:#a61b1b} .cg .f-unknown{background:#eceff1;color:#455a64} .cg .f-off{background:#eceff1;color:#78909c}
+.cg button.tile{cursor:pointer;text-align:left;font:inherit;color:inherit} .cg button.tile.on{outline:2px solid var(--moose)}
+.cg .fgrp{margin:16px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 @media (max-width:820px){.cg .wrap{grid-template-columns:1fr} .cg .toc{position:static}}
 @media print{.rail,.topbar,.ubar,.cg .tabs,.cg .toc,.cg .noprint{display:none!important} .cg .wrap{display:block}}`;
   document.head.appendChild(s);
@@ -111,6 +115,40 @@ function inventory(){
     + `<p style="margin:10px 0 4px"><b>Supabase secrets</b> <span class="muted" style="font-size:12.5px">(Supabase ▸ Edge Functions ▸ Secrets)</span></p><div class="names">${esc((P.secrets || []).join(", ")) || "–"}</div>`);
   return h;
 }
+/* System feeds (Brandon 2026-11-30): every feed + whether it's working. hub_feeds_list() reads hub_feed_status, which pg_cron
+   hub-feeds refreshes every 10 min (hub_feeds.sql). Hand-listed copies have a "how old it may get"; Sync rows, database timers and
+   Windows jobs are added by themselves. Tiles filter (tap again = everything). */
+async function loadFeeds(force){
+  if(CG.feeds && !force) return;
+  const r = await sb.rpc("hub_feeds_list"); if(r.error) throw r.error; CG.feeds = r.data || [];
+}
+const ago = t => { if(!t) return "never"; const m = Math.round((Date.now() - new Date(t)) / 60000);
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+const lim = m => !m ? "" : m < 120 ? m + " min" : m < 2880 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " days";
+function feeds(){
+  const L = CG.feeds || [], cnt = k => L.filter(f => k === "bad" ? ["late","failed","unknown"].includes(f.status) : k === "all" ? true : f.status === k).length;
+  const W = { ok:"Working", late:"Late", failed:"Failed", unknown:"Not checked yet", off:"Switched off" };
+  const tile = (k, n, l, warn) => `<button class="tile ${CG.ff === k ? "on" : ""} ${warn && n ? "warn" : ""}" data-ff="${k}"><b>${n}</b><span>${l}</span></button>`;
+  const q = CG.fq.trim().toLowerCase(), want = f => (CG.ff === "all" || (CG.ff === "bad" ? ["late","failed","unknown"].includes(f.status) : f.status === CG.ff))
+    && (!q || [f.label, f.area, f.source, f.runs_on, f.schedule, f.note, f.detail].join(" ").toLowerCase().includes(q));
+  const G = [["table", "What the hub copies in (Track, Breezeway, Freshdesk, Key Data…)"], ["sync", "Office PC jobs (same as Reports ▸ Sync)"], ["task", "Windows jobs on the office PC"], ["cron", "Database timers"]];
+  const row = f => `<tr><td><span class="fpill f-${esc(f.status || "unknown")}">${esc(W[f.status] || "Not checked yet")}</span></td>
+    <td><b>${esc(f.label)}</b>${f.area ? `<div class="muted" style="font-size:12px">Feeds: ${esc(f.area)}</div>` : ""}</td>
+    <td>${esc(f.source || "")}${f.runs_on ? `<div class="muted" style="font-size:12px">${esc(f.runs_on)}</div>` : ""}</td>
+    <td>${esc(f.schedule || "")}${f.max_min ? `<div class="muted" style="font-size:12px">late after ${esc(lim(f.max_min))}${f.day_only ? " (daytime)" : ""}</div>` : ""}</td>
+    <td title="${esc(f.last_at ? ftime(f.last_at) : "")}">${esc(ago(f.last_at))}</td>
+    <td class="names">${esc([f.note, f.detail].filter(Boolean).join(" · ").slice(0, 220))}</td></tr>`;
+  const chk = L.reduce((a, f) => f.checked_at && (!a || f.checked_at > a) ? f.checked_at : a, null);
+  let h = `<div class="tiles">${tile("bad", cnt("bad"), "Need a look", true)}${tile("ok", cnt("ok"), "Working")}${tile("late", cnt("late"), "Late", true)}${tile("failed", cnt("failed"), "Failed", true)}${tile("off", cnt("off"), "Switched off")}${tile("all", L.length, "All feeds")}</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 6px"><input id="cgfq" type="search" placeholder="Find a feed (Track, Breezeway, Rates…)" value="${esc(CG.fq)}" style="flex:1;min-width:220px">
+    <button class="btn small" id="cgfnow">↻ Check now</button></div>
+    <p class="muted" style="font-size:12.5px;margin:0 0 8px">Checked by the database every 10 minutes${chk ? " · last check " + esc(ftime(chk)) : ""}. "Late" = older than it should be. Feeds marked daytime get 8 extra hours overnight. Windows jobs come from the office PC's daily snapshot.</p>`;
+  let any = false;
+  G.forEach(([k, t]) => { const R = L.filter(f => f.how === k && want(f)); if(!R.length) return; any = true;
+    h += `<div class="fgrp">${esc(t)} (${R.length})</div><div class="card scroll"><table><tr><th>Status</th><th>Feed</th><th>From</th><th>How often</th><th>Last updated</th><th>Notes</th></tr>${R.map(row).join("")}</table></div>`; });
+  if(!any) h += `<div class="card"><p class="muted" style="margin:0">${CG.ff === "bad" ? "Every feed is working. 🎉" : "Nothing matches."}</p></div>`;
+  return h;
+}
 function history(){
   const ch = (CG.inv && CG.inv.changes) || [];
   return card("Recent changes to this guide", "Every save keeps the old text (table hub_guide_log, never deleted).",
@@ -149,9 +187,9 @@ function editBox(v, key){
 window.configGuideView = async function(v){
   css();
   v.innerHTML = `<div class="cg"><p class="muted">Loading…</p></div>`;
-  try { await load(); if(CG.tab === "inv" || CG.tab === "hist") await loadInv(); }
+  try { await load(); if(CG.tab === "inv" || CG.tab === "hist") await loadInv(); if(CG.tab === "feeds") await loadFeeds(); }
   catch(e){ v.innerHTML = `<div class="card"><p class="muted">Couldn't load this page: ${esc(e.message || String(e))}</p></div>`; return; }
-  const body = CG.tab === "inv" ? inventory() : CG.tab === "hist" ? history() : guide(CG.tab);
+  const body = CG.tab === "feeds" ? feeds() : CG.tab === "inv" ? inventory() : CG.tab === "hist" ? history() : guide(CG.tab);
   v.innerHTML = `<div class="cg">${head()}<div class="tabs noprint">${TABS.map(([k, l]) => `<button class="btn ${CG.tab === k ? "on" : ""}" data-tab="${k}">${esc(l)}</button>`).join("")}
     ${CG.tab === "inv" ? `<button class="btn small" id="cgre" style="margin-left:auto">↻ Refresh</button>` : ""}</div>${body}</div>`;
   v.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { CG.tab = b.dataset.tab; window.configGuideView(v); });
@@ -159,5 +197,8 @@ window.configGuideView = async function(v){
   v.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editBox(v, b.dataset.edit));
   $("#cgprint").onclick = () => window.print(); $("#cgdl").onclick = download;
   const re = $("#cgre"); if(re) re.onclick = () => { CG.inv = null; window.configGuideView(v); };
+  v.querySelectorAll("[data-ff]").forEach(b => b.onclick = () => { CG.ff = CG.ff === b.dataset.ff && b.dataset.ff !== "all" ? "all" : b.dataset.ff; window.configGuideView(v); });
+  const fq = $("#cgfq"); if(fq) fq.oninput = () => { CG.fq = fq.value; clearTimeout(CG.fqt); CG.fqt = setTimeout(() => { window.configGuideView(v).then(() => { const x = $("#cgfq"); if(x){ x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }); }, 300); };
+  const fn = $("#cgfnow"); if(fn) fn.onclick = async () => { fn.disabled = true; fn.textContent = "Checking…"; const r = await sb.rpc("hub_feeds_check_now"); if(r.error){ fn.textContent = "Couldn't check: " + r.error.message; return; } CG.feeds = null; window.configGuideView(v); };
 };
 })();
