@@ -446,7 +446,7 @@ main.v-pulse>#ov,main.v-hotels>#ov,main.v-rater>#ov,main.v-reports>#ov,main.v-be
 .scd.empty,.scd.off{background:repeating-linear-gradient(45deg,#f7f7f5,#f7f7f5 6px,#eef0ec 6px,#eef0ec 12px);cursor:default}.scd.off .scn{color:#aaa}
 .sct{display:flex;justify-content:space-between;font-size:12px}.scn{font-weight:700}.scm{font-size:11.5px}
 .scp{font-size:24px;font-weight:800;text-align:center;margin:auto 0 2px;line-height:1.1}
-.scb{display:flex;justify-content:center;gap:4px;align-items:center;flex-wrap:wrap}.sch{font-size:10.5px;text-align:center;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scb{display:flex;justify-content:center;gap:4px;align-items:center;flex-wrap:wrap}.scd{min-width:0;overflow:hidden}.sch{display:block;max-width:100%;font-size:10.5px;line-height:1.25;text-align:center;opacity:.85;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis}.schn{font-weight:800;opacity:.7}
 .sctag,.sctagk{font-size:10px;font-weight:700;border-radius:999px;padding:1px 7px;background:rgba(255,255,255,.75)}
 .scd.sv{background:#effaf1}.scd.sv .scp{color:#1e8e3e}.scd.sv .sctag{color:#1e8e3e}
 .scd.tr{background:#fff}.scd.tr .scp{color:#6b7280}.scd.tr .sctag{color:#6b7280;background:#f1f2f4}
@@ -2461,7 +2461,7 @@ function srCalDraw() {
       <div class="sct"><span class="scn">${d}</span>${v.min ? `<span class="scm">${v.min}🌙</span>` : ""}</div>
       <div class="scp">${v.rate != null ? fmt(v.rate) : "—"}</div>
       <div class="scb"><span class="sctag">${tag}</span></div>
-      ${hol ? `<div class="sch">${escH(hol)}</div>` : ""}</div>`;   // comp numbers live in the hover box (Brandon 2026-11-30)
+      ${hol ? (() => { const L = hol.split(" · "); return `<div class="sch">${escH(L[0])}${L.length > 1 ? ` <span class="schn">+${L.length - 1}</span>` : ""}</div>`; })() : ""}</div>`;   // comp numbers live in the hover box (Brandon 2026-11-30)
   }
   // side panel: the nights picked
   const ks = [...sel].filter(k => by[k] && !by[k].v.booked).sort(), one = ks.length === 1 ? by[ks[0]] : null;
@@ -2521,9 +2521,34 @@ function srCalDraw() {
     srCalDraw(); });
   if ($("scClear")) $("scClear").onclick = () => srBulkMove("clear");
 }
+// hover over a picked group (2+ nights): the whole group at once (Brandon 2026-11-30)
+function srCalTipMulti(keys) {
+  const R = (SR.calR || []).filter(r => keys.includes(r.k)).sort((a, b) => a.k.localeCompare(b.k)); if (!R.length) return "";
+  const dl = (k, y) => new Date(k + "T12:00:00").toLocaleDateString(undefined, Object.assign({ weekday: "short", month: "short", day: "numeric" }, y ? { year: "numeric" } : {}));
+  const V = R.map(r => ({ r, v: srCalVals(r) })), open = V.filter(x => !x.v.booked && x.v.rate != null), n = open.length;
+  const sum = a => a.reduce((x, y) => x + y, 0), avg = a => a.length ? sum(a) / a.length : null;
+  const G = typeof srGuest === "function" ? srGuest : () => null;
+  // average change from each step over the nights the morning re-price built
+  const step = {}, order = []; let built = 0;
+  for (const { r, v } of open) { const b = SR.bdown?.[r.k]; if (!b || v.edited || Math.round(+b.rate) !== Math.round(v.rate)) continue; built++;
+    srEqSteps(b).forEach((x, i) => { if (x.g === "final") return; const L = i === 0 ? "Start: comps' average" : srCalShort(x.s || x.g), d = i === 0 ? +x.v : x.d;
+      if (d == null) return; if (!(L in step)) { step[L] = 0; order.push(L); } step[L] += d; }); }
+  const rows = built ? order.map((L, i) => { const a = step[L] / built; if (i && Math.abs(a) < .5) return ""; return `<div class="sttr"><span>• ${escH(L)}</span><b>${i ? `<span class="${a >= 0 ? "up" : "dn"}">${(a >= 0 ? "+" : "−") + "$" + Math.abs(Math.round(a))}</span>` : fmt(a)}</b></div>`; }).join("") + `<div class="sttn">Average change a night, ${built} of ${n} nights built by the morning re-price</div>` : "";
+  const nights = V.map(({ r, v }) => `<div class="sttr"><span>${dl(r.k)}${v.booked ? " · booked" : ""}</span><span>${v.rate != null ? fmt(v.rate) : "—"}${v.min ? " · " + v.min + "🌙" : ""}</span></div>`).join("");
+  const rent = sum(open.map(x => x.v.rate)), ab = open.map(x => G(x.v.rate, "Airbnb")).filter(x => x != null), st = open.map(x => G(x.v.rate, "Direct")).filter(x => x != null), ca = open.map(x => SR.compAll?.[x.r.k]?.v).filter(Boolean);
+  const mins = [...new Set(open.map(x => x.v.min).filter(Boolean))];
+  return `<div class="stth"><div class="stty">${R.length} nights picked${V.length - n ? " · " + (V.length - n) + " booked" : ""}</div><div class="stt1"><b>${dl(R[0].k)} – ${dl(R[R.length - 1].k, 1)}</b><b>${n ? fmt(rent / n) : "—"}</b></div>
+      <div class="stt2">avg a night · 🌙 ${mins.length ? mins.join(" / ") + " night min" : "—"}</div></div>
+    <div class="sttb">${rows}
+      <div class="sttr tot"><span>Our rent, all ${n} nights</span><b>${fmt(rent)}</b></div>
+      ${ab.length ? `<div class="sttr tot2"><span>Total a night · Airbnb (avg)</span><b>${fmt(avg(ab))}</b></div>` : ""}
+      ${st.length ? `<div class="sttr tot2"><span>Total a night · our site (avg)</span><b>${fmt(avg(st))}</b></div>` : ""}
+      ${ca.length ? `<div class="sttr tot2 stcmp"><span>Comps' average total a night</span><b>${fmt(avg(ca))}</b></div>` : ""}
+      <div class="sttc"><div class="sttk">Each night</div>${nights}</div></div>`;
+}
 function srCalTipShow(c) {
   let t = $("scTip"); if (!t) { t = document.createElement("div"); t.id = "scTip"; document.body.appendChild(t); }
-  t.innerHTML = srCalTip(c.dataset.sck); t.style.display = "block";
+  const K = c.dataset.sck, S = [...(SR.sel || [])]; t.innerHTML = S.length > 1 && S.includes(K) ? srCalTipMulti(S) : srCalTip(K); t.style.display = "block";
   const r = c.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
   let x = r.right + 8; if (x + w > innerWidth - 8) x = r.left - w - 8; if (x < 8) x = Math.max(8, Math.min(innerWidth - w - 8, r.left));
   let y = r.top; if (y + h > innerHeight - 8) y = Math.max(8, innerHeight - h - 8);
