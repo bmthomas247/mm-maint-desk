@@ -4,7 +4,7 @@
    Text: hub_guide (RLS hub_can('config')), saved with hub_guide_save(); live lists: hub_guide_inventory() + the office PC snapshot
    (config_inventory.py, daily). This file holds page code only — never guide text, keys or names. */
 (function(){
-const TABS = [["kim", "For Kim & the team"], ["coder", "For a developer"], ["feeds", "System feeds"], ["inv", "Live inventory"], ["hist", "Change history"]];
+const TABS = [["kim", "For Kim & the team"], ["coder", "For a developer"], ["feeds", "System feeds"], ["pulls", "Rates data pulls"], ["inv", "Live inventory"], ["hist", "Change history"]];
 let CG = { tab:"kim", rows:null, inv:null, feeds:null, ff:"bad", fq:"" };
 const fday = s => s ? new Date(s).toLocaleDateString(undefined, { month:"short", day:"numeric", year:"numeric" }) : "";
 const ftime = s => s ? new Date(s).toLocaleString(undefined, { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
@@ -189,7 +189,7 @@ window.configGuideView = async function(v){
   v.innerHTML = `<div class="cg"><p class="muted">Loading…</p></div>`;
   try { await load(); if(CG.tab === "inv" || CG.tab === "hist") await loadInv(); if(CG.tab === "feeds") await loadFeeds(); }
   catch(e){ v.innerHTML = `<div class="card"><p class="muted">Couldn't load this page: ${esc(e.message || String(e))}</p></div>`; return; }
-  const body = CG.tab === "feeds" ? feeds() : CG.tab === "inv" ? inventory() : CG.tab === "hist" ? history() : guide(CG.tab);
+  const body = CG.tab === "pulls" ? `<p class="muted" style="margin:8px 0">Every step of the nightly rates pull, how fresh each price source is, and problems. (Moved here from Rates, Brandon 2026-11-30.)</p><iframe src="rates.html?view=pulls" title="Rates data pulls" style="width:100%;height:calc(100vh - 190px);min-height:600px;border:0;border-radius:12px;background:#fff"></iframe>` : CG.tab === "feeds" ? feeds() : CG.tab === "inv" ? inventory() : CG.tab === "hist" ? history() : guide(CG.tab);
   v.innerHTML = `<div class="cg">${head()}<div class="tabs noprint">${TABS.map(([k, l]) => `<button class="btn ${CG.tab === k ? "on" : ""}" data-tab="${k}">${esc(l)}</button>`).join("")}
     ${CG.tab === "inv" ? `<button class="btn small" id="cgre" style="margin-left:auto">↻ Refresh</button>` : ""}</div>${body}</div>`;
   v.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { CG.tab = b.dataset.tab; window.configGuideView(v); });
