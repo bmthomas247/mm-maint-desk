@@ -458,11 +458,11 @@ main.v-pulse>#ov,main.v-hotels>#ov,main.v-rater>#ov,main.v-reports>#ov,main.v-be
 .scg{font-size:10px;font-weight:800;border-radius:999px;padding:1px 6px}.scg.g{background:#dff3e3;color:#1e7a35}.scg.y{background:#fff0c2;color:#8a6100}.scg.r{background:#fde2df;color:#b3261e}
 .scside{border:1px solid #e3e8de;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:9px;align-self:start;position:sticky;top:10px;background:#fbfcfa}
 .scside label{display:flex;flex-direction:column;font-size:12px;font-weight:700;gap:3px}.scside input{padding:8px;border:1px solid #d7ddd2;border-radius:9px;font-size:15px}
-.scrow{display:flex;gap:5px;align-items:center;font-size:12px}.scinfo{font-size:12.5px;display:flex;flex-direction:column;gap:2px;color:#445}
+.scrow{display:flex;gap:5px;align-items:center;font-size:12px;flex-wrap:wrap}.scadj{border-top:1px solid #e3e8de;padding-top:9px;display:flex;flex-direction:column;gap:7px}.scadj input{width:70px;padding:7px;font-size:14px}.scadj select{padding:7px;border:1px solid #d7ddd2;border-radius:9px}.scup{background:#e7f4e9!important;color:#1e7a35!important;font-weight:700}.scdn{background:#fde8e6!important;color:#b3261e!important;font-weight:700}.scinfo{font-size:12.5px;display:flex;flex-direction:column;gap:2px;color:#445}
 #scTip{position:fixed;z-index:9999;width:340px;background:#fff;border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.22);overflow:hidden;display:none;pointer-events:none;font-size:13.5px}
 .stth{background:#2f3337;color:#fff;padding:14px 18px}.stty{font-size:12px;opacity:.8}.stt1{display:flex;justify-content:space-between;font-size:17px;margin-top:2px}.stt2{font-size:13px;margin-top:4px;opacity:.95}
-.sttb{padding:12px 18px}.sttr{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.sttr span:first-child{color:#444}.sttr.tot{border-top:1px solid #e5e5e5;margin-top:6px;padding-top:8px;font-weight:800}
-.sttr .up{color:#1e7a35}.sttr .dn{color:#b3261e}.sttn{color:#666;font-size:12.5px}.sttc{border-top:1px dashed #ddd;margin-top:8px;padding-top:6px;font-size:12.5px}
+.sttb{padding:12px 18px}.sttr{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.sttr span:first-child{color:#444}.sttr.tot{border-top:1px solid #e5e5e5;margin-top:6px;padding-top:8px;font-weight:800}.sttr.tot2{font-weight:700;padding:1px 0}
+.sttr .up{color:#1e7a35}.sttr .dn{color:#b3261e}.sttn{color:#666;font-size:12.5px}.sttc{border-top:1px dashed #ddd;margin-top:8px;padding-top:6px;font-size:12.5px}.sttk{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#888;margin-bottom:2px}
 </style>
 </head>
 <body>
@@ -2399,6 +2399,15 @@ function srCalInit(R) {   // calendar card sits above Pricing strategy (Brandon 
   srCalDraw();
 }
 // hover pop-up for one night (Brandon 2026-11-30, like PriceLabs): date, price, min stay + why, then how the price was built
+// one short line per step for the hover box (Brandon 2026-11-30: "quick bullet points and easy to read"); the full wording stays on the table's ⓘ
+function srCalShort(s) {
+  s = String(s || "").replace(/^🎯\s*/, "").trim();
+  const tg = s.match(/^market target[^(]*\(([^)]*)\)/i); if (tg) return "🎯 Strategy: " + tg[1];
+  if (/^market target|^pricing strategy/i.test(s)) return "🎯 Your pricing strategy";
+  s = s.split(" → ")[0].split(": ")[0].replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  s = s.charAt(0).toUpperCase() + s.slice(1);
+  return s.length > 38 ? s.slice(0, 36).trim() + "…" : s;
+}
 function srCalTip(k) {
   const r = (SR.calR || []).find(x => x.k === k); if (!r) return "";
   const v = srCalVals(r), b = SR.bdown?.[k], d = new Date(k + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
@@ -2409,17 +2418,23 @@ function srCalTip(k) {
   let body = "";
   if (v.booked) body = `<div class="sttr"><span>${escH(srBkLbl(v.booked))}</span><b>${v.rate != null ? fmt(v.rate) : "—"}/night</b></div><div class="sttn">${escH(v.booked.a)} to ${escH(v.booked.z)}${v.booked.res > 0 ? " · res " + escH(v.booked.res) : ""}. Booked nights can't be changed.</div>`;
   else if (useB) { const st = srEqSteps(b);
-    body = st.map((x, i) => { const g = SR_EQG.find(z => z[0] === x.g); const lbl = x.g === "final" ? "Rounded" : (x.s || (g ? g[1] : x.g));
+    body = st.map((x, i) => { const g = SR_EQG.find(z => z[0] === x.g); const lbl = x.g === "final" ? "Rounded" : srCalShort(x.s || (g ? g[1] : x.g));
       const amt = i === 0 ? fmt(x.v) : x.d != null && Math.abs(x.d) >= .5 ? `<span class="${x.d >= 0 ? "up" : "dn"}">${(x.d >= 0 ? "+" : "−") + "$" + Math.abs(Math.round(x.d))}</span>` : "";
-      return amt ? `<div class="sttr"><span>${escH(lbl)}</span><b>${amt}</b></div>` : ""; }).join("") +
-      `<div class="sttr tot"><span>Our rate</span><b>${fmt(b.rate)}</b></div>`; }
+      return amt ? `<div class="sttr"><span>• ${escH(lbl)}</span><b>${amt}</b></div>` : ""; }).join("") +
+      ""; }
   else body = `<div class="sttn">${v.edited ? "You changed this night (not saved yet)." : v.set ? "Saved by hand" + (v.saved && r.v.by ? " by " + escH(r.v.by) : "") + "." : "Track's current rate (nothing set by the hub)."} No breakdown from the morning re-price for this price.</div>`;
+  if (!v.booked && v.rate != null) {   // our rent rate + what a guest pays all-in a night (Brandon 2026-11-30)
+    const ab = typeof srGuest === "function" ? srGuest(v.rate, "Airbnb") : null, st = typeof srGuest === "function" ? srGuest(v.rate, "Direct") : null;
+    body += `<div class="sttr tot"><span>Our rent rate</span><b>${fmt(v.rate)}</b></div>` +
+      (ab != null ? `<div class="sttr tot2"><span>Total a night · Airbnb</span><b>${fmt(ab)}</b></div>` : "") +
+      (st != null ? `<div class="sttr tot2"><span>Total a night · our site</span><b>${fmt(st)}</b></div>` : "") +
+      (ab != null || st != null ? `<div class="sttn">Total = rent + cleaning over ${typeof SR_STAY !== "undefined" ? SR_STAY : 3} nights + fees + tax</div>` : ""); }
   const ctx = [r.s ? ["Engine", fmt(r.s.price) + (r.s.min ? " · " + r.s.min + "n" : "")] : null, r.c ? ["Comps' daily rate", fmt(r.c.adr) + " · " + r.c.n + " open"] : null,
     ca ? ["Comps all-in a night", fmt(ca)] : null, mid != null && ca ? ["Our guest price vs comps", ((mid / ca - 1) * 100 > 0 ? "+" : "") + Math.round((mid / ca - 1) * 100) + "%"] : null,
     r.b ? [srGrpName(), fmt(r.b)] : null].filter(Boolean);
   return `<div class="stth"><div class="stty">${k < iso(new Date()) ? "Past" : "This year"}${hol ? " · " + escH(hol) : ""}</div><div class="stt1"><b>${escH(d)}</b><b>${v.rate != null ? fmt(v.rate) : "—"}</b></div>
       ${v.min ? `<div class="stt2">🌙 ${v.min} night${v.min > 1 ? "s" : ""}${minWhy ? " (" + escH(minWhy.replace(/^min(imum)? stay \d+\s*/i, "").replace(/^[(]|[)]$/g, "")) + ")" : ""}</div>` : ""}</div>
-    <div class="sttb">${body}${ctx.length ? `<div class="sttc">${ctx.map(([a, z]) => `<div class="sttr"><span>${escH(a)}</span><span>${escH(z)}</span></div>`).join("")}</div>` : ""}</div>`;
+    <div class="sttb">${body}${ctx.length ? `<div class="sttc"><div class="sttk">Comps & our homes</div>${ctx.map(([a, z]) => `<div class="sttr"><span>${escH(a)}</span><span>${escH(z)}</span></div>`).join("")}</div>` : ""}</div>`;
 }
 function srCalVals(r) {   // what the page shows for this night right now (typed, built or saved), else Track's current
   const ri = document.querySelector(`[data-srr="${r.k}"]`), mi = document.querySelector(`[data-srm="${r.k}"]`), v = srVal(r.k);
@@ -2444,8 +2459,8 @@ function srCalDraw() {
     cells += `<div class="scd ${st}${sel.has(k) ? " ssel" : ""}${hol ? " hol" : ""}" data-sck="${k}">
       <div class="sct"><span class="scn">${d}</span>${v.min ? `<span class="scm">${v.min}🌙</span>` : ""}</div>
       <div class="scp">${v.rate != null ? fmt(v.rate) : "—"}</div>
-      <div class="scb"><span class="sctag">${tag}</span>${g != null ? `<span class="scg ${Math.abs(g) <= 5 ? "g" : Math.abs(g) > 15 ? "r" : "y"}">${(g > 0 ? "+" : "") + Math.round(g)}%</span>` : ""}</div>
-      ${hol ? `<div class="sch">${escH(hol)}</div>` : r.c ? `<div class="sch">comps ${fmt(r.c.adr)}</div>` : ""}</div>`;
+      <div class="scb"><span class="sctag">${tag}</span></div>
+      ${hol ? `<div class="sch">${escH(hol)}</div>` : ""}</div>`;   // comp numbers live in the hover box (Brandon 2026-11-30)
   }
   // side panel: the nights picked
   const ks = [...sel].filter(k => by[k] && !by[k].v.booked).sort(), one = ks.length === 1 ? by[ks[0]] : null;
@@ -2457,11 +2472,13 @@ function srCalDraw() {
       <label>Our rate<input type="number" id="scRate" min="25" max="20000" step="1" placeholder="${rates.length ? "now " + (rates.length === ks.length && new Set(rates).size === 1 ? "$" + rates[0] : "avg $" + avg(rates)) : ""}"></label>
       <label>Min nights<input type="number" id="scMin" min="1" max="60" step="1" placeholder="${mins.length ? (new Set(mins).size === 1 ? "now " + mins[0] : "mixed") : ""}"></label>
       <button class="ovbtn dygo" id="scApply">Set on ${ks.length > 1 ? "these " + ks.length + " nights" : "this night"}</button>
-      <div class="scrow"><span>Price</span><button class="ovbtn" data-scm="p-">▼</button><button class="ovbtn" data-scm="p+">▲</button><span>Min</span><button class="ovbtn" data-scm="m-">▼</button><button class="ovbtn" data-scm="m+">▲</button></div>
+      <div class="scadj"><b>Raise or lower</b><div class="scrow"><input type="number" id="scAmt" min="1" step="1" value="${SR.calAmt ?? 5}"><select id="scUnit"><option value="$"${SR.calUnit === "%" ? "" : " selected"}>$</option><option value="%"${SR.calUnit === "%" ? " selected" : ""}>%</option></select>
+        <button class="ovbtn scdn" data-scadj="-1">▼ Lower</button><button class="ovbtn scup" data-scadj="1">▲ Raise</button></div>
+        <div class="scrow"><span>Min nights</span><button class="ovbtn" data-scm="m-">▼</button><button class="ovbtn" data-scm="m+">▲</button></div></div>
       <button class="ovbtn" id="scClear">Clear picks</button>
       <p class="small muted">Then <b>Save as suggested</b>, and <b>Send these dates to Track</b> when ready (buttons above).</p>`
     : `<div class="scsh"><b>Pick nights</b></div><p class="small muted">Tap a night, drag across nights, or Shift-tap to pick a range, then set a price or minimum stay for all of them. Booked nights can't be changed.</p>`;
-  const key = `<div class="sckey"><span class="sctagk sv">Suggested</span><span class="sctagk ed">Not saved</span><span class="sctagk tr">Track now</span><span class="sctagk bk">Booked</span><span>🌙 min nights</span><span><span class="scg g">±%</span> our guest price vs the comps' all-in</span></div>`;
+  const key = `<div class="sckey"><span class="sctagk sv">Suggested</span><span class="sctagk ed">Not saved</span><span class="sctagk tr">Track now</span><span class="sctagk bk">Booked</span><span>🌙 min nights</span><span>Hover a night for how its price was built and the comps</span></div>`;
   const more = mi === months.length - 1 && document.querySelector(".srmore [data-srmore]") ? `<button class="ovbtn" id="scMore">Load 60 more nights</button>` : "";
   box.innerHTML = `<div class="scwrap"><div class="scmain"><div class="schd"><button class="ovbtn" id="scPrev"${mi ? "" : " disabled"}>‹</button>
       <h3>${first.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h3><button class="ovbtn" id="scNext"${mi < months.length - 1 ? "" : " disabled"}>›</button>
@@ -2475,23 +2492,32 @@ function srCalDraw() {
   if ($("scMore")) $("scMore").onclick = () => document.querySelector(".srmore [data-srmore]")?.click();
   const paint = () => window.srBulkPaint ? window.srBulkPaint() : srCalDraw();
   const all = Object.keys(by).sort(), range = (a, b) => { const i = all.indexOf(a), j = all.indexOf(b); return all.slice(Math.min(i, j), Math.max(i, j) + 1).filter(k => !by[k].v.booked); };
-  let drag = null;
+  // drag to pick (Brandon 2026-11-30): only the outlines change while dragging; the full redraw waits for the mouse to come up
+  const look = () => box.querySelectorAll("[data-sck]").forEach(x => x.classList.toggle("ssel", sel.has(x.dataset.sck)));
   box.querySelectorAll("[data-sck]").forEach(c => {
-    c.onmousedown = e => { if (e.button !== 0) return; e.preventDefault(); const k = c.dataset.sck;
-      if (e.shiftKey && SR.selAnchor) range(SR.selAnchor, k).forEach(x => sel.add(x));
-      else if (e.ctrlKey || e.metaKey) { sel.has(k) ? sel.delete(k) : sel.add(k); SR.selAnchor = k; }
-      else { const was = sel.size === 1 && sel.has(k); sel.clear(); if (!was && !by[k].v.booked) sel.add(k); SR.selAnchor = k; drag = k; }
-      paint(); };
-    c.onmouseenter = () => { if (drag) { sel.clear(); range(drag, c.dataset.sck).forEach(x => sel.add(x)); paint(); return; } srCalTipShow(c); };
+    c.onmousedown = e => { if (e.button !== 0) return; e.preventDefault(); const k = c.dataset.sck; const t = $("scTip"); if (t) t.style.display = "none";
+      if (e.shiftKey && SR.selAnchor) { range(SR.selAnchor, k).forEach(x => sel.add(x)); return paint(); }
+      if (e.ctrlKey || e.metaKey) { sel.has(k) ? sel.delete(k) : sel.add(k); SR.selAnchor = k; return paint(); }
+      SR.calDrag = { start: k, was: sel.size === 1 && sel.has(k), moved: false }; sel.clear(); if (!by[k].v.booked) sel.add(k); SR.selAnchor = k; look(); };
+    c.onmouseenter = () => { const D = SR.calDrag; if (D) { if (c.dataset.sck !== D.start) D.moved = true; sel.clear(); range(D.start, c.dataset.sck).forEach(x => sel.add(x)); look(); return; } srCalTipShow(c); };
     c.onmouseleave = () => { const t = $("scTip"); if (t) t.style.display = "none"; };
   });
-  document.addEventListener("mouseup", () => { drag = null; }, { once: true });
+  if (!window.srCalUp) { window.srCalUp = true;
+    document.addEventListener("mouseup", () => { const D = SR.calDrag; if (!D) return; SR.calDrag = null;
+      if (D.was && !D.moved) SR.sel.clear();   // tap the only picked night again = unpick it
+      window.srBulkPaint ? window.srBulkPaint() : srCalDraw(); }); }
   const put = (attr, val) => { for (const k of ks) { const i = document.querySelector(`[${attr}="${k}"]`); if (!i) continue; i.value = val; i.classList.remove("pre"); i.onchange?.(); } };
   if ($("scApply")) $("scApply").onclick = () => { const r = $("scRate").value, m = $("scMin").value;
     if (r !== "") put("data-srr", Math.min(20000, Math.max(25, Math.round(+r))));
     if (m !== "") put("data-srm", Math.min(60, Math.max(1, Math.round(+m))));
     srCalDraw(); };
   box.querySelectorAll("[data-scm]").forEach(b => b.onclick = () => srBulkMove(b.dataset.scm));
+  box.querySelectorAll("[data-scadj]").forEach(b => b.onclick = () => {   // each picked night up/down by $ or % of its own price
+    const amt = Math.max(0, +($("scAmt").value || 0)), pct = $("scUnit").value === "%", d = +b.dataset.scadj; SR.calAmt = amt; SR.calUnit = pct ? "%" : "$";
+    if (!amt) return;
+    for (const k of ks) { const i = document.querySelector(`[data-srr="${k}"]`); if (!i) continue; const cur = i.value !== "" ? +i.value : srVal(k).rate; if (cur == null) continue;
+      i.value = Math.min(20000, Math.max(25, Math.round(pct ? cur * (1 + d * amt / 100) : cur + d * amt))); i.classList.remove("pre"); i.onchange?.(); }
+    srCalDraw(); });
   if ($("scClear")) $("scClear").onclick = () => srBulkMove("clear");
 }
 function srCalTipShow(c) {
