@@ -219,12 +219,13 @@ window.staffingView = async function(v){
   v.innerHTML = `<div class="page stf"><p class="muted">Loading…</p></div>`;
   const today = dkey(Date.now()), w = SS.week || wk(today);
   // 2026-11-29: one clock-in read for the week + who's in now (the week read has no end date, so it holds the last 30 h too); pending + time off run alongside
-  const [pp, cr, wr, pl, hw, pend, tor, sgr] = await Promise.all([sb.rpc("clock_people"), sb.from("hub_clock").select("*").gte("at", addK(w, -7) + "T00:00:00Z").order("at"),
+  const [pp, cr, wr, pl, hw, pend, tor, sgr, prs] = await Promise.all([sb.rpc("clock_people"), sb.from("hub_clock").select("*").gte("at", addK(w, -7) + "T00:00:00Z").order("at"),
     sb.from("hub_clock_weeks").select("*").order("approved_at", { ascending:false }), places().catch(() => []),
     sb.from("hub_work_check").select("user_id,day,tracked_h").gte("day", w).lte("day", addK(w, 6)),   // Hubstaff hours while both run (RLS: your team)
     sb.from("hub_clock").select("*").eq("status", "pending").order("at"),
     sb.from("hub_timeoff_requests").select("user_id,kind,day,end_day,hours,status").in("status", ["approved", "pending"]).lte("day", addK(w, 6)).gte("end_day", w).order("day"),
-    sb.rpc("sched_get", { p_from:w < addK(today, -1) ? w : addK(today, -1), p_to:addK(w, 6) > today ? addK(w, 6) : today })]);   // 2026-11-30: schedule read alongside (was after the rest)
+    sb.rpc("sched_get", { p_from:w < addK(today, -1) ? w : addK(today, -1), p_to:addK(w, 6) > today ? addK(w, 6) : today }),
+    Promise.resolve(sb.rpc("clock_peers_now")).catch(() => ({ data:[] }))]);   // Pyper Bugs #73 (Brandon 2026-11-30): coworkers you may see clocked in (status only)   // 2026-11-30: schedule read alongside (was after the rest)
   const since30 = new Date(Date.now() - 30 * 36e5).toISOString(), nr = { data:(cr.data || []).filter(x => x.status === "ok" && new Date(x.at).toISOString() >= since30) };   // right now, whatever week is shown
   const nowRows = nr.data || [], curW = w === wk(today), sg = (sgr && sgr.data) || { shifts:[], cov:[] };
   const scOf = u => { const fl = schedCheck(u, (cr.data || []).filter(x => x.user_id === u), sg, w, addK(w, 6));
@@ -238,7 +239,9 @@ window.staffingView = async function(v){
   const wkOk = (u, wk_) => weeks.find(x => x.user_id === u && x.week === wk_);
   const nav = `<div class="row" style="margin:0 0 10px"><button class="btn small" data-w="-7">← Week before</button><b>Week of ${dnm(w)}</b>
     ${w < wk(today) ? `<button class="btn small" data-w="7">Next week →</button> <button class="btn small" data-w="0">This week</button>` : ""}</div>`;
-  let h = `<div class="page stf wide"><h2 style="margin:0 0 10px">Staffing</h2>${team.length ? nowCard(ppl, nowRows, pl, sg) : ""}`;   // managers: who's in, first thing
+  const peers = (prs && prs.data) || [];
+  const peerCard = peers.length ? `<div class="card"><b style="font-size:16px">👥 Coworkers on the clock</b>${peers.map(p => `<div class="row" style="gap:10px;margin-top:8px"><span class="pill ${p.in_at ? "green" : ""}">${p.in_at ? "Clocked in" : "Not in"}</span><b>${esc(p.name)}</b><span class="muted sm">${p.in_at ? `since ${tm(p.in_at)}${dkey(p.in_at) !== today ? " " + dnm(dkey(p.in_at)) : ""}` : ""}${+p.today_h ? `${p.in_at ? " · " : ""}${hm(+p.today_h)} today` : ""}</span></div>`).join("")}</div>` : "";
+  let h = `<div class="page stf wide"><h2 style="margin:0 0 10px">Staffing</h2>${team.length ? nowCard(ppl, nowRows, pl, sg) : ""}${peerCard}`;   // managers: who's in, first thing
   if(meOn){
     const mine = all.filter(p => p.user_id === myId), s = shifts(mine), last = mine.filter(p => p.status === "ok").slice(-1)[0];
     const isIn = last && last.kind === "in";
