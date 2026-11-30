@@ -604,7 +604,7 @@ window.hxBanner = async function(force){
   if(force || Date.now() - HX.at > 5 * 60e3){ const r = await sb.rpc("hubstaff_exit_status"); HX = { at:Date.now(), j: r.error ? null : r.data }; }
   hxDraw();
 };
-const hxBoot = setInterval(() => { if(typeof ME !== "undefined" && ME && document.getElementById("view")){ clearInterval(hxBoot); hxBanner(true); setInterval(() => hxBanner(false), 60e3); window.addEventListener("hashchange", () => hxBanner(false)); } }, 1000);
+const hxBoot = setInterval(() => { if(typeof ME !== "undefined" && ME && document.getElementById("view")){ clearInterval(hxBoot); hxBanner(true); setInterval(() => hxBanner(false), 60e3); window.addEventListener("hashchange", () => hxBanner(false)); } }, 150);
 
 /* ---------- Close to 40 hours (Brandon 2026-10-29: "we dont want to pay overtime … the notice should go to the managers and the admin";
    2026-10-30: "people can see their own hours when they get to 38 - we will want to notify a manager if they havent already scheduled them
@@ -673,5 +673,5 @@ window.otBanner = async function(force){
     OT = { at:Date.now(), l: r.error ? null : r.data, me: s.error ? null : s.data }; }
   otDraw();
 };
-const otBoot = setInterval(() => { if(typeof ME !== "undefined" && ME && document.getElementById("view")){ clearInterval(otBoot); otBanner(true); setInterval(() => otBanner(false), 60e3); window.addEventListener("hashchange", () => otBanner(false)); } }, 1000);
+const otBoot = setInterval(() => { if(typeof ME !== "undefined" && ME && document.getElementById("view")){ clearInterval(otBoot); otBanner(true); setInterval(() => otBanner(false), 60e3); window.addEventListener("hashchange", () => otBanner(false)); } }, 150);
 })();
