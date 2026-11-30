@@ -2229,10 +2229,28 @@ function hoaPop(id){ var h=(D._hoas||[]).filter(function(x){ return String(x.id)
     (h.note?'<div class="tl"><span class="ql">Hub note</span><div style="white-space:pre-wrap">'+linkify(h.note)+'</div></div>':'')+
     (h.info?'<div class="lbl" style="margin-top:12px">Community information</div><div class="prose" style="white-space:pre-wrap">'+linkify(h.info)+'</div>':'')+
     (h.left_out?'<div class="hint" style="margin-top:8px">'+h.left_out+' code line'+(h.left_out>1?'s':'')+' left out — open the Asana task for those.</div>':'')+
-    (h.asana_url?'<div style="margin-top:12px"><a class="btn sm" href="'+esc(h.asana_url)+'" target="_blank" rel="noopener">Open in Asana ↗</a></div>':'');
+    (h.asana_url?'<div style="margin-top:12px"><a class="btn sm" href="'+esc(h.asana_url)+'" target="_blank" rel="noopener">Open in Asana ↗</a></div>':'')+
+    '<div class="lbl" style="margin-top:12px">Files</div><div id="hoafiles"><span class="hint">Loading…</span></div>';
   var hm=S.ui.home||"";
   openModal(h.name,'<style>.hoapop .ql{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-top:6px}</style><div class="hoapop">'+body+
-    (hm?'<div style="margin-top:12px"><button type="button" class="btn sm" data-act="hoafix">Wrong HOA for '+esc(hm)+'?</button></div>':'')+'</div>',null); }
+    (hm?'<div style="margin-top:12px"><button type="button" class="btn sm" data-act="hoafix">Wrong HOA for '+esc(hm)+'?</button></div>':'')+'</div>',null); hoaFiles(h.id); }
+/* Files on an HOA card (Kim #77, 2026-11-30, hub_hoa_files.sql): parking guides, rules, forms. Private bucket hoa-files, opened by a 5-minute link.
+   Everyone with Property Details opens them; the people who edit HOA cards (D._hoaEdit) add and take off (nothing deleted). */
+function hoaFiles(id){ var el=document.getElementById("hoafiles"); if(!el) return;
+  sb.from("hub_hoa_files").select("id,title,path,by_name,at").eq("hoa_id",id).eq("off",false).order("at").then(function(r){ el=document.getElementById("hoafiles"); if(!el) return;
+    var L=r.data||[], ed=!!D._hoaEdit;
+    el.innerHTML=(r.error?'<span class="hint">Could not load the files.</span>':(L.length?L.map(function(f){ return '<div class="tl" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a href="#" data-hoaf="'+esc(f.path)+'">📄 '+esc(f.title)+'</a><span class="hint" style="font-size:12px">'+esc(f.by_name||"")+(f.at?' · '+new Date(f.at).toLocaleDateString():'')+'</span>'+(ed?'<button type="button" class="btn sm" style="margin-left:auto" data-hoafoff="'+f.id+'" title="Take this file off the card (kept, not deleted)">✕</button>':'')+'</div>'; }).join(""):'<span class="hint">No files yet.</span>'))+
+      (ed?'<div style="margin-top:8px"><label class="btn sm" style="cursor:pointer">＋ Add a file<input type="file" id="hoafin" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx" style="display:none"></label> <span class="hint" id="hoafmsg"></span></div>':'');
+    el.onclick=function(e){ var a=e.target.closest("[data-hoaf]"), x=e.target.closest("[data-hoafoff]");
+      if(a){ e.preventDefault(); var w=window.open("about:blank","_blank"); sb.storage.from("hoa-files").createSignedUrl(a.dataset.hoaf,300).then(function(u){ if(u&&u.data){ if(w) w.location=u.data.signedUrl; else window.open(u.data.signedUrl,"_blank"); } else { if(w) w.close(); toast("Could not open the file."); } }); }
+      if(x){ (window.mmConfirm?mmConfirm("Take this file off the HOA card? It is kept, not deleted."):Promise.resolve(true)).then(function(ok){ if(!ok) return; sb.rpc("hub_hoa_file_off",{p_id:+x.dataset.hoafoff}).then(function(r){ if(r.error) toast("Not changed: "+r.error.message); hoaFiles(id); }); }); } };
+    var fin=document.getElementById("hoafin"); if(fin) fin.onchange=function(){ var f=fin.files&&fin.files[0]; if(!f) return; var msg=document.getElementById("hoafmsg");
+      if(f.size>25*1048576){ msg.textContent="That file is over 25 MB."; return; } msg.textContent="Uploading…";
+      sb.auth.getUser().then(function(u){ var uid=u&&u.data&&u.data.user&&u.data.user.id; if(!uid) throw new Error("Sign in again first.");
+        var nm=f.name.replace(/[^A-Za-z0-9._-]+/g,"-").slice(-80), path=id+"/"+uid+"/"+Date.now()+"-"+nm, mime=f.type||"application/octet-stream";
+        return sb.storage.from("hoa-files").upload(path,f,{contentType:mime,upsert:false}).then(function(r){ if(r.error) throw r.error;
+          return sb.from("hub_hoa_files").insert({hoa_id:id,title:f.name.replace(/\.[^.]+$/,"").slice(0,200)||"File",path:path,size:f.size,mime:mime}); }).then(function(r){ if(r&&r.error) throw r.error; hoaFiles(id); }); })
+      .catch(function(err){ if(msg) msg.textContent="Not saved: "+(err&&err.message||err); }); }; }); }
 function norm2(s){ return String(s||"").toLowerCase().replace(/\b(management|properties|property|llc|inc|hoa|the)\b/g,"").replace(/[^a-z0-9]/g,""); }
 function hoaView(){ hoaLoad(); var u=S.ui, q=(u.hq||"").trim().toLowerCase(), st=u.hoast||"";
   if(!D._hoas) return '<div class="empty">Loading HOAs…</div>';
