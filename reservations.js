@@ -1326,7 +1326,7 @@ async function arrivalsView(v){
       <button class="btn small" data-adday="${shift((B && B.today) || day, 1)}">Tomorrow</button>
       <button class="btn small" data-adday="${shift(day, 1)}">Day after ›</button>
       <input type="date" id="adpick" value="${esc(day)}" style="max-width:170px"></div>
-    <p class="muted" style="margin:0 0 10px"><b>${esc(fd(day))}</b> · ${arr.length} arriving · ${dep.length} leaving · ${inH.length} staying through. From Track reservations (cancelled left out). Tap one for its check list.</p>
+    <p class="muted" style="margin:0 0 10px"><b>${esc(fd(day))}</b> · ${arr.length} arriving · ${dep.length} leaving · ${inH.length} staying through. From Track reservations (cancelled stays and long-term leases left out). Tap one for its check list.</p>
     <div class="adcols"><div><h3 style="margin:8px 0">🛬 Arriving (${arr.length})</h3>${sort(arr).map(s => row(s, "a")).join("") || `<p class="muted">No check-ins.</p>`}
       ${arr.length ? `<p class="muted" style="font-size:12px">✓ Checked in shows when the guest's own Moose Locks code opens a door. Homes still on Brivo don't report it here${lockHomes ? ", so no tag doesn't mean they haven't arrived" : ""}.</p>` : ""}</div>
       <div><h3 style="margin:8px 0">🛫 Leaving (${dep.length})</h3>${sort(dep).map(s => row(s, "d")).join("") || `<p class="muted">No check-outs.</p>`}</div></div></div>`;
