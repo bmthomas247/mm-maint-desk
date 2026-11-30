@@ -662,5 +662,5 @@ window.callsBanner = async function(force){
   bannerDraw();
 };
 // starts by itself once the hub is signed in; re-checks every 5 minutes and redraws if the page shell was rebuilt
-const boot = setInterval(() => { if(typeof ME !== "undefined" && ME && document.getElementById("view")){ clearInterval(boot); callsBanner(true); setInterval(() => callsBanner(false), 60e3); window.addEventListener("hashchange", () => callsBanner(false)); } }, 1000);
+const boot = setInterval(() => { if(typeof ME !== "undefined" && ME && document.getElementById("view")){ clearInterval(boot); callsBanner(true); setInterval(() => callsBanner(false), 60e3); window.addEventListener("hashchange", () => callsBanner(false)); } }, 150);
 })();
