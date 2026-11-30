@@ -1105,8 +1105,8 @@ function quick(k, at, el){
     T(k).sel = Dd.value; afterSave(k, "e" + r.data); };
   T0.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); save(); } };
   $q("#qa_go").onclick = save;
-  $q("#qa_more").onclick = () => { const x = qparse(T0.value, Dd.value); popClose();
-    editor(k, null, { kind:"event", cal:calNow(), busy:busyQ(), day:Dd.value, start:S.value || "", end:S.value ? E.value : "", title:(x.title || T0.value).trim(), link:x.link }); };
+  $q("#qa_more").onclick = () => { const x = qparse(T0.value, Dd.value), c0 = calNow(), b0 = busyQ(); popClose();
+    editor(k, null, { kind:"event", cal:c0, busy:b0, day:Dd.value, start:S.value || "", end:S.value ? E.value : "", title:(x.title || T0.value).trim(), link:x.link }); };
 }
 function afterSave(k){ invalidate(); refresh(k, { force:true, quiet:true }); }
 
