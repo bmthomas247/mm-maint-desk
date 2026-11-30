@@ -1667,6 +1667,28 @@ function mCoAdd(place){ openModal("Add a code",'<div class="note">Codes live her
       return window.MM_SB.rpc("office_code_add",{p_label:l,p_code:c,p_place:place||"office"}).then(function(r){ if(r.error){ toast((r.error.message||"Couldn't save").replace(/^.*?:\s*/,"")); throw r.error; } D._ocodes=null; D._ocAsk=0; coCodes(); toast("Saved to Codes"); closeModal(); }); },"Save"); }
 /* a line like "Garage side door code: 41507#" typed into a Moose Office note -> {label, code}; anything else stays a note */
 var CO_CODE_RX=/^\s*(.{2,60}?)\s*(?:code|combo|combination|passcode|pin)\s*(?:is|#)?\s*[:=\-]?\s*([0-9][0-9#*]{2,}[0-9#*\s]*)\s*$/i;
+/* Moose Office "More office info" cards (Brandon 2026-11-30): anyone on staff adds; writer, managers, admins change. hub_office_info.sql */
+function coInfo(){ if(D._oinfo || D._oiAsk) return D._oinfo||null; D._oiAsk=1; var sb=window.MM_SB; if(!sb) return null;
+  sb.rpc("office_info_list").then(function(r){ D._oinfo=(r&&!r.error&&r.data)||[]; D._oiAsk=0; schedule(); }); return null; }
+function coInfoHtml(){ var L=coInfo();
+  var add='<button class="btn sm ghost" data-oiadd="1" style="margin-left:auto">+ Add info</button>';
+  var body=L===null?'<div class="note">Loading…</div>':(!L.length?'<div class="note">Nothing added yet. Tap “+ Add info” to add something everyone on staff should know about the office or Moose.</div>':
+    '<div class="oigrid">'+L.map(function(x){ var d=String(x.edited_at||x.at||"").slice(0,10);
+      return '<div class="oicard"><div class="oihd"><b>'+esc(x.title)+'</b>'+(x.can_edit?'<span class="oibtn"><button class="btn sm ghost" data-oied="'+x.id+'">✎ Edit</button><button class="btn sm ghost" data-oioff="'+x.id+'">Take off</button></span>':'')+'</div>'+
+        (x.body?'<div class="oibody">'+linkify(x.body).replace(/\n/g,"<br>")+'</div>':'')+
+        '<div class="hint">'+esc(x.edited_by?("Changed by "+x.edited_by):("Added by "+(x.by_name||"")))+(d?' · '+esc(d):'')+'</div></div>'; }).join("")+'</div>');
+  return '<style>.oigrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:6px}.oicard{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface-2)}.oihd{display:flex;align-items:flex-start;gap:8px}.oihd b{font-size:14.5px;flex:1}.oibtn{display:flex;gap:4px;flex:none}.oibody{font-size:13.5px;line-height:1.45;margin:6px 0 4px;overflow-wrap:anywhere}</style>'+
+    '<section class="cooffice" style="margin-top:12px"><div class="cooh"><i>📝</i><div><b>More office info</b><small>Anything else people should know. Anyone on staff can add; codes go in 🔒 Codes.</small></div>'+add+'</div>'+body+'</section>'; }
+function mCoInfo(id){ var x=id?(D._oinfo||[]).filter(function(r){ return String(r.id)===String(id); })[0]:null;
+  openModal(x?"Change info":"Add office info",'<div class="hint" style="margin-bottom:8px">Everyone on staff reads this, field crew too. Don’t put codes or passwords here: they go in 🔒 Codes on the office box.</div><div class="fields">'+fld("oi_t","Title (e.g. Snow removal, Mail pickup, Office supplies)",x?x.title:"")+area("oi_b","What people should know",x?x.body:"","Who, when, where, phone numbers, links…")+'</div>',
+    function(){ var t=fv("oi_t").trim(), b=fv("oi_b").trim(); if(!t){ toast("Give it a title first."); return Promise.reject(); }
+      return window.MM_SB.rpc("office_info_save",{p_id:x?x.id:null,p_title:t,p_body:b}).then(function(r){ if(r.error){ toast((r.error.message||"Couldn't save").replace(/^.*?:\s*/,"")); throw r.error; } D._oinfo=null; D._oiAsk=0; coInfo(); toast("Saved"); closeModal(); }); },"Save"); }
+document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.target.closest("[data-oiadd],[data-oied],[data-oioff]"); if(!b) return; ev.preventDefault(); var d=b.dataset;
+  if(d.oiadd) return mCoInfo(null);
+  if(d.oied) return mCoInfo(d.oied);
+  if(d.oioff){ var x=(D._oinfo||[]).filter(function(r){ return String(r.id)===String(d.oioff); })[0]; if(!x) return;
+    var go=function(why){ if(why===null) return; window.MM_SB.rpc("office_info_off",{p_id:x.id,p_why:why||""}).then(function(r){ if(r.error) return toast((r.error.message||"Couldn't").replace(/^.*?:\s*/,"")); D._oinfo=null; D._oiAsk=0; coInfo(); toast("Taken off"); }); };
+    return window.mmAsk?window.mmAsk('Take “'+x.title+'” off the page? It’s kept in the history. Why (optional)?',{title:"Take it off"}).then(go):go(prompt("Why (optional)?")); } });
 function coCodeLines(txt){ var found=[], keep=[]; String(txt||"").split("\n").forEach(function(l){ var m=CO_CODE_RX.exec(l); if(m){ found.push({label:m[1].replace(/[:\-\s]+$/,"").replace(/^./,function(x){ return x.toUpperCase(); }),code:m[2].trim()}); } else keep.push(l); }); return {found:found,text:keep.join("\n").trim()}; }
 function coCodeAdmin(){ return coCodes().some(function(c){ return c.teams; }); }
 function coCode(key,label){ var c=coCodes().filter(function(x){ return x.key===key; })[0]; if(!c) return "";
@@ -1889,7 +1911,7 @@ function companyDetail(code){ var allc=(D.byProp[code]||[]), pe=coEdits(), t=tod
   h+='<div class="cotiles">'+T.map(function(t){ var o=t[0]===op2;
       return '<button class="cotile" data-cotile="'+t[0]+'" aria-pressed="'+o+'"><div class="cti"><i>'+t[1]+'</i><div><b>'+esc(t[2])+'</b><small>'+esc(t[3])+'</small></div></div>'+
         t[4].filter(Boolean).map(function(l,i){ return l.charAt(0)==="<"?l:'<div class="ctl'+(i?' m':'')+'">'+esc(l)+'</div>'; }).join("")+'<span class="ctgo">'+(o?'Close \u25b4':'Open \u25be')+'</span></button>'; }).join("")+'</div>'+
-    (cur?'<section class="copanel" id="copanel"><div class="cophd"><span style="font-size:20px">'+cur[1]+'</span><b>'+esc(cur[2])+'</b><button class="btn sm ghost" data-cotile="'+cur[0]+'">\u2715 Close</button></div>'+cur[5]+'</section>':'');
+    (cur?'<section class="copanel" id="copanel"><div class="cophd"><span style="font-size:20px">'+cur[1]+'</span><b>'+esc(cur[2])+'</b><button class="btn sm ghost" data-cotile="'+cur[0]+'">\u2715 Close</button></div>'+cur[5]+'</section>':'')+coInfoHtml();
   return h+'</div>'; }
 function mCo(sec){ var pe=coEdits();
   if(sec==="titles"){ var st=D._staff||[], ti=pe.co_titles||{}, hd=pe.co_handles||{}, ex=pe.co_ext||{};
