@@ -2145,6 +2145,7 @@ async function loadBirthdays(){
 async function gpsAfterPunch(kind){
   try{
     const ua = navigator.userAgent, isAnd = /Android/.test(ua), isIos = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if(MT_WIN) return mtAfterPunch(kind);
     if(!isAnd && !isIos) return;
     const f = (await sb.rpc("field_gps_me")).data;
     if(!f || !f.on_list || !(f.devices || []).some(d => d.user_id === f.me && !d.off && !d.test)) return;
@@ -2163,6 +2164,19 @@ async function gpsAfterPunch(kind){
   }catch(e){}
 }
 window.gpsAfterPunch = gpsAfterPunch;
+// 2026-11-30 (Brandon: Moose Time should start/stop recording "the same time as someone clicking clock in or out"):
+// a clock in/out on the hub from a Windows computer tells Moose Time at once. Running = moosetime://check (1.3.2+ asks the hub
+// right away; older copies notice within a minute). Not running = start it signed in (mtStart). Not installed = a note to install it.
+async function mtAfterPunch(kind){
+  try{
+    const m = (await sb.rpc("work_app_mine")).data;
+    if(!m || !(m.needs || m.seen_at)) return;
+    if(mtRunning(m)){ location.href = "moosetime://check"; return; }
+    if(kind !== "in") return;
+    if(m.seen_at || m.last_slot){ const ok = await mtStart(true); mtSay(ok ? "Clocked in. Starting Moose Time… (if the browser asks \"Open Moose Time?\", tick Always allow and click Open)" : "Clocked in, but Moose Time didn't start. Click the M by the clock, or Start it on Settings ▸ My apps.", !ok); return; }
+    mtSay("Clocked in. Moose Time isn't on this computer yet: download it from Settings ▸ My apps so your time is recorded.", 1);
+  }catch(e){}
+}
 // 2026-11-06 (Brandon): "a clock in button on the home hub page ... quick and easy". Same clock_punch as Staffing ▸ Clock In / Clock Out.
 // Shows only for people on the hub time clock (clock_people is_me). One location pin per tap, like the Staffing page.
 async function homeClock(el){
