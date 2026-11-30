@@ -817,7 +817,7 @@ async function queue(v){
       <div class="grow"><h1>Moose Check lists</h1><div class="sub" id="rq_sub"></div></div>
       <div class="rhbtns"><div class="rsync" title="Steps tick themselves as these update">${RI.sync}<div><b>Data sync</b><small>Track reservations ${esc(when(B.updated))}${B.ahUpdated ? ` · Autohost ${esc(when(B.ahUpdated))}` : ""}${B.bwUpdated ? ` · Breezeway ${esc(when(B.bwUpdated))}` : ""}</small></div></div>
       <button class="deskbtn" id="rq_new" type="button" style="cursor:pointer;font-family:inherit" title="Open the check list for a Track reservation, even one booked a minute ago">${RSV('<path d="M12 5v14M5 12h14"/>')}<span>Start a check list</span></button>
-      <a class="deskbtn" href="#/reservations/returning" title="Guests who have stayed with us before, and a guest look-up by name">${RSV('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>')}<span>Returning guests</span></a><a class="deskbtn" href="#/reservations/held">${RI.held}<span>Held up report</span></a><a class="deskbtn" href="#/reservations/returning" title="Look up a caller's past stays, and see guests coming back">${RI.held}<span>🔁 Returning guests</span></a><a class="deskbtn" href="#/reservations/asana" title="Work done in Asana that the hub check list doesn't show yet">${RI.held}<span>Asana check</span></a></div></div>
+      <a class="deskbtn" href="#/reservations/returning" title="Guests who have stayed with us before, and a guest look-up by name">${RSV('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>')}<span>Returning guests</span></a><a class="deskbtn" href="#/reservations/held">${RI.held}<span>Held up report</span></a><a class="deskbtn" href="#/reservations/arrivals" title="Today's check-ins and check-outs, or pick a day">${RSV('<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M10 21v-5h4v5"/>')}<span>Arrivals &amp; departures</span></a><a class="deskbtn" href="#/reservations/asana" title="Work done in Asana that the hub check list doesn't show yet">${RI.held}<span>Asana check</span></a></div></div>
     ${B.canMgr && (B.asks || []).some(a => a.status === "open") ? `<div class="card" style="border-color:var(--amber)"><b>🙋 Waiting on a manager</b> <span class="muted">· reply in Slack or open the check list</span>
       ${B.asks.filter(a => a.status === "open").map(a => { const st = B.stays.find(x => x.res === a.res) || {};
         return `<div style="padding:5px 0;border-top:1px solid var(--line)"><a href="#/reservations/${encodeURIComponent(a.res)}"><b>${esc(st.unit || "#" + a.res)} · ${esc(st.guest || "")}</b></a> — ${esc(a.by_name || "")}: “${esc(a.note)}” <span class="muted">${esc(when(a.at))}</span></div>`; }).join("")}</div>` : ""}
@@ -1291,6 +1291,48 @@ function gvCard(g){ const S = (g.stays_j || []).slice().sort((a, b) => String(b[
       ${S.map(x => `<tr${x[6] ? ' style="opacity:.55"' : ""}><td>${esc(dayY(x[0]))}</td><td>${esc(x[2] || "")}</td><td align="center">${x[1] ?? ""}</td><td>${esc(CHN[x[3]] || x[3] || "")}${x[6] ? " · cancelled" : ""}</td>
         <td><a href="https://moosemanagement.trackhs.com/pms/reservations/view/${encodeURIComponent(x[5])}/" target="_blank" rel="noopener">${esc(x[5])} ↗</a></td></tr>`).join("")}</table>` : ""}
   </div>`; }
+/* ---------- Arrivals & departures (Kim #76, 2026-11-30; like Track's check-in report): one day's check-ins + check-outs from the check list board
+   (Track reservations; cancelled left out). "✓ Checked in" = the guest's own Moose Locks code opened a door (lock_events unlock_code, who_kind stay),
+   so only homes on Moose Locks show it (Brivo homes don't report here). Tap a row = its check list. */
+const AD = { day:null };
+async function arrivalsView(v){
+  if(!B) { try { await load(); } catch(e){} }
+  const day = AD.day || (B && B.today) || new Date().toLocaleDateString("en-CA");
+  const all = ((B && B.stays) || []).filter(s => s.status !== "Cancelled");
+  const arr = all.filter(s => s.arrive === day), dep = all.filter(s => s.depart === day), inH = all.filter(s => s.arrive < day && s.depart > day);
+  let used = {};
+  try { const ids = [...new Set(arr.map(s => String(s.res)))]; if(ids.length){
+      const ev = await sb.from("lock_events").select("who_id,at").eq("kind", "unlock_code").eq("who_kind", "stay").in("who_id", ids).gte("at", day + "T00:00:00-07:00").order("at");
+      (ev.data || []).forEach(e => { if(!used[e.who_id]) used[e.who_id] = e.at; }); } } catch(e){}
+  const tm = t => new Date(t).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
+  const fd = d => new Date(d + "T12:00:00").toLocaleDateString([], { weekday:"long", month:"long", day:"numeric" });
+  const shift = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
+  const ppl = s => { const o = s.occ || {}; return [o.adults ? o.adults + " adult" + (o.adults === 1 ? "" : "s") : "", o.children ? o.children + " kid" + (o.children === 1 ? "" : "s") : "", o.pets ? o.pets + " pet" + (o.pets === 1 ? "" : "s") : ""].filter(Boolean).join(", "); };
+  const left = s => (s.steps || []).filter(t => !t.opt && !t.done).length;
+  const row = (s, kind) => `<a class="adrow" href="#/reservations/${encodeURIComponent(s.res)}">
+      <div class="adh"><b>${esc(s.unit || "")}</b><span class="kpill k-${kindOf(s)}">${esc(KIND[kindOf(s)] || "")}</span>
+        ${kind === "a" ? (used[String(s.res)] ? `<span class="pill green" title="The guest's own code opened a door">✓ Checked in ${tm(used[String(s.res)])}</span>` : "") : ""}</div>
+      <div>${esc(s.guest || "Guest")} <span class="muted">· ${esc(String(s.res))}</span></div>
+      <div class="muted" style="font-size:12.5px">${kind === "a" ? `${s.nights || "?"} night${s.nights === 1 ? "" : "s"} · leaves ${esc(new Date(s.depart + "T12:00:00").toLocaleDateString([], { month:"short", day:"numeric" }))}` : `arrived ${esc(new Date(s.arrive + "T12:00:00").toLocaleDateString([], { month:"short", day:"numeric" }))}`}${ppl(s) ? " · " + esc(ppl(s)) : ""}${s.chan !== "owner" && left(s) ? ` · <span style="color:var(--amber,#b45309)">${left(s)} check list step${left(s) === 1 ? "" : "s"} left</span>` : ""}</div></a>`;
+  const lockHomes = arr.length && Object.keys(used).length < arr.length;
+  const sort = L => L.slice().sort((p, q) => String(p.unit || "").localeCompare(String(q.unit || ""), undefined, { numeric:true }));
+  v.innerHTML = `<style>.adrow{display:block;padding:10px 12px;border:1px solid var(--line,#e5e7eb);border-radius:12px;margin:8px 0;color:inherit;text-decoration:none;background:var(--card,#fff)}
+    .adrow:hover{border-color:var(--green,#2f6b3a)} .adh{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .adcols{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:760px){.adcols{grid-template-columns:1fr}}</style>
+    <div class="page rlk" style="max-width:1200px"><p><a href="#/reservations">← Check lists</a></p>
+    <h2 style="margin:4px 0">Arrivals &amp; departures</h2>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 4px">
+      <button class="btn small" data-adday="${shift(day, -1)}">‹ Day before</button>
+      <button class="btn small ${day === (B && B.today) ? "primary" : ""}" data-adday="${(B && B.today) || ""}">Today</button>
+      <button class="btn small" data-adday="${shift((B && B.today) || day, 1)}">Tomorrow</button>
+      <button class="btn small" data-adday="${shift(day, 1)}">Day after ›</button>
+      <input type="date" id="adpick" value="${esc(day)}" style="max-width:170px"></div>
+    <p class="muted" style="margin:0 0 10px"><b>${esc(fd(day))}</b> · ${arr.length} arriving · ${dep.length} leaving · ${inH.length} staying through. From Track reservations (cancelled left out). Tap one for its check list.</p>
+    <div class="adcols"><div><h3 style="margin:8px 0">🛬 Arriving (${arr.length})</h3>${sort(arr).map(s => row(s, "a")).join("") || `<p class="muted">No check-ins.</p>`}
+      ${arr.length ? `<p class="muted" style="font-size:12px">✓ Checked in shows when the guest's own Moose Locks code opens a door. Homes still on Brivo don't report it here${lockHomes ? ", so no tag doesn't mean they haven't arrived" : ""}.</p>` : ""}</div>
+      <div><h3 style="margin:8px 0">🛫 Leaving (${dep.length})</h3>${sort(dep).map(s => row(s, "d")).join("") || `<p class="muted">No check-outs.</p>`}</div></div></div>`;
+  v.querySelectorAll("[data-adday]").forEach(b => b.onclick = () => { if(!b.dataset.adday) return; AD.day = b.dataset.adday; arrivalsView(v); });
+  const pk = v.querySelector("#adpick"); if(pk) pk.onchange = () => { if(pk.value){ AD.day = pk.value; arrivalsView(v); } };
+}
 async function guestsView(v){
   if(!B) { try { await load(); } catch(e){} }
   const lst = await sb.rpc("guest_returning", { p_days: GV.days });
@@ -1501,7 +1543,7 @@ document.addEventListener("keydown", e => { if(e.key !== "Escape" || !document.g
 window.resCheckView = async function(v){ css(); const a = hashArg();
   if(a === "asana") return asanaCheck(v);
   if(a === "returning") return guestsView(v);
-  if(a === "returning") return returningView(v);
+  if(a === "arrivals") return arrivalsView(v);
   if(a && a !== "held") return popOpen(v, a);
   const kind = a === "held" ? "held" : "queue";
   const back = underOk(v) && UNDER.kind === kind ? UNDER.keep || scrollKeep(v) : null;
