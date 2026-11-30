@@ -458,11 +458,11 @@ main.v-pulse>#ov,main.v-hotels>#ov,main.v-rater>#ov,main.v-reports>#ov,main.v-be
 .scg{font-size:10px;font-weight:800;border-radius:999px;padding:1px 6px}.scg.g{background:#dff3e3;color:#1e7a35}.scg.y{background:#fff0c2;color:#8a6100}.scg.r{background:#fde2df;color:#b3261e}
 .scside{border:1px solid #e3e8de;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:9px;align-self:start;position:sticky;top:10px;background:#fbfcfa}
 .scside label{display:flex;flex-direction:column;font-size:12px;font-weight:700;gap:3px}.scside input{padding:8px;border:1px solid #d7ddd2;border-radius:9px;font-size:15px}
-.scrow{display:flex;gap:5px;align-items:center;font-size:12px;flex-wrap:wrap}.scadj{border-top:1px solid #e3e8de;padding-top:9px;display:flex;flex-direction:column;gap:7px}.scadj input{width:70px;padding:7px;font-size:14px}.scadj select{padding:7px;border:1px solid #d7ddd2;border-radius:9px}.scup{background:#e7f4e9!important;color:#1e7a35!important;font-weight:700}.scdn{background:#fde8e6!important;color:#b3261e!important;font-weight:700}.scinfo{font-size:12.5px;display:flex;flex-direction:column;gap:2px;color:#445}
+.scrow{display:flex;gap:5px;align-items:center;font-size:12px;flex-wrap:wrap}.scadj{border-top:1px solid #e3e8de;padding-top:9px;display:flex;flex-direction:column;gap:7px}.scrow2{display:grid;grid-template-columns:1fr 1fr;gap:6px}.scrow2 .ovbtn{justify-content:center;text-align:center}body:has(#srCalView) #srBulkBar{display:none!important}.scadj input{width:70px;padding:7px;font-size:14px}.scadj select{padding:7px;border:1px solid #d7ddd2;border-radius:9px}.scup{background:#e7f4e9!important;color:#1e7a35!important;font-weight:700}.scdn{background:#fde8e6!important;color:#b3261e!important;font-weight:700}.scinfo{font-size:12.5px;display:flex;flex-direction:column;gap:2px;color:#445}
 #scTip{position:fixed;z-index:9999;width:340px;background:#fff;border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.22);overflow:hidden;display:none;pointer-events:none;font-size:13.5px}
 .stth{background:#2f3337;color:#fff;padding:14px 18px}.stty{font-size:12px;opacity:.8}.stt1{display:flex;justify-content:space-between;font-size:17px;margin-top:2px}.stt2{font-size:13px;margin-top:4px;opacity:.95}
 .sttb{padding:12px 18px}.sttr{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.sttr span:first-child{color:#444}.sttr.tot{border-top:1px solid #e5e5e5;margin-top:6px;padding-top:8px;font-weight:800}.sttr.tot2{font-weight:700;padding:1px 0}.sttr.stcmp{color:#8a6100}.sttr.stcmp span{color:#8a6100}
-.sttr .up{color:#1e7a35}.sttr .dn{color:#b3261e}.sttn{color:#666;font-size:12.5px}.sttc{border-top:1px dashed #ddd;margin-top:8px;padding-top:6px;font-size:12.5px}.sttk{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#888;margin-bottom:2px}
+.sttr .up{color:#1e7a35}.sttr .dn{color:#b3261e}.sttn{color:#666;font-size:12.5px}.stbeat{margin:6px 0 2px;padding:7px 10px;border-radius:9px;font-weight:800}.stbeat div{font-weight:400;font-size:12px;opacity:.85}.stbeat.up{background:#e3f4e6;color:#1e7a35}.stbeat.dn{background:#fde7e4;color:#b3261e}.scbt{font-size:10px;font-weight:800;border-radius:999px;padding:1px 6px}.scbt.up{background:#c8ecd0;color:#145c27}.scbt.dn{background:#ffd9d3;color:#a3231a}.sttc{border-top:1px dashed #ddd;margin-top:8px;padding-top:6px;font-size:12.5px}.sttk{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#888;margin-bottom:2px}
 </style>
 </head>
 <body>
@@ -2408,6 +2408,8 @@ function srCalShort(s) {
   s = s.charAt(0).toUpperCase() + s.slice(1);
   return s.length > 38 ? s.slice(0, 36).trim() + "…" : s;
 }
+// booked night vs the comps: our booked rent a night against the comps' daily rate (both before cleaning, fees and tax)
+function srCalBeat(r, v) { if (!v.booked || v.rate == null || !(r.c && +r.c.adr)) return null; const c = +r.c.adr; return { c, g: (v.rate / c - 1) * 100 }; }
 function srCalTip(k) {
   const r = (SR.calR || []).find(x => x.k === k); if (!r) return "";
   const v = srCalVals(r), b = SR.bdown?.[k], d = new Date(k + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
@@ -2416,7 +2418,10 @@ function srCalTip(k) {
   const hol = typeof holOf === "function" ? [...new Set(holOf(k))].join(" · ") : "";
   const ca = SR.compAll?.[k]?.v, mid = v.rate != null && !v.booked ? srGuestMid(v.rate) : null;
   let body = "";
-  if (v.booked) body = `<div class="sttr"><span>${escH(srBkLbl(v.booked))}</span><b>${v.rate != null ? fmt(v.rate) : "—"}/night</b></div><div class="sttn">${escH(v.booked.a)} to ${escH(v.booked.z)}${v.booked.res > 0 ? " · res " + escH(v.booked.res) : ""}. Booked nights can't be changed.</div>`;
+  if (v.booked) { const bt = srCalBeat(r, v);
+    body = `<div class="sttr"><span>${escH(srBkLbl(v.booked))}</span><b>${v.rate != null ? fmt(v.rate) : "—"}/night</b></div>` +
+      (bt ? `<div class="stbeat ${bt.g >= 0 ? "up" : "dn"}">${bt.g >= 0 ? "✓ Beat the comps by" : "✗ Under the comps by"} ${Math.abs(Math.round(bt.g))}%<div>our rent ${fmt(v.rate)} vs the comps' daily rate ${fmt(bt.c)} that night</div></div>` : "") +
+      `<div class="sttn">${escH(v.booked.a)} to ${escH(v.booked.z)}${v.booked.res > 0 ? " · res " + escH(v.booked.res) : ""}. Booked nights can't be changed.</div>`; }
   else if (useB) { const st = srEqSteps(b);
     body = st.map((x, i) => { const g = SR_EQG.find(z => z[0] === x.g); const lbl = x.g === "final" ? "Rounded" : srCalShort(x.s || (g ? g[1] : x.g));
       const amt = i === 0 ? fmt(x.v) : x.d != null && Math.abs(x.d) >= .5 ? `<span class="${x.d >= 0 ? "up" : "dn"}">${(x.d >= 0 ? "+" : "−") + "$" + Math.abs(Math.round(x.d))}</span>` : "";
@@ -2428,14 +2433,13 @@ function srCalTip(k) {
     body += `<div class="sttr tot"><span>Our rent rate</span><b>${fmt(v.rate)}</b></div>` +
       (ab != null ? `<div class="sttr tot2"><span>Total a night · Airbnb</span><b>${fmt(ab)}</b></div>` : "") +
       (st != null ? `<div class="sttr tot2"><span>Total a night · our site</span><b>${fmt(st)}</b></div>` : "") +
-      (ca ? `<div class="sttr tot2 stcmp"><span>Comps' average total a night</span><b>${fmt(ca)}</b></div>` : "") +
       (ab != null || st != null ? `<div class="sttn">Total = rent + cleaning over ${typeof SR_STAY !== "undefined" ? SR_STAY : 3} nights + fees + tax</div>` : ""); }
-  const ctx = [r.s ? ["Engine", fmt(r.s.price) + (r.s.min ? " · " + r.s.min + "n" : "")] : null, r.c ? ["Comps' daily rate", fmt(r.c.adr) + " · " + r.c.n + " open"] : null,
-    ca ? ["Comps' average all-in a night", fmt(ca) + (SR.compAll?.[k]?.n ? " · " + SR.compAll[k].n + " comps" : "")] : null, mid != null && ca ? ["Our guest price vs comps", ((mid / ca - 1) * 100 > 0 ? "+" : "") + Math.round((mid / ca - 1) * 100) + "%"] : null,
-    r.b ? [srGrpName(), fmt(r.b)] : null].filter(Boolean);
+  const ctx = [ca ? ["Comps' average total a night", fmt(ca) + (SR.compAll?.[k]?.n ? " · " + SR.compAll[k].n + " comps" : "")] : null, r.c ? ["Comps' daily rate", fmt(r.c.adr) + " · " + r.c.n + " open"] : null,
+    mid != null && ca ? ["Our guest price vs comps", ((mid / ca - 1) * 100 > 0 ? "+" : "") + Math.round((mid / ca - 1) * 100) + "%"] : null,
+    r.s ? ["Engine", fmt(r.s.price) + (r.s.min ? " · " + r.s.min + "n" : "")] : null, r.b ? [srGrpName(), fmt(r.b)] : null].filter(Boolean);
   return `<div class="stth"><div class="stty">${k < iso(new Date()) ? "Past" : "This year"}${hol ? " · " + escH(hol) : ""}</div><div class="stt1"><b>${escH(d)}</b><b>${v.rate != null ? fmt(v.rate) : "—"}</b></div>
       ${v.min ? `<div class="stt2">🌙 ${v.min} night${v.min > 1 ? "s" : ""}${minWhy ? " (" + escH(minWhy.replace(/^min(imum)? stay \d+\s*/i, "").replace(/^[(]|[)]$/g, "")) + ")" : ""}</div>` : ""}</div>
-    <div class="sttb">${body}${ctx.length ? `<div class="sttc"><div class="sttk">Comps & our homes</div>${ctx.map(([a, z]) => `<div class="sttr"><span>${escH(a)}</span><span>${escH(z)}</span></div>`).join("")}</div>` : ""}</div>`;
+    <div class="sttb">${body}${ctx.length ? `<div class="sttc"><div class="sttk">Comps</div>${ctx.map(([a, z]) => `<div class="sttr"><span>${escH(a)}</span><span>${escH(z)}</span></div>`).join("")}</div>` : ""}</div>`;
 }
 function srCalVals(r) {   // what the page shows for this night right now (typed, built or saved), else Track's current
   const ri = document.querySelector(`[data-srr="${r.k}"]`), mi = document.querySelector(`[data-srm="${r.k}"]`), v = srVal(r.k);
@@ -2460,7 +2464,7 @@ function srCalDraw() {
     cells += `<div class="scd ${st}${sel.has(k) ? " ssel" : ""}${hol ? " hol" : ""}" data-sck="${k}">
       <div class="sct"><span class="scn">${d}</span>${v.min ? `<span class="scm">${v.min}🌙</span>` : ""}</div>
       <div class="scp">${v.rate != null ? fmt(v.rate) : "—"}</div>
-      <div class="scb"><span class="sctag">${tag}</span></div>
+      <div class="scb"><span class="sctag">${tag}</span>${(() => { const bt = srCalBeat(r, v); return bt ? `<span class="scbt ${bt.g >= 0 ? "up" : "dn"}" title="Our booked rent vs the comps' daily rate">${bt.g >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(bt.g))}%</span>` : ""; })()}</div>
       ${hol ? (() => { const L = hol.split(" · "); return `<div class="sch">${escH(L[0])}${L.length > 1 ? ` <span class="schn">+${L.length - 1}</span>` : ""}</div>`; })() : ""}</div>`;   // comp numbers live in the hover box (Brandon 2026-11-30)
   }
   // side panel: the nights picked
@@ -2473,8 +2477,8 @@ function srCalDraw() {
       <label>Our rate<input type="number" id="scRate" min="25" max="20000" step="1" placeholder="${rates.length ? "now " + (rates.length === ks.length && new Set(rates).size === 1 ? "$" + rates[0] : "avg $" + avg(rates)) : ""}"></label>
       <label>Min nights<input type="number" id="scMin" min="1" max="60" step="1" placeholder="${mins.length ? (new Set(mins).size === 1 ? "now " + mins[0] : "mixed") : ""}"></label>
       <button class="ovbtn dygo" id="scApply">Set on ${ks.length > 1 ? "these " + ks.length + " nights" : "this night"}</button>
-      <div class="scadj"><b>Raise or lower</b><div class="scrow"><input type="number" id="scAmt" min="1" step="1" value="${SR.calAmt ?? 5}"><select id="scUnit"><option value="$"${SR.calUnit === "%" ? "" : " selected"}>$</option><option value="%"${SR.calUnit === "%" ? " selected" : ""}>%</option></select>
-        <button class="ovbtn scdn" data-scadj="-1">▼ Lower</button><button class="ovbtn scup" data-scadj="1">▲ Raise</button></div>
+      <div class="scadj"><b>Raise or lower</b><div class="scrow"><span>By</span><input type="number" id="scAmt" min="1" step="1" value="${SR.calAmt ?? 5}"><select id="scUnit"><option value="$"${SR.calUnit === "%" ? "" : " selected"}>$</option><option value="%"${SR.calUnit === "%" ? " selected" : ""}>%</option></select></div>
+        <div class="scrow2"><button class="ovbtn scdn" data-scadj="-1">▼ Lower</button><button class="ovbtn scup" data-scadj="1">▲ Raise</button></div>
         <div class="scrow"><span>Min nights</span><button class="ovbtn" data-scm="m-">▼</button><button class="ovbtn" data-scm="m+">▲</button></div></div>
       <button class="ovbtn" id="scClear">Clear picks</button>
       <p class="small muted">Then <b>Save as suggested</b>, and <b>Send these dates to Track</b> when ready (buttons above).</p>`
