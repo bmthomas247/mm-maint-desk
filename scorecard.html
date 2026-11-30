@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="media.js?v=20261123"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Staff scorecard</title>
+<link rel="icon" href="moose-logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Staffing > Scorecard (desk staff_scorecard; hub_scorecard.sql, filled by hub_site/scorecard.py every 30 min).
+     Brandon 2026-11-30: track staff, flag when paid hours and work don't line up. Read rule in Supabase: admins + managers for the
+     people they look after (hub_team_sees_ids). This page only shows what RLS allows. Nothing is sent from here. -->
+<style>
+:root{
+  --moose:#88B535; --moose-soft:#eef5e0; --forest:#3c5f12; --ground:#f5f7f0; --card:#fff; --ink:#15201a; --ink-2:#3d4a42; --muted:#6b776f;
+  --line:#e1e7de; --red:#c8382b; --red-soft:#fbe7e4; --amber:#b5770a; --amber-soft:#fbf0d9; --blue:#2463a0; --blue-soft:#e3edf8;
+  --idle:#e4e6e1; --radius:16px; --shadow:0 1px 2px rgba(20,40,25,.06),0 4px 14px rgba(20,40,25,.06);
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--ground);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028;
+  --moose-soft:#1e2a10; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --idle:#26302a; --shadow:0 1px 2px rgba(0,0,0,.3); } }
+:root[data-theme="dark"]{ --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028;
+  --moose-soft:#1e2a10; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --idle:#26302a; }
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground);line-height:1.5}
+.wrap{max-width:1500px;margin:0 auto;padding:16px}
+body.inhub .wrap{padding-top:10px}
+h1{font-size:24px;margin:0}
+.muted{color:var(--muted)}
+.head{background:linear-gradient(135deg,#2f4a14,#3c5f12 60%,#5b8a1e);color:#fff;border-radius:18px;padding:16px 18px;margin-bottom:14px}
+.head p{margin:4px 0 0;opacity:.9;font-size:14px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 12px;font:inherit;font-weight:700;cursor:pointer}
+.btn.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+.head .btn{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)}
+.head .btn.on{background:#fff;color:var(--forest)}
+input[type=date]{font:inherit;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;border-radius:10px;padding:6px 10px;color-scheme:dark}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
+.tile{background:var(--card);border:2px solid transparent;border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.tile b{display:block;font-size:26px;line-height:1.1}
+.tile span{color:var(--muted);font-size:13px;font-weight:700}
+.tile.on{border-color:var(--forest)}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;margin-bottom:10px}
+.row{display:grid;grid-template-columns:190px 120px 1fr;gap:14px;align-items:center;cursor:pointer}
+.row .nm b{font-size:16px} .row .nm div{font-size:12px}
+.pct{font-size:22px;font-weight:800}
+.pct.lo{color:var(--red)} .pct.mid{color:var(--amber)} .pct.ok{color:var(--forest)}
+.tl{position:relative;height:22px;border-radius:7px;background:transparent;overflow:hidden}
+.tl i{position:absolute;top:0;bottom:0}
+.axis{position:relative;height:16px;font-size:11px;color:var(--muted)}
+.axis span{position:absolute;transform:translateX(-50%)}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.pill{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--moose-soft);color:var(--forest)}
+.pill.red{background:var(--red-soft);color:var(--red)} .pill.amber{background:var(--amber-soft);color:var(--amber)} .pill.blue{background:var(--blue-soft);color:var(--blue)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin:4px 0 12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+.det{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;cursor:default}
+.det h4{margin:0 0 6px;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-weight:700}
+.note{font-size:13px;color:var(--ink-2);background:var(--blue-soft);border-radius:12px;padding:10px 12px;margin:0 0 12px}
+@media (max-width:760px){ .row{grid-template-columns:1fr 90px} .row .tlw{grid-column:1/3} }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">Loading…</p></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+if(window.top !== window) document.body.classList.add("inhub");
+
+const SRC = {   // same order scorecard.py lays them on the minutes
+  task:{ c:"#3c5f12", t:"Breezeway task (Start to Finish)" }, call:{ c:"#2463a0", t:"Phone call" }, computer:{ c:"#6b4bb0", t:"Computer use (Moose Time)" },
+  truck:{ c:"#b5770a", t:"Driving a company vehicle" }, task_est:{ c:"#88B535", t:"Task with no Start tap (20 min guess)" },
+  travel:{ c:"#d9b26a", t:"Between jobs (estimate)" }, hub:{ c:"#7fb3d5", t:"Using the hub" }, step:{ c:"#5aa59a", t:"Check list step" }, fd:{ c:"#9a8fc9", t:"Freshdesk ticket resolved" },
+  idle:{ c:"var(--idle)", t:"Clocked in, nothing showing" } };
+const FLAG = {
+  low_accounted:["Under half the paid time shows work","red"], long_idle:["90+ minutes with nothing showing","red"], nothing_seen:["Clocked in, nothing showing at all","red"],
+  slow_start:["45+ min from clock-in to first work","amber"], early_stop:["45+ min from last work to clock-out","amber"],
+  missed_clock_out:["Clock-in with no clock-out","amber"], no_start_taps:["3+ tasks finished with no Start tap","amber"], work_off_clock:["Worked 30+ min while clocked out","blue"],
+  wc_mouse_only:["Mouse-only for a long stretch","red"], wc_same_screen:["Same screen 40+ min","red"], wc_software_input:["Input made by software (mouse mover?)","red"], wc_low_activity:["Low computer activity","amber"] };
+const LIM = { moose_time:"Can't see computer time yet (Moose Time not running)", gps:"Phone GPS not sending yet" };
+const S = { day:null, rows:[], f:"all", open:null, hist:{} };
+const pcDay = (d = new Date()) => new Date(d.toLocaleString("en-US", { timeZone:"America/Denver" })).toLocaleDateString("en-CA");
+const hm = m => { if(m == null) return ""; const h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}:${String(mm).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; };
+const hrs = h => (+h || 0).toFixed(1) + " h";
+const nice = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday:"short", month:"short", day:"numeric" });
+const needs = r => (r.flags || []).some(f => f !== "work_off_clock");
+
+function timeline(r, lo, hi){
+  const span = Math.max(60, hi - lo), x = m => ((m - lo) / span * 100).toFixed(2);
+  return `<div class="tl">${(r.timeline || []).map(([a, b, k]) => `<i title="${esc(hm(a) + "–" + hm(b) + " · " + (SRC[k] || {}).t)}" style="left:${x(a)}%;width:${Math.max(.3, (b - a) / span * 100).toFixed(2)}%;background:${(SRC[k] || {}).c || "#999"}"></i>`).join("")}</div>`;
+}
+function axis(lo, hi){
+  const span = Math.max(60, hi - lo); let h = Math.ceil(lo / 60) * 60, out = "";
+  const step = span > 600 ? 120 : 60;
+  for(; h <= hi; h += step) out += `<span style="left:${((h - lo) / span * 100).toFixed(2)}%">${hm(h).replace(":00", "")}</span>`;
+  return `<div class="axis">${out}</div>`;
+}
+function rowHtml(r, lo, hi){
+  const p = r.acct_pct, cls = (r.limited || []).includes("moose_time") ? "" : p < 50 ? "lo" : p < 70 ? "mid" : "ok";
+  const sh = (r.shifts || []).map(s => s.in + "–" + (s.open ? "now" : s.out)).join(", ");
+  return `<div class="card" data-u="${r.user_id}"><div class="row">
+    <div class="nm"><b>${esc(r.name)}</b><div class="muted">${r.kind === "field" ? "Field" : "Office"} · clocked ${esc(sh)}</div></div>
+    <div><div class="pct ${cls}">${p}%</div><div class="muted" style="font-size:12px">${hrs(r.acct_h)} of ${hrs(r.paid_h)} shows work</div></div>
+    <div class="tlw">${timeline(r, lo, hi)}<div class="pills">${(r.flags || []).map(f => `<span class="pill ${(FLAG[f] || [])[1] || ""}">${esc((FLAG[f] || [f])[0])}</span>`).join("")}${(r.limited || []).map(l => `<span class="pill blue">${esc(LIM[l] || l)}</span>`).join("")}</div></div>
+  </div>${S.open === r.user_id ? detail(r) : ""}</div>`;
+}
+function detail(r){
+  const c = r.counts || {}, parts = Object.entries(r.parts || {}).sort((a, b) => b[1] - a[1]);
+  const idle = r.longest_idle && r.longest_idle.min >= 15 ? `<p>Longest stretch with nothing showing: <b>${r.longest_idle.min} min</b> (${hm(r.longest_idle.from)}–${hm(r.longest_idle.to)})</p>` : "";
+  const H = S.hist[r.user_id];
+  const hist = !H ? `<p class="muted">Loading the last 14 days…</p>` : `<table><tr><th>Day</th><th>Paid</th><th>Shows work</th><th></th></tr>${H.map(h => `<tr><td>${nice(h.day)}</td><td>${hrs(h.paid_h)}</td><td>${hrs(h.acct_h)} · ${h.acct_pct}%</td><td>${(h.flags || []).length ? "⚠ " + h.flags.length : ""}</td></tr>`).join("")}</table>`;
+  const cl = [["tasks","Breezeway tasks"],["tasks_no_start","…with no Start tap"],["calls","Phone calls"],["steps","Check list steps"],["fd","Freshdesk resolved"],["clicks","Hub taps"],["trips","Company vehicle trips"],["miles","Miles driven"],["computer_active_min","Active computer minutes"],["off_clock_min","Work minutes while clocked out"]];
+  return `<div class="det">
+    <div><h4>Where the time went</h4><table>${parts.map(([k, m]) => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${SRC[k].c};margin-right:6px"></i>${esc(SRC[k].t)}</td><td>${(m / 60).toFixed(1)} h</td></tr>`).join("")}
+      <tr><td><b>Nothing showing</b></td><td><b>${hrs(r.gap_h)}</b></td></tr></table>${idle}
+      <p class="muted" style="font-size:12px">First work ${hm(r.first_min) || "—"} · last work ${hm(r.last_min) || "—"}</p></div>
+    <div><h4>What got done</h4><table>${cl.filter(([k]) => c[k]).map(([k, t]) => `<tr><td>${t}</td><td>${k === "computer_active_min" ? Math.round(c[k]) : c[k]}</td></tr>`).join("") || `<tr><td class="muted">Nothing recorded</td></tr>`}</table></div>
+    <div><h4>Last 14 days</h4>${hist}</div></div>`;
+}
+async function loadHist(u){
+  const from = new Date(Date.parse(S.day + "T12:00:00") - 13 * 864e5).toLocaleDateString("en-CA");
+  const r = await sb.from("hub_scorecard").select("day,paid_h,acct_h,acct_pct,flags").eq("user_id", u).gte("day", from).lte("day", S.day).order("day", { ascending:false });
+  S.hist[u] = r.data || []; render();
+}
+function render(){
+  const R = S.rows, flagged = R.filter(needs), low = R.filter(r => r.acct_pct < 50 && !(r.limited || []).includes("moose_time")), lim = R.filter(r => (r.limited || []).length);
+  const show = S.f === "flag" ? flagged : S.f === "low" ? low : S.f === "lim" ? lim : S.f === "field" ? R.filter(r => r.kind === "field") : S.f === "office" ? R.filter(r => r.kind !== "field") : R;
+  const mins = show.flatMap(r => (r.timeline || []).flatMap(t => [t[0], t[1]]));
+  const lo = mins.length ? Math.floor(Math.min(...mins) / 60) * 60 : 360, hi = mins.length ? Math.ceil(Math.max(...mins) / 60) * 60 : 1080;
+  const tile = (k, n, t) => `<button class="tile${S.f === k ? " on" : ""}" data-f="${k}"><b>${n}</b><span>${t}</span></button>`;
+  const today = pcDay();
+  $("#app").innerHTML = `<div class="head"><h1>📊 Staff scorecard</h1>
+    <p>Hours paid on the hub clock vs. the time we can see real work: Breezeway tasks, calls, computer use, company vehicle trips, hub use, check list steps, Freshdesk.</p>
+    <div class="bar"><button class="btn" data-d="-1">‹</button><input type="date" id="day" value="${S.day}" max="${today}"><button class="btn" data-d="1" ${S.day >= today ? "disabled" : ""}>›</button>
+      <button class="btn${S.day === today ? " on" : ""}" data-go="${today}">Today</button></div></div>
+    <div class="note">Early version. Office computer time only shows once Moose Time is running on that computer, and crew phone GPS isn't sending yet, so some days look emptier than they were. Updates every 30 minutes. Nothing here is sent to anyone.</div>
+    <div class="tiles">${tile("all", R.length, "On the clock")}${tile("flag", flagged.length, "Needs a look")}${tile("low", low.length, "Under half shows work")}${tile("field", R.filter(r => r.kind === "field").length, "Field")}${tile("office", R.filter(r => r.kind !== "field").length, "Office")}${tile("lim", lim.length, "Can't see everything yet")}</div>
+    <div class="legend">${Object.entries(SRC).map(([k, v]) => `<span><i style="background:${v.c}"></i>${esc(v.t)}</span>`).join("")}</div>
+    ${show.length ? `<div class="card" style="padding:6px 16px"><div class="row" style="cursor:default"><div></div><div></div>${axis(lo, hi)}</div></div>` + show.map(r => rowHtml(r, lo, hi)).join("") : `<div class="card muted">Nobody to show for ${nice(S.day)}.</div>`}`;
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-f],[data-d],[data-go],.row");
+  if(!t) return;
+  if(t.dataset.f){ S.f = S.f === t.dataset.f ? "all" : t.dataset.f; return render(); }
+  if(t.dataset.d){ S.day = new Date(Date.parse(S.day + "T12:00:00") + (+t.dataset.d) * 864e5).toLocaleDateString("en-CA"); return load(); }
+  if(t.dataset.go){ S.day = t.dataset.go; return load(); }
+  const c = t.closest("[data-u]"); if(!c) return;
+  const u = c.dataset.u; S.open = S.open === u ? null : u; render();
+  if(S.open && !S.hist[u]) loadHist(u);
+});
+document.addEventListener("change", e => { if(e.target.id === "day" && e.target.value){ S.day = e.target.value; load(); } });
+async function load(){
+  S.open = null; S.hist = {};
+  const r = await sb.from("hub_scorecard").select("*").eq("day", S.day);
+  if(r.error){ $("#app").innerHTML = `<div class="card">Couldn't load the scorecard. Check your signal and try again.</div>`; return; }
+  S.rows = (r.data || []).sort((a, b) => (needs(b) - needs(a)) || (a.acct_pct - b.acct_pct)); render();
+}
+(async function boot(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ $("#app").innerHTML = `<div class="card"><p><a class="btn" href="hub.html" target="_top">Sign in to the Moose Hub</a></p></div>`; return; }
+  const ok = await sb.rpc("hub_can", { p_desk:"staff_scorecard" });
+  if(ok.error || ok.data !== true){ try{ top.location.hash = "#/home"; }catch(e){} $("#app").innerHTML = ""; return; }
+  const now = new Date(new Date().toLocaleString("en-US", { timeZone:"America/Denver" }));
+  S.day = now.getHours() < 12 ? new Date(now - 864e5).toLocaleDateString("en-CA") : pcDay();   // mornings open on yesterday (a full day)
+  load();
+})();
+</script>
+</body>
+</html>
