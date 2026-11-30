@@ -1568,13 +1568,13 @@ function findInner(){
       <div class="muted" style="margin-top:4px">Not sure where to start? <a href="#" data-ideas="1">💡 See this week's ideas</a>.</div></div>`
   : GF.err && !R ? `<p class="muted">Couldn't search: ${esc(GF.err)}</p>`
   : !R ? `<p class="muted">Finding guests…</p>` : resultsHtml(R)}
-  ${recent.length ? `<h3 style="margin:16px 0 6px;font-size:15px">Emails sent to guest searches</h3><div class="box"><table><thead><tr><th>Email</th><th>Search</th><th class="n">Guests</th><th class="n">Opened</th><th class="n">Clicked</th><th class="n">Booked after</th><th>Status</th><th>When</th></tr></thead><tbody>
+  ${recent.length ? `<h3 style="margin:16px 0 6px;font-size:15px">Emails sent to guest searches</h3><div class="box"><table><thead><tr><th>Email</th><th>Search</th><th class="n">Guests</th><th class="n">Opened</th><th class="n">Clicked</th><th class="n">Bounced</th><th class="n">Unsubscribed</th><th class="n">Booked after</th><th>Status</th><th>When</th><th></th></tr></thead><tbody>
     ${recent.map(s => { const c = S.camps.find(x => x.brevo_id == s.brevo_id), st = (c && c.stats) || {}, del = st.delivered || st.sent || 0, pc = n => del ? Math.round(n / del * 100) + "%" : "—";
       return `<tr><td><b>${esc(s.subject || "")}</b></td><td>${esc(s.audience_name || "")}</td><td class="n">${(s.emailed ?? s.people ?? 0).toLocaleString()}</td>
-      <td class="n">${s.status === "sent" ? pc(st.uniqueViews || 0) : ""}</td><td class="n">${s.status === "sent" ? pc(st.uniqueClicks || 0) : ""}</td>
+      <td class="n">${s.status === "sent" ? pc(st.uniqueViews || 0) : ""}</td><td class="n">${s.status === "sent" ? pc(st.uniqueClicks || 0) + `<div class="muted" style="font-size:11px">${(st.uniqueClicks || 0).toLocaleString()} people</div>` : ""}</td><td class="n">${s.status === "sent" ? ((st.hardBounces || 0) + (st.softBounces || 0)).toLocaleString() + `<div class="muted" style="font-size:11px">${st.hardBounces || 0} hard · ${st.softBounces || 0} soft</div>` : ""}</td><td class="n">${s.status === "sent" ? (st.unsubscriptions || 0).toLocaleString() + (st.complaints ? `<div class="muted" style="font-size:11px">${st.complaints} spam</div>` : "") : ""}</td>
       <td class="n">${s.results_at ? `<b>${s.booked_after || 0}</b>${s.booked_after ? `<div class="muted" style="font-size:11px">${s.booked_direct || 0} direct${s.booked_rent ? ` · $${Math.round(s.booked_rent).toLocaleString()} rent` : ""}</div>` : ""}` : `<span class="muted" style="font-size:11.5px">tomorrow</span>`}</td>
       <td>${s.status === "sent" ? `<span class="pill green">Sent</span>` : s.status === "failed" || s.status === "refused" ? `<span class="pill red" title="${esc(s.note || "")}">${esc(s.status)}</span>` : `<span class="pill blue">${esc(s.status)}</span>`}</td>
-      <td>${esc(s.asked_name || "")} · ${esc(fmtDT(s.done_at || s.asked_at))}</td></tr>`; }).join("")}</tbody></table></div>
+      <td>${esc(s.asked_name || "")} · ${esc(fmtDT(s.done_at || s.asked_at))}</td><td>${s.status === "sent" && s.brevo_id ? `<button class="btn small" data-gres="${s.brevo_id}">📊 Links clicked</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>
     <p class="src">Opened / clicked = Brevo, unique ÷ delivered (Apple Mail makes opens look higher). Booked after = Track stays booked on or after the send day by the guests it went to (not cancelled), updated nightly; a guest who books under another Track contact isn't counted.</p>` : ""}
   <p class="src">Sources: Track reservations (since 2020) + Track contacts, Track reviews (staff-flagged ones left out), Brevo contacts (unsubscribed = blocklisted in Brevo). Rebuilt nightly${fac.built_at ? `, last ${esc(fmtDT(fac.built_at))}` : ""}. The hub keeps no email addresses: they're read from Track only when an email goes out.</p>`;
 }
@@ -2041,6 +2041,26 @@ function restoreFilters(){ $$("select[data-f]").forEach(s => s.value = S.f[s.dat
   await refresh(); restoreFilters();
 })();
 window.__mkt = { S, guestRows, render, GF, gfSearch };   // for the stub test
+</script>
+<script id="mm-guest-results">/* 2026-11-30 (Brandon: "track opens, bounces ... these clicks"): which links people clicked in a guest email + phone/computer. Data = mkt_campaign_details (mkt_flyer_stats.py, every 30 min). */
+document.addEventListener("click", async function(ev){ const b = ev.target.closest && ev.target.closest("[data-gres]"); if(!b) return; ev.preventDefault();
+  const id = +b.dataset.gres, old = b.textContent; b.textContent = "Loading…";
+  try{ const r = await sb.from("mkt_campaign_details").select("links,devices,fetched_at").eq("brevo_id", id).maybeSingle(); b.textContent = old;
+    if(r.error) throw r.error; const d = r.data;
+    const e = x => String(x == null ? "" : x).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+    const nice = u => { try{ const x = new URL(u); return (x.hostname.replace(/^www\./, "") + x.pathname).replace(/\/$/, ""); }catch(_){ return u; } };
+    const links = ((d && d.links) || []).slice().sort((a, b) => (b.clicks || 0) - (a.clicks || 0)), dev = (d && d.devices) || {};
+    const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px";
+    ov.innerHTML = `<div style="background:#fff;border-radius:14px;max-width:640px;width:100%;max-height:85vh;overflow:auto;padding:18px 20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:17px">Links clicked</b><button class="btn small" data-x>✕</button></div>
+      ${!d ? `<p class="muted">No link numbers yet. They come in within 30 minutes of sending.</p>` : `
+      <table style="width:100%;margin-top:10px"><thead><tr><th style="text-align:left">Link</th><th class="n">Clicks</th></tr></thead><tbody>
+      ${links.map(l => `<tr><td style="word-break:break-all"><a href="${e(l.url)}" target="_blank" rel="noopener">${e(nice(l.url))}</a></td><td class="n"><b>${(l.clicks || 0).toLocaleString()}</b></td></tr>`).join("") || `<tr><td colspan="2" class="muted">No clicks yet.</td></tr>`}</tbody></table>
+      <p style="margin:14px 0 4px"><b>Opened on</b></p><p class="muted" style="margin:0">${["computer","phone","tablet"].map(k => dev[k] ? `${k}: ${dev[k].opens || 0} opens, ${dev[k].clickers || 0} clicked` : "").filter(Boolean).join(" · ") || "—"}</p>
+      <p class="src">From Brevo, read ${e(fmtDT(d.fetched_at))}. Clicks count every tap, so one person can click more than once.</p>`}</div>`;
+    ov.addEventListener("click", x => { if(x.target === ov || x.target.closest("[data-x]")) ov.remove(); }); document.body.appendChild(ov);
+  }catch(err){ b.textContent = old; mmAlert("Couldn't load the link numbers: " + (err.message || err)); }
+});
 </script>
 </body>
 </html>
