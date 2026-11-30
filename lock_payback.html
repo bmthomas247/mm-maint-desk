@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Moose Locks payback</title>
+<link rel="icon" href="moose-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --moose:#88B535; --moose-soft:#eef5e0; --moose-ink:#2f4710; --forest:#3c5f12; --forest-2:#5b8a1e;
+  --ground:#f5f7f0; --card:#ffffff; --ink:#15201a; --ink-2:#3d4a42; --muted:#6b776f; --line:#e1e7de; --line-2:#cfd8cb;
+  --red:#c8382b; --red-soft:#fbe7e4; --amber:#b5770a; --amber-soft:#fbf0d9; --blue:#2463a0; --blue-soft:#e3edf8; --violet:#6b4bb0; --violet-soft:#eee8f8;
+  --radius:16px; --shadow:0 1px 2px rgba(20,40,25,.06), 0 4px 14px rgba(20,40,25,.06);
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--ground);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); } }
+:root[data-theme="dark"]{
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); }
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground);-webkit-font-smoothing:antialiased;line-height:1.5}
+.wrap{max-width:1200px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:800;letter-spacing:-.01em}
+.muted{color:var(--muted);font-size:13.5px}
+.btn{appearance:none;border:1px solid var(--line-2);background:var(--card);color:var(--ink);border-radius:10px;min-height:38px;padding:0 12px;
+  font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none}
+.btn.primary{background:var(--forest-2);border-color:var(--forest-2);color:#fff} .btn.sm{min-height:32px;padding:0 9px;font-size:12.5px} .btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-2)}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--line);color:var(--ink-2);white-space:nowrap}
+.pill.looking{background:var(--amber-soft);color:var(--amber)} .pill.found{background:var(--moose-soft);color:var(--moose-ink)}
+.pill.shipping{background:var(--blue-soft);color:var(--blue)} .pill.shipped,.pill.picked_up{background:var(--violet-soft);color:var(--violet)}
+.pill.not_found,.pill.closed{background:var(--line);color:var(--muted)} .pill.home{background:var(--forest);color:#fff}
+.head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+.tile b{display:block;font-size:22px;font-weight:800;line-height:1.2} .tile span{font-size:12.5px;color:var(--muted);font-weight:700}
+.tile.on{outline:2px solid var(--forest-2)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 14px}
+.bar input:where(:not([type=checkbox],[type=radio])),.bar select{font:inherit;font-size:14px;border:1px solid var(--line-2);border-radius:10px;padding:6px 9px;background:var(--card);color:var(--ink);min-height:38px}
+.bar input[type=search]{flex:1;min-width:200px}
+.bar label{font-size:13px;font-weight:700;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);display:block;width:100%}
+.card:hover{border-color:var(--line-2)}
+.card .top{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.card .it{font-weight:800;font-size:15px;overflow-wrap:anywhere}
+.card .ln{font-size:13px;color:var(--ink-2);margin-top:4px;overflow-wrap:anywhere}
+.card .ln small{color:var(--muted)}
+.card .last{font-size:12.5px;color:var(--muted);margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .age{margin-left:auto;font-size:12px;color:var(--muted);font-weight:700}
+.empty{padding:22px;color:var(--muted);font-size:14px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+.showing{font-size:13px;color:var(--ink-2);margin:-4px 0 10px} .showing button{font:inherit;font-weight:800;color:var(--forest-2);background:none;border:0;cursor:pointer;padding:0}
+dialog{border:1px solid var(--line);border-radius:16px;padding:0;max-width:720px;width:calc(100% - 24px);background:var(--card);color:var(--ink);max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog .dbody{padding:18px 20px;overflow:auto;max-height:calc(100vh - 100px)}
+dialog h3{margin:0 0 6px;font-size:18px}
+dialog label{display:block;margin:10px 0;font-size:13px;font-weight:800;color:var(--ink-2)}
+dialog label.ck{display:inline-flex;align-items:center;gap:8px;margin:6px 16px 6px 0}
+dialog input:where(:not([type=checkbox],[type=radio])),dialog select,dialog textarea{display:block;width:100%;font:inherit;font-size:16px;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;margin-top:4px;background:var(--card);color:var(--ink)}
+dialog input[type=checkbox]{width:18px;height:18px;flex:none}
+dialog textarea{min-height:64px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px} .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 12px}
+.dfoot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line);background:var(--card);position:sticky;bottom:0;flex-wrap:wrap}
+.err{color:var(--red);font-size:13px;min-height:1em}
+.notes{list-style:none;padding:0;margin:8px 0} .notes li{border-left:3px solid var(--line-2);padding:4px 10px;margin:8px 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.notes li small{display:block;color:var(--muted);font-size:12px;white-space:normal}
+.sec{font-size:13px;font-weight:800;color:var(--ink-2);margin:16px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.toast{position:fixed;bottom:16px;right:16px;background:var(--forest);color:#fff;padding:8px 14px;border-radius:10px;font-weight:800;font-size:13.5px;z-index:9}
+@media (max-width:700px){ .two,.three{grid-template-columns:1fr} }
+body.inhub .wrap{padding-top:10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.tile b{display:block;font-size:24px;font-weight:800} .tile span{font-size:12.5px;color:var(--muted)} .tile.on{outline:2px solid var(--forest-2)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:13.5px} td,th{padding:8px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top} th{font-size:12px;color:var(--muted);font-weight:700}
+.src{font-size:12px;color:var(--muted)} .num{text-align:right;white-space:nowrap} tr.off td{opacity:.5}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:4px;min-width:90px} .bar i{display:block;height:100%;background:var(--forest-2)} .bar i.hot{background:var(--red)}
+dialog{border:none;border-radius:var(--radius);padding:0;width:min(560px,94vw);box-shadow:0 10px 40px rgba(0,0,0,.25);background:var(--card);color:var(--ink)}
+dialog form{padding:16px} dialog label{display:block;font-size:12.5px;font-weight:700;color:var(--ink-2);margin:8px 0 3px}
+dialog input,dialog textarea,dialog select{width:100%;font:inherit;padding:8px;border:1px solid var(--line-2);border-radius:8px;background:var(--card);color:var(--ink)}
+.scroll{overflow-x:auto}
+
+.big{height:14px;border-radius:99px;background:var(--line);overflow:hidden;margin:6px 0 2px} .big i{display:block;height:100%;background:var(--forest-2)}
+.ok{color:var(--forest-2);font-weight:800} .warn{color:var(--amber);font-weight:800}
+tr.home{cursor:pointer} tr.home:hover td{background:var(--moose-soft)} tr.more td{background:var(--ground);font-size:13px}
+.pricein{width:110px;font:inherit;padding:6px 8px;border:1px solid var(--line-2);border-radius:8px;background:var(--card);color:var(--ink)}
+.srcin{width:100%;min-width:180px;font:inherit;padding:6px 8px;border:1px solid var(--line-2);border-radius:8px;background:var(--card);color:var(--ink)}
+tr.need td{background:var(--amber-soft)}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">Loading…</p></div>
+<dialog id="dlg"></dialog>
+<script src="confirm.js?v=20261120c"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+/* Moose Locks payback (Brandon 2026-11-30: "lets look at our costs of locks and notify us when we get our money back monthly through our fee").
+   Data = lock_payback() (hub_lock_payback.sql, admins only). Cost = devices the hubs report x the price per model typed in here + one-off costs.
+   Money back = Track "Gateway Monthly Service Fee" lines on each home's owner ledger from its install month (lock_fee_pull.py, daily)
+   + optional Brivo cost we stop paying. The bell (lock_payback_tips) tells admins when a home, or all of it, has paid back. */
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const usd = n => n == null || n === "" ? "—" : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const fd = d => d ? new Date(String(d).length === 10 ? d + "T12:00:00" : d).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
+const KIND = { hub:"Hub", zstick:"Z-Wave stick", lock:"Lock", sensor:"Door sensor", extender:"Range extender", other:"Other" };
+const S = { d:null, f:"", open:{} };
+if(window.top !== window) document.body.classList.add("inhub");
+function toast(t){ const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2200); }
+const mname = x => x.model === "hub" || x.model === "zstick" ? (KIND[x.kind] || x.model) : x.model;
+
+async function load(){
+  const r = await sb.rpc("lock_payback");
+  if(r.error){ $("#app").innerHTML = `<h1>Moose Locks payback</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
+  S.d = r.data; render();
+}
+function paidOn(t){
+  if(t.paid_back && !t.unpriced) return "Paid back ✓";
+  if(t.unpriced > 0) return "Add prices first";
+  if(t.months_left == null) return "—";
+  const d = new Date(); d.setMonth(d.getMonth() + Number(t.months_left));
+  return `~${t.months_left} month${t.months_left == 1 ? "" : "s"} (${d.toLocaleDateString("en-US", { month:"short", year:"numeric" })})`;
+}
+function noFee(h){   // no Gateway fee line in the last 45 days = the owner isn't being charged it (check Track ▸ owner ▸ recurring charges)
+  const last = (S.d.fee_lines || []).filter(f => f.home === h.home && !f.voided).map(f => f.date).sort().pop();
+  return !last || (Date.now() - new Date(last + "T12:00:00")) / 864e5 > 45;
+}
+function render(){
+  const d = S.d, t = d.total || {}, homes = d.homes || [];
+  const pct = t.cost > 0 ? Math.min(100, Math.round(100 * t.back / t.cost)) : 0;
+  const filt = h => !S.f || (S.f === "paid" ? h.paid_back : S.f === "notyet" ? !h.paid_back : S.f === "unpriced" ? h.unpriced > 0 : true);
+  const shown = homes.filter(filt);
+  const tile = (k, big, small) => `<button class="tile ${S.f === k ? "on" : ""}" data-f="${k}"><b>${big}</b><span>${small}</span></button>`;
+  const need = (d.prices || []).filter(p => p.unit_cost == null && p.count > 0);
+  $("#app").innerHTML = `
+  <div class="head"><div><h1>🔐 Moose Locks payback</h1>
+    <div class="muted">What we spent on Moose Locks vs. what the <b>Gateway fee</b> (Track item “Gateway Monthly Service Fee”, $20 a month on the owner statement) brings back from those homes. You get a 🔔 when a home, and then the whole thing, has paid for itself.</div></div>
+    <button class="btn" id="re">↻ Reload</button></div>
+  ${t.unpriced > 0 ? `<div class="card" style="border-color:var(--amber);background:var(--amber-soft)"><b class="warn">${t.unpriced} device${t.unpriced == 1 ? " has" : "s have"} no price yet.</b> Type what we paid for each model under “Price per model” (0 = we reused one we already had). Until then the cost shown is too low.</div>` : ""}
+  <div class="tiles">
+    ${tile("", usd(t.cost), "Spent on locks")}
+    ${tile("paid", usd(t.back), "Got back so far")}
+    ${tile("notyet", usd(t.left), "Still to go")}
+    ${tile("unpriced", `${t.paid_homes || 0} of ${t.homes || 0}`, "Homes paid back")}
+    <div class="tile" style="cursor:default"><b>${usd(t.per_month)}</b><span>Coming in each month</span></div>
+    <div class="tile" style="cursor:default"><b style="font-size:17px">${esc(paidOn(t))}</b><span>Paid off in</span></div>
+  </div>
+  <div class="card"><div class="big"><i style="width:${pct}%"></i></div><div class="muted">${pct}% paid back · fees counted from the month each home's first hub went in${d.settings && d.settings.brivo_saving ? ` · plus ${usd(d.settings.brivo_saving)}/month Brivo we no longer pay per home` : ""}</div></div>
+  ${S.f ? `<div class="showing">Showing ${shown.length} of ${homes.length} homes · <button id="all">show all</button></div>` : ""}
+  <div class="card scroll"><div class="sec" style="margin-top:0">By home <span class="src" style="text-transform:none;letter-spacing:0">· tap a home for its devices</span></div>
+  <table><thead><tr><th>Home</th><th>Hub went in</th><th class="num">Cost</th><th class="num">Fees in</th><th class="num">Back</th><th class="num">Left</th><th>Paid off</th></tr></thead><tbody>
+  ${shown.map(h => `<tr class="home ${h.unpriced ? "need" : ""}" data-h="${esc(h.home)}"><td><b>${esc(h.home)}</b>${h.unpriced ? ` <span class="pill looking">${h.unpriced} not priced</span>` : ""}${noFee(h) ? ` <span class="pill" style="background:var(--red-soft);color:var(--red)">No Gateway fee on the owner statement</span>` : ""}</td>
+    <td>${fd(h.installed)}</td><td class="num">${usd(h.cost)}</td><td class="num">${usd(h.fees)} <span class="src">(${h.fee_lines})</span></td>
+    <td class="num">${usd(h.back)}</td><td class="num">${usd(h.left)}</td><td>${h.paid_back && !h.unpriced ? `<span class="ok">Paid back ✓</span>` : esc(paidOn(h))}</td></tr>
+    ${S.open[h.home] ? `<tr class="more"><td colspan="7">
+      <b>Devices:</b> ${(h.devices || []).map(x => `${x.n} × ${esc(mname(x))} ${x.price == null ? `<span class="warn">(no price)</span>` : `@ ${usd(x.price)}`}`).join(" · ")}<br>
+      Hardware ${usd(h.hardware)}${h.extras ? ` + this home's other costs ${usd(h.extras)}` : ""}${h.shared ? ` + share of shared costs ${usd(h.shared)}` : ""} = <b>${usd(h.cost)}</b><br>
+      Gateway fee ${usd(h.monthly_fee)}/month · ${h.fee_lines} charged since ${fd(h.installed)}${h.last_fee ? ` (last ${fd(h.last_fee)})` : ""}${h.brivo_saved ? ` · Brivo saved ${usd(h.brivo_saved)}` : ""}
+    </td></tr>` : ""}`).join("") || `<tr><td colspan="7" class="muted">No homes match.</td></tr>`}
+  </tbody></table></div>
+
+  <div class="card scroll"><div class="sec" style="margin-top:0">Price per model ${need.length ? `<span class="warn">· ${need.length} to fill in</span>` : ""}</div>
+  <div class="muted">One price per model, used for every one in our homes. Say where it came from (receipt, Amazon order #, invoice). 0 = reused, cost us nothing.</div>
+  <table><thead><tr><th>Model</th><th class="num">In homes</th><th>Price each</th><th>Where the price came from</th><th></th></tr></thead><tbody>
+  ${(d.prices || []).filter(p => p.count > 0).map(p => `<tr class="${p.unit_cost == null ? "need" : ""}"><td><b>${esc(p.model === "hub" || p.model === "zstick" ? p.label : p.model)}</b><br><span class="src">${KIND[p.kind] || esc(p.kind)}</span></td>
+    <td class="num">${p.count}</td><td><input class="pricein" type="number" min="0" step="0.01" inputmode="decimal" data-pm="${esc(p.model)}" value="${p.unit_cost == null ? "" : p.unit_cost}" placeholder="$"></td>
+    <td><input class="srcin" data-ps="${esc(p.model)}" value="${esc(p.source || "")}" placeholder="e.g. Amazon order 113-…"></td>
+    <td><button class="btn sm primary" data-save="${esc(p.model)}">Save</button>${p.updated_by ? `<div class="src">${esc(p.updated_by)} · ${fd(p.updated_at)}</div>` : ""}</td></tr>`).join("")}
+  </tbody></table></div>
+
+  <div class="card scroll"><div class="head"><div class="sec" style="margin-top:0">Other costs (install time, spares, shipping…)</div><button class="btn sm" id="addx">+ Add a cost</button></div>
+  <table><thead><tr><th>What</th><th>Home</th><th class="num">Amount</th><th>Date</th><th>Source</th><th></th></tr></thead><tbody>
+  ${(d.extras || []).map(x => `<tr class="${x.off ? "off" : ""}"><td>${esc(x.what)}${x.note ? `<div class="src">${esc(x.note)}</div>` : ""}${x.off ? `<div class="src">Off: ${esc(x.off_why)}</div>` : ""}</td>
+    <td>${esc(x.home || "Shared by all")}</td><td class="num">${usd(x.amount)}</td><td>${fd(x.spent_on)}</td><td class="src">${esc(x.source)}</td>
+    <td>${x.off ? "" : `<button class="btn sm ghost" data-ex="${x.id}">✎</button><button class="btn sm ghost" data-xoff="${x.id}">Take off</button>`}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">None yet. Shared costs are split evenly across the Moose Locks homes.</td></tr>`}
+  </tbody></table></div>
+
+  <div class="card"><div class="sec" style="margin-top:0">Brivo we stop paying (optional)</div>
+  <div class="muted">If Brivo charges us per home and that stops once a home is on Moose Locks, put the monthly amount here and it counts toward paying the locks back.</div>
+  <div class="bar"><input id="bv" type="number" min="0" step="0.01" placeholder="$ per home per month" value="${d.settings && d.settings.brivo_saving != null ? d.settings.brivo_saving : ""}">
+  <input id="bvs" placeholder="Where it came from (Brivo invoice…)" value="${esc(d.settings && d.settings.brivo_source || "")}" style="flex:1;min-width:220px"><button class="btn sm primary" id="bvsave">Save</button></div></div>
+
+  <div class="card scroll"><div class="sec" style="margin-top:0">Gateway fees from Track</div>
+  <div class="muted">${d.last_run ? `Last read from Track ${fd(d.last_run.at)} · ${d.last_run.lines} fee lines` : "Not read from Track yet"} · faded = before that home's hub went in (not counted).</div>
+  <table><thead><tr><th>Home</th><th>Date</th><th class="num">Amount</th></tr></thead><tbody>
+  ${(d.fee_lines || []).slice(0, 60).map(f => `<tr class="${f.counts && !f.voided ? "" : "off"}"><td>${esc(f.home)}</td><td>${fd(f.date)}${f.voided ? " (voided)" : ""}</td><td class="num">${usd(f.amount)}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">No fee lines yet.</td></tr>`}
+  </tbody></table></div>
+
+  <p class="src">How it works: devices come from what each Moose Locks hub reports (a hub + Z-Wave stick per hub, locks, door sensors, range extenders; the office test hub isn't counted). The fee is read daily from each owner's Track ledger (read only). Nothing here changes Track.</p>`;
+}
+function extraDlg(x){
+  x = x || {}; const dl = $("#dlg"); const hs = (S.d.homes || []).map(h => h.home);
+  dl.innerHTML = `<form method="dialog"><h3>${x.id ? "Change a cost" : "Add a cost"}</h3>
+    <label>What</label><input id="xw" value="${esc(x.what || "")}" placeholder="Install time, spare batteries, shipping…">
+    <div class="two"><div><label>Amount ($)</label><input id="xa" type="number" min="0" step="0.01" value="${x.amount ?? ""}"></div>
+    <div><label>Date</label><input id="xd" type="date" value="${esc(x.spent_on || new Date().toISOString().slice(0,10))}"></div></div>
+    <label>Home</label><select id="xh"><option value="">Shared by all Moose Locks homes</option>${hs.map(h => `<option ${x.home === h ? "selected" : ""}>${esc(h)}</option>`).join("")}</select>
+    <label>Where it came from</label><input id="xs" value="${esc(x.source || "")}" placeholder="Receipt, invoice, order #">
+    <label>Note (optional)</label><input id="xn" value="${esc(x.note || "")}">
+    <div class="err" id="xe"></div>
+    <div class="dfoot" style="padding:12px 0 0"><button class="btn" value="cancel">Cancel</button><button class="btn primary" id="xok" type="button">Save</button></div></form>`;
+  dl.showModal();
+  $("#xok").onclick = async () => {
+    const r = await sb.rpc("lock_extra_save", { p_id: x.id || null, p: { what: $("#xw").value, amount: $("#xa").value === "" ? null : Number($("#xa").value),
+      spent_on: $("#xd").value || null, home: $("#xh").value, source: $("#xs").value, note: $("#xn").value } });
+    if(r.error){ $("#xe").textContent = r.error.message; return; }
+    dl.close(); toast("Saved ✓"); load();
+  };
+}
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button,tr.home"); if(!t || t.closest("dialog")) return;
+  if(t.id === "re") return load();
+  if(t.id === "all"){ S.f = ""; return render(); }
+  if(t.dataset.f !== undefined){ S.f = S.f === t.dataset.f ? "" : t.dataset.f; return render(); }
+  if(t.dataset.h){ S.open[t.dataset.h] = !S.open[t.dataset.h]; return render(); }
+  if(t.dataset.save){
+    const m = t.dataset.save, v = $(`[data-pm="${CSS.escape(m)}"]`).value, src = $(`[data-ps="${CSS.escape(m)}"]`).value;
+    const r = await sb.rpc("lock_price_set", { p_model: m, p_cost: v === "" ? null : Number(v), p_source: src, p_label: null });
+    if(r.error) return mmAlert(r.error.message);
+    toast("Price saved ✓"); return load();
+  }
+  if(t.id === "addx") return extraDlg(null);
+  if(t.dataset.ex) return extraDlg((S.d.extras || []).find(x => String(x.id) === t.dataset.ex));
+  if(t.dataset.xoff){
+    const why = await mmAsk("Why take this cost off?", { placeholder:"e.g. entered twice" }); if(!why) return;
+    const r = await sb.rpc("lock_extra_off", { p_id: Number(t.dataset.xoff), p_why: why }); if(r.error) return mmAlert(r.error.message);
+    toast("Taken off ✓"); return load();
+  }
+  if(t.id === "bvsave"){
+    const v = $("#bv").value; const r = await sb.rpc("lock_brivo_set", { p_amount: v === "" ? null : Number(v), p_source: $("#bvs").value });
+    if(r.error) return mmAlert(r.error.message);
+    toast("Saved ✓"); return load();
+  }
+});
+(async function boot(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ $("#app").innerHTML = `<h1>Please sign in</h1><p><a class="btn primary" href="hub.html" target="_top">Go to the Moose Hub</a></p>`; return; }
+  const ok = await sb.rpc("hub_can", { p_desk:"config" });
+  if(ok.error){ $("#app").innerHTML = `<h1>Moose Locks payback</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
+  if(ok.data !== true){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
+  await sb.rpc("lock_payback_seed");
+  load();
+})();
+</script>
+</body>
+</html>
