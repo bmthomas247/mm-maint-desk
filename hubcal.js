@@ -165,7 +165,7 @@ async function loadData(k, a, b){
   const wantStays = isRes || layerOn(k, "stays"), wantChk = !isRes && layerOn(k, "chk");
   const rpc = (f, p) => sb.rpc(f, p).then(r => { if(r.error) throw r.error; return r.data; });
   const soft = async f => { try { const r = await f(); return r.error ? [] : r.data || []; } catch(e){ return []; } };
-  const [evs, ms, ppl, sr, ox, tor, hm, chk, runs] = await Promise.all([
+  const [evs, ms, ppl, sr, ox, tor, hm, chk, runs, busy] = await Promise.all([
     isRes ? [] : pages(() => sb.from("hub_cal_events").select("*").eq("off", false).lte("day", b).or(`end_day.gte.${a},and(end_day.is.null,day.gte.${a})`).order("day").order("start_time", { nullsFirst:true }).order("id")),
     isRes ? [] : allMeetings(),
     people(),
@@ -174,7 +174,8 @@ async function loadData(k, a, b){
     isRes ? [] : rpc("timeoff_calendar", { p_from:a, p_to:b }).catch(() => []),
     isMe ? rpc("meet_mine", { p_from:a, p_to:b }).catch(() => []) : [],
     wantChk ? soft(() => sb.from("hub_checks").select("key,title,how,link,kind,freq,dow,nth,dom,months,anchor,at_time,teams,people,starts,off,sort,updated_at").eq("off", false).order("sort")) : [],
-    wantChk ? soft(() => sb.from("hub_check_runs").select("id,check_key,day,status,summary,by_name,at").gte("day", a).lte("day", b).order("at", { ascending:false }).limit(3000)) : []]);
+    wantChk ? soft(() => sb.from("hub_check_runs").select("id,check_key,day,status,summary,by_name,at").gte("day", a).lte("day", b).order("at", { ascending:false }).limit(3000)) : [],
+    isOff ? soft(() => sb.rpc("cal_busy_blocks", { p_from:a, p_to:b })) : []]);   // Kim #80: coworkers' personal events marked Busy (name + time only)
   const vids = evs.filter(e => e.virtual).map(e => e.id), eids = evs.filter(e => (e.kind || "event") === "event").map(e => e.id), sids = [...new Set(evs.map(e => e.series_id).filter(Boolean))];
   const [lr, gr, si] = await Promise.all([vids.length ? sb.rpc("cal_links", { p_ids:vids }) : null, eids.length ? sb.rpc("cal_guests", { p_ids:eids }) : null, sids.length ? sb.rpc("cal_series_info", { p_ids:sids }) : null]);
   const links = {}, guests = {}, series = {};
@@ -182,7 +183,7 @@ async function loadData(k, a, b){
   ((gr && gr.data) || []).forEach(x => guests[x.event_id] = x.guests || []);
   ((si && si.data) || []).forEach(x => series[x.series_id] = x);
   return { a, b, evs, ms:ms || [], ppl:ppl || [], stays:(sr && sr.stays) || [], resSrc:(sr && sr.source) || "", owners:!!(sr && sr.owners),
-    ox:ox || { meetings:[], shifts:[], off:[] }, tor:tor || [], chk:chk || [], runs:runs || [], hm:(hm || []).filter(m => m.status === "on"), links, guests, series, at:Date.now() };
+    ox:ox || { meetings:[], shifts:[], off:[] }, tor:tor || [], chk:chk || [], runs:runs || [], hm:(hm || []).filter(m => m.status === "on"), busy:busy || [], links, guests, series, at:Date.now() };
 }
 
 /* ---------- items: everything that shows on a day, in one shape ---------- */
@@ -232,6 +233,10 @@ function buildItems(k, d){
         title:(r.status === "pending" ? "Asked off · " : "Time off · ") + (isMe ? "you" : nameOf(r.user_id)) + (r.start ? " " + fshort(r.start) + "–" + fshort(r.end) : ""), cls:"c-out" + (r.status === "pending" ? " req" : ""), href:"#/cal_off" }); } });
     if(isOff) (d.ox.off || []).forEach(x => { if(seen.has(x.user_id + "|" + x.day)) return; mark(extra.out, x.day, x.user_id, { why:"time off", start:x.start, end:x.end });
       if(layerOn(k, "people")) add(x.day, { id:"h" + x.user_id + ":" + x.day, type:"off", ord:2, day:x.day, start:null, uid:x.user_id, title:"Time off · " + nameOf(x.user_id), cls:"c-out", href:"#/cal_office" }); });
+    if(isOff && layerOn(k, "people")) (d.busy || []).forEach(x => { const multi = x.end_day && x.end_day > x.day;
+      for(let s = x.day; s <= (x.end_day || x.day); s = addD(s, 1)) add(s, { id:"b" + x.id + ":" + s, type:"busy", ord:2, day:s, onDay:s, uid:x.owner_id,
+        start:multi || !x.start_time ? null : x.start_time.slice(0, 5), fin:multi || !x.end_time ? null : x.end_time.slice(0, 5), title:(x.name || nameOf(x.owner_id)) + " – Busy", sub:"", cls:"c-out", span:multi ? { a:x.day, b:x.end_day, st:x.start_time, en:x.end_time } : null,
+        past:s < t || (s === t && !multi && x.end_time && toMin(x.end_time.slice(0, 5)) < nm) }); });
     if(isOff) (d.ox.shifts || []).forEach(x => mark(extra.work, x.day, x.user_id, { start:x.start, end:x.end }));
   }
   // daily checks (hub_checks): Office = every check you can see, Personal = the ones given to you
@@ -879,6 +884,7 @@ async function openItem(k, id, el){
   if(x.type === "event") return evPeek(k, x, el);
   if(x.type === "staff") return staffPeek(k, x, el);
   if(x.type === "meet") return meetBox(k, x.hm);
+  if(x.type === "busy") return pop(`<div class="pbar" style="--c:var(--red)"></div><div class="pb"><h3><span>${html(x.title)}</span><button class="px" aria-label="Close">✕</button></h3><div class="pl"><i>📅</i><span>${html(flong(x.day))}${x.start ? " · " + html(ftime(x.start)) + (x.fin ? "–" + html(ftime(x.fin)) : "") : " · all day"}</span></div><div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>A personal event they marked Busy. Only they see what it is.</span></div></div>`, el);
   if(x.type === "off") return pop(`<div class="pbar" style="--c:var(--red)"></div><div class="pb"><h3><span>${html(x.title)}</span><button class="px" aria-label="Close">✕</button></h3><div class="pl"><i>📅</i><span>${html(flong(x.day))}</span></div><div class="pa"><a class="btn small" href="#/cal_off">Open Request Time Off</a></div></div>`, el);
   if(x.type === "checkins") return dayList(k, x.day, el, x.list);
   if(x.type === "stay"){ const s = x.stay, kd = stayKind(s), canRes = typeof DESKS !== "undefined" && (DESKS || []).some(q => q.key === "reservations" && q.status === "live");
@@ -903,7 +909,7 @@ async function evPeek(k, x, el){
     ${gs.length ? `<div class="pl"><i>🤝</i><span>${gs.map(g => html(g.name) + (g.company ? ` <span class="muted">(${html(g.company)})</span>` : "") + (g.email ? ` · <a href="mailto:${html(g.email)}">${html(g.email)}</a>` : "") + (g.phone ? ` · <a href="tel:${html(g.phone.replace(/[^0-9+]/g, ""))}">${html(g.phone)}</a>` : "")).join("<br>")}</span></div>` : ""}
     ${(e.remind || []).length ? `<div class="pl"><i>🔔</i><span>${html(e.remind.map(remTxt).join(", "))}</span></div>` : ""}
     ${e.notes ? `<div class="pl"><i>📝</i><span style="white-space:pre-wrap">${html(e.notes)}</span></div>` : ""}
-    <div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>${e.cal === "office" ? "Office calendar · everyone sees it" : "Only you see this"}${e.src === "email" ? " · added from an email invite" : ""}${e.created_by ? " · made by " + html(e.created_by) : ""}</span></div>
+    <div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>${e.cal === "office" ? "Office calendar · everyone sees it" : e.busy ? "Only you see this · the Office calendar shows you as Busy (name only)" : "Only you see this"}${e.src === "email" ? " · added from an email invite" : ""}${e.created_by ? " · made by " + html(e.created_by) : ""}</span></div>
     <div class="pa">${ok ? `<button class="btn small primary" data-pe>✎ Edit</button>${kd === "event" ? `<button class="btn small" data-pd>⧉ Duplicate</button>` : ""}<button class="btn small" data-px>🗑 Delete</button>` : `<button class="btn small" data-pe>See all details</button>`}</div></div>`, el, x.cls);
   p.querySelector("[data-pe]").onclick = () => { popClose(); editor(k, e); };
   const dup = p.querySelector("[data-pd]"); if(dup) dup.onclick = () => { popClose(); editor(k, null, Object.assign({}, e, { id:null, series_id:null, rrule:null, dup:true, dupOf:e.id })); };
@@ -1222,7 +1228,10 @@ async function editor(k, e, pre){
   const rem0 = e ? (e.remind || []) : pre.remind || (isEv && (cal0 === "personal") && st0 ? [15] : []);
   const dis = ro ? "disabled" : "";
   const who = cal0 === "office" && !isEv && b ? `<div class="ef"><label for="ev_p">Who</label><select id="ev_p" ${dis}>${ppl.map(p => `<option value="${p.id}" ${(e ? e.person_id : me) === p.id ? "selected" : ""}>${html(p.name)}</option>`).join("")}</select></div>` : "";
-  const showOn = isEv && b && !ro ? `<div class="ef"><span class="l">Calendar</span><div class="chips"><label class="chip ${cal0 === "office" ? "on" : ""}"><input type="radio" name="ev_cal" value="office" ${cal0 === "office" ? "checked" : ""}>🏢 Office (everyone sees it)</label><label class="chip ${cal0 === "personal" ? "on" : ""}"><input type="radio" name="ev_cal" value="personal" ${cal0 === "personal" ? "checked" : ""}>🔒 Only me</label></div></div>` : "";
+  // Kim #80 (2026-11-30): Private / Busy (office sees "<name> – Busy" only) / Office. Busy is for everyone; Office stays managers + admins.
+  const busy0 = cal0 === "personal" && !!(e ? e.busy : pre.busy), v0 = cal0 === "office" ? "office" : busy0 ? "busy" : "personal";
+  const ch = (v, t) => `<label class="chip ${v0 === v ? "on" : ""}"><input type="radio" name="ev_cal" value="${v}" ${v0 === v ? "checked" : ""}>${t}</label>`;
+  const showOn = isEv && !ro && (b || cal0 === "personal") ? `<div class="ef"><span class="l">Who sees it</span><div><div class="chips">${ch("personal", "🔒 Private (only me)")}${ch("busy", "⛔ Office sees me as Busy")}${b ? ch("office", "🏢 Office (everyone sees all of it)") : ""}</div><p class="hint" id="ev_calh"></p></div></div>` : "";
   const remH = !isEv ? "" : `<div class="ef"><span class="l">Remind</span><div><div id="ev_rems" class="chips"></div><p class="hint" id="ev_remh"></p></div></div>`;
   const repH = !isEv ? "" : `<div class="ef"><label for="ev_r">Repeat</label><div><select id="ev_r" ${dis} style="width:100%"></select>
     <div class="rbox" id="ev_cu" style="display:none"><div class="rw">Every <input id="cu_n" type="number" min="1" max="12" value="${cu0.n || 1}" style="width:70px"> <select id="cu_f"><option value="day">day(s)</option><option value="week">week(s)</option><option value="month">month(s)</option><option value="year">year(s)</option></select></div>
@@ -1265,7 +1274,10 @@ async function editor(k, e, pre){
         G.push({ name:x.name, company:x.trade ? "Vendor (" + x.trade + ")" : "Vendor", email:x.email || "", phone:x.phone || "", vendor_id:String(x.id) }); gDraw(); };
     } catch(_){ if(q("#ev_vp")) q("#ev_vp").style.display = "none"; } })();
   if(q("#ev_aq")) q("#ev_aq").oninput = () => { const s = q("#ev_aq").value.trim().toLowerCase(); q("#ev_att").querySelectorAll("[data-n]").forEach(l => l.style.display = !s || l.dataset.n.includes(s) || l.querySelector("input").checked ? "" : "none"); };
-  const calNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? r.value : cal0; };
+  const calNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? (r.value === "busy" ? "personal" : r.value) : cal0; };
+  const busyNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? r.value === "busy" : cal0 === "personal" && busy0; };
+  const calHint = () => { const h = q("#ev_calh"); if(h) h.textContent = busyNow() ? "The Office calendar shows “" + ((ME && ME.name) || "you") + " – Busy” at this time. No title, place or notes." : calNow() === "office" ? "Everyone sees the title, place and notes." : "Only you see it."; };
+  box.querySelectorAll("[name=ev_cal]").forEach(r => r.addEventListener("change", () => { box.querySelectorAll("[name=ev_cal]").forEach(x => x.closest(".chip") && x.closest(".chip").classList.toggle("on", x.checked)); calHint(); })); calHint();
   box.querySelectorAll("[name=ev_cal]").forEach(r => r.addEventListener("change", () => { const a = q("#ev_attw"); if(a) a.style.display = calNow() === "office" ? "grid" : "none"; remDraw(); }));
   box.querySelectorAll("[name=ev_v]").forEach(r => r.addEventListener("change", () => { const on = r.value === "1" && r.checked; if(!r.checked) return; q("#ev_vbox").style.display = on ? "block" : "none"; q("#ev_l").style.display = on ? "none" : "block"; if(on && q("#ev_link")) q("#ev_link").focus(); }));
   const unwrap = u => { try { const x = new URL(u); if(/(^|\.)google\.[a-z.]+$/i.test(x.hostname) && x.pathname === "/url"){ const v2 = x.searchParams.get("q") || x.searchParams.get("url"); if(v2 && /^https:\/\//i.test(v2)) return v2; } } catch(_){} return u; };
@@ -1333,6 +1345,9 @@ async function editor(k, e, pre){
     const r = await saveEv(k, e, f, scope);
     if(r.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Couldn't save: " + nice(r.error); }
     const id = r.data;
+    if(isEv && c === "personal" && id && busyNow() !== !!(e && e.busy && e.cal === "personal")){
+      const br = await sb.rpc("cal_event_busy", { p_id:id, p_on:busyNow(), p_scope:scope === "after" || (!e && f.rule && f.rule.f) ? "after" : "one" });
+      if(br.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Saved the event, but not the Busy choice: " + nice(br.error); } }
     if(isEv && (gl.length || (e && (d.guests[e.id] || []).length))){
       const gr = await sb.rpc("cal_guests_set", { p_event:id, p_guests:gl.map(g => ({ name:g.name, company:g.company, email:g.email, phone:g.phone, vendor_id:g.vendor_id || null })) });
       if(gr.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Saved the event, but not the people from outside Moose: " + nice(gr.error); }
