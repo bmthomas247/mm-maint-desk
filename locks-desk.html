@@ -1638,9 +1638,14 @@ async function showBackup(s){
 async function staysView(){
   if(!S.homes.length) await loadBase();
   const oursH = S.homes.filter(h=>h.section==="ours"), ours = oursH.map(h=>h.property_id);
-  const [all, assigns] = await Promise.all([
+  /* Kim #74/#75 (2026-11-30): "checked in" = the guest's own code opened a door (lock_events unlock_code, who_kind stay) from 12 h before check-in. Moose Locks homes only (Brivo doesn't report here). */
+  const [all, assigns, usedEv] = await Promise.all([
     q("lock_stays","res_id,property_id,guest,kind,status,starts_at,ends_at,code,code_source,agreement,portal_token,out_at,backup_given_at,backup_used_at",x=>x.in("property_id",ours).gte("ends_at",new Date(Date.now()-120*864e5).toISOString()).neq("status","cancelled").order("starts_at").limit(3000)),
-    q("lock_assign","lock_id,ref_kind,ref_id,state,wanted",x=>x.eq("ref_kind","stay").neq("state","cleared"))]);
+    q("lock_assign","lock_id,ref_kind,ref_id,state,wanted",x=>x.eq("ref_kind","stay").neq("state","cleared")),
+    q("lock_events","who_id,at",x=>x.eq("kind","unlock_code").eq("who_kind","stay").gte("at",new Date(Date.now()-130*864e5).toISOString()).order("at").limit(5000)).catch(()=>[])]);
+  const firstUse = {}; (usedEv||[]).forEach(e => { (firstUse[e.who_id] = firstUse[e.who_id] || []).push(e.at); });
+  const inAt = s => { const L = firstUse[s.res_id] || [], st = new Date(s.starts_at).getTime() - 12*36e5; const h = L.find(a => new Date(a).getTime() >= st); return h || null; };
+  const dayKey = d => { const x = new Date(d); return x.getFullYear()+"-"+(x.getMonth()+1)+"-"+x.getDate(); };
   const cleared = s => s.kind!=="guest" || ["received","not-needed"].includes(s.agreement);
   const onLock = s => { const a = assigns.filter(x=>x.ref_id===s.res_id && x.wanted); return !a.length ? null : a.every(x=>x.state==="verified") ? "on" : "sending"; };
   const hoods = [...new Set(oursH.map(hoodOf))].sort((a,b)=>hoodName(a).localeCompare(hoodName(b)));
@@ -1668,11 +1673,15 @@ async function staysView(){
       && (!hd || hoodOf(S.homes.find(h=>h.property_id===s.property_id)||{properties:{}})===hd) && (!hm || s.property_id===hm)
       && (!t || [s.guest, s.res_id, s.code].join(" ").toLowerCase().includes(t)));
     const up = stays, isIn = s => new Date(s.starts_at)<=now && !s.out_at, inHouse = up.filter(isIn).length;
-    const SF = {in:[isIn, "in the home now"], agr:[s=>!cleared(s), "with the agreement not back"], lock:[s=>onLock(s)==="on", "with codes on the lock"]};
+    const today = dayKey(now), arrToday = s => dayKey(s.starts_at) === today, lateIn = s => arrToday(s) && s.kind !== "owner" && !inAt(s);
+    const SF = {in:[isIn, "in the home now"], agr:[s=>!cleared(s), "with the agreement not back"], lock:[s=>onLock(s)==="on", "with codes on the lock"],
+      today:[arrToday, "arriving today"], notin:[lateIn, "arriving today that haven't used their code yet"]};
     if(S.sf && !SF[S.sf]) S.sf = "";
     const shown = S.sf ? up.filter(SF[S.sf][0]) : up;
     const sb = (k, cls, inner, tip) => `<button type="button" class="stat ${cls} ${S.sf===k&&k?"on":""}" data-sf="${k}" title="${tip}">${inner}</button>`;
     $("#sstats").innerHTML = `<div class="stats">${sb("", "", `<div class="n">${up.length}</div><div class="l">${$("#sfrom").value||$("#sto").value?"Stays in these dates":"Upcoming stays"}</div>`, "Show every stay")}
+      ${sb("today", "", `<div class="n">${up.filter(arrToday).length}</div><div class="l">Arriving today</div>`, "Show only today's check-ins")}
+      ${sb("notin", up.some(lateIn)?"warn":"", `<div class="n">${up.filter(lateIn).length}</div><div class="l">Not checked in yet</div>`, "Today's check-ins whose guest hasn't used their code yet (Moose Locks homes only)")}
       ${sb("in", "", `<div class="n">${inHouse}</div><div class="l">In the home now</div>`, "Show only guests in the home now")}
       ${sb("agr", up.some(s=>!cleared(s))?"warn":"", `<div class="n">${up.filter(s=>!cleared(s)).length}</div><div class="l">Agreement not back</div>`, "Show only stays with the agreement not back")}
       ${sb("lock", "", `<div class="n">${up.filter(s=>onLock(s)==="on").length}</div><div class="l">Codes on the lock</div>`, "Show only stays with the code on the lock")}</div>
@@ -1680,7 +1689,7 @@ async function staysView(){
     $("#stable").innerHTML = `<table class="tbl"><tr><th>Home</th><th>Guest</th><th>Check-in</th><th>Check-out</th><th>Agreement</th><th>Code</th><th>Lock</th><th></th></tr>
     ${shown.map(s=>{ const ol = onLock(s), past = new Date(s.ends_at) < now; return `<tr data-res="${esc(s.res_id)}" style="${past?"opacity:.6":""}"><td><a href="#/home/${encodeURIComponent(s.property_id)}"><b>${esc((S.props[s.property_id]||{}).code||"")}</b></a></td>
       <td><b><a href="${resLink(s)}" target="_blank" rel="noopener" style="color:inherit">${esc(s.guest||"Guest")}</a></b><div class="muted" style="font-size:12px">${esc(s.kind)} · ${esc(s.res_id)}</div></td>
-      <td>${when(s.starts_at)}</td><td>${when(s.ends_at)}${s.out_at?`<div class="muted" style="font-size:12px">left ${when(s.out_at)}</div>`:""}</td>
+      <td>${when(s.starts_at)}${(a=>a?`<div><span class="pill green" title="The guest's own code opened a door">✓ Checked in ${new Date(a).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}${dayKey(a)!==dayKey(s.starts_at)?" "+new Date(a).toLocaleDateString([], {month:"short",day:"numeric"}):""}</span></div>`:(arrToday(s)&&s.kind!=="owner"?`<div class="muted" style="font-size:12px">not checked in yet</div>`:""))(inAt(s))}</td><td>${when(s.ends_at)}${s.out_at?`<div class="muted" style="font-size:12px">left ${when(s.out_at)}</div>`:""}</td>
       <td>${cleared(s)?'<span class="pill green">OK</span>':`<span class="pill red">${esc(s.agreement||"not sent")}</span>`}</td>
       <td><span class="code-chip">${esc(s.code)}</span><div class="muted" style="font-size:12px">${s.code_source==="phone"?"last 4 of phone":esc(s.code_source)}</div></td>
       <td>${past?'<span class="pill grey">over</span>':stayPill(s, ol, S.homes.find(x=>x.property_id===s.property_id))}</td>
