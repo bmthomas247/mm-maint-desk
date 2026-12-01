@@ -2846,6 +2846,13 @@ function srWire(R) {
           } /* Christmas min stays now come from SR_HOLMIN (Brandon 2026-11-10) */
         const mx = Math.max(...xw.filter(x => !["12-24", "12-25", "12-31"].includes(x.r.k.slice(5))).map(x => x.v), 0);
         for (const x of xw) if (["12-25", "12-31"].includes(x.r.k.slice(5)) && x.v < mx) { x.v = mx; x.why.push(`Christmas week: top night, at least the week's highest ${fmt(mx)}`); } } }
+    // Sun-Wed under that week's Thu-Sat (Brandon 2026-11-30; same as rates_set_auto.py, Rates memory midweek_on / midweek_under_pct).
+    // A named-holiday Sun-Wed keeps its price when that row's Thu-Sat aren't named holidays. The comps floor and a person's own price still win.
+    if (srRule("midweek_on", 1)) { const mu = 1 - srRule("midweek_under_pct", 5) / 100;
+      for (const x of built) { if (x.dw > 3) continue; const ws = [0, 1, 2].map(j => addD(x.r.k, 4 - x.dw + j));
+        if (x.hn && !ws.some(k => byK[k]?.hn)) continue;
+        const fs = ws.map(k => byK[k]?.v ?? srVal(k).rate).filter(v => v != null);
+        if (fs.length === 3 && x.v > mu * Math.min(...fs)) { x.v = mu * Math.min(...fs); x.why.push(`Sun-Wed kept under that week's Thu-Sat → ${fmt(x.v)}`); } } }
     if (srRule("fill_on", 1)) {   // Brandon 2026-11-23: "as bookings come in our supply goes down so our rate needs to go up" (same as rates_set_auto.py)
       const tier = sh => sh >= 0.75 ? srRule("fill_t3", 15) : sh >= 0.5 ? srRule("fill_t2", 10) : sh >= 0.25 ? srRule("fill_t1", 5) : 0, own = {};
       for (const [k, B] of Object.entries(SR.bkd || {})) if (B.kind === "guest") { const w = srWk0(k); own[w] = (own[w] || 0) + 1; }
