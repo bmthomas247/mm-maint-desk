@@ -153,6 +153,7 @@ body{padding-left:0!important}
 #viewnav .tab.on{background:var(--teal2)!important;color:#fff!important;border-color:var(--teal2)!important;font-weight:600}
 @media (max-width:600px){#viewnav{flex-wrap:nowrap!important;overflow-x:auto!important;padding:8px 10px!important}#viewnav .tab{padding:7px 11px 7px 8px!important;font-size:13px!important}}
 .csest{color:#8a5a00;font-style:italic;border-bottom:1px dotted #c9a227;cursor:help}.csest small{font-style:normal;font-weight:700;background:#fff4d6;border-radius:6px;padding:0 4px;margin-left:2px}
+.pknbh{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:2px 2px 6px}.pknbs{display:flex;flex-wrap:wrap;gap:6px}.pknbs .gfchip{font-size:12.5px;padding:4px 11px}.pknbs .gfchip span{opacity:.7}.pknbs .gfchip.part{box-shadow:inset 0 0 0 2px #9cbf74}
 </style>
 <style id="locksLook">
 /* ===== Locks office look (Brandon 2026-10-30): same palette, font, header, pill tabs, cards and stat tiles as locks-desk.html ===== */
@@ -1616,12 +1617,15 @@ function srPkTxt() { const n = (SR.multi || []).length; return SR.code ? srName(
 function srPkHay(c) { const x = SR.hh?.[c] || {}; return [c, srName(c), x.community, x.neighborhood].filter(Boolean).join(" ").toLowerCase(); }
 function srPkMatch(c, q) { if (!q) return true; const h = srPkHay(c); return h.includes(q) || h.replace(/\s/g, "").includes(q.replace(/\s/g, "")); }
 function srPkFacts(c) { const x = SR.hh?.[c] || {}; return [x.community, x.beds != null ? (+x.beds ? x.beds + "BR" : "Studio") : ""].filter(Boolean).join(" · "); }
-function srPkGroups(q) { q = (q || "").trim().toLowerCase().replace(/\s+/g, " "); const sel = new Set(SR.multi || []), live = h => h.auto_on && h.auto_send && h.beyond_off, nb = {};
-  for (const h of SR.homes) { if (!srPkMatch(h.code, q)) continue; const x = SR.hh?.[h.code] || {}; ((nb[x.neighborhood || "Other"] ||= {})[x.community || "Other"] ||= []).push(h); }
-  const ents = Object.entries(nb).sort((a, b) => a[0].localeCompare(b[0])); if (!ents.length) return `<div class="small muted" style="padding:10px">No home matches.</div>`;
-  return ents.map(([n, cm]) => { const all = Object.values(cm).flat().sort((a, b) => srName(a.code).localeCompare(srName(b.code))), on = all.filter(h => sel.has(h.code)).length;
-    return `<div class="pkg"><div class="pkh"><label><input type="checkbox" data-pknb="${escH(n)}"${on && on === all.length ? " checked" : ""}${on && on < all.length ? " data-ind=1" : ""}> <b>${escH(n)}</b> <span class="muted small">(${all.length})</span></label>${Object.keys(cm).length > 1 ? Object.entries(cm).map(([c, hs]) => `<button type="button" class="gfchip${hs.every(h => sel.has(h.code)) ? " on" : ""}" data-pkcm="${escH(n + "|" + c)}">${escH(c)} (${hs.length})</button>`).join("") : ""}</div>
-      ${all.map(h => `<div class="pkr${h.code === SR.code ? " cur" : ""}"><label><input type="checkbox" data-pkh="${escH(h.code)}"${sel.has(h.code) ? " checked" : ""}> <b>${escH(srName(h.code))}</b> <span class="muted small">${escH(srPkFacts(h.code))}${live(h) ? ' · <span class="pklive">live</span>' : " · suggestions only"}</span></label><button type="button" class="pkopen" data-pko="${escH(h.code)}">Open →</button></div>`).join("")}</div>`; }).join(""); }
+function srPkGroups(q) { q = (q || "").trim().toLowerCase().replace(/\s+/g, " "); const sel = new Set(SR.multi || []), live = h => h.auto_on && h.auto_send && h.beyond_off, nb = {};   // Brandon 2026-12-01: homes A-Z by code + pick a whole neighborhood
+  const hs = SR.homes.filter(h => srPkMatch(h.code, q)).sort((a, b) => srName(a.code).localeCompare(srName(b.code), "en", { numeric: true }));
+  if (!hs.length) return `<div class="small muted" style="padding:10px">No home matches.</div>`;
+  for (const h of SR.homes) { if (!srPkMatch(h.code, q)) continue; const x = SR.hh?.[h.code] || {}; (nb[x.neighborhood || "Other"] ||= []).push(h.code); }
+  const chips = Object.entries(nb).sort((a, b) => a[0].localeCompare(b[0])).map(([n, cs]) => { const on = cs.filter(c => sel.has(c)).length;
+    return `<button type="button" class="gfchip${on && on === cs.length ? " on" : ""}${on && on < cs.length ? " part" : ""}" data-pknb2="${escH(n)}">${escH(n)} <span>(${on && on < cs.length ? on + " of " : ""}${cs.length})</span></button>`; }).join("");
+  return `<div class="pkg"><div class="pknbh">Pick a neighborhood</div><div class="pknbs">${chips}</div></div>
+    <div class="pkg"><div class="pknbh">Homes A–Z</div>${hs.map(h => { const x = SR.hh?.[h.code] || {};
+      return `<div class="pkr${h.code === SR.code ? " cur" : ""}"><label><input type="checkbox" data-pkh="${escH(h.code)}"${sel.has(h.code) ? " checked" : ""}> <b>${escH(srName(h.code))}</b> <span class="muted small">${escH([srPkFacts(h.code), x.neighborhood].filter(Boolean).join(" · "))}${live(h) ? ' · <span class="pklive">live</span>' : " · suggestions only"}</span></label><button type="button" class="pkopen" data-pko="${escH(h.code)}">Open →</button></div>`; }).join("")}</div>`; }
 function srPkWire() { const pop = $("srPkPop"), btn = $("srPkBtn"), q = $("srPkQ"), lst = $("srPkList"); if (!pop) return; let start = "";
   const clr = $("srPkX"); if (clr) clr.onclick = e => { e.preventDefault(); e.stopPropagation(); pop.hidden = true; SR.multi = []; SR.code = ""; loadSetRates(); };   // Brandon 2026-11-25: clear button
   const key = () => (SR.multi || []).slice().sort().join("|");
@@ -1640,6 +1644,8 @@ function srPkWire() { const pop = $("srPkPop"), btn = $("srPkBtn"), q = $("srPkQ
   lst.onchange = e => { const t = e.target; if (t.dataset.pkh) set([t.dataset.pkh], t.checked);
     else if (t.dataset.pknb) set([...t.closest(".pkg").querySelectorAll("[data-pkh]")].map(x => x.dataset.pkh), t.checked); };
   lst.onclick = e => { const o = e.target.closest("[data-pko]"); if (o) return openHome(o.dataset.pko);
+    const nbb = e.target.closest("[data-pknb2]"); if (nbb) { const qq = q.value.trim().toLowerCase().replace(/\s+/g, " "), cs = SR.homes.filter(h => ((SR.hh?.[h.code] || {}).neighborhood || "Other") === nbb.dataset.pknb2 && srPkMatch(h.code, qq)).map(h => h.code);
+      return set(cs, !cs.every(c => (SR.multi || []).includes(c))); }
     const cmb = e.target.closest("[data-pkcm]"); if (cmb) { const [n2, c2] = cmb.dataset.pkcm.split("|"), hs = SR.homes.filter(h => { const x = SR.hh?.[h.code] || {}; return (x.neighborhood || "Other") === n2 && (x.community || "Other") === c2 && srPkMatch(h.code, q.value.trim().toLowerCase()); }).map(h => h.code);
       set(hs, !hs.every(c => (SR.multi || []).includes(c))); } };
   $("srPkClr").onclick = () => { SR.multi = []; paint(); };
