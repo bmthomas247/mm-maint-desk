@@ -2365,7 +2365,8 @@ function srDayMin(k, dw, out) { const md = k.slice(5), b = srBeds(), sz = b <= 1
   // inside 7 days every home drops one night, never under 2 for 2BR+. Same as rates_set_auto.py day_min.
   let m = sea === "winter" ? [1, 2, out <= 14 ? 2 : 3][sz] : sea === "summer" ? [1, 2, 3][sz] : [1, 2, 2][sz];
   const lm = out <= 7 && m > (sz === 0 ? 1 : 2); if (lm) m -= 1;
-  return { m, one: m === 1, why: `everyday ${sea === "off" ? "off-season" : sea}, ${["studio/1BR", "2-3BR", "4BR+"][sz]}${lm ? ", last minute" : ""}` }; }
+  const mw = srRule("min_midweek_less", 1) && dw >= 1 && dw <= 3 && m > (sz === 0 ? 1 : 2); if (mw) m -= srRule("min_midweek_less", 1);   // Brandon 2026-12-01: lower mins Mon-Wed
+  return { m, one: m === 1, why: `everyday ${sea === "off" ? "off-season" : sea}, ${["studio/1BR", "2-3BR", "4BR+"][sz]}${lm ? ", last minute" : ""}${mw ? ", Mon-Wed" : ""}` }; }
 // Highlight nights in the table (drag down the rows, Shift-click for a range, Ctrl/⌘-click one), then move them all at once.
 function srBulk() { const tbl = document.querySelector("[data-srr]")?.closest("table"); if (!tbl) return;
   const sel = SR.sel ||= new Set(), rows = () => [...tbl.querySelectorAll("tr[data-k]")], keys = () => rows().map(t => t.dataset.k);
@@ -2802,11 +2803,11 @@ function srWire(R) {
     const A = Y.base === "a", L = Math.max(+Y.learnMin || -20, Math.min(lMaxE, +(Y.learn?.lvl || 0))), LP = (+Y.lowPct || 35) / 100, U = +Y.under || 0, O = +Y.over || 0;
     for (const r of R) { if (SR.bkd?.[r.k]) continue; if (Y.which === "empty" && r.v.set) continue;
       const ct = srCompTot(r.k), clo = A && ct ? srCompLow(r.k, LP) : null, out0 = Math.round((new Date(r.k + "T12:00:00") - new Date(today + "T12:00:00")) / 864e5);
-      const hN = (typeof holOf === "function" && holOf(r.k).filter(srPriced)[0]) || (typeof peakOf === "function" && peakOf(r.k)) || "", hQ = out0 <= srRule("hol_near_days", 14) ? srRule("hol_pct_near", 0.5) : srRule("hol_pct_far", 0.75); /* Rates memory (Brandon 2026-11-18: 75th, 50th inside 2 weeks) */
-      const hV = A && ct && hN ? srCompLow(r.k, hQ) : null, cv = hV != null && hV > ct.v ? hV : ct?.v;
+      const hN = (typeof holOf === "function" && holOf(r.k).filter(srPriced)[0]) || (typeof peakOf === "function" && peakOf(r.k)) || "", gF = srRule("hol_glide_from", 45), gN = srRule("hol_normal_days", 7), hQ = 0.5 + (srRule("hol_pct_far", 0.75) - 0.5) * Math.max(0, Math.min(1, (out0 - gN) / Math.max(1, gF - gN)));   /* Brandon 2026-12-01: holidays glide down to normal (same as rates_set_auto.py) */
+      const hV = A && ct && hN && out0 > gN ? srCompLow(r.k, hQ) : null, cv = hV != null && hV > ct.v ? hV : ct?.v;
       // standard = comps' average − $under (holidays: the comps' high end), moved by what bookings taught us; last minute slides toward the cheaper comps (not on holidays)
       const std = ct ? (cv * (1 + O / 100) - U) * (1 + L / 100) * (1 + RV / 100) * (1 + RRp / 100) * EQF : null, low = clo != null ? (clo - U) * (1 + Math.min(L, 0) / 100) : null;
-      const mix = hN || ourAv(r.k) === "0" ? 0 : out0 <= 3 ? (+Y.mix3 || 0) / 100 : out0 <= 7 ? (+Y.mix7 || 0) / 100 : 0;
+      const mix = (hN && out0 > gN) || ourAv(r.k) === "0" ? 0 : out0 <= 3 ? (+Y.mix3 || 0) / 100 : out0 <= 7 ? (+Y.mix7 || 0) / 100 : 0;
       let tgt = std == null ? null : low != null && low < std ? std + (low - std) * mix : std;
       const dF = A && ct && tgt != null ? srDayF(r.k) : null; if (dF) tgt *= dF.f;
       const b0 = A ? srRackFor(tgt, ct?.nt) : Y.base === "s" ? r.s?.price : Y.base === "b" ? r.b : Y.base === "t" ? (r.t ? +r.t.rate : null) : Y.base === "c" ? r.c?.adr : (SR.ours_n[r.k] ? +SR.ours_n[r.k].rate : null);
