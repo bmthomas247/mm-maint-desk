@@ -1483,12 +1483,17 @@ function canLic(){ if(D._canLic!==undefined) return D._canLic; D._canLic=false; 
   if(sb) sb.rpc("hub_can",{p_desk:"licensing"}).then(function(r){ D._canLic=!!(r&&r.data); if(D._canLic) schedule(); }); return false; }
 if(!document.getElementById('hfoldcss')){ var _st=document.createElement('style'); _st.id='hfoldcss'; _st.textContent='details.hfold>summary{font-weight:600;cursor:pointer;padding:4px 0}details.hfold[open]>summary{margin-bottom:8px}'; document.head.appendChild(_st); }
 document.addEventListener("toggle",function(e){ var dt=e.target; if(dt&&dt.tagName==="DETAILS"&&dt.hasAttribute&&dt.hasAttribute("data-appl")) S.ui.applOpen=dt.open; },true);
+/* County (Pyper #84, 2026-12-01): from home_counties() = the home's license, else its community, else its town. */
+function ctyLoad(){ var sb=window.MM_SB; if(!sb||D._ctyP) return; D._ctyP=1;
+  sb.rpc("home_counties").then(function(r){ var m={}; ((r&&r.data)||[]).forEach(function(x){ if(x.county) m[x.code]=x; }); D._cty=m; schedule(); }); }
+function ctyOf(p){ ctyLoad(); var c=p&&(p.code||(p.track&&p.track.code)); var x=c&&D._cty&&D._cty[c]; return x?x:null; }
+function ctyTxt(p){ var x=ctyOf(p); return x?x.county+(x.in_park_city?" (Park City limits)":""):""; }
 function tileAddr(p){ var t=(p&&p.track)||{}; if(!t.address) return "";
   var a=[t.address,[t.city,t.postal?"UT "+t.postal:""].filter(Boolean).join(", ")].filter(Boolean).join(", ");
-  return '<span class="htaddr" style="flex-basis:100%;font-size:13px;color:var(--ink-2)">📍 '+esc(a)+'</span>'; }
+  var ct=ctyTxt(p); return '<span class="htaddr" style="flex-basis:100%;font-size:13px;color:var(--ink-2)">📍 '+esc(a)+(ct?' · '+esc(ct):'')+'</span>'; }
 function homeAddr(p){ var t=(p&&p.track)||{}; if(!t.address) return "";
   var a=[t.address,[t.city,t.postal?"UT "+t.postal:""].filter(Boolean).join(", ")].filter(Boolean).join(", ");
-  return '<div class="dsub haddr">\ud83d\udccd '+esc(a)+' \u00b7 <a class="golink" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a)+'" target="_blank" rel="noopener">Map \u2197</a></div>'; }
+  var ct=ctyTxt(p); return '<div class="dsub haddr">\ud83d\udccd '+esc(a)+(ct?' \u00b7 <b>'+esc(ct)+'</b>':'')+' \u00b7 <a class="golink" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a)+'" target="_blank" rel="noopener">Map \u2197</a></div>'; }
 /* Guest book link (build list n-guestbook, 2026-11-16, Jeff): opens Tools \u25b8 Guest books on this home (localStorage gb_home). */
 function gbLink(code){ if(!code||code==="Moose company"||HOME_HIDE[code]) return "";
   return '<div class="dsub"><a class="golink" href="hub.html#/tools_guestbook" target="_top" data-gbhome="'+esc(code)+'" onclick="try{localStorage.setItem(\'gb_home\',this.getAttribute(\'data-gbhome\'))}catch(e){}">\ud83d\udcd6 Guest book for guests \u2197</a></div>'; }
