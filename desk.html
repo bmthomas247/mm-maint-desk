@@ -2328,19 +2328,21 @@ function hoaView(){ hoaLoad(); var u=S.ui, q=(u.hq||"").trim().toLowerCase(), st
   return h; }
 function mHoa(id,comm){ var h=id?(D._hoas||[]).filter(function(x){ return x.id===id; })[0]:null, asana=!!(h&&h.asana_gid);
   var list=function(a){ return (a||[]).join(", "); };
-  var body=(asana?'<div class="infobox">The HOA facts come from Porsha\'s Asana task, the most up to date copy. Change them there'+(h.asana_url?' (<a href="'+esc(h.asana_url)+'" target="_blank" rel="noopener">open it ↗</a>)':'')+'; the hub picks them up within 30 minutes.</div>'
-      :'<div class="fields">'+fld("ho_name","HOA name",h?h.name:(comm||""))+fld("ho_mgmt","Management company",h?h.mgmt:"")+fld("ho_contact","Contact person",h?h.contact:"")+
+  var vfy=(h&&h.kind==="community")?'<label class="f" style="background:#eef6e6;border-radius:10px;padding:8px 10px"><span><input type="checkbox" id="ho_verify"> ✓ I checked these details with the HOA / management company today'+(h.status==="verified"?' (last verified '+esc(h.verified_on||"")+(h.verified_by?' by '+esc(h.verified_by):'')+')':'')+'</span></label>':'';
+  var body=(asana?'<div class="infobox">First copied from Porsha\'s Asana list'+(h.asana_url?' (<a href="'+esc(h.asana_url)+'" target="_blank" rel="noopener">open it ↗</a>)':'')+'. '+(h.hub_owned?'Edited in the hub, so the hub copy is the one that counts.':'Once you save changes or verify it here, the hub copy is the one that counts.')+'</div>':'')+vfy+
+      ('<div class="fields">'+fld("ho_name","HOA name",h?h.name:(comm||""))+fld("ho_mgmt","Management company",h?h.mgmt:"")+fld("ho_contact","Contact person",h?h.contact:"")+
         fld("ho_phone","Phone",h?h.phone:"","tel")+fld("ho_email","Email",h?h.email:"","email")+fld("ho_portal","Website (https://)",h?h.portal:"","url")+'</div>'+
-        area("ho_info","Community information (rules, parking, trash, who to call after hours) - no codes",h?h.info:"")+fld("ho_source","Where this came from (required)",h?h.source:""))+
+        area("ho_info","Community information (rules, parking, trash, who to call after hours) - no codes",h?h.info:"")+fld("ho_source","Where this came from"+(asana?"":" (required)"),h?h.source:""))+
     '<div class="fields" style="margin-top:8px">'+fld("ho_comms","Track communities it covers (comma between)",h?list(h.communities):(comm||""))+fld("ho_hoods","Whole neighborhoods it covers (a master association)",h?list(h.neighborhoods):"")+
       fld("ho_homes","Only these homes (when it covers part of a community)",h?list(h.homes):"")+'</div>'+
     area("ho_note","Hub note",h?h.note:"")+(h?'<label class="f"><span><input type="checkbox" id="ho_off"> Hide this HOA card (nothing is deleted)</span></label>':'');
   openModal(h?"HOA · "+h.name:"Add an HOA",body,function(){ var sp=function(v){ return v.split(",").map(function(x){ return x.trim(); }).filter(Boolean); };
     var p={communities:sp(fv("ho_comms")),neighborhoods:sp(fv("ho_hoods")),homes:sp(fv("ho_homes")),note:fv("ho_note")};
-    if(!asana){ p.name=fv("ho_name"); p.mgmt=fv("ho_mgmt"); p.contact=fv("ho_contact"); p.phone=fv("ho_phone"); p.email=fv("ho_email"); p.portal=fv("ho_portal"); p.info=fv("ho_info"); p.source=fv("ho_source"); }
+    if($("ho_verify") && $("ho_verify").checked) p.verify=true;
+    { p.name=fv("ho_name"); p.mgmt=fv("ho_mgmt"); p.contact=fv("ho_contact"); p.phone=fv("ho_phone"); p.email=fv("ho_email"); p.portal=fv("ho_portal"); p.info=fv("ho_info"); p.source=fv("ho_source"); }
     if($("ho_off") && $("ho_off").checked) p.off=true;
     return window.MM_SB.rpc("hub_hoa_save",{p_id:h?h.id:null,p:p}).then(function(r){ if(r.error){ toast((r.error.message||"Couldn't save").replace(/^.*?: /,"")); return; }
-      D._hoaP=0; D._hoas=null; hoaLoad(); toast("HOA saved"); closeModal(); }); },"Save"); }
+      D._hoaP=0; D._hoas=null; hoaLoad(); toast(p.verify?"HOA saved and marked verified":"HOA saved"); closeModal(); }); },"Save"); }
 /* phone numbers and emails in the HOA text open the same Call / Text / Email / Copy menu as the owner's */
 function hoaLink(l){ var re=/((?:\+?1[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4})|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, out="", last=0, m;
   while((m=re.exec(l))){ out+=esc(l.slice(last,m.index))+ocon(m[2]?"mail":"tel",m[0]); last=re.lastIndex; } return out+esc(l.slice(last)); }
