@@ -156,6 +156,7 @@ body{padding-left:0!important}
 .pknbh{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:2px 2px 6px}.pknbs{display:flex;flex-wrap:wrap;gap:6px}.pknbs .gfchip{font-size:12.5px;padding:4px 11px}.pknbs .gfchip span{opacity:.7}.pknbs .gfchip.part{box-shadow:inset 0 0 0 2px #9cbf74}
 #srAddPop{width:max-content;min-width:100%;max-width:min(380px,92vw)}#srAddPop .pkadd{white-space:nowrap}
 .cslogoadd{border:0;background:transparent;padding:0;margin:0;position:relative;cursor:pointer;min-height:0;width:auto;box-shadow:none;display:inline-flex}.cslogoadd i{position:absolute;right:-4px;bottom:-4px;width:13px;height:13px;border-radius:50%;background:#3c5f12;color:#fff;font-style:normal;font-size:11px;line-height:13px;text-align:center;font-weight:800}.cslogoadd:hover .cslogo{opacity:1;filter:none;outline:2px solid #9cbf74;outline-offset:1px}
+.csmatch{border:1px solid #f0c36d;background:#fff8e6;border-radius:12px;padding:10px 12px;margin:10px 0}.csmrow{display:grid;grid-template-columns:1fr auto 1fr;gap:6px 12px;align-items:center;border-top:1px solid #f3dfae;padding:8px 0;margin-top:6px}.csmeq{font-size:20px;color:#9a6700}.csmwhy,.csmbtn{grid-column:1/-1}.csmbtn{display:flex;gap:8px;flex-wrap:wrap}
 </style>
 <style id="locksLook">
 /* ===== Locks office look (Brandon 2026-10-30): same palette, font, header, pill tabs, cards and stat tiles as locks-desk.html ===== */
@@ -5040,6 +5041,8 @@ async function csFetch(keep) {
   const deadDone = async () => { try { const dq = await deadP;   // dead-listing check (Mondays)
     CS.dead = {}; (dq.data || []).forEach(x => { if (!x.kept_at || Date.now() - Date.parse(x.kept_at) > 60 * 864e5) CS.dead[x.comp_id] = x.why; }); } catch (e) { CS.dead = {}; } };
   if (keep) await deadDone();
+  try { const ids = r.data.rows.map(x => x.id), mq = await sb.from("rates_comp_match").select("id,a,b,why").eq("status", "new");   // Brandon 2026-12-01
+    CS.match = (mq.data || []).filter(m => ids.includes(m.a) && ids.includes(m.b)); } catch (e) { CS.match = []; }
   if (!keep) { CS.sel = new Set(); CS.listMsg = ""; CS.listTxt = ""; CS.addMsg = "";
     CS.ask = {}; CS.tot = {}; CS.fresh = {}; CS.cal = {};
     const t = new Date(); t.setHours(12, 0, 0, 0); const today = t.toISOString().slice(0, 10);
@@ -5320,13 +5323,18 @@ function csDraw() {
     </div>
     <div class="pccard" style="margin-bottom:12px"><b>Our homes in this comp set</b>
       <div style="overflow:auto"><table class="cshome">${homes || `<tr><td class="muted">None of our homes are in this set.</td></tr>`}</table></div>
-      <p class="small muted" style="margin:6px 0 0">Moving a home changes the comps its pricing reads. It takes effect at the next morning re-price (live homes are then sent to Track).</p></div>
+      <p class="small muted" style="margin:6px 0 0">Moving a home changes the comps its pricing reads. Prices re-figure within a few minutes (live homes are then sent to Track).</p></div>
     ${ed || reqs ? `<div class="pccard" style="margin-bottom:12px">${ed ? `<div class="csadd"><b>Add a comp</b><input type="url" id="csUrl" placeholder="Paste an Airbnb, Vrbo or booking-site link"><button class="csbtn add" id="csAdd">＋ Add</button><span id="csAddMsg" class="small muted">${pcEsc(CS.addMsg || "")}</span></div>
       <details class="cslist"${CS.listOpen ? " open" : ""}><summary>📋 Add or remove a list of comps</summary>
         <textarea id="csList" placeholder="Paste Airbnb, Vrbo or booking-site links, one per line (a pasted list from a spreadsheet or email works too)">${pcEsc(CS.listTxt || "")}</textarea>
         <div class="cslbtns"><button class="csbtn add" id="csListAdd">＋ Add these to ${pcEsc(d.grp)}</button><button class="csbtn del" id="csListDel">🗑 Remove these from ${pcEsc(d.grp)}</button><button class="csbtn" id="csListClr">Clear</button>
           <span class="small muted">Add = each link is read right away and goes straight in as in use (you're asked only when bedrooms or sleeps can't be found). Remove = switches the matching comps off (history kept).</span></div>
         <div class="cslres" id="csListOut">${CS.listMsg || ""}</div></details>` : ""}
+      ${(CS.match || []).length ? `<div class="csmatch"><b>🔗 Might be the same home (${CS.match.length})</b> <span class="small muted">Two comps here have different booking sites but look like one home. Linking them keeps the Airbnb, Vrbo and direct links together.</span>
+        ${CS.match.map(m => { const A = rows.find(x => x.id === m.a), B = rows.find(x => x.id === m.b); if (!A || !B) return "";
+          return `<div class="csmrow"><div><b>${pcEsc(A.label)}</b> ${csLogos(A.id, A.links)}<br><small class="muted">${A.bedrooms ?? "?"} bd · sleeps ${A.sleeps ?? "?"}</small></div><div class="csmeq">↔</div>
+            <div><b>${pcEsc(B.label)}</b> ${csLogos(B.id, B.links)}<br><small class="muted">${B.bedrooms ?? "?"} bd · sleeps ${B.sleeps ?? "?"}</small></div>
+            <div class="csmwhy small muted">${pcEsc(m.why || "")}</div>${ed ? `<div class="csmbtn"><button class="csbtn add" data-csm="${m.id}|1">✓ Same home, link them</button><button class="csbtn" data-csm="${m.id}|0">Not the same</button></div>` : ""}</div>`; }).join("")}</div>` : ""}
       ${reqs ? `<details class="csreq" style="margin-top:10px"${CS.reqOpen ? " open" : ""}><summary><b>Suggested comps (${(d.requests || []).length})</b></summary>${ed ? `<div class="cslbtns" style="margin:6px 0"><button class="csbtn add" id="csReqAll">✓ Add all ready ones as in use (${(d.requests || []).filter(r => r.status === "enriched").length})</button><button class="csbtn del" id="csReqNone">✕ Reject all</button></div>` : ""}<div style="overflow:auto"><table class="cshome">${reqs}</table></div></details>` : ""}</div>` : ""}
     <div class="pccard" style="margin-bottom:12px">
       <div class="csctl csdates"><label>From<input type="date" id="csFrom" value="${ra}"></label><label>To<input type="date" id="csTo" value="${rb}"></label>
@@ -5428,6 +5436,11 @@ function csDraw() {
       await mmAlert(`Combined. ${c.data?.moved ?? 0} link(s) moved onto "${x.label}".`);
     } else await mmAlert(`Added the ${j.channel} link to "${x.label}".` + (j.channel === "Direct" ? (/hostfully|vacasa\.|parkcityvacationrentals/i.test(u) ? " Its own-site prices come in within a few minutes." : " Its own-site prices show once a reader for that site is built.") : " Its prices come in within a few minutes."));
     await csFetch(true); };
+  W.querySelectorAll("[data-csm]").forEach(b => b.onclick = async () => { const [id, same] = b.dataset.csm.split("|");
+    if (same === "1" && !await mmConfirm("Link these two as the same home? Each one gets the other's Airbnb, Vrbo and direct links (in the same comp set they become one comp). Prices for our homes using them are re-figured within a few minutes.", { yes: "Link them" })) return;
+    b.disabled = true; const r = await sb.rpc("rates_comp_match_decide", { p_id: +id, p_same: same === "1" });
+    if (r.error) { b.disabled = false; return await mmAlert(r.error.message); }
+    CS.sets = null; await csFetch(true); rateSetsRefresh(); });
   W.querySelectorAll("[data-cslink]").forEach(b => b.onclick = async () => {
     const x = rows.find(r => r.id === b.dataset.cslink);
     const u = await mmAsk(`Paste another link for "${x.label}": its Airbnb, its Vrbo, or the home's own booking site (Evolve, AvantStay, the manager's website...).`, { placeholder: "https://..." });
