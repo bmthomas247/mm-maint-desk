@@ -2018,7 +2018,7 @@ function quickView(code,p){ var pe=pedit(code), o=ownerOf(code), hi=homeInfo(cod
   var wifi=qs("wifi",/^(wifi|wi-fi|stay[- ]?fi)/i), entry=qs("entry",/^lockout info/i), garage=(function(g){ g.v=parkFix(g.v); return g; })(qs("garage",/^parking\/? ?garage info$|^parking$/i)), closet=q.closet?{v:q.closet,s:"From Track"}:pick(pe.ownerCloset,/^owner closet info$/i);
   var own=!o.can?'':'<div class="qv owner"><div class="qvh">Owner'+(canEntry()?' <button class="btn sm ghost" data-act="editowners" data-code="'+esc(code)+'" style="margin-left:6px">✎ Edit owners</button>':'')+(o.hub?' <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">edited in the hub</span>':'')+'</div>'+(!o.can?'':
     (o.list.length?o.list.map(function(x){ return '<div class="qvt qown"><b class="qname">'+esc(x.name||"")+'</b>'+(x.plan?'<span><span class="muted">Contract</span> '+esc(x.plan)+'</span>':'')+(x.phone?'<span>'+ocon("tel",x.phone)+'</span>':'')+(x.email?'<span>'+ocon("mail",x.email)+'</span>':'')+(x.notes?'<span class="muted">'+esc(x.notes)+'</span>':'')+'</div>'; }).join(""):'<div class="muted">No owner in Track for this home yet.</div>'))+emergHtml(p)+'</div>';
-  return '<style>.quick .qv.water{border-left:4px solid var(--info)}.quick .qv.owner{grid-column:1/-1}.qown{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 26px}.qown+.qown{margin-top:6px;padding-top:6px;border-top:1px solid var(--line-2)}.quick .qgrid{align-items:start}</style><div class="block quick"><h4>Quick view <button class="btn sm ghost" data-act="editquick" data-code="'+esc(code)+'">✎ Edit codes & owner</button></h4><div class="qgrid">'+own+(window.OwnerNotes?OwnerNotes.html(code,render):'')+tnCard(code)+
+  return '<style>.quick .qv.water{border-left:4px solid var(--info)}.quick .qv.owner{grid-column:1/-1}.qown{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 26px}.qown+.qown{margin-top:6px;padding-top:6px;border-top:1px solid var(--line-2)}.quick .qgrid{align-items:start}</style><div class="block quick"><h4>Quick view <button class="btn sm ghost" data-act="editquick" data-code="'+esc(code)+'">✎ Edit codes & owner</button></h4><div class="qgrid">'+own+(window.OwnerNotes?OwnerNotes.html(code,render):'')+tnCard(code)+hfCard(code)+
     /* Brandon 2026-11-17 (Kim #49, Cheree #55): a home with no Wi-Fi had no Wi-Fi card at all, so nobody found where to add it */
     (function(){ var we=wifiNoteEl(p), pen=infoPen(code,we?we.cat:"WIFI Info",we&&we.archived,"Edit the WIFI Info note below");
       return wifi.v?qCard("Wi-Fi",wifi.v,wifi.s,"wifi","wi-?fi|stay[- ]?fi").replace('<div class="qvh">Wi-Fi</div>','<div class="qvh">Wi-Fi'+pen+'</div>')
@@ -2035,6 +2035,30 @@ function quickView(code,p){ var pe=pedit(code), o=ownerOf(code), hi=homeInfo(cod
     '<div class="note" style="margin-top:6px">Staff only — never text codes or Wi-Fi to anyone who isn\'t booked in the home.</div></div>'; }
 /* Tenant info on Lease + 2nd Home (Brandon 2026-11-06, hub_home_tenants.sql). Only tenant_info people (managers, front desk,
    leasing, licensing, admins) get anything: tenant_ok() false = no tile cell, no box, no hint. 2nd Home can be set "No tenant" (hides it). */
+/* Files on a lease home (Pyper #82, 2026-12-01, hub_home_files.sql): rental agreements etc. Private bucket home-files, opened by a 5-minute link.
+   Brandon: leasing, managers and admins open + add; field crew don't (home_file_ok()). Nothing deleted (✕ = off). */
+function hfSlug(c){ return String(c||"").replace(/[^A-Za-z0-9]+/g,"_"); }
+function hfCard(c){ if(homeType(c)!=="lease") return ""; var sb=window.MM_SB; if(!sb) return "";
+  if(D._hfok===undefined){ if(!D._hfAsk){ D._hfAsk=1; sb.rpc("home_file_ok").then(function(r){ D._hfok=!r.error&&r.data===true; render(); }); } return ""; }
+  if(!D._hfok) return ""; D._hf=D._hf||{};
+  if(!D._hf[c]){ D._hf[c]={loading:1,rows:[]}; sb.from("hub_home_files").select("id,title,path,by_name,at").eq("home",c).eq("off",false).order("at").then(function(r){ D._hf[c]={rows:r.data||[],err:!!r.error}; render(); }); }
+  var h=D._hf[c], msg=(S.ui.hfMsg&&S.ui.hfMsg.c===c)?S.ui.hfMsg.t:"";
+  var list=h.loading?'<span class="hint">Loading…</span>':h.err?'<span class="hint">Could not load the files.</span>':!h.rows.length?'<span class="hint">No files yet. Add the rental agreement and other papers here.</span>':
+    h.rows.map(function(f){ return '<div class="tl" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a href="#" data-hff="'+esc(f.path)+'">📄 '+esc(f.title)+'</a><span class="hint" style="font-size:12px">'+esc(f.by_name||"")+(f.at?' · '+new Date(f.at).toLocaleDateString():'')+'</span><button type="button" class="btn sm" style="margin-left:auto" data-hfoff="'+f.id+'" data-code="'+esc(c)+'" title="Take this file off (kept, not deleted)">✕</button></div>'; }).join("");
+  return '<div class="qv hfiles" style="grid-column:1/-1;border-left:4px solid var(--info)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>📎 Files</b>'+
+    '<label class="btn sm" style="cursor:pointer">＋ Add a file<input type="file" data-hfin="'+esc(c)+'" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx" style="display:none"></label></div>'+
+    '<div class="hint" style="margin:2px 0 6px">Rental agreements and other papers. Only leasing, managers and admins see these.</div>'+list+(msg?'<div class="hint">'+esc(msg)+'</div>':'')+'</div>'; }
+document.addEventListener("click",function(e){ var sb=window.MM_SB; if(!sb) return; var a=e.target.closest&&e.target.closest("[data-hff]"), x=e.target.closest&&e.target.closest("[data-hfoff]");
+  if(a){ e.preventDefault(); var w=window.open("about:blank","_blank"); sb.storage.from("home-files").createSignedUrl(a.dataset.hff,300).then(function(u){ if(u&&u.data){ if(w) w.location=u.data.signedUrl; else window.open(u.data.signedUrl,"_blank"); } else { if(w) w.close(); toast("Could not open the file."); } }); }
+  if(x){ e.preventDefault(); var c=x.dataset.code; (window.mmConfirm?mmConfirm("Take this file off the home? It is kept, not deleted."):Promise.resolve(true)).then(function(ok){ if(!ok) return; sb.rpc("hub_home_file_off",{p_id:+x.dataset.hfoff}).then(function(r){ if(r.error) toast("Not changed: "+r.error.message); delete D._hf[c]; render(); }); }); } });
+document.addEventListener("change",function(e){ var fin=e.target.closest&&e.target.closest("[data-hfin]"); if(!fin) return; var sb=window.MM_SB, c=fin.dataset.hfin, f=fin.files&&fin.files[0]; if(!f||!sb) return;
+  var say=function(t){ S.ui.hfMsg={c:c,t:t}; render(); };
+  if(f.size>25*1048576) return say("That file is over 25 MB."); say("Uploading "+f.name+"…");
+  sb.auth.getUser().then(function(u){ var uid=u&&u.data&&u.data.user&&u.data.user.id; if(!uid) throw new Error("Sign in again first.");
+    var nm=f.name.replace(/[^A-Za-z0-9._-]+/g,"-").slice(-80), path=hfSlug(c)+"/"+uid+"/"+Date.now()+"-"+nm, mime=f.type||"application/octet-stream";
+    return sb.storage.from("home-files").upload(path,f,{contentType:mime,upsert:false}).then(function(r){ if(r.error) throw r.error;
+      return sb.from("hub_home_files").insert({home:c,title:f.name.replace(/\.[^.]+$/,"").slice(0,200)||"File",path:path,size:f.size,mime:mime}); }).then(function(r){ if(r&&r.error) throw r.error; S.ui.hfMsg=null; delete D._hf[c]; render(); toast("File added"); }); })
+  .catch(function(err){ say("Not saved: "+(err&&err.message||err)); }); });
 function tnHas(c){ var t=homeType(c); return t==="lease"||t==="2h"; }
 function tnBoot(){ var sb=window.MM_SB; if(!sb||D._tnAsk) return; D._tnAsk=1;
   sb.rpc("tenant_ok").then(function(r){ D._tnok=!r.error&&r.data===true; if(!D._tnok){ D._tnt={}; return; }
