@@ -2492,8 +2492,10 @@ function srCalDraw() {
   const vals = ks.map(k => srCalVals(by[k])), rates = vals.map(v => v.rate).filter(x => x != null), mins = vals.map(v => v.min).filter(x => x != null);
   const side = ks.length ? `<div class="scsh"><b>${ks.length} night${ks.length > 1 ? "s" : ""} picked</b><div class="small muted">${dl(ks[0])}${ks.length > 1 ? " – " + dl(ks[ks.length - 1]) : ""}</div></div>
       ${one ? `<div class="scinfo">${one.s ? `<div>Engine <b>${fmt(one.s.price)}</b>${one.s.min ? " · " + one.s.min + "n" : ""}</div>` : ""}${one.c ? `<div>Comps' daily rate <b>${fmt(one.c.adr)}</b> · ${one.c.n} open</div>` : ""}${srCompSites(one.k).map(s => `<div class="${s.cls}">Comps on ${s.nm} <b>${s.v != null ? fmt(s.v) : "—"}</b> <span class="small muted">${s.n ? s.n + " comp" + (s.n > 1 ? "s" : "") : "none"} · ${escH(s.src)}</span></div>`).join("")}${srCompSites(one.k).some(s => s.n < 2) ? `<button class="ovbtn" id="scAddComps">＋ Add comps for thin sites</button>` : ""}${one.b ? `<div>${escH(srGrpName())} <b>${fmt(one.b)}</b></div>` : ""}${pk(one.k) ? `<div>${escH(pk(one.k))}</div>` : ""}</div>` : ""}
-      <label>Our rate<input type="number" id="scRate" min="25" max="20000" step="1" placeholder="${rates.length ? "now " + (rates.length === ks.length && new Set(rates).size === 1 ? "$" + rates[0] : "avg $" + avg(rates)) : ""}"></label>
-      <label>Min nights<input type="number" id="scMin" min="1" max="60" step="1" placeholder="${mins.length ? (new Set(mins).size === 1 ? "now " + mins[0] : "mixed") : ""}"></label>
+      ${(() => { const r1 = rates.length && new Set(rates).size === 1, rv = rates.length ? (r1 ? rates[0] : avg(rates)) : "";
+        return `<label>Our rate${rates.length && !r1 ? ' <span class="small muted">(mixed: shows the average)</span>' : ""}<input type="number" id="scRate" min="25" max="20000" step="1" value="${rv}" data-orig="${rv}"></label>`; })()}
+      ${(() => { const m1 = new Set(mins).size === 1, mv = mins.length ? (m1 ? mins[0] : Math.min(...mins)) : "";   // starts at the picked nights' min (Brandon 2026-12-01)
+        return `<label>Min nights${mins.length && !m1 ? ' <span class="small muted">(mixed: ' + [...new Set(mins)].sort((x, y) => x - y).join(" / ") + ")</span>" : ""}<input type="number" id="scMin" min="1" max="60" step="1" value="${mv}" data-orig="${mv}"></label>`; })()}
       <button class="ovbtn dygo" id="scApply">Set on ${ks.length > 1 ? "these " + ks.length + " nights" : "this night"}</button>
       <div class="scadj"><b>Raise or lower</b><div class="scrow"><span>By</span><input type="number" id="scAmt" min="1" step="1" value="${SR.calAmt ?? 5}"><select id="scUnit"><option value="$"${SR.calUnit === "%" ? "" : " selected"}>$</option><option value="%"${SR.calUnit === "%" ? " selected" : ""}>%</option></select></div>
         <div class="scrow2"><button class="ovbtn scdn" data-scadj="-1">▼ Lower</button><button class="ovbtn scup" data-scadj="1">▲ Raise</button></div>
@@ -2534,7 +2536,8 @@ function srCalDraw() {
       if (D.was && !D.moved) SR.sel.clear();   // tap the only picked night again = unpick it
       window.srBulkPaint?.(); if (!window.srBulkPaint?._cal) srCalDraw(); }); }
   const put = (attr, val) => { for (const k of ks) { const i = document.querySelector(`[${attr}="${k}"]`); if (!i) continue; i.value = val; i.classList.remove("pre"); i.onchange?.(); } };
-  if ($("scApply")) $("scApply").onclick = () => { const r = $("scRate").value, m = $("scMin").value;
+  if ($("scApply")) $("scApply").onclick = () => { const ch = i => i.value !== "" && i.value !== i.dataset.orig ? i.value : "";   // only what was changed
+    const r = ch($("scRate")), m = ch($("scMin"));
     if (r !== "") put("data-srr", Math.min(20000, Math.max(25, Math.round(+r))));
     if (m !== "") put("data-srm", Math.min(60, Math.max(1, Math.round(+m))));
     srCalDraw(); };
