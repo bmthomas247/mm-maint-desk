@@ -1374,6 +1374,16 @@ const srCompsTxt = () => { const s = SR.same; if (!s) return "Build prices uses 
 // Brandon 2026-11-24: a quote for a comp's own minimum stay (pull.py window "m<n>", up to 7 nights) counts like a short quote - same as rates_set_auto.py
 const srQn = r => String(r.window_code || "").startsWith("m") ? Math.min(+r.nights, 4) : +r.nights;
 const srRule = (k, d) => { const v = SR.rules?.[k]; return v == null || isNaN(+v) ? d : +v; };
+// Brandon 2026-12-01: each night off its comps' average by day (same as rates_set_auto.py DAYF): Thu-Sat at the average, Sun -5%, Mon-Wed -10%;
+// the Thu-Sat block before Christmas / New Year, MLK, Presidents -10%; Mon-Wed in the 6 days after -20%. Holiday (PEAKS) nights untouched.
+function srDayF(k) { if (!srRule("dayrule_on", 1)) return null;
+  const P = typeof PEAKS !== "undefined" ? PEAKS : []; if (P.some(([a, z]) => a <= k && k <= z)) return null;
+  const D = x => new Date(x + "T12:00:00"), d = D(k).getDay();
+  let f = d === 0 ? 1 - srRule("day_sun_pct", 5) / 100 : d <= 3 ? 1 - srRule("day_midweek_pct", 10) / 100 : 1, w = d === 0 ? "Sunday" : d <= 3 ? "Mon-Wed" : "";
+  for (const [a, z, n] of P) { if (!/^(Christmas|MLK|Presidents)/.test(n)) continue;
+    if (d >= 4) { const sat = D(k); sat.setDate(sat.getDate() + 6 - d); const gap = (D(a) - sat) / 864e5; if (gap > 0 && gap <= 7) { f = 1 - srRule("day_prehol_pct", 10) / 100; w = "Thu-Sat before a big holiday"; } }
+    else if (d >= 1) { const g = Math.round((D(k) - D(z)) / 864e5); if (g >= 1 && g <= 6) { f = 1 - srRule("day_posthol_pct", 20) / 100; w = "Mon-Wed after a big holiday"; } } }
+  return f !== 1 ? { f, w } : null; }
 // Market target (Jeff 2026-11-23: "if the market is $450, be 5% under for these 3 weeks" / "be the 3rd cheapest").
 // dyn.targets = [{from, to, mode: "pct"|"rank", value, dir: "cheap"|"high"}], saved by the Market target box; the morning re-price does
 // the same math (hub_site/rates_set_target.py). Market = the middle Airbnb guest total per night (rent + cleaning + fees) of the comps
@@ -2797,12 +2807,13 @@ function srWire(R) {
       // standard = comps' average − $under (holidays: the comps' high end), moved by what bookings taught us; last minute slides toward the cheaper comps (not on holidays)
       const std = ct ? (cv * (1 + O / 100) - U) * (1 + L / 100) * (1 + RV / 100) * (1 + RRp / 100) * EQF : null, low = clo != null ? (clo - U) * (1 + Math.min(L, 0) / 100) : null;
       const mix = hN || ourAv(r.k) === "0" ? 0 : out0 <= 3 ? (+Y.mix3 || 0) / 100 : out0 <= 7 ? (+Y.mix7 || 0) / 100 : 0;
-      const tgt = std == null ? null : low != null && low < std ? std + (low - std) * mix : std;
+      let tgt = std == null ? null : low != null && low < std ? std + (low - std) * mix : std;
+      const dF = A && ct && tgt != null ? srDayF(r.k) : null; if (dF) tgt *= dF.f;
       const b0 = A ? srRackFor(tgt, ct?.nt) : Y.base === "s" ? r.s?.price : Y.base === "b" ? r.b : Y.base === "t" ? (r.t ? +r.t.rate : null) : Y.base === "c" ? r.c?.adr : (SR.ours_n[r.k] ? +SR.ours_n[r.k].rate : null);
       let far = null; if (b0 == null || out0 >= (+Y.farDays || 180)) { far = srLyRate(r.k); if (!far && b0 == null) continue; }
       const why = far ? [`${out0} days out (comps too far out): last year at ${far.who} ${fmt(far.v)}/night (our rate, ${far.n} stays around ${far.near.slice(5)}) + ${Y.farLY ?? 20}% = ${fmt(far.v * (1 + (Y.farLY ?? 20) / 100))}`]
         : A ? [cv !== ct.v ? `${hN.replace(/^event: /, "")}: comps' high end (${Math.round(hQ * 100)}th percentile) ${fmt(cv)}/night (average ${fmt(ct.v)})` : `comps' average total ${fmt(ct.v)}/night${ct.est ? " (estimated from their daily rate)" : ` (${ct.n} comps' Airbnb checkout)`}`, `${O ? `+${O}% over the comps, ` : ""}$${U} under${L ? `, learned ${L > 0 ? "+" : ""}${L.toFixed(1)}%` : ""}${RV ? `, ${RB.short} ${RV > 0 ? "+" : ""}${RV.toFixed(1)}%` : ""}${RRp ? `, ${RC.txt} ${RRp > 0 ? "+" : ""}${RRp.toFixed(1)}%` : ""}${RB0 && !RB ? ", no reviews bonus (our reviews trail the comps)" : ""} = ${fmt(std)}`,
-          ...(mix && low != null && low < std ? [`${out0} days out: ${Math.round(mix * 100)}% toward the cheaper comps (${fmt(clo)}) = ${fmt(tgt)}`] : []), `guest total ${fmt(tgt)} → our rate ${fmt(b0)}`]
+          ...(mix && low != null && low < std ? [`${out0} days out: ${Math.round(mix * 100)}% toward the cheaper comps (${fmt(clo)}) = ${fmt(tgt)}`] : []), ...(dF ? [`${dF.w} ${pc((dF.f - 1) * 100)} vs the comps' average = ${fmt(tgt)}`] : []), `guest total ${fmt(tgt)} → our rate ${fmt(b0)}`]
         : [`start: ${{ s: "engine", c: "comps' daily rate", b: "our other homes' average", t: "Track now", o: "our saved rate" }[Y.base]} ${fmt(b0)}`]; let v = far ? far.v * (1 + (Y.farLY ?? 20) / 100) : b0;
       const step = (f, t) => { if (far || !f || f === 1) return; v *= f; why.push(`${t} ${pc((f - 1) * 100)} → ${fmt(v)}`); };
       step(1 + Y.lvl / 100, "level");
@@ -2834,7 +2845,7 @@ function srWire(R) {
       { const lmv = out <= 3 && Y.minLm3 !== "" && Y.minLm3 != null ? +Y.minLm3 : out <= 7 && Y.minLm7 !== "" && Y.minLm7 != null ? +Y.minLm7 : null;
         if (lmv && lmv < mn) { mn = Math.max(srMinLo(Y), lmv); why.push(`last minute: min stay ${mn}`); } }
       { const st = srLadder(Y, out), gf = +Y.gapFill || 0, seH = (Y.minSeasons || []).find(x => x.hold && x.from <= r.k && r.k <= x.to && +x.min > 0); if (seH) { const nd = +seH.nearDays || 0, nm = +seH.nearMin || 0, near = nd && nm && out <= nd; mn = Math.max(srMinLo(Y), near ? nm : +seH.min); why.push(`min stay ${mn} (${seH.name || "holiday"}, holds${near ? `; ${nm} within ${nd} days` : ""})`); } else if (gapMin != null && gf && gapMin === gf) { mn = gf; why.push(`min stay ${mn} (fills a ${gf}-night gap)`); } else if (st) { const lo = +st.lo || 1, hi = +st.hi || 30; mn = Math.min(hi, Math.max(lo, mn)); why.push(`min stay ${mn} (${out} days out: ${lo}${hi !== lo ? "-" + hi : ""} nights)`); } }
-      built.push({ r, v, why, ct, clo, hn: hN, out: out0, ly: !!far, hol: !!hol, gap: gapMin != null, dw, min: mn /* 2+ nights unless the home allows 1 (Brandon 2026-11-09) */ }); n++; }
+      built.push({ dayf: dF ? dF.f : 1, r, v, why, ct, clo, hn: hN, out: out0, ly: !!far, hol: !!hol, gap: gapMin != null, dw, min: mn /* 2+ nights unless the home allows 1 (Brandon 2026-11-09) */ }); n++; }
     // smoothing: no jump bigger than Y.jump% from the night before (holidays left alone)
     for (let i = 1; i < built.length; i++) { const p = built[i - 1], x = built[i]; if (!Y.jump || x.hol || p.hol || addD(p.r.k, 1) !== x.r.k) continue;
       const hi = p.v * (1 + Y.jump / 100), lo = p.v * (1 - Y.jump / 100); if (x.v > hi || x.v < lo) { x.v = Math.min(hi, Math.max(lo, x.v)); x.why.push(`smoothed (max ${Y.jump}% jump) → ${fmt(x.v)}`); } }
@@ -2882,8 +2893,8 @@ function srWire(R) {
       ownMin = k => own ? (own.min_price_peak != null && own.peak_start && own.peak_end && inPk(k, own.peak_start, own.peak_end) ? +own.min_price_peak : own.min_price != null ? +own.min_price : null) : null;
     for (const x of built) { let v = x.v; const wa = Y.floor !== "" ? +Y.floor : null, om = ownMin(x.r.k);
       // never give it away: never under the cheaper comps (A), or not more than maxU% under the comps' total (other starts)
-      const mU = Y.maxU === "" || Y.maxU == null ? 10 : +Y.maxU, l10 = x.ct ? srRackFor(x.ct.v * (1 - mU / 100), x.ct.nt) : null;
-      const lc = !x.ly && A && x.clo != null ? srRackFor(x.clo - U, x.ct?.nt) : null, lo = l10 != null && lc != null ? Math.max(l10, lc) : (l10 ?? lc);
+      const mU = Y.maxU === "" || Y.maxU == null ? 10 : +Y.maxU, l10 = x.ct ? srRackFor(x.ct.v * Math.min(1 - mU / 100, x.dayf || 1), x.ct.nt) : null;   // the day rule may go under (Brandon 2026-12-01)
+      const lc = !x.ly && A && x.clo != null && (x.dayf || 1) >= 1 ? srRackFor(x.clo - U, x.ct?.nt) : null, lo = l10 != null && lc != null ? Math.max(l10, lc) : (l10 ?? lc);
       if (lo != null && v < lo) { v = lo; x.why.push(lo === lc && lc !== l10 ? `held at the cheaper comps' price → ${fmt(v)}` : `held at ${mU}% under the comps' average total (never lower) → ${fmt(v)}`); }
       { const bl = (SR.big?.[x.r.k] || []).slice().sort((a, b) => a - b); if (bl.length && !x.tgt && srRule("size_cap_on", 1)) {   // Brandon 2026-11-18: "we cant have 2 bedrooms higher than 3"
           const bm = bl.length % 2 ? bl[bl.length >> 1] : (bl[bl.length / 2 - 1] + bl[bl.length / 2]) / 2, cp = bm * (1 - srRule("size_cap_under_pct", 5) / 100);
