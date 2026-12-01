@@ -2881,7 +2881,7 @@ function srWire(R) {
     // Market target (Jeff 2026-11-23): inside a target date range the market decides (same as rates_set_auto.py + rates_set_target.py);
     // only the walk-away price, owner minimum and booked nights still win. Holiday %, reviews, learning, size cap, floors + ceiling are skipped there.
     { const TG = srTgts(Y); if (TG.length) for (const x of built) { const t = srTgtFind(TG, x.r.k); if (!t) continue;
-        if (t.mode === "adj") { x.v *= 1 + t.value / 100; x.why.push(`🎯 ${srTgtLabel(t)} (${t.from.slice(5)}–${t.to.slice(5)}) → ${fmt(x.v)}`); continue; }   // on top of the normal steps; floors still hold
+        if (t.mode === "adj") { x.v *= 1 + t.value / 100; x.adjf = 1 + t.value / 100; x.why.push(`🎯 ${srTgtLabel(t)} (${t.from.slice(5)}–${t.to.slice(5)}) → ${fmt(x.v)}`); continue; }   // on top of the normal steps; floors still hold
         const m = srMkt(x.r.k), [T, w] = srTgtTotal(t, m);
         if (T == null) { x.why.push(`market target (${srTgtLabel(t)}) skipped: ${w}, normal pricing`); continue; }
         const r = srRackFor(T, 3); if (r == null) { x.why.push("market target skipped: no Airbnb quotes of our own to work back from, normal pricing"); continue; }
@@ -2893,8 +2893,8 @@ function srWire(R) {
       ownMin = k => own ? (own.min_price_peak != null && own.peak_start && own.peak_end && inPk(k, own.peak_start, own.peak_end) ? +own.min_price_peak : own.min_price != null ? +own.min_price : null) : null;
     for (const x of built) { let v = x.v; const wa = Y.floor !== "" ? +Y.floor : null, om = ownMin(x.r.k);
       // never give it away: never under the cheaper comps (A), or not more than maxU% under the comps' total (other starts)
-      const mU = Y.maxU === "" || Y.maxU == null ? 10 : +Y.maxU, l10 = x.ct ? srRackFor(x.ct.v * Math.min(1 - mU / 100, x.dayf || 1), x.ct.nt) : null;   // the day rule may go under (Brandon 2026-12-01)
-      const lc = !x.ly && A && x.clo != null && (x.dayf || 1) >= 1 ? srRackFor(x.clo - U, x.ct?.nt) : null, lo = l10 != null && lc != null ? Math.max(l10, lc) : (l10 ?? lc);
+      const mU = Y.maxU === "" || Y.maxU == null ? 10 : +Y.maxU, l10 = x.ct ? srRackFor(x.ct.v * Math.min(1 - mU / 100, (x.dayf || 1) * (x.adjf || 1)), x.ct.nt) : null;   // the day rule may go under (Brandon 2026-12-01)
+      const lc = !x.ly && A && x.clo != null && (x.dayf || 1) * (x.adjf || 1) >= 1 ? srRackFor(x.clo - U, x.ct?.nt) : null, lo = l10 != null && lc != null ? Math.max(l10, lc) : (l10 ?? lc);
       if (lo != null && v < lo) { v = lo; x.why.push(lo === lc && lc !== l10 ? `held at the cheaper comps' price → ${fmt(v)}` : `held at ${mU}% under the comps' average total (never lower) → ${fmt(v)}`); }
       { const bl = (SR.big?.[x.r.k] || []).slice().sort((a, b) => a - b); if (bl.length && !x.tgt && srRule("size_cap_on", 1)) {   // Brandon 2026-11-18: "we cant have 2 bedrooms higher than 3"
           const bm = bl.length % 2 ? bl[bl.length >> 1] : (bl[bl.length / 2 - 1] + bl[bl.length / 2]) / 2, cp = bm * (1 - srRule("size_cap_under_pct", 5) / 100);
