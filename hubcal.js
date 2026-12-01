@@ -24,7 +24,7 @@ const MONS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov",
 const MONL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 let HPX = 48; const LISTN = 30;   // HPX = pixels per hour; the week view shrinks it so the week fits the screen (Jeff 2026-11-25)
 const LAYERS = {
-  cal_office:[["events","Work events","c-ev"],["meet","Staff meetings","c-mt"],["chk","Daily checks","c-chk"],["people","Out & time off","c-out"],["work","Who's working","c-wk"],["stays","Check-ins","c-st"]],
+  cal_office:[["events","Work events","c-ev"],["meet","Staff meetings","c-mt"],["chk","Daily checks","c-chk"],["people","Out & where people are","c-out"],["work","Who's working","c-wk"],["stays","Check-ins","c-st"]],
   cal_me:[["mine","My events","c-me"],["meet","My meetings","c-mt"],["office","All office events","c-ev"],["chk","My daily checks","c-chk"],["off","My time off","c-out"],["stays","Check-ins","c-st"]],
   cal_res:[["arr","Check-ins","c-st"],["dep","Check-outs","c-dp"],["own","Owner stays","c-own"]]
 };
@@ -235,7 +235,7 @@ function buildItems(k, d){
       if(layerOn(k, "people")) add(x.day, { id:"h" + x.user_id + ":" + x.day, type:"off", ord:2, day:x.day, start:null, uid:x.user_id, title:"Time off · " + nameOf(x.user_id), cls:"c-out", href:"#/cal_office" }); });
     if(isOff && layerOn(k, "people")) (d.busy || []).forEach(x => { const multi = x.end_day && x.end_day > x.day;
       for(let s = x.day; s <= (x.end_day || x.day); s = addD(s, 1)) add(s, { id:"b" + x.id + ":" + s, type:"busy", ord:2, day:s, onDay:s, uid:x.owner_id,
-        start:multi || !x.start_time ? null : x.start_time.slice(0, 5), fin:multi || !x.end_time ? null : x.end_time.slice(0, 5), title:(x.name || nameOf(x.owner_id)) + " – Busy", sub:"", cls:"c-out", span:multi ? { a:x.day, b:x.end_day, st:x.start_time, en:x.end_time } : null,
+        start:multi || !x.start_time ? null : x.start_time.slice(0, 5), fin:multi || !x.end_time ? null : x.end_time.slice(0, 5), title:(x.name || nameOf(x.owner_id)) + (x.shown && x.title ? ": " + x.title : " – Busy"), sub:x.shown ? x.location || "" : "", cls:x.shown ? "c-me" : "c-out", shown:!!x.shown, eid:x.id, place:x.location || "", fullT:x.title || "", who:x.name || nameOf(x.owner_id), span:multi ? { a:x.day, b:x.end_day, st:x.start_time, en:x.end_time } : null,
         past:s < t || (s === t && !multi && x.end_time && toMin(x.end_time.slice(0, 5)) < nm) }); });
     if(isOff) (d.ox.shifts || []).forEach(x => mark(extra.work, x.day, x.user_id, { start:x.start, end:x.end }));
   }
@@ -578,7 +578,7 @@ function pop(inner, at, cls, below){ const p = popEl(); p.className = "hc-pop hc
   return p; }
 
 /* ---------- the page ---------- */
-const canAddOn = k => k === "cal_me" || (k === "cal_office" && boss());
+const canAddOn = k => k === "cal_me" || k === "cal_office";   // Office: managers add work events; everyone else adds their own event shown on the Office calendar (Jeff 2026-12-01)
 function shell(k){
   const t = T(k), L = LAYERS[k] || [], v = t.view;
   const newBtn = !canAddOn(k) ? "" : `<button class="hc-new hc-hide-ph" data-new title="New event (N)"><span style="font-size:20px;line-height:1">+</span> New</button>`;
@@ -669,7 +669,7 @@ async function refresh(k, o){
   prefetch(k);
 }
 const ckey = (k, a, b) => k + "|" + a + "|" + b + (k !== "cal_res" && layerOn(k, "stays") ? "|st" : "") + (k !== "cal_res" && layerOn(k, "chk") ? "|ck" : "");
-const dsig = d => JSON.stringify([d.a, d.b, d.evs.map(e => [e.id, e.updated_at]), d.ox, d.tor, d.hm, d.stays.map(x => x.unit + x.in + x.out + (x.guest || "")).join(), d.links, d.guests, Object.keys(d.series), (d.chk || []).map(c => c.key + c.updated_at), (d.runs || []).map(r => r.id)]);
+const dsig = d => JSON.stringify([d.a, d.b, d.evs.map(e => [e.id, e.updated_at, e.busy, e.office_show]), d.ox, (d.busy || []).map(x => [x.id, x.shown, x.title, x.location, x.day, x.start_time, x.end_time]), d.tor, d.hm, d.stays.map(x => x.unit + x.in + x.out + (x.guest || "")).join(), d.links, d.guests, Object.keys(d.series), (d.chk || []).map(c => c.key + c.updated_at), (d.runs || []).map(r => r.id)]);
 function upd(s){ const u = C.v && C.v.querySelector(".hc-upd"); if(u) u.textContent = s; }
 let pfT = null;
 function prefetch(k){ clearTimeout(pfT); pfT = setTimeout(async () => { if(!alive(k)) return; const t = T(k), sel = t.sel, rs = t.rs, re = t.re; stepSel(k, 1); const [a, b] = rangeOf(k); t.sel = sel; t.rs = rs; t.re = re;
@@ -884,7 +884,9 @@ async function openItem(k, id, el){
   if(x.type === "event") return evPeek(k, x, el);
   if(x.type === "staff") return staffPeek(k, x, el);
   if(x.type === "meet") return meetBox(k, x.hm);
-  if(x.type === "busy") return pop(`<div class="pbar" style="--c:var(--red)"></div><div class="pb"><h3><span>${html(x.title)}</span><button class="px" aria-label="Close">✕</button></h3><div class="pl"><i>📅</i><span>${html(flong(x.day))}${x.start ? " · " + html(ftime(x.start)) + (x.fin ? "–" + html(ftime(x.fin)) : "") : " · all day"}</span></div><div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>A personal event they marked Busy. Only they see what it is.</span></div></div>`, el);
+  if(x.type === "busy"){ const own = x.uid && x.uid === myId(), ev = own ? ((T(k).data || {}).evs || []).find(e => e.id === x.eid) : null;
+    const p = pop(`<div class="pbar" style="--c:${x.shown ? "#5b9a2c" : "var(--red)"}"></div><div class="pb"><h3><span>${html(x.shown ? x.fullT || x.title : x.title)}</span><button class="px" aria-label="Close">✕</button></h3>${x.shown ? `<div class="pl"><i>👤</i><span>${html(x.who || "")}</span></div>` : ""}<div class="pl"><i>📅</i><span>${html(flong(x.day))}${x.start ? " · " + html(ftime(x.start)) + (x.fin ? "–" + html(ftime(x.fin)) : "") : " · all day"}</span></div>${x.shown && x.place ? `<div class="pl"><i>📍</i><span>${html(x.place)}</span></div>` : ""}<div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>${x.shown ? (own ? "Your personal event. The office sees the title and place, not your notes." : "A personal event they chose to show the office. Only they can change it.") : (own ? "Your personal event. The office sees “Busy” only." : "A personal event they marked Busy. Only they see what it is.")}</span></div>${ev ? `<div class="pa"><button class="btn small" data-bown>✎ Open my event</button></div>` : ""}</div>`, el);
+    const ob = p.querySelector("[data-bown]"); if(ob) ob.onclick = () => { popClose(); editor(k, ev); }; return p; }
   if(x.type === "off") return pop(`<div class="pbar" style="--c:var(--red)"></div><div class="pb"><h3><span>${html(x.title)}</span><button class="px" aria-label="Close">✕</button></h3><div class="pl"><i>📅</i><span>${html(flong(x.day))}</span></div><div class="pa"><a class="btn small" href="#/cal_off">Open Request Time Off</a></div></div>`, el);
   if(x.type === "checkins") return dayList(k, x.day, el, x.list);
   if(x.type === "stay"){ const s = x.stay, kd = stayKind(s), canRes = typeof DESKS !== "undefined" && (DESKS || []).some(q => q.key === "reservations" && q.status === "live");
@@ -909,7 +911,7 @@ async function evPeek(k, x, el){
     ${gs.length ? `<div class="pl"><i>🤝</i><span>${gs.map(g => html(g.name) + (g.company ? ` <span class="muted">(${html(g.company)})</span>` : "") + (g.email ? ` · <a href="mailto:${html(g.email)}">${html(g.email)}</a>` : "") + (g.phone ? ` · <a href="tel:${html(g.phone.replace(/[^0-9+]/g, ""))}">${html(g.phone)}</a>` : "")).join("<br>")}</span></div>` : ""}
     ${(e.remind || []).length ? `<div class="pl"><i>🔔</i><span>${html(e.remind.map(remTxt).join(", "))}</span></div>` : ""}
     ${e.notes ? `<div class="pl"><i>📝</i><span style="white-space:pre-wrap">${html(e.notes)}</span></div>` : ""}
-    <div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>${e.cal === "office" ? "Office calendar · everyone sees it" : e.busy ? "Only you see this · the Office calendar shows you as Busy (name only)" : "Only you see this"}${e.src === "email" ? " · added from an email invite" : ""}${e.created_by ? " · made by " + html(e.created_by) : ""}</span></div>
+    <div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>${e.cal === "office" ? "Office calendar · everyone sees it" : e.busy ? (e.office_show ? "The Office calendar shows the title and place (not your notes)" : "Only you see this · the Office calendar shows you as Busy (name only)") : "Only you see this"}${e.src === "email" ? " · added from an email invite" : ""}${e.created_by ? " · made by " + html(e.created_by) : ""}</span></div>
     <div class="pa">${ok ? `<button class="btn small primary" data-pe>✎ Edit</button>${kd === "event" ? `<button class="btn small" data-pd>⧉ Duplicate</button>` : ""}<button class="btn small" data-px>🗑 Delete</button>` : `<button class="btn small" data-pe>See all details</button>`}</div></div>`, el, x.cls);
   p.querySelector("[data-pe]").onclick = () => { popClose(); editor(k, e); };
   const dup = p.querySelector("[data-pd]"); if(dup) dup.onclick = () => { popClose(); editor(k, null, Object.assign({}, e, { id:null, series_id:null, rrule:null, dup:true, dupOf:e.id })); };
@@ -1072,13 +1074,12 @@ const tOpts = (sel, from, blank) => { const l = []; for(let m = from == null ? 5
 function quick(k, at, el){
   if(!canAddOn(k)) return;
   const t = T(k), isOff = k === "cal_office", b = boss(), day0 = (at && at.day) || (t.sel >= today() || t.view === "month" ? t.sel : today());
-  if(isOff && !b){ return editor(k, null, { kind:"out", cal:"office", day:day0 }); }   // only managers + admins add office work events
   const st0 = at ? at.start : (day0 === today() ? hhmm(Math.min(Math.ceil((nowMin() + 1) / 30) * 30, 22 * 60)) : "09:00"), en0 = st0 ? endTime(st0, 60) : "";
-  const p = pop(`<div class="pb"><h3><span>${isOff ? "New work event" : "New event"}</span><button class="px" aria-label="Close">✕</button></h3>
-    <input class="qt" id="qa_t" placeholder="${isOff ? "e.g. Lunch with BHL 1403 owner" : "e.g. Dentist"}" autocomplete="off" enterkeyhint="done">
+  const p = pop(`<div class="pb"><h3><span>${isOff && b ? "New work event" : "New event"}</span><button class="px" aria-label="Close">✕</button></h3>
+    <input class="qt" id="qa_t" placeholder="${isOff && b ? "e.g. Lunch with BHL 1403 owner" : isOff ? "e.g. At BHV 5534 with a vendor" : "e.g. Dentist"}" autocomplete="off" enterkeyhint="done">
     <div class="qprev" id="qa_p">Tip: you can type the day and time too, like “Thu 2pm 1h”.</div>
     <div class="qrow"><input type="date" id="qa_d" value="${day0}" aria-label="Day"></div><div class="qrow"><select id="qa_s" aria-label="Starts">${tOpts(st0, 0, "All day")}</select><span class="muted">to</span><select id="qa_e" aria-label="Ends" ${st0 ? "" : "disabled"}>${tOpts(en0, 0, "—")}</select></div>
-    <div class="qcal">${b ? `<label><input type="radio" name="qa_c" value="office" ${isOff ? "checked" : ""}>Office (everyone)</label>` : ""}<label><input type="radio" name="qa_c" value="personal" ${isOff ? "" : "checked"}>Only me</label><label title="The Office calendar shows your name and Busy, nothing else"><input type="radio" name="qa_c" value="busy">Only me, office sees Busy</label></div>
+    <div class="qcal">${b ? `<label title="A work event everyone sees and managers can change"><input type="radio" name="qa_c" value="office" ${isOff ? "checked" : ""}>Office event</label>` : ""}<label title="Only you see it"><input type="radio" name="qa_c" value="personal" ${isOff ? "" : "checked"}>Only me</label><label title="The Office calendar shows your name and Busy, nothing else"><input type="radio" name="qa_c" value="busy">Office sees Busy</label><label title="The Office calendar shows your name, the title and the place. Your notes stay private."><input type="radio" name="qa_c" value="show" ${isOff && !b ? "checked" : ""}>Office sees what & where</label></div>
     <div class="pa"><button class="btn small primary" id="qa_go">Save</button><button class="btn small" id="qa_more">More options…</button></div><p class="muted" id="qa_m" style="margin:6px 0 0;font-size:12.5px"></p></div>`, el);
   const $q = s => p.querySelector(s), T0 = $q("#qa_t"), S = $q("#qa_s"), E = $q("#qa_e"), Dd = $q("#qa_d");
   let auto = { day:false, start:false };
@@ -1090,8 +1091,8 @@ function quick(k, at, el){
     else if(x.start){ S.innerHTML = tOpts(x.start, 0, "All day"); S.value = x.start; E.disabled = false; E.innerHTML = tOpts(x.end, 0, "—"); E.value = x.end; bits.push(frange(x.start, x.end)); }
     $q("#qa_p").innerHTML = bits.length ? `Got it: <b>${html(x.title || "…")}</b> · ${html(bits.join(" · "))}` : "Tip: you can type the day and time too, like “Thu 2pm 1h”."; };
   T0.focus();
-  const calNow = () => { const r = p.querySelector("[name=qa_c]:checked"); return r ? (r.value === "busy" ? "personal" : r.value) : isOff ? "office" : "personal"; };
-  const busyQ = () => { const r = p.querySelector("[name=qa_c]:checked"); return !!r && r.value === "busy"; };
+  const calNow = () => { const r = p.querySelector("[name=qa_c]:checked"); return r ? (r.value === "busy" || r.value === "show" ? "personal" : r.value) : isOff && b ? "office" : "personal"; };
+  const lvlQ = () => { const r = p.querySelector("[name=qa_c]:checked"); return r && (r.value === "busy" || r.value === "show") ? r.value : "private"; };
   const save = async () => { const x = qparse(T0.value, Dd.value), title = (x.title || T0.value).trim();
     if(!title) { $q("#qa_m").textContent = "Add a name for it."; return T0.focus(); }
     if(S.value && E.value && E.value <= S.value) return $q("#qa_m").textContent = "The end time has to be after the start.";
@@ -1100,13 +1101,13 @@ function quick(k, at, el){
     const r = await saveEv(k, null, { cal:c, kind:"event", title:title.slice(0, 200), day:Dd.value, end_day:null, start:S.value || null, end:S.value ? E.value || null : null, location:"", notes:"",
       attendees:c === "office" ? [] : null, virtual:!!x.link, link:x.link || null, remind:S.value && c === "personal" ? [15] : [], rule:null }, "one");
     if(r.error){ $q("#qa_go").disabled = false; return $q("#qa_m").textContent = "Couldn't save: " + nice(r.error); }
-    if(busyQ()){ const br = await sb.rpc("cal_event_busy", { p_id:r.data, p_on:true, p_scope:"one" }); if(br.error){ $q("#qa_go").disabled = false; return $q("#qa_m").textContent = "Saved, but not the Busy choice: " + nice(br.error); } }
+    if(c === "personal" && lvlQ() !== "private"){ const br = await sb.rpc("cal_event_show", { p_id:r.data, p_level:lvlQ(), p_scope:"one" }); if(br.error){ $q("#qa_go").disabled = false; return $q("#qa_m").textContent = "Saved, but not who sees it: " + nice(br.error); } }
     popClose(); toast(`Added “${title}” · ${fday(Dd.value)}${S.value ? " " + ftime(S.value) : ""}`, async () => { await saveEv(k, { id:r.data }, null, "one", true); afterSave(k); });
     T(k).sel = Dd.value; afterSave(k, "e" + r.data); };
   T0.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); save(); } };
   $q("#qa_go").onclick = save;
-  $q("#qa_more").onclick = () => { const x = qparse(T0.value, Dd.value), c0 = calNow(), b0 = busyQ(); popClose();
-    editor(k, null, { kind:"event", cal:c0, busy:b0, day:Dd.value, start:S.value || "", end:S.value ? E.value : "", title:(x.title || T0.value).trim(), link:x.link }); };
+  $q("#qa_more").onclick = () => { const x = qparse(T0.value, Dd.value), c0 = calNow(), l0 = lvlQ(); popClose();
+    editor(k, null, { kind:"event", cal:c0, lvl:l0, day:Dd.value, start:S.value || "", end:S.value ? E.value : "", title:(x.title || T0.value).trim(), link:x.link }); };
 }
 function afterSave(k){ invalidate(); refresh(k, { force:true, quiet:true }); }
 
@@ -1218,9 +1219,10 @@ function selOfRule(r, day){ if(!r || !r.f) return ["", {}];
   return ["custom", cu]; }
 async function editor(k, e, pre){
   pre = pre || {}; const isOff = k === "cal_office", b = boss(), me = myId(), ppl = C.people || await people(), d = T(k).data || { links:{}, guests:{} };
-  const kind = e ? (e.kind || "event") : (pre.kind || "event"), cal0 = e ? e.cal : (pre.cal || (isOff ? "office" : "personal")), ro = e && !canEdit(e);
+  const kind = e ? (e.kind || "event") : (pre.kind || "event"), cal0 = e ? e.cal : (pre.cal || (isOff && (b || (pre.kind || "event") !== "event") ? "office" : "personal")), ro = e && !canEdit(e);
   const isEv = kind === "event";
   const head = e ? (ro ? "Event" : isEv ? "Change event" : kind === "out" ? "Change time out" : "Change working") : pre.dup ? "Copy of event" : kind === "out" ? "🌴 Mark out" : kind === "working" ? "Mark working" : cal0 === "office" ? "New work event" : "New event";
+  const lvlOf = x => x && x.cal === "personal" && x.busy ? (x.office_show ? "show" : "busy") : "private";
   const src = e || pre, day0 = src.day || T(k).sel, st0 = src.start_time ? src.start_time.slice(0, 5) : (src.start || ""), en0 = src.end_time ? src.end_time.slice(0, 5) : (src.end || (st0 ? endTime(st0, 60) : ""));
   const lk0 = e ? d.links[e.id] || "" : pre.link || (pre.dupOf && d.links[pre.dupOf]) || "", virt0 = e ? !!e.virtual : !!(pre.link || pre.virtual);
   const G = ((e && d.guests[e.id]) || (pre.dupOf && d.guests[pre.dupOf]) || []).map(g => Object.assign({}, g));
@@ -1231,9 +1233,10 @@ async function editor(k, e, pre){
   const dis = ro ? "disabled" : "";
   const who = cal0 === "office" && !isEv && b ? `<div class="ef"><label for="ev_p">Who</label><select id="ev_p" ${dis}>${ppl.map(p => `<option value="${p.id}" ${(e ? e.person_id : me) === p.id ? "selected" : ""}>${html(p.name)}</option>`).join("")}</select></div>` : "";
   // Kim #80 (2026-11-30): Private / Busy (office sees "<name> – Busy" only) / Office. Busy is for everyone; Office stays managers + admins.
-  const busy0 = cal0 === "personal" && !!(e ? e.busy : pre.busy), v0 = cal0 === "office" ? "office" : busy0 ? "busy" : "personal";
+  const lvl0 = cal0 !== "personal" ? "private" : e ? lvlOf(e) : pre.lvl || (pre.busy ? "busy" : isOff && !b ? "show" : "private");
+  const v0 = cal0 === "office" ? "office" : lvl0 === "private" ? "personal" : lvl0;
   const ch = (v, t) => `<label class="chip ${v0 === v ? "on" : ""}"><input type="radio" name="ev_cal" value="${v}" ${v0 === v ? "checked" : ""}>${t}</label>`;
-  const showOn = isEv && !ro && (b || cal0 === "personal") ? `<div class="ef"><span class="l">Who sees it</span><div><div class="chips">${ch("personal", "🔒 Private (only me)")}${ch("busy", "⛔ Office sees me as Busy")}${b ? ch("office", "🏢 Office (everyone sees all of it)") : ""}</div><p class="hint" id="ev_calh"></p></div></div>` : "";
+  const showOn = isEv && !ro && (b || cal0 === "personal") ? `<div class="ef"><span class="l">Who sees it</span><div><div class="chips">${ch("personal", "🔒 Private (only me)")}${ch("busy", "⛔ Office sees me as Busy")}${ch("show", "📍 Office sees what & where")}${b ? ch("office", "🏢 Office work event") : ""}</div><p class="hint" id="ev_calh"></p></div></div>` : "";
   const remH = !isEv ? "" : `<div class="ef"><span class="l">Remind</span><div><div id="ev_rems" class="chips"></div><p class="hint" id="ev_remh"></p></div></div>`;
   const repH = !isEv ? "" : `<div class="ef"><label for="ev_r">Repeat</label><div><select id="ev_r" ${dis} style="width:100%"></select>
     <div class="rbox" id="ev_cu" style="display:none"><div class="rw">Every <input id="cu_n" type="number" min="1" max="12" value="${cu0.n || 1}" style="width:70px"> <select id="cu_f"><option value="day">day(s)</option><option value="week">week(s)</option><option value="month">month(s)</option><option value="year">year(s)</option></select></div>
@@ -1276,9 +1279,10 @@ async function editor(k, e, pre){
         G.push({ name:x.name, company:x.trade ? "Vendor (" + x.trade + ")" : "Vendor", email:x.email || "", phone:x.phone || "", vendor_id:String(x.id) }); gDraw(); };
     } catch(_){ if(q("#ev_vp")) q("#ev_vp").style.display = "none"; } })();
   if(q("#ev_aq")) q("#ev_aq").oninput = () => { const s = q("#ev_aq").value.trim().toLowerCase(); q("#ev_att").querySelectorAll("[data-n]").forEach(l => l.style.display = !s || l.dataset.n.includes(s) || l.querySelector("input").checked ? "" : "none"); };
-  const calNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? (r.value === "busy" ? "personal" : r.value) : cal0; };
-  const busyNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? r.value === "busy" : cal0 === "personal" && busy0; };
-  const calHint = () => { const h = q("#ev_calh"); if(h) h.textContent = busyNow() ? "The Office calendar shows “" + ((ME && ME.name) || "you") + " – Busy” at this time. No title, place or notes." : calNow() === "office" ? "Everyone sees the title, place and notes." : "Only you see it."; };
+  const calNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? (r.value === "busy" || r.value === "show" ? "personal" : r.value) : cal0; };
+  const lvlNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? (r.value === "busy" || r.value === "show" ? r.value : "private") : lvl0; };
+  const calHint = () => { const h = q("#ev_calh"), nm = (ME && ME.name) || "you", l = lvlNow(); if(h) h.textContent = calNow() === "office" ? "A work event: everyone sees the title, place and notes; managers can change it."
+    : l === "busy" ? "The Office calendar shows “" + nm + " – Busy” at this time. No title, place or notes." : l === "show" ? "The Office calendar shows “" + nm + ": <title>” and the place, so the office knows where you are. Your notes stay private. Only you can change it." : "Only you see it."; };
   box.querySelectorAll("[name=ev_cal]").forEach(r => r.addEventListener("change", () => { box.querySelectorAll("[name=ev_cal]").forEach(x => x.closest(".chip") && x.closest(".chip").classList.toggle("on", x.checked)); calHint(); })); calHint();
   box.querySelectorAll("[name=ev_cal]").forEach(r => r.addEventListener("change", () => { const a = q("#ev_attw"); if(a) a.style.display = calNow() === "office" ? "grid" : "none"; remDraw(); }));
   box.querySelectorAll("[name=ev_v]").forEach(r => r.addEventListener("change", () => { const on = r.value === "1" && r.checked; if(!r.checked) return; q("#ev_vbox").style.display = on ? "block" : "none"; q("#ev_l").style.display = on ? "none" : "block"; if(on && q("#ev_link")) q("#ev_link").focus(); }));
@@ -1347,9 +1351,9 @@ async function editor(k, e, pre){
     const r = await saveEv(k, e, f, scope);
     if(r.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Couldn't save: " + nice(r.error); }
     const id = r.data;
-    if(isEv && c === "personal" && id && busyNow() !== !!(e && e.busy && e.cal === "personal")){
-      const br = await sb.rpc("cal_event_busy", { p_id:id, p_on:busyNow(), p_scope:scope === "after" || (!e && f.rule && f.rule.f) ? "after" : "one" });
-      if(br.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Saved the event, but not the Busy choice: " + nice(br.error); } }
+    if(isEv && c === "personal" && id && lvlNow() !== lvlOf(e)){
+      const br = await sb.rpc("cal_event_show", { p_id:id, p_level:lvlNow(), p_scope:scope === "after" || (!e && f.rule && f.rule.f) ? "after" : "one" });
+      if(br.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Saved the event, but not who sees it: " + nice(br.error); } }
     if(isEv && (gl.length || (e && (d.guests[e.id] || []).length))){
       const gr = await sb.rpc("cal_guests_set", { p_event:id, p_guests:gl.map(g => ({ name:g.name, company:g.company, email:g.email, phone:g.phone, vendor_id:g.vendor_id || null })) });
       if(gr.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Saved the event, but not the people from outside Moose: " + nice(gr.error); }
