@@ -5658,7 +5658,7 @@ const FW = { D: null, open: null, amts: {}, grp: "all" };
 function feTabsDraw() {
   const t = FE.tab, b = (k, l) => `<button class="fwtab${t === k ? " on" : ""}" data-fetab="${k}">${l}</button>`;
   const ch = FW.D ? (FW.D.changes || []).filter(c => !c.seen_at).length : 0;
-  $("feTabs").innerHTML = `<div class="tabs" style="margin:6px 0 12px;display:flex;gap:6px;flex-wrap:wrap">${b("home", "🧾 One home")}${b("all", "📋 All fees")}${b("chg", "🔔 Changes in Track" + (ch ? ` <span class="fwbad">${ch}</span>` : ""))}${b("log", "🕘 Edit log")}</div>`;
+  $("feTabs").innerHTML = `<div class="tabs" style="margin:6px 0 12px;display:flex;gap:6px;flex-wrap:wrap">${b("home", "🧾 One home")}${b("all", "📋 All fees")}${b("clean", "🧹 Cleaning by home")}${b("chg", "🔔 Changes in Track" + (ch ? ` <span class="fwbad">${ch}</span>` : ""))}${b("log", "🕘 Edit log")}</div>`;
   $("feTabs").querySelectorAll("[data-fetab]").forEach(x => x.onclick = () => { FE.tab = x.dataset.fetab; try { localStorage.setItem("mm_fee_tab", FE.tab); } catch (e) {} feTabGo(); });
 }
 async function feTabGo() {
@@ -5666,7 +5666,7 @@ async function feTabGo() {
   $("feCtl").style.display = FE.tab === "home" ? "" : "none";
   if (FE.tab === "home") { if (FE.D && FE.code) feDraw(); else loadFees(); return; }
   if (!FW.D) { $("feOut").innerHTML = `<p class="small muted">Loading…</p>`; await fwLoad(); }
-  if (FE.tab === "all") fwAll(); else if (FE.tab === "chg") fwChanges(); else fwLog();
+  if (FE.tab === "all") fwAll(); else if (FE.tab === "clean") fwClean(); else if (FE.tab === "chg") fwChanges(); else fwLog();
 }
 async function fwLoad() {
   const r = await sb.rpc("rates_fee_watch");
@@ -5830,6 +5830,51 @@ function fwLog() {
     : `<p class="muted">No edits yet.</p>`);
 }
 function fwBrief(o) { if (!o) return "–"; if (o.what_for !== undefined) return (o.what_for || "") + (o.notes ? " · " + o.notes : ""); if (o.label) return o.label + (o.pct != null ? " " + o.pct + "%" : "") + (o.amount != null ? " $" + o.amount : ""); return JSON.stringify(o).slice(0, 120); }
+
+
+// ===== Fees & payouts ▸ Cleaning by home (Brandon 2026-12-01: "one number" per home). Watch only for now.
+// Track keeps each home's cleaning in several fees. What the data shows (2026-12-01, all homes):
+//   guest cleaning #84 = Airbnb cleaning #93 (89 of 89) and Airbnb pet-friendly #94 = #84 × 1.15 (56 of 56);
+//   owner cleaning #6 = owner-guest cleaning #24 / #61 (144 of 146); extended stay #13 = Airbnb extended stay #14 (107 of 140).
+// So each home needs 3 numbers: guest cleaning, owner cleaning, extended-stay cleaning. The hub will send each one to every fee it feeds.
+const FW_CLEAN = [
+  { key: "guest", label: "Guest cleaning", main: 84, feeds: [{ id: 93, x: 1, l: "Airbnb cleaning" }, { id: 94, x: 1.15, l: "Airbnb pet-friendly (× 1.15)" }] },
+  { key: "owner", label: "Owner cleaning", main: 6, feeds: [{ id: 24, x: 1, l: "Owner guest (guest pays)" }, { id: 61, x: 1, l: "Owner guest (owner pays)" }] },
+  { key: "ext", label: "Extended-stay cleaning", main: 13, feeds: [{ id: 14, x: 1, l: "Airbnb extended stay" }] }
+];
+async function fwClean() {
+  const ids = [...new Set(FW_CLEAN.flatMap(g => [g.main, ...g.feeds.map(f => f.id)]))];
+  const need = ids.filter(id => !FW.amts[id]);
+  if (need.length) {
+    $("feOut").innerHTML = `<p class="small muted">Loading every home's cleaning fees…</p>`;
+    const rs = await Promise.all(need.map(id => sb.rpc("rates_fee_amounts", { p_charge: id })));
+    const bad = rs.find(r => r.error); if (bad) { $("feOut").innerHTML = `<p class="small muted">Couldn't load: ${feE(niceE(bad.error))}</p>`; return; }
+    need.forEach((id, i) => FW.amts[id] = rs[i].data || []);
+  }
+  const val = (id, code) => { const r = (FW.amts[id] || []).find(x => x.code === code); if (!r || !r.per) return null; const y = r.per.all || Object.values(r.per)[0]; return y && y.value != null ? +y.value : null; };
+  const homes = [...new Set(ids.flatMap(id => (FW.amts[id] || []).filter(x => x.per).map(x => x.code)))].sort();
+  const beds = {}; ids.forEach(id => (FW.amts[id] || []).forEach(x => { if (x.beds != null) beds[x.code] = x.beds; }));
+  let off = 0; const rows = homes.map(code => {
+    const cells = FW_CLEAN.map(g => {
+      const m = val(g.main, code);
+      const fs = g.feeds.map(f => { const v = val(f.id, code), want = m == null ? null : Math.round(m * f.x); const ok = v == null || want == null || Math.abs(v - want) < 1.01; if (!ok) off++; return { f, v, want, ok }; });
+      return { g, m, fs };
+    });
+    return { code, cells, bad: cells.some(c => c.fs.some(x => !x.ok)) };
+  });
+  FW.cleanOnly = FW.cleanOnly || false;
+  const shown = FW.cleanOnly ? rows.filter(r => r.bad) : rows;
+  const nBad = rows.filter(r => r.bad).length;
+  const fmt = v => v == null ? `<span class="muted">–</span>` : fe$(v);
+  let h = `<div class="small muted" style="margin-bottom:10px">Track keeps each home's cleaning in several fees. The hub will treat it as <b>3 numbers per home</b> and, once sending is on, send each one to every fee it feeds:
+    ${FW_CLEAN.map(g => `<b>${g.label}</b> → ${g.feeds.map(f => feE(f.l)).join(", ")}`).join(" · ")}. Today these follow the rule on almost every home; red = a fee that doesn't match its home's number.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="fwtile${!FW.cleanOnly ? " on" : ""}" data-fwcl="0"><b>${rows.length}</b><span>Homes with cleaning fees</span></button>
+    <button class="fwtile${FW.cleanOnly ? " on" : ""}" data-fwcl="1"><b style="color:${nBad ? "#b3261e" : "#1f4d2b"}">${nBad}</b><span>Homes where a fee doesn't match</span></button></div>
+    <div class="card" style="overflow-x:auto"><table class="fetbl"><tr><th>Home</th><th>Beds</th>${FW_CLEAN.map(g => `<th style="border-left:2px solid var(--line)">${g.label}</th>${g.feeds.map(f => `<th class="small">${feE(f.l)}</th>`).join("")}`).join("")}</tr>
+    ${shown.map(r => `<tr><td><b>${feE(r.code)}</b></td><td>${beds[r.code] ?? ""}</td>${r.cells.map(c => `<td style="border-left:2px solid var(--line)"><b>${fmt(c.m)}</b></td>${c.fs.map(x => `<td class="small"${x.ok ? "" : ` style="background:#fde8e6;color:#b3261e" title="Should be ${fe$(x.want)} (${feE(c.g.label)} ${fe$(c.m)}${x.f.x !== 1 ? " × " + x.f.x : ""})"`}>${fmt(x.v)}${x.ok ? "" : `<div>should be ${fe$(x.want)}</div>`}</td>`).join("")}`).join("")}</tr>`).join("")}</table></div>`;
+  $("feOut").innerHTML = h;
+  $("feOut").querySelectorAll("[data-fwcl]").forEach(b => b.onclick = () => { FW.cleanOnly = b.dataset.fwcl === "1"; fwClean(); });
+}
 
 // ---- the calculator: one channel ----
 function feModel(ch, ci, n) {
