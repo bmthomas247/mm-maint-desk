@@ -1179,7 +1179,7 @@ async function loadSetRates() {
     sb.from("hub_homes").select("code,beds,baths,bed_config,community,neighborhood").eq("active", true)]);
   SR.hh = Object.fromEntries((hh.data || []).map(r => [r.code, r]));
   if (hm.error) { el.innerHTML = `<p class="up small">Couldn't load: ${escH(hm.error.message)}</p>`; return; }
-  SR.homes = (hm.data || []).filter(h => h.on_test).sort((a, b) => srName(a.code).localeCompare(srName(b.code), undefined, { numeric: true })); SR.switch = sw.data || "off";
+  SR.homes = (hm.data || []).filter(h => h.on_test).sort((a, b) => srSortKey(a.code).localeCompare(srSortKey(b.code), "en", { numeric: true })); SR.switch = sw.data || "off";
   SR.ours = (ours.data || []).map(c => ({ ...c, code: houseName(c.label || c.id, state.sets.find(s => s.id === c.set_id)?.name) })).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
   if (SR.code && !SR.homes.some(h => h.code === SR.code)) SR.code = null;   // Jeff 2026-11-23: start with no home picked (was the first home A-Z)
   if (!SR.code) { srDraw(); return; }
@@ -1614,12 +1614,14 @@ async function srMultiLoad(key) { if (SR.mLoading === key) return; SR.mLoading =
   SR.mLoading = null; SR.mData = { key, html };
   const box = $("arAvg"); if (box && srMultiKey() === key) { box.innerHTML = html; box.querySelectorAll("[data-srcode]").forEach(a2 => a2.onclick = e => { e.preventDefault(); SR.code = a2.dataset.srcode; SR.multi = []; loadSetRates(); }); const nx = $("arNx"); if (nx) nx.onclick = () => { box.querySelectorAll("tr.arnx").forEach(t => t.hidden = false); nx.remove(); }; } }
 // Moose-priced homes picker: search, tick several (one goal for them), or Open one home
+// Brandon 2026-12-01: M- (marketing), L- (lease), 2H- prefixes are back-of-house only, so A-Z skips them
+function srSortKey(c) { return srName(c).replace(/^(M|L|2H)-/i, ""); }
 function srPkTxt() { const n = (SR.multi || []).length; return SR.code ? srName(SR.code) : n ? `${n} home${n === 1 ? "" : "s"} picked` : (SR.homes.length ? "Pick homes…" : "No homes yet"); }
 function srPkHay(c) { const x = SR.hh?.[c] || {}; return [c, srName(c), x.community, x.neighborhood].filter(Boolean).join(" ").toLowerCase(); }
 function srPkMatch(c, q) { if (!q) return true; const h = srPkHay(c); return h.includes(q) || h.replace(/\s/g, "").includes(q.replace(/\s/g, "")); }
 function srPkFacts(c) { const x = SR.hh?.[c] || {}; return [x.community, x.beds != null ? (+x.beds ? x.beds + "BR" : "Studio") : ""].filter(Boolean).join(" · "); }
 function srPkGroups(q) { q = (q || "").trim().toLowerCase().replace(/\s+/g, " "); const sel = new Set(SR.multi || []), live = h => h.auto_on && h.auto_send && h.beyond_off, nb = {};   // Brandon 2026-12-01: homes A-Z by code + pick a whole neighborhood
-  const hs = SR.homes.filter(h => srPkMatch(h.code, q)).sort((a, b) => srName(a.code).localeCompare(srName(b.code), "en", { numeric: true }));
+  const hs = SR.homes.filter(h => srPkMatch(h.code, q)).sort((a, b) => srSortKey(a.code).localeCompare(srSortKey(b.code), "en", { numeric: true }));
   if (!hs.length) return `<div class="small muted" style="padding:10px">No home matches.</div>`;
   for (const h of SR.homes) { if (!srPkMatch(h.code, q)) continue; const x = SR.hh?.[h.code] || {}; (nb[x.neighborhood || "Other"] ||= []).push(h.code); }
   const chips = Object.entries(nb).sort((a, b) => a[0].localeCompare(b[0])).map(([n, cs]) => { const on = cs.filter(c => sel.has(c)).length;
@@ -1655,7 +1657,7 @@ function srPkWire() { const pop = $("srPkPop"), btn = $("srPkBtn"), q = $("srPkQ
     const a = $("srAddPop"); if (a && !a.hidden && !e.target.closest("#srAddW")) a.hidden = true; }), 1);
   // Add a home to Moose pricing (search box)
   const ai = $("srAddQ"), ap = $("srAddPop"); if (!ai) return;
-  const opts = () => { const v = ai.value.trim().toLowerCase().replace(/\s+/g, " "); return SR.ours.filter(c => !SR.homes.some(x => x.code === c.code) && srPkMatch(c.code, v)).sort((a, b) => srName(a.code).localeCompare(srName(b.code))).slice(0, 40); };
+  const opts = () => { const v = ai.value.trim().toLowerCase().replace(/\s+/g, " "); return SR.ours.filter(c => !SR.homes.some(x => x.code === c.code) && srPkMatch(c.code, v)).sort((a, b) => srSortKey(a.code).localeCompare(srSortKey(b.code), "en", { numeric: true })).slice(0, 40); };
   const apaint = () => { const o = opts(); ap.innerHTML = o.length ? o.map(c => `<button type="button" class="pkadd" data-pka="${escH(c.code)}"><b>${escH(srName(c.code))}</b> <span class="muted small">${escH(srPkFacts(c.code))}</span></button>`).join("") : `<div class="small muted" style="padding:10px">No home matches.</div>`; ap.hidden = false; };
   ai.onfocus = apaint; ai.oninput = apaint;
   ai.onkeydown = e => { if (e.key === "Escape") { ap.hidden = true; ai.blur(); } if (e.key === "Enter") ap.querySelector("[data-pka]")?.click(); };
