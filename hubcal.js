@@ -1574,7 +1574,7 @@ function moveOne(k, m, day){
   q("#mo_s").onclick = async () => { const kk = q("#mo_k").value, st2 = q("#mo_t").value, sv = q("#mo_s"); sv.disabled = true; sv.textContent = "Saving…";
     const r = await sb.rpc("meeting_move", { p_meet:m.meet, p_from:q("#mo_f").value, p_kind:kk, p_to:kk === "move" ? q("#mo_d").value || null : null, p_start:kk === "move" && st2 ? st2 : null, p_minutes:kk === "move" && st2 ? +q("#mo_m").value : null, p_note:q("#mo_n").value || null });
     if(r.error){ sv.disabled = false; sv.textContent = "Save"; return q("#mo_e").textContent = "Couldn't save: " + nice(r.error); }
-    $("#evm").classList.remove("on"); C.meets = null; invalidate(); refresh(k, { force:true }); toast("Saved"); };
+    $("#evm").classList.remove("on"); C.meets = null; invalidate(); refresh(k, { force:true }); { const fr = q("#mo_f").value, to = q("#mo_d").value; toast(kk === "move" ? "Moved the " + fday(fr) + " meeting to " + fday(to || fr) + (st2 ? " " + ftime(st2) : "") : kk === "skip" ? "Skipped the " + fday(fr) + " meeting" : "Put the " + fday(fr) + " meeting back to normal"); } };
 }
 
 /* ---------- live updates: someone else's change shows by itself ---------- */
