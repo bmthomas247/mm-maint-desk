@@ -1302,6 +1302,14 @@ async function editor(k, e, pre){
   S.onchange = () => { F.disabled = !S.value; if(S.value){ F.innerHTML = tOpts(endTime(S.value, len), 0, "—"); } remDraw(); };
   F.onchange = () => { if(S.value && F.value) len = toMin(F.value) - toMin(S.value); };
   box.querySelectorAll("[data-len]").forEach(bt => bt.onclick = () => { if(!S.value){ S.value = "09:00"; F.disabled = false; } len = +bt.dataset.len; F.innerHTML = tOpts(endTime(S.value, len), 0, "—"); });
+  // more than one day = all day (Brandon #85, 2026-12-01): times go away, it shows in the all-day row
+  const multiDraw = () => { const ed = q("#ev_e") && q("#ev_e").value, dd = q("#ev_d").value, many = !!(ed && dd && ed > dd);
+    [S, F].forEach(x => { x.style.display = many ? "none" : ""; }); const to = S.nextElementSibling; if(to && to !== F) to.style.display = many ? "none" : "";
+    const ln = q("#ev_lens"); if(ln) ln.style.display = many ? "none" : "";
+    let note = q("#ev_mdn"); if(!note){ note = document.createElement("span"); note.id = "ev_mdn"; note.className = "muted"; note.style.fontSize = "12.5px"; note.textContent = "All day (it spans more than one day)"; S.parentNode.appendChild(note); }
+    note.style.display = many ? "" : "none";
+    if(many && S.value){ S.value = ""; S.onchange(); } };
+  if(q("#ev_e")){ q("#ev_e").addEventListener("change", multiDraw); q("#ev_e").addEventListener("input", multiDraw); q("#ev_d").addEventListener("change", multiDraw); multiDraw(); }
   // repeat
   const cu = Object.assign({ end:"never", until:"", count:"", f:"week", n:1, dows:[] }, cu0);
   const R = q("#ev_r");
@@ -1330,7 +1338,7 @@ async function editor(k, e, pre){
   // save
   const go = async () => {
     const t = q("#ev_t").value.trim(), dd = q("#ev_d").value; if((isEv && !t) || !dd) return q("#ev_m").textContent = isEv ? "Add a title and a day." : "Pick a day.";
-    const c = calNow(), sT = S.value || null, fT = sT ? F.value || null : null, ed = q("#ev_e").value || null;
+    const ed = q("#ev_e").value || null, many = !!(ed && ed > dd), c = calNow(), sT = many ? null : (S.value || null), fT = sT ? F.value || null : null;
     if(ed && ed < dd) return q("#ev_m").textContent = "The last day has to be on or after the first day.";
     if(sT && fT && fT <= sT && !ed) return q("#ev_m").textContent = "The end time has to be after the start.";
     const vr = box.querySelector("[name=ev_v]:checked"), virt = !!(vr && vr.value === "1"), link = q("#ev_link") ? unwrap(q("#ev_link").value.trim()) : "";
