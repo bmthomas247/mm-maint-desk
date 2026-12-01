@@ -157,6 +157,7 @@ body{padding-left:0!important}
 #srAddPop{width:max-content;min-width:100%;max-width:min(380px,92vw)}#srAddPop .pkadd{white-space:nowrap}
 .cslogoadd{border:0;background:transparent;padding:0;margin:0;position:relative;cursor:pointer;min-height:0;width:auto;box-shadow:none;display:inline-flex}.cslogoadd i{position:absolute;right:-4px;bottom:-4px;width:13px;height:13px;border-radius:50%;background:#3c5f12;color:#fff;font-style:normal;font-size:11px;line-height:13px;text-align:center;font-weight:800}.cslogoadd:hover .cslogo{opacity:1;filter:none;outline:2px solid #9cbf74;outline-offset:1px}
 .csmatch{border:1px solid #f0c36d;background:#fff8e6;border-radius:12px;padding:10px 12px;margin:10px 0}.csmrow{display:grid;grid-template-columns:1fr auto 1fr;gap:6px 12px;align-items:center;border-top:1px solid #f3dfae;padding:8px 0;margin-top:6px}.csmeq{font-size:20px;color:#9a6700}.csmwhy,.csmbtn{grid-column:1/-1}.csmbtn{display:flex;gap:8px;flex-wrap:wrap}
+.cscode{display:inline-block;background:#1f4d2b;color:#fff;border-radius:6px;padding:0 6px;font-size:12px;margin-right:3px}.csaddr{color:var(--muted,#5b6470)}.csmn{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #f3dfae;padding:6px 0;margin-top:6px}
 </style>
 <style id="locksLook">
 /* ===== Locks office look (Brandon 2026-10-30): same palette, font, header, pill tabs, cards and stat tiles as locks-desk.html ===== */
@@ -563,7 +564,7 @@ main.v-pulse>#ov,main.v-hotels>#ov,main.v-rater>#ov,main.v-reports>#ov,main.v-be
   <section class="card" id="pacing"><div class="ovhead"><div><h2>Market pacing</h2><div class="sub">Booked share and nightly rate by week for one neighborhood + size: its comps vs our homes, today vs 2 weeks ago, plus Key Data's neighborhood market and last year</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="pcCtl"></div><div id="pcOut"><p class="small muted">Loading…</p></div><div id="pcMkt"></div></section>
   <section class="card" id="fees"><div class="ovhead"><div><h2>Fees &amp; payouts</h2><div class="sub">For one of our homes and a stay: what guests pay on Airbnb, Vrbo and our website, which fees are hidden in the nightly price, what the booking sites take, and what the owner and Moose keep. Built from Track's own fee setup and checked against real prices.</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="feTabs"></div><div id="feCtl"></div><div id="feOut"><p class="small muted">Loading…</p></div></section>
   <section class="card" id="scoreboard"><div class="ovhead"><div><h2>Scoreboard: our pricing vs Beyond</h2><div class="sub">Homes on our own pricing (Set rates) vs homes Beyond still prices: bookings per home per week since each home went live, and how full the next 90 days are</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="scOut"><p class="small muted">Loading…</p></div></section>
-  <section class="card" id="compsets"><div class="ovhead"><div><h2>Comp sets</h2><div class="sub">Pick one of our homes to see the comps we price it from: size, sleeps, what they booked at, and which ones the morning re-price uses</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="csCtl"></div><div id="csOut"><p class="small muted">Loading…</p></div></section>
+  <section class="card" id="compsets"><div class="ovhead"><div><h2>Comp sets</h2><div class="sub">Pick one of our homes to see the comps we price it from: size, sleeps, what they booked at, and which ones the morning re-price uses</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="csCtl"></div><div id="csNote"></div><div id="csOut"><p class="small muted">Loading…</p></div></section>
   <section class="card" id="managers"><div class="ovhead"><div><h2>Competitor managers</h2><div class="sub">Every management company in the Park City area: how many homes, sizes, how booked, nightly rates, and the homes they added or lost</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="mgOut"><p class="small muted">Loading…</p></div></section>
   <section class="card" id="pulls"><div class="ovhead"><div><h2>Data pulls</h2><div class="sub">Every step of the nightly rate data run (2 AM on the office PC): what worked, what didn't, and how each one works</div></div><span class="sp"></span><button class="ovbtn" onclick="loadPulls()">↻ Refresh</button></div><div id="plOut"><p class="small muted">Loading…</p></div></section>
   <section class="card" id="memory"><div class="ovhead"><div><h2>Rates memory</h2><div class="sub">The pricing rules in effect, why we set them, every change, and how each week went</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="mmOut"><p class="small muted">Loading…</p></div></section>
@@ -4964,7 +4965,23 @@ const csMapSets = d => (d || []).map(x => ({ ...x, id: `${x.grp}|${x.beds}|${x.s
 // 2026-11-24: after a change the list is read again in the background (it used to stay empty until the page was reopened)
 let csSetsP = null;
 function csReloadSets() { const p = csSetsP = (async () => { try { const [r, r2] = await Promise.all([sb.rpc("rates_sleep_sets"), sb.rpc("rates_comp_sets_list")]); if (p === csSetsP && !r.error) { CS.sets = csMapSets(r.data); CS.rsets = r2.data || []; /* 2026-11-24 (Brandon: "each comp add should change and adjust every number"): redraw so the Sleeping drop-down counts update at once */ try { if (document.getElementById("csOut") && typeof csDraw === "function") csDraw(); } catch (e) {} } } catch (e) {} })(); return p; }
+async function csMatchNote() {
+  const el = $("csNote"); if (!el) return;
+  try { const mq = await sb.from("rates_comp_match").select("id,a,b,grp,why").eq("status", "new"); const M = mq.data || [];
+    if (!M.length) { el.innerHTML = ""; return; }
+    const cq = await sb.from("comps").select("id,label_public,bedrooms,sleeps").in("id", [...new Set(M.flatMap(m => [m.a, m.b]))]); const C = {}; (cq.data || []).forEach(c => C[c.id] = c);
+    el.innerHTML = `<div class="csmatch"><b>🔗 ${M.length} pair${M.length > 1 ? "s" : ""} of comps might be the same home</b> <span class="small muted">Different booking sites, same size and spot. Open the comp set to link them or say they're not the same.</span>
+      ${M.map(m => { const a = C[m.a] || {}, b = C[m.b] || {};
+        return `<div class="csmn"><span><b>${pcEsc(a.label_public || m.a)}</b> ↔ <b>${pcEsc(b.label_public || m.b)}</b> <small class="muted">${pcEsc(m.grp || "")} · ${pcEsc(m.why || "")}</small></span><button class="csbtn" data-csmopen="${m.id}">Open →</button></div>`; }).join("")}</div>`;
+    el.querySelectorAll("[data-csmopen]").forEach(btn => btn.onclick = () => { const m = M.find(x => x.id === +btn.dataset.csmopen), a = C[m.a] || {};
+      const S = (CS.sets || []).filter(x => x.grp === m.grp && x.beds === a.bedrooms).sort((x, y) => Math.abs((x.sleeps ?? 0) - (a.sleeps ?? 0)) - Math.abs((y.sleeps ?? 0) - (a.sleeps ?? 0)));
+      if (!S.length) return mmAlert("None of our homes use that comp set, so it isn't on this page. Add one of our homes to it to see it here.");
+      CS.set = S[0].id; CS.nb = null; try { localStorage.setItem("mmCompSet", CS.set); } catch (e) {}
+      loadCompSets().then(() => setTimeout(() => document.querySelector("#csOut .csmatch")?.scrollIntoView({ behavior: "smooth", block: "center" }), 900)); });
+  } catch (e) { el.innerHTML = ""; }
+}
 async function loadCompSets() {
+  csMatchNote();
   if (!CS.sets) {
     const [r, r2] = await Promise.all([sb.rpc("rates_sleep_sets"), sb.rpc("rates_comp_sets_list")]);
     if (r.error) { $("csOut").innerHTML = `<p class="small muted">Couldn't load: ${pcEsc(r.error.message)}</p>`; return; }
@@ -5135,6 +5152,11 @@ function csCalc() {
 }
 function csSeen(id, ch, at) { const t = Date.parse(at || ""); if (!t) return; const m = (CS.fresh[id] ||= {}); if (!m[ch] || t > m[ch]) m[ch] = t; }
 // Airbnb / Vrbo / our website logos: colored = we have prices from that site in the last 7 days; grey = no fresh data (needs fixing)
+// Brandon 2026-12-01: show a comp's street address, and our community code + its number when it sits in one of our communities (e.g. WS 1045)
+function csCode(d, x) { const P = [...new Set((d.ours || []).map(o => String(o.code || "").replace(/^(M|L|2H)-/i, "").match(/^([A-Z]{1,4})\s/)).filter(Boolean).map(m => m[1]))];
+  if (P.length !== 1) return ""; const a = String(x.address || ""), n = (a.match(/^(\d{2,6}[A-Z]?)\b/) || String(x.label || "").match(/^(\d{2,5}[A-Z]?)$/) || [])[1];
+  return n && !/^pin/i.test(a) ? P[0] + " " + n : ""; }
+function csAddr(x) { const a = String(x.address || ""); return a && !/^pin|unknown/i.test(a) ? a : ""; }
 function csLogos(id, links, ours, ed) {   // Brandon 2026-12-01: tap a grey logo with no link = paste that site's link
   const L = { Airbnb: ["airbnb", "#FF5A5F"], VRBO: ["Vrbo", "#245ABC"], Direct: [ours ? "Moose site" : "Direct", "#1f4d2b"] };
   return `<span class="cslogos">` + ["Airbnb", "VRBO", "Direct"].map(ch => {
@@ -5236,7 +5258,7 @@ async function csAddOne(d, u, quiet) {
     return { existing: r.data.label, tier: r.data.tier };
   }
   const pe = await csPin(d, r.data.comp, true); if (pe) return { error: "Added, but couldn't count it in this set: " + pe };
-  try { await sb.rpc("rates_comp_geo", { p_comp: r.data.comp, p_lat: rd.lat ?? null, p_lng: rd.lng ?? null, p_place: rd.place || null, p_host: rd.host || null }); } catch (e) {}
+  try { await sb.rpc("rates_comp_geo", { p_comp: r.data.comp, p_lat: rd.lat ?? null, p_lng: rd.lng ?? null, p_place: rd.place || null, p_host: rd.host || null, p_address: rd.address || null }); } catch (e) {}
   try { await sb.rpc("rates_comp_link_auto", { p_write: true }); } catch (e) {}   // Key Data's match: adds the missing Airbnb / Vrbo link + manager site
   return { added: v.label, warn: csOff(d, v.beds, v.sleeps) };
 }
@@ -5349,7 +5371,7 @@ function csDraw() {
     <div style="overflow:auto"><table id="csTbl"><tr><th>${ed ? `<input type="checkbox" class="csck" id="csAllCk" title="Tick every comp shown"${list.length && list.every(x => CS.sel.has(x.id)) ? " checked" : ""}>` : ""}</th>${[["label","Comp"],["miles","Neighborhood"],["bedrooms","Bd"],["sleeps","Sleeps"],["baths","Baths"],["ask","Asking (daily)"],["tot","Guest pays / night"],["adr12","Booked rate (12 mo)"],["occ12","Booked"],["last_booked","Last booked"],["rating","Rating"]].map(([k, l]) => `<th class="cssort${CS.sort && CS.sort.k === k ? " on" : ""}" data-sort="${k}" title="Tap to sort">${l}${CS.sort && CS.sort.k === k ? (CS.sort.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}<th></th></tr>
     ${list.map(x => { const ok = otaOk(x), a = askOf(x.id), tt = totOf(x.id), fi = fitsOf(x);
       return `<tr class="${x.tier === "Primary" && x.fits ? "" : "no"}${CS.sel.has(x.id) ? " cssel" : ""}"><td>${ed ? `<input type="checkbox" class="csck" data-ck="${pcEsc(x.id)}"${CS.sel.has(x.id) ? " checked" : ""}>` : ""}${st(x)}</td>
-      <td>${pcEsc(x.label)}${(CS.dead || {})[x.id] ? ` <span class="csdead" title="${pcEsc(CS.dead[x.id])}">Looks gone</span>${ed ? ` <button class="csbtn" data-cskeep="${pcEsc(x.id)}" title="It's still live: stop flagging it for 60 days">Keep it</button>` : ""}` : ""}${x.manager ? `<br><small class="muted">Manager: ${pcEsc(x.manager)}</small>` : ""}${ed ? ` <button class="csedn" data-csed="${pcEsc(x.id)}" title="Edit its name, bedrooms, sleeps or baths">✎</button>` : ""}${x.bedrooms == null || x.sleeps == null ? ` <span class="csmiss">needs ${x.bedrooms == null ? "bedrooms" : ""}${x.bedrooms == null && x.sleeps == null ? " + " : ""}${x.sleeps == null ? "sleeps" : ""} (not used in pricing)</span>` : ""}<br>${csLogos(x.id, x.links, false, ed)}${x.added ? `<br><small class="muted">added ${pcEsc(x.added)}</small>` : ""}</td>
+      <td>${csCode(d, x) && csCode(d, x) !== x.label ? `<b class="cscode">${pcEsc(csCode(d, x))}</b> ` : ""}${pcEsc(x.label)}${csAddr(x) && csAddr(x) !== x.label ? `<br><small class="csaddr">📍 ${pcEsc(csAddr(x))}</small>` : ""}${(CS.dead || {})[x.id] ? ` <span class="csdead" title="${pcEsc(CS.dead[x.id])}">Looks gone</span>${ed ? ` <button class="csbtn" data-cskeep="${pcEsc(x.id)}" title="It's still live: stop flagging it for 60 days">Keep it</button>` : ""}` : ""}${x.manager ? `<br><small class="muted">Manager: ${pcEsc(x.manager)}</small>` : ""}${ed ? ` <button class="csedn" data-csed="${pcEsc(x.id)}" title="Edit its name, bedrooms, sleeps or baths">✎</button>` : ""}${x.bedrooms == null || x.sleeps == null ? ` <span class="csmiss">needs ${x.bedrooms == null ? "bedrooms" : ""}${x.bedrooms == null && x.sleeps == null ? " + " : ""}${x.sleeps == null ? "sleeps" : ""} (not used in pricing)</span>` : ""}<br>${csLogos(x.id, x.links, false, ed)}${x.added ? `<br><small class="muted">added ${pcEsc(x.added)}</small>` : ""}</td>
       <td>${x.nbhd || x.city ? pcEsc(x.nbhd || x.city) : NA}${x.miles != null ? `<br><small class="${x.miles > 0.2 ? "csbad" : "muted"}" title="miles from the middle of our homes in this set">${x.miles} mi</small>` : ""}</td>
       <td>${x.bedrooms ?? NA}</td><td>${sleepsTxt(x)}</td><td>${x.baths ?? NA}</td>
       <td>${a ? (a.est ? `<span class="csest" title="${pcEsc(a.why)}">~${money(a.v)} <small>est.</small></span>` : money(a.v)) : NA}</td><td>${tt ? (tt.est ? `<span class="csest" title="${pcEsc(tt.why)}">~${money(tt.v)} <small>est.</small></span>` : money(tt.v) + ` <small class="muted">(${tt.n})</small>`) : NA}</td>
