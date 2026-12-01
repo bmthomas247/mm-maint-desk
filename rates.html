@@ -2558,7 +2558,9 @@ function srCalDraw() {
     const sv = await sb.rpc("rates_set_save", { p_code: SR.code, p_nights: rows }); if (sv.error) { b.disabled = false; b.textContent = "✓ Submit edits"; return await mmAlert(niceE(sv.error)); }
     const ks = rows.map(r => r.date).sort(), hh = SR.homes.find(x => x.code === SR.code) || {}; let msg = `Saved ${rows.length} night${rows.length > 1 ? "s" : ""}.`;
     if (SR.switch === "on" && hh.beyond_off) { b.textContent = "Sending to Track…";
-      const p = await sb.rpc("rates_set_push", { p_code: SR.code, p_from: ks[0], p_to: ks[ks.length - 1] });
+      let p; for (let i = 0; i < 10; i++) {   // a send going out this second: wait and try again (a waiting one is folded in by the server)
+        p = await sb.rpc("rates_set_push", { p_code: SR.code, p_from: ks[0], p_to: ks[ks.length - 1] });
+        if (!p.error || !/going out right now/i.test(p.error.message || "")) break; b.textContent = "Waiting for the last send…"; await new Promise(r => setTimeout(r, 6000)); }
       msg = p.error ? msg + " Not sent to Track: " + niceE(p.error) : msg + ` Sent to Track (send #${p.data}); Track has it within a minute or two. Check under Sends to Track.`; }
     else msg += " This home isn't sending to Track yet, so they stay as suggestions.";
     SR.edits = {}; await loadSetRates(); await mmAlert(msg); };
