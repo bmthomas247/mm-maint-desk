@@ -592,6 +592,8 @@ window.MM_LIC = function(A){
     (f.tasks || []).slice(0, 3).forEach(function(j){ var dt = String(j.due || j.finished || "").slice(0, 10); a.push("Breezeway: "+esc(j.title || "task")+" · "+esc(j.status || "")+(dt ? " "+esc(A.fmtD(dt)) : "")); });
     if(f.bwListed && !a.length) a.push("The Breezeway home page lists a fire suppression item (it does that on most homes by default, so check)");
     return a.length ? '<div class="lfhint"><b>What the hub already knows</b>'+a.map(function(x){ return '<div>• '+x+'</div>'; }).join("")+'</div>' : '<div class="lfhint muted">Nothing on file for this home yet.</div>'; }
+  /* suggested last inspection: the saved date, else the newest finished fire task in Breezeway */
+  function fLast(f){ if(f.last) return f.last; var d = ""; (f.tasks || []).forEach(function(j){ if(j.status !== "done") return; var x = String(j.finished || j.due || "").slice(0, 10); if(x > d) d = x; }); return d; }
   function fHome(code){ var h = trackHome(code) || {}, c = A.countyOf ? A.countyOf(code) : "";
     return '<div class="lfhome"><b>'+esc(code)+'</b><span>'+esc([h.community || h.name || "", c].filter(Boolean).join(" · "))+'</span>'+
       '<a href="./#/homes/'+encodeURIComponent(code)+'" target="_blank" rel="noopener">Open in Property Details ↗</a></div>'; }
@@ -600,12 +602,12 @@ window.MM_LIC = function(A){
     if(it.t === "fire"){ var f = it.f, sug = f.has === true ? "yes" : f.has === false ? "no" : "", pick = F.pick || sug;
       return h+'<div class="lfq">Does this home have a fire suppression system (sprinklers)?</div>'+fHint(f)+
         '<div class="lfbtns">'+[["yes","Yes"],["no","No"],["hoa","Building / HOA handles it"]].map(function(o){ return '<button type="button" class="lfopt'+(pick === o[0] ? ' on' : '')+'" data-lfpick="'+o[0]+'">'+o[1]+(sug === o[0] ? ' <i>suggested</i>' : '')+'</button>'; }).join("")+'</div>'+
-        '<div class="lfdates"'+(pick === "yes" ? '' : ' hidden')+'><label>Last inspection<input type="date" id="lf_last" value="'+esc(f.last || "")+'"></label>'+
+        '<div class="lfdates"'+(pick === "yes" ? '' : ' hidden')+'><label>Last inspection<input type="date" id="lf_last" value="'+esc(fLast(f))+'"></label>'+
         '<label>Tag expires <small>(blank = a year after)</small><input type="date" id="lf_exp" value=""></label></div>'+
         '<label class="lfnote">Note (optional)<input type="text" id="lf_note" placeholder="e.g. riser in the garage, Pye-Barker tag"></label>'; }
     if(it.t === "firedate"){ var f2 = it.f;
       return h+'<div class="lfq">When was the fire system last inspected?</div>'+fHint(f2)+
-        '<div class="lfdates"><label>Last inspection<input type="date" id="lf_last" value="'+esc(f2.last || "")+'"></label><label>Tag expires <small>(blank = a year after)</small><input type="date" id="lf_exp"></label></div>'+
+        '<div class="lfdates"><label>Last inspection<input type="date" id="lf_last" value="'+esc(fLast(f2))+'"></label><label>Tag expires <small>(blank = a year after)</small><input type="date" id="lf_exp"></label></div>'+
         '<div class="lfsub">Don\'t know? Have Chris check it: '+A.fireBtn(it.code)+'</div>'; }
     if(it.t === "add"){ var k = it.r.kind && it.r.kind !== "other" ? it.r.kind : "";
       return h+'<div class="lfq">No license on file. Add it?</div><div class="lfhint">'+(it.r.psu ? "This home is in Property Set Up." : "Active nightly home in Track with no license record.")+'</div>'+
