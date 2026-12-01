@@ -1267,7 +1267,7 @@ async function loadSetRates() {
   { const ids = [...new Set(SR.nightly.filter(n => n.tier !== "Ours" && n.tier !== "Secondary").map(n => n.comp_id))]; SR.air = {};
     if (ids.length) { const ar = P.air ? await P.air : await sb.from("nightly_snapshots").select("comp_id,start_date,rates,avail,captured_at").eq("channel", "Airbnb").like("source", "AirROI%").in("comp_id", ids).order("captured_at", { ascending: false }).limit(ids.length * 4);
       for (const n of ar.data || []) if (ids.includes(n.comp_id) && !SR.air[n.comp_id]) SR.air[n.comp_id] = n; } }
-  SR.fee = srFeeModel(SR.ck || [], h.comp_id); SR.compAll = srCompAllIn(SR.ck || []); SR.totRatio = null;
+  SR.fee = srFeeModel(SR.ck || [], h.comp_id); SR.compAll = srCompAllIn(SR.ck || []); SR.compAllCh = { Airbnb: SR.compAll, VRBO: srCompAllIn(SR.ck || [], "VRBO"), Direct: srCompAllIn(SR.ck || [], "Direct") }; SR.totRatio = null;
   // Rates memory rules + our bigger homes' prices (Brandon 2026-11-18: page builds the same way as the morning re-price)
   try { const rq = await P.rules; SR.rules = Object.fromEntries((rq.data || []).map(x => [x.key, x.value])); } catch (e) { SR.rules = {}; }
   try { const bq = await P.big; SR.big = {}; for (const r of bq.data || []) (SR.big[r.night] ||= []).push(+r.rate); } catch (e) { SR.big = {}; }
@@ -1801,8 +1801,8 @@ function srGuestN(rate, ch, n, off) { const f = SR.fee?.[ch]; if (rate == null |
 function srLosOff(Y, n) { let o = 0; for (const L of SR_LOS) if (n >= L && Y["los" + L] !== "" && Y["los" + L] != null) o = +Y["los" + L] || 0; return o; }
 function srGuest(rate, ch) { const f = SR.fee?.[ch]; if (rate == null || !f) return null; return (rate * f.mult * (1 + f.feeR) + f.clean / SR_STAY) * (1 + f.taxR); }
 // Comps' all-in Airbnb price per night (their checkout total incl. cleaning + fees, + 13.12% est. tax), average of comps priced that night
-function srCompAllIn(rows) { const by = {};
-  for (const r of rows) { if (r.tier !== "Primary" || r.channel !== "Airbnb" || !priced(r)) continue;
+function srCompAllIn(rows, ch) { const by = {}; ch = ch || "Airbnb";   // ch = Airbnb / VRBO / Direct (Brandon 2026-11-30: comps total per site)
+  for (const r of rows) { if (r.tier !== "Primary" || r.channel !== ch || !priced(r)) continue;
     const pn = (r.pre_tax ? r.total * (1 + AIRBNB_TAX) : +r.total) / r.nights;
     for (let i = 0; i < r.nights; i++) { const k = addD(r.check_in, i); ((by[k] ||= {})[r.comp_id] ||= []).push([pn, srQn(r)]); } }
   // 2026-11-08: a comp's 2-4 night quotes when it has one (week-long quotes carry weekly discounts + cleaning spread over 7 nights)
@@ -2438,12 +2438,14 @@ function srCalTip(k) {
       ""; }
   else body = `<div class="sttn">${v.edited ? "You changed this night (not saved yet)." : v.set ? "Saved by hand" + (v.saved && r.v.by ? " by " + escH(r.v.by) : "") + "." : "Track's current rate (nothing set by the hub)."} No breakdown from the morning re-price for this price.</div>`;
   if (!v.booked && v.rate != null) {   // our rent rate + what a guest pays all-in a night (Brandon 2026-11-30)
-    const ab = typeof srGuest === "function" ? srGuest(v.rate, "Airbnb") : null, st = typeof srGuest === "function" ? srGuest(v.rate, "Direct") : null;
+    const ab = typeof srGuest === "function" ? srGuest(v.rate, "Airbnb") : null, st = typeof srGuest === "function" ? srGuest(v.rate, "Direct") : null; const vb = typeof srGuest === "function" ? srGuest(v.rate, "VRBO") : null;
     body += `<div class="sttr tot"><span>Our rent rate</span><b>${fmt(v.rate)}</b></div>` +
       (ab != null ? `<div class="sttr tot2"><span>Total a night · Airbnb</span><b>${fmt(ab)}</b></div>` : "") +
+      (vb != null ? `<div class="sttr tot2"><span>Total a night · Vrbo</span><b>${fmt(vb)}</b></div>` : "") +
       (st != null ? `<div class="sttr tot2"><span>Total a night · our site</span><b>${fmt(st)}</b></div>` : "") +
       (ab != null || st != null ? `<div class="sttn">Total = rent + cleaning over ${typeof SR_STAY !== "undefined" ? SR_STAY : 3} nights + fees + tax</div>` : ""); }
-  const ctx = [ca ? ["Comps' average total a night", fmt(ca) + (SR.compAll?.[k]?.n ? " · " + SR.compAll[k].n + " comps" : "")] : null, r.c ? ["Comps' daily rate", fmt(r.c.adr) + " · " + r.c.n + " open"] : null,
+  const cs = (ch, nm) => { const x = SR.compAllCh?.[ch]?.[k]; return ["Comps' total a night · " + nm, x ? fmt(x.v) + " · " + x.n + " comps" : "N/A"]; };
+  const ctx = [cs("Airbnb", "Airbnb"), cs("VRBO", "Vrbo"), cs("Direct", "direct"), r.c ? ["Comps' daily rate", fmt(r.c.adr) + " · " + r.c.n + " open"] : null,
     mid != null && ca ? ["Our guest price vs comps", ((mid / ca - 1) * 100 > 0 ? "+" : "") + Math.round((mid / ca - 1) * 100) + "%"] : null,
     r.s ? ["Engine", fmt(r.s.price) + (r.s.min ? " · " + r.s.min + "n" : "")] : null, r.b ? [srGrpName(), fmt(r.b)] : null].filter(Boolean);
   return `<div class="stth"><div class="stty">${k < iso(new Date()) ? "Past" : "This year"}${hol ? " · " + escH(hol) : ""}</div><div class="stt1"><b>${escH(d)}</b><b>${v.rate != null ? fmt(v.rate) : "—"}</b></div>
