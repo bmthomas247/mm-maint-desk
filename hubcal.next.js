@@ -17,14 +17,14 @@ if(window.hubCal) return;
 
 const NAMES = { meet_maint:"Monday maintenance", meet_or:"Owner Relations", meet_bd:"Business Development", meet_kd:"Key Data", meet_beyond:"Beyond Pricing", meet_mgr:"Managers", meet_fd:"Office Staff Monthly", meet_track:"Track Business Review", meet_trackmk:"Track Digital Marketing" };
 const TABS = [["cal_res","Reservations"],["cal_office","Office"],["cal_me","Personal"],["cal_meet","Meetings"]];
-const VIEWS = [["day","Day"],["work","Work week"],["week","Week"],["seven","7 days"],["month","Month"],["list","Agenda"]];   // 7 days = starts on the day you are on, like the old Outlook (Jeff 2026-11-25)
+const VIEWS = [["day","Day"],["work","Work week"],["week","Week"],["seven","7 days"],["range","Custom dates"],["month","Month"],["list","Agenda"]];   // 7 days = starts on the day you are on, like the old Outlook (Jeff 2026-11-25)
 const MGR = ["owner_relations","maint_manager","office_manager","hk_manager"];
 const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const MONS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const MONL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 let HPX = 48; const LISTN = 30;   // HPX = pixels per hour; the week view shrinks it so the week fits the screen (Jeff 2026-11-25)
 const LAYERS = {
-  cal_office:[["events","Work events","c-ev"],["meet","Staff meetings","c-mt"],["chk","Daily checks","c-chk"],["people","Out & time off","c-out"],["work","Who's working","c-wk"],["stays","Check-ins","c-st"]],
+  cal_office:[["events","Work events","c-ev"],["meet","Staff meetings","c-mt"],["chk","Daily checks","c-chk"],["people","Out & where people are","c-out"],["work","Who's working","c-wk"],["stays","Check-ins","c-st"]],
   cal_me:[["mine","My events","c-me"],["meet","My meetings","c-mt"],["office","All office events","c-ev"],["chk","My daily checks","c-chk"],["off","My time off","c-out"],["stays","Check-ins","c-st"]],
   cal_res:[["arr","Check-ins","c-st"],["dep","Check-outs","c-dp"],["own","Owner stays","c-own"]]
 };
@@ -132,6 +132,7 @@ const mAt = (m, s) => { const x = mvTo(m, s); return x && x.start ? { start:x.st
 
 /* ---------- ranges ---------- */
 function rangeOf(k){ const t = T(k), s = t.sel;
+  if(t.view === "range"){ const a = t.rs || s; return [a, t.re && t.re >= a ? t.re : addD(a, 6)]; }   // custom dates (up to 14 days)
   if(t.view === "seven") return [s, addD(s, 6)];
   if(k === "cal_res" && t.view === "work"){ const w = weekStart(s); return [addD(w, 1), addD(w, 5)]; }
   if(t.view === "day") return [s, s];
@@ -143,15 +144,17 @@ function stepSel(k, n){ const t = T(k);
   if(t.view === "day"){ t.sel = addD(t.sel, n); }
   else if(t.view === "month"){ t.sel = addM(t.sel, n); if(t.sel.slice(0, 7) === today().slice(0, 7)) t.sel = today(); }
   else if(t.view === "list"){ t.sel = addD(t.sel, n * 7); }
+  else if(t.view === "range"){ const [a, b] = rangeOf(k), len = dif(a, b) + 1; t.rs = addD(a, n * len); t.re = addD(b, n * len); t.sel = t.rs; }
   else { t.sel = addD(t.sel, 7 * n); }
   t.mini = null; }
-const stepWord = (k, n) => { const v = T(k).view; return (n < 0 ? "Previous " : "Next ") + (v === "day" ? "day" : v === "month" ? "month" : "week"); };
+const stepWord = (k, n) => { const v = T(k).view; if(v === "range"){ const [a, b] = rangeOf(k); return (n < 0 ? "Previous " : "Next ") + (dif(a, b) + 1) + " days"; } return (n < 0 ? "Previous " : "Next ") + (v === "day" ? "day" : v === "month" ? "month" : "week"); };
 function titleOf(k){ const t = T(k), [a, b] = rangeOf(k), A = D(a), B = D(b);
   if(t.view === "day") return A.toLocaleDateString(undefined, { weekday:"long", month:"long", day:"numeric", year:"numeric" });
   if(t.view === "month") return MONL[D(t.sel).getMonth()] + " " + D(t.sel).getFullYear();
   if(t.view === "list") return `${MONS[A.getMonth()]} ${A.getDate()} – ${MONS[B.getMonth()]} ${B.getDate()}${A.getFullYear() !== B.getFullYear() || B.getFullYear() !== new Date().getFullYear() ? ", " + B.getFullYear() : ""}`;
   if(A.getMonth() === B.getMonth()) return `${MONL[A.getMonth()]} ${A.getDate()} – ${B.getDate()}, ${B.getFullYear()}`;
-  return `${MONL[A.getMonth()]} ${A.getDate()}${A.getFullYear() !== B.getFullYear() ? ", " + A.getFullYear() : ""} – ${MONL[B.getMonth()]} ${B.getDate()}, ${B.getFullYear()}`; }
+  const ML = window.innerWidth < 1450 ? MONS : MONL;   // short month names when the screen is narrower
+  return `${ML[A.getMonth()]} ${A.getDate()}${A.getFullYear() !== B.getFullYear() ? ", " + A.getFullYear() : ""} – ${ML[B.getMonth()]} ${B.getDate()}, ${B.getFullYear()}`; }
 
 /* ---------- data ---------- */
 async function pages(mk){ const out = [];
@@ -162,7 +165,7 @@ async function loadData(k, a, b){
   const wantStays = isRes || layerOn(k, "stays"), wantChk = !isRes && layerOn(k, "chk");
   const rpc = (f, p) => sb.rpc(f, p).then(r => { if(r.error) throw r.error; return r.data; });
   const soft = async f => { try { const r = await f(); return r.error ? [] : r.data || []; } catch(e){ return []; } };
-  const [evs, ms, ppl, sr, ox, tor, hm, chk, runs] = await Promise.all([
+  const [evs, ms, ppl, sr, ox, tor, hm, chk, runs, busy] = await Promise.all([
     isRes ? [] : pages(() => sb.from("hub_cal_events").select("*").eq("off", false).lte("day", b).or(`end_day.gte.${a},and(end_day.is.null,day.gte.${a})`).order("day").order("start_time", { nullsFirst:true }).order("id")),
     isRes ? [] : allMeetings(),
     people(),
@@ -171,7 +174,8 @@ async function loadData(k, a, b){
     isRes ? [] : rpc("timeoff_calendar", { p_from:a, p_to:b }).catch(() => []),
     isMe ? rpc("meet_mine", { p_from:a, p_to:b }).catch(() => []) : [],
     wantChk ? soft(() => sb.from("hub_checks").select("key,title,how,link,kind,freq,dow,nth,dom,months,anchor,at_time,teams,people,starts,off,sort,updated_at").eq("off", false).order("sort")) : [],
-    wantChk ? soft(() => sb.from("hub_check_runs").select("id,check_key,day,status,summary,by_name,at").gte("day", a).lte("day", b).order("at", { ascending:false }).limit(3000)) : []]);
+    wantChk ? soft(() => sb.from("hub_check_runs").select("id,check_key,day,status,summary,by_name,at").gte("day", a).lte("day", b).order("at", { ascending:false }).limit(3000)) : [],
+    isOff ? soft(() => sb.rpc("cal_busy_blocks", { p_from:a, p_to:b })) : []]);   // Kim #80: coworkers' personal events marked Busy (name + time only)
   const vids = evs.filter(e => e.virtual).map(e => e.id), eids = evs.filter(e => (e.kind || "event") === "event").map(e => e.id), sids = [...new Set(evs.map(e => e.series_id).filter(Boolean))];
   const [lr, gr, si] = await Promise.all([vids.length ? sb.rpc("cal_links", { p_ids:vids }) : null, eids.length ? sb.rpc("cal_guests", { p_ids:eids }) : null, sids.length ? sb.rpc("cal_series_info", { p_ids:sids }) : null]);
   const links = {}, guests = {}, series = {};
@@ -179,7 +183,7 @@ async function loadData(k, a, b){
   ((gr && gr.data) || []).forEach(x => guests[x.event_id] = x.guests || []);
   ((si && si.data) || []).forEach(x => series[x.series_id] = x);
   return { a, b, evs, ms:ms || [], ppl:ppl || [], stays:(sr && sr.stays) || [], resSrc:(sr && sr.source) || "", owners:!!(sr && sr.owners),
-    ox:ox || { meetings:[], shifts:[], off:[] }, tor:tor || [], chk:chk || [], runs:runs || [], hm:(hm || []).filter(m => m.status === "on"), links, guests, series, at:Date.now() };
+    ox:ox || { meetings:[], shifts:[], off:[] }, tor:tor || [], chk:chk || [], runs:runs || [], hm:(hm || []).filter(m => m.status === "on"), busy:busy || [], links, guests, series, at:Date.now() };
 }
 
 /* ---------- items: everything that shows on a day, in one shape ---------- */
@@ -229,13 +233,17 @@ function buildItems(k, d){
         title:(r.status === "pending" ? "Asked off · " : "Time off · ") + (isMe ? "you" : nameOf(r.user_id)) + (r.start ? " " + fshort(r.start) + "–" + fshort(r.end) : ""), cls:"c-out" + (r.status === "pending" ? " req" : ""), href:"#/cal_off" }); } });
     if(isOff) (d.ox.off || []).forEach(x => { if(seen.has(x.user_id + "|" + x.day)) return; mark(extra.out, x.day, x.user_id, { why:"time off", start:x.start, end:x.end });
       if(layerOn(k, "people")) add(x.day, { id:"h" + x.user_id + ":" + x.day, type:"off", ord:2, day:x.day, start:null, uid:x.user_id, title:"Time off · " + nameOf(x.user_id), cls:"c-out", href:"#/cal_office" }); });
+    if(isOff && layerOn(k, "people")) (d.busy || []).forEach(x => { const multi = x.end_day && x.end_day > x.day;
+      for(let s = x.day; s <= (x.end_day || x.day); s = addD(s, 1)) add(s, { id:"b" + x.id + ":" + s, type:"busy", ord:2, day:s, onDay:s, uid:x.owner_id,
+        start:multi || !x.start_time ? null : x.start_time.slice(0, 5), fin:multi || !x.end_time ? null : x.end_time.slice(0, 5), title:(x.name || nameOf(x.owner_id)) + (x.shown && x.title ? ": " + x.title : " – Busy"), sub:x.shown ? x.location || "" : "", cls:x.shown ? "c-me" : "c-out", shown:!!x.shown, eid:x.id, place:x.location || "", fullT:x.title || "", who:x.name || nameOf(x.owner_id), span:multi ? { a:x.day, b:x.end_day, st:x.start_time, en:x.end_time } : null,
+        past:s < t || (s === t && !multi && x.end_time && toMin(x.end_time.slice(0, 5)) < nm) }); });
     if(isOff) (d.ox.shifts || []).forEach(x => mark(extra.work, x.day, x.user_id, { start:x.start, end:x.end }));
   }
   // daily checks (hub_checks): Office = every check you can see, Personal = the ones given to you
   if(!isRes && layerOn(k, "chk") && (d.chk || []).length){
     const myT = (ME && ME.teams) || [], mine = c => (c.people || []).includes(me) || (c.teams || []).some(q => myT.includes(q)), last = {};
     (d.runs || []).forEach(r => { const key = r.check_key + "|" + r.day; if(!last[key]) last[key] = r; });   // newest first
-    const vw = T(k).view, fold = vw === "week" || vw === "seven" || vw === "work", dly = {};   // Month + Agenda: only today's checks (they repeat every day)
+    const vw = T(k).view, fold = vw === "week" || vw === "seven" || vw === "work" || vw === "range", dly = {};   // Month + Agenda: only today's checks (they repeat every day)
     d.chk.filter(c => isOff || mine(c)).forEach(c => daysOf(d.a, d.b).forEach(s => { if(!chkDue(c, s) || ((vw === "month" || vw === "list") && s !== t)) return;
       const run = last[c.key + "|" + s] || null, st = run ? run.status : "", done = st === "done" || st === "ok", bad = st === "issues" || st === "error";
       const it = { id:"k:" + c.key + ":" + s, type:"check", chk:c, run, day:s, start:null, title:CHK_NAMES[c.key] || c.title, pre:done ? "✓ " : bad ? "⚠ " : "",
@@ -452,6 +460,71 @@ const HCCSS = `
 .hc .ol .hc-adc .hc-more{height:18px;flex:none;line-height:18px;padding:0 4px}
 .hc .hc-key{display:inline-flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);align-items:center}
 .hc .hc-key span{display:inline-flex;align-items:center;gap:4px} .hc .hc-key i{width:12px;height:12px;border-radius:2px;background:var(--cb);border-left:3px solid var(--c);display:inline-block}
+/* a slimmer toolbar on computers so the week fits the screen (Jeff 2026-11-25) */
+@media (min-width:761px){
+  .hc{padding-top:10px} .hc .hc-top{margin-bottom:6px} .hc .hc-tabs a{padding:6px 12px} .hc .hc-sec,.hc .hc-new{min-height:38px}
+  .hc .hc-bar{flex-wrap:nowrap;margin-bottom:6px} .hc .hc-today{min-height:38px} .hc .hc-arw{width:40px;height:40px} .hc .hc-arw svg{width:22px;height:22px}
+  .hc .hc-title{display:block;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:20px;min-height:38px;line-height:30px}
+  .hc .hc-views{flex:none} .hc .hc-views button{min-height:36px;padding:0 10px;font-size:13px} .hc .hc-ic{width:38px;height:38px;flex:none} .hc .hc-upd{min-width:0}
+  .hc .hc-leg{margin-bottom:6px;flex-wrap:nowrap;overflow:hidden} .hc .hc-lg{padding:3px 9px;font-size:12px;flex:none}
+  .hc .hc-key{font-size:11px;gap:7px;flex-wrap:nowrap;white-space:nowrap;min-width:0;overflow:hidden}
+}
+/* one compact Outlook-style toolbar row on computers (Jeff 2026-11-25) */
+.hc .hc-dt{display:none}
+@media (min-width:761px){
+  .hc{padding-top:8px} .hc .hc-top,.hc .hc-leg,.hc .hc-views{display:none}
+  .hc .hc-dt{display:inline-flex}
+  .hc .hc-bar{gap:6px;margin:0 0 8px;align-items:center}
+  .hc .hc-today{min-height:32px;height:32px;padding:0 12px;border-radius:6px;font-weight:700;font-size:13.5px}
+  .hc .hc-arw{width:32px;height:32px;border-radius:6px;border-color:transparent;background:none} .hc .hc-arw:hover{background:var(--ground)} .hc .hc-arw svg{width:20px;height:20px}
+  .hc .hc-title{font-size:18px;font-weight:700;min-height:32px;line-height:28px;padding:0 6px}
+  .hc .hc-ic{width:32px;height:32px;border-radius:6px} .hc .hc-ic svg{width:17px;height:17px}
+  .hc select.hc-dt{display:inline-block;height:32px;min-height:32px;border-radius:6px;border:1px solid var(--line-2);background:var(--card);font-weight:700;font-size:13px;padding:0 8px;width:auto;max-width:150px;color:var(--ink);cursor:pointer}
+  .hc .hc-sec.hc-dt{min-height:32px;height:32px;border-radius:6px;font-size:13px;padding:0 10px;align-items:center}
+  .hc .hc-nsplit{flex:none} .hc .hc-nb,.hc .hc-nm{height:32px;border:0;background:var(--forest);color:#fff;font-weight:800;font-size:13px;cursor:pointer;padding:0 12px;white-space:nowrap}
+  .hc .hc-nb{border-radius:6px 0 0 6px} .hc .hc-nm{border-radius:0 6px 6px 0;border-left:1px solid rgba(255,255,255,.35);padding:0 9px} .hc .hc-nm.solo{border-radius:6px;border-left:0;padding:0 12px}
+  .hc .hc-nb:hover,.hc .hc-nm:hover{filter:brightness(1.1)}
+}
+.hc-pop.hc-menu{width:auto;min-width:210px;max-width:320px}
+.hc-pop .hc-pk .pkm{display:flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden;margin:6px 0}
+.hc-pop .hc-pk .pkm button{flex:1;border:0;background:none;padding:7px;font-weight:700;cursor:pointer;color:var(--ink-2);font-size:13px} .hc-pop .hc-pk .pkm button.on{background:var(--forest);color:#fff}
+.hc-pop .hc-pk .pkh{font-size:12.5px;margin:2px 0 6px}
+.hc-pop .hc-pk .pkn{display:flex;align-items:center;gap:6px;margin:4px 0 6px} .hc-pop .hc-pk .pkn b{flex:1;text-align:center}
+.hc-pop .hc-pk .pkg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px 0;text-align:center} .hc-pop .hc-pk .pkg span{font-size:11px;font-weight:800;color:var(--muted)}
+.hc-pop .hc-pk .pk{border:0;border-radius:8px;padding:7px 0;cursor:pointer;font-weight:700;background:none;color:var(--ink)} .hc-pop .hc-pk .pk:hover{background:var(--ground)}
+.hc-pop .hc-pk .pk.o{color:var(--muted)} .hc-pop .hc-pk .pk.td{box-shadow:inset 0 0 0 2px var(--forest)} .hc-pop .hc-pk .pk.sl{background:var(--moose-soft)}
+.hc-pop .hc-pk .pk.in{background:var(--moose-soft);border-radius:0} .hc-pop .hc-pk .pk.ed{background:var(--forest);color:#fff;border-radius:8px}
+.hc-pop .hc-pk .qrow input[type=date]{flex:1;min-width:0}
+.hc-pop.hc-menu .pb{padding:8px}
+.hc-pop .hc-mi{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
+.hc-pop .hc-mi:hover{background:var(--ground)} .hc-pop .hc-mi input{width:16px;height:16px;min-height:0;margin:0;flex:none}
+.hc-pop .hc-mi .sw{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--cb);border-left:3px solid var(--c)}
+.hc-pop .hc-mh{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:4px 10px}
+.hc-pop .hc-keyl{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;padding:4px 10px;font-size:13px}
+.hc-pop .hc-keyl span{display:inline-flex;align-items:center;gap:6px} .hc-pop .hc-keyl i{width:12px;height:12px;border-radius:2px;background:var(--cb);border-left:3px solid var(--c)}
+/* plainer grid: the + shows when you point at a day, quiet "working" count, flatter corners */
+.hc .hc-wk.ol{border-radius:6px}
+.hc .ol .hc-dadd{opacity:0;transition:opacity .15s} .hc .ol .hc-dh:hover .hc-dadd,.hc .ol .hc-dadd:focus-visible{opacity:1}
+@media (hover:none){ .hc .ol .hc-dadd{opacity:1} }
+.hc .ol .hc-dd .hc-bdg{border:0;background:none;color:var(--muted);padding:0 2px;font-weight:700}
+.hc .ol .hc-adc .hc-chip{font-size:12px}
+.hc .ol .hc-bk.sh > span:not(.bi){display:none}
+/* compact on computers (Jeff 2026-11-25: "Still too big") */
+@media (min-width:761px){
+  .hc{padding:6px 12px 6px} .hc .hc-bar{gap:5px;margin:0 0 6px}
+  .hc .hc-today,.hc .hc-sec.hc-dt,.hc select.hc-dt,.hc .hc-nb,.hc .hc-nm{height:28px;min-height:28px;font-size:12.5px}
+  .hc .hc-arw,.hc .hc-ic{width:28px;height:28px} .hc .hc-arw svg{width:17px;height:17px} .hc .hc-ic svg{width:15px;height:15px}
+  .hc .hc-title{font-size:16px;min-height:28px;line-height:26px}
+  .hc .ol .hc-dh{padding:4px 6px 3px;gap:0} .hc .ol .hc-dn{font-size:12.5px} .hc .ol .hc-dd>b{font-size:16px}
+  .hc .ol .hc-dd .hc-bdg{font-size:10.5px} .hc .ol .hc-dadd{width:20px;height:20px;font-size:14px}
+  .hc .ol .hc-ad .hc-gut,.hc .ol .hc-hrs span{font-size:10px}
+  .hc .ol .hc-adc{gap:1px;padding:2px 2px 4px;min-height:26px}
+  .hc .ol .hc-adc .hc-chip{height:16px;line-height:16px;font-size:11px;padding:0 4px 0 5px;border-left-width:3px}
+  .hc .ol .hc-adc .hc-more{height:16px;line-height:16px;font-size:11px}
+  .hc .hc-chip b.in{font-size:8.5px;margin-right:3px}
+  .hc .ol .hc-bk{font-size:11px;padding:2px 5px;border-left-width:3px}
+  .hc .ol .hc-bk .hc-join{font-size:9.5px;padding:0 5px;line-height:14px}
+} .hc .ol .hc-bk .hc-join{font-size:10px;padding:0 6px;line-height:15px}
 @media (max-width:1180px){ .hc .hc-main{grid-template-columns:minmax(0,1fr)} .hc .hc-side{display:none} .hc .hc-views button{padding:0 10px} }
 @media (max-width:760px){
   .hc{padding:10px 10px 0;overflow-y:auto;overflow-x:hidden}
@@ -488,15 +561,16 @@ function toast(msg, undo){ let t = document.getElementById("hctoast"); if(!t){ t
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), undo ? 8000 : 3500); }
 function popEl(){ let p = document.getElementById("hcpop"); if(!p){ p = document.createElement("div"); p.id = "hcpop"; p.className = "hc-pop hc-root"; document.body.appendChild(p);
     document.addEventListener("pointerdown", e => { if(p.classList.contains("on") && !p.contains(e.target) && !e.target.closest("[data-keep-pop]")) popClose(); }, true);
-    window.addEventListener("resize", () => popClose()); window.addEventListener("hashchange", () => popClose()); }
+    let pw0 = window.innerWidth; window.addEventListener("resize", () => { if(Math.abs(window.innerWidth - pw0) > 40){ pw0 = window.innerWidth; popClose(); } }); /* phones: keyboard = height-only resize (Kim #79) */ window.addEventListener("hashchange", () => popClose()); }
   return p; }
 function popClose(){ const p = document.getElementById("hcpop"); if(p){ p.classList.remove("on"); p.innerHTML = ""; } C.open = null; }
-function pop(inner, at, cls){ const p = popEl(); p.className = "hc-pop hc-root on " + (cls || ""); p.innerHTML = inner;
+function pop(inner, at, cls, below){ const p = popEl(); p.className = "hc-pop hc-root on " + (cls || ""); p.innerHTML = inner;
   const w = Math.min(380, window.innerWidth - 24), r = at && at.getBoundingClientRect ? at.getBoundingClientRect() : at || { left:window.innerWidth / 2 - w / 2, right:window.innerWidth / 2 + w / 2, top:120, bottom:120 };
   const h = p.offsetHeight, W = window.innerWidth, Hh = window.innerHeight; let x, y = r.top;
   if(r.right + 10 + w <= W - 12) x = r.right + 10;
   else if(r.left - 10 - w >= 12) x = r.left - 10 - w;
   else { x = Math.max(12, Math.min(W - w - 12, r.left)); y = r.bottom + 8 + h <= Hh - 12 ? r.bottom + 8 : r.top - 8 - h; }
+  if(below){ const ww = p.offsetWidth; x = Math.max(12, Math.min(W - ww - 12, r.left)); y = r.bottom + 6; }
   y = Math.max(12, Math.min(y, Hh - h - 12));
   p.style.left = x + "px"; p.style.top = y + "px"; p.style.right = "auto"; p.style.bottom = "auto";
   const x0 = p.querySelector(".px"); if(x0) x0.onclick = popClose;
@@ -504,7 +578,7 @@ function pop(inner, at, cls){ const p = popEl(); p.className = "hc-pop hc-root o
   return p; }
 
 /* ---------- the page ---------- */
-const canAddOn = k => k === "cal_me" || (k === "cal_office" && boss());
+const canAddOn = k => k === "cal_me" || k === "cal_office";   // Office: managers add work events; everyone else adds their own event shown on the Office calendar (Jeff 2026-12-01)
 function shell(k){
   const t = T(k), L = LAYERS[k] || [], v = t.view;
   const newBtn = !canAddOn(k) ? "" : `<button class="hc-new hc-hide-ph" data-new title="New event (N)"><span style="font-size:20px;line-height:1">+</span> New</button>`;
@@ -512,9 +586,12 @@ function shell(k){
     : k === "cal_me" ? `<button class="hc-sec hc-hide-ph" data-sched>📅 Schedule a meeting</button><button class="hc-sec hc-hide-ph" data-blinks>🔗 Booking links</button>` : "";
   return `<div class="page hc hc-root" data-k="${k}">
     <div class="hc-top"><nav class="hc-tabs">${TABS.map(([x, l]) => `<a href="#/${x}" class="${x === k ? "on" : ""}">${l}</a>`).join("")}</nav><span class="hc-sp"></span>${more}${newBtn}</div>
-    <div class="hc-bar"><button class="hc-today" data-today title="Today (T)">Today</button>
+    <div class="hc-bar">${newSplit(k)}<button class="hc-today" data-today title="Today (T)">Today</button>
       <button class="hc-arw" data-mv="-1" aria-label="${stepWord(k, -1)}" title="${stepWord(k, -1)} (←)">${CHEV(-1)}</button><button class="hc-arw" data-mv="1" aria-label="${stepWord(k, 1)}" title="${stepWord(k, 1)} (→)">${CHEV(1)}</button>
       <button class="hc-title" data-pick data-keep-pop title="Pick a date">${html(titleOf(k))} <small>▾</small></button><span class="hc-sp"></span><span class="hc-upd" aria-live="polite"></span>
+      <select class="hc-dt" data-tsel aria-label="Which calendar" title="Which calendar">${TABS.map(([x, l]) => `<option value="${x}"${x === k ? " selected" : ""}>${l}</option>`).join("")}</select>
+      <select class="hc-dt" data-vsel aria-label="View" title="View">${VIEWS.map(([x, l]) => `<option value="${x}"${x === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+      <button class="hc-sec hc-dt" data-show data-keep-pop title="What to show + check-in colors">Show ▾</button>
       <div class="hc-views" role="tablist">${VIEWS.map(([x, l]) => `<button data-view="${x}" class="${x === v ? "on" : ""}" title="${l} (${x === "list" ? "A" : x === "seven" ? "S" : l[0]})">${l}</button>`).join("")}</div>
       <button class="hc-ic" data-find data-keep-pop title="Find an event (/)" aria-label="Find an event">${ICON.find}</button><button class="hc-ic hc-hide-ph" data-print title="Print or save as PDF" aria-label="Print">${ICON.print}</button>
       <button class="hc-ic hc-hide-ph ${C.prefs.side ? "on" : ""}" data-side title="Show or hide the side panel" aria-label="Side panel">${ICON.side}</button></div>
@@ -523,7 +600,23 @@ function shell(k){
     ${canAddOn(k) ? `<button class="hc-fab" data-new aria-label="New event">+</button>` : ""}
     <div class="modal hcm" id="evm"><div class="card" id="evcard"></div></div></div>`;
 }
+// "＋ New event" with a ▾ for the other actions (Outlook's split button)
+function newSplit(k){ const extra = k === "cal_office" || k === "cal_me";
+  if(!canAddOn(k) && !extra) return "";
+  return `<span class="hc-nsplit hc-dt">${canAddOn(k) ? `<button class="hc-nb" data-new title="New event (N)">＋ New event</button>` : ""}${extra ? `<button class="hc-nm${canAddOn(k) ? "" : " solo"}" data-newmenu data-keep-pop title="More">${canAddOn(k) ? "▾" : "I'm out / working ▾"}</button>` : ""}</span>`; }
+function newMenu(k, el){ const L = [];
+  if(canAddOn(k)) L.push(["＋ New event", () => quick(k, null, el)]);
+  if(k === "cal_office") L.push(["🌴 I'm out", () => editor(k, null, { kind:"out", cal:"office" })], ["✅ I'm working", () => editor(k, null, { kind:"working", cal:"office" })], ["🗓 Schedule adjustment", () => { location.hash = "#/cal_off"; }]);
+  if(k === "cal_me") L.push(["📅 Schedule a meeting", () => schedForm(k)], ["🔗 Booking links", () => linksBox(k)]);
+  const p = pop(`<div class="pb">${L.map((x, i) => `<button class="hc-mi" data-mi="${i}">${html(x[0])}</button>`).join("")}</div>`, el, "hc-menu", true);
+  p.querySelectorAll("[data-mi]").forEach(b => b.onclick = () => { popClose(); L[+b.dataset.mi][1](); }); }
+function showMenu(k, el){ const L = LAYERS[k] || [], d = T(k).data;
+  const p = pop(`<div class="pb"><b class="hc-mh">Show on the calendar</b>${L.map(([x, l, c]) => `<label class="hc-mi"><input type="checkbox" data-sl="${x}"${layerOn(k, x) ? " checked" : ""}><span class="hc-root ${c}"><i class="sw"></i></span>${html(l)}</label>`).join("")}
+    ${k === "cal_res" || layerOn(k, "stays") ? `<b class="hc-mh" style="margin-top:10px">Check-in colors</b><div class="hc-keyl">${Object.entries(KIND_L).map(([q, l]) => `<span class="hc-root k-${q}"><i></i>${html(l)}</span>`).join("")}</div>` : ""}
+    <p class="muted" style="font-size:11.5px;margin:8px 0 0">${html(k === "cal_res" ? (d && d.resSrc) || "From Track" : "Check-ins come from Track. Daily checks come from Reports ▸ Daily checks.")}</p></div>`, el, "hc-menu", true);
+  p.querySelectorAll("[data-sl]").forEach(cb => cb.onchange = () => { const Lp = C.prefs.layers[k] = C.prefs.layers[k] || {}; Lp[cb.dataset.sl] = cb.checked; savePrefs(); refresh(k); }); }
 function syncBar(k){ const r = C.v && C.v.querySelector(".hc"); if(!r) return; const t = T(k);
+  const vs = r.querySelector("[data-vsel]"); if(vs) vs.value = t.view;
   const ti = r.querySelector("[data-pick]"); if(ti) ti.innerHTML = `${html(titleOf(k))} <small>▾</small>`;
   r.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === t.view));
   r.querySelectorAll("[data-mv]").forEach(b => { const w = stepWord(k, +b.dataset.mv); b.title = w + (+b.dataset.mv < 0 ? " (←)" : " (→)"); b.setAttribute("aria-label", w); });
@@ -579,7 +672,7 @@ const ckey = (k, a, b) => k + "|" + a + "|" + b + (k !== "cal_res" && layerOn(k,
 const dsig = d => JSON.stringify([d.a, d.b, d.evs.map(e => [e.id, e.updated_at]), d.ox, d.tor, d.hm, d.stays.map(x => x.unit + x.in + x.out + (x.guest || "")).join(), d.links, d.guests, Object.keys(d.series), (d.chk || []).map(c => c.key + c.updated_at), (d.runs || []).map(r => r.id)]);
 function upd(s){ const u = C.v && C.v.querySelector(".hc-upd"); if(u) u.textContent = s; }
 let pfT = null;
-function prefetch(k){ clearTimeout(pfT); pfT = setTimeout(async () => { if(!alive(k)) return; const t = T(k), sel = t.sel; stepSel(k, 1); const [a, b] = rangeOf(k); t.sel = sel;
+function prefetch(k){ clearTimeout(pfT); pfT = setTimeout(async () => { if(!alive(k)) return; const t = T(k), sel = t.sel, rs = t.rs, re = t.re; stepSel(k, 1); const [a, b] = rangeOf(k); t.sel = sel; t.rs = rs; t.re = re;
   const key = ckey(k, a, b); if(C.cache.has(key)) return;
   try { const d = await loadData(k, a, b); C.cache.set(key, { d, at:Date.now(), sig:dsig(d) }); } catch(e){} }, 900); }
 function invalidate(){ C.cache.clear(); }
@@ -588,12 +681,12 @@ function invalidate(){ C.cache.clear(); }
 function draw(k, o){
   o = o || {}; const t = T(k), root = C.v.querySelector(`.hc[data-k="${k}"]`); if(!root || !t.data) return;
   t.items = buildItems(k, t.data); syncBar(k);
-  const cal = root.querySelector("#hccal"), sc = cal.querySelector(".hc-sc"), keep = sc ? { y:sc.scrollTop, x:sc.scrollLeft, v:t.view, k:cal.dataset.r } : null;
+  const cal = root.querySelector("#hccal"), sc = cal.querySelector(".hc-sc"), keep = o.keepIn !== undefined ? o.keepIn : sc ? { y:sc.scrollTop, x:sc.scrollLeft, v:t.view, k:cal.dataset.r } : null;   // a re-measure redraw keeps the first draw's scroll plan
   const [a, b] = rangeOf(k); let h;
   if(k === "cal_res") h = t.view === "month" ? monthHTML(k) : t.view === "list" ? listHTML(k) : t.view === "day" ? `<div class="hc-ag" style="padding:4px 14px">${resDetail(t.data.stays, t.sel)}</div>` : resWeekHTML(k, daysOf(a, b));
   else h = t.view === "month" ? monthHTML(k) : t.view === "list" ? listHTML(k) : gridHTML(k, daysOf(a, b));
   cal.innerHTML = h; cal.dataset.r = t.view + a; fitAd(cal);
-  const stk = cal.querySelector(".hc-wk.ol .hc-stick"); if(stk && Math.abs(stk.offsetHeight - (C.headH || 58)) > 1 && !o.refit){ C.headH = stk.offsetHeight; return draw(k, Object.assign({}, o, { refit:true })); }
+  const stk = cal.querySelector(".hc-wk.ol .hc-hd"); if(stk && Math.abs(stk.offsetHeight - (C.headH || 58)) > 1 && !o.refit){ C.headH = stk.offsetHeight; return draw(k, Object.assign({}, o, { refit:true, keepIn:keep })); }
   const src = root.querySelector("#hcsrc"); if(src) src.textContent = k === "cal_res" ? (t.data.resSrc || "") : "";
   const sc2 = cal.querySelector(".hc-sc");
   if(sc2){ if(keep && keep.v === t.view && !o.scrollNow) { sc2.scrollTop = keep.y; sc2.scrollLeft = keep.x; } else scrollToHours(k, sc2); }
@@ -603,10 +696,10 @@ function draw(k, o){
 }
 function fitAd(cal){ cal.querySelectorAll(".hc-hd,.hc-bd").forEach(r => r.style.paddingRight = ""); }   // the all-day part no longer scrolls on its own (Jeff 2026-11-25)
 window.addEventListener("resize", () => { clearTimeout(C.rsz); C.rsz = setTimeout(() => { const cal = C.v && C.v.querySelector("#hccal"); if(cal && C.k && alive(C.k) && cal.querySelector(".hc-wk.ol")) draw(C.k); }, 200); });   // re-fit the week
-function scrollToHours(k, sc){ if(sc.closest(".hc-wk.ol")){ sc.scrollTop = 0; return; }   // Outlook week: open at the top (all-day lines, then the hours from 8 AM)
-  const g = C.g || { a:6 };
+function scrollToHours(k, sc){   // opens at 8 AM (or a little before the first thing that day); the all-day part stays pinned above
+  const g = C.g || { a:6 }; if(sc.closest(".hc-wk.ol") && !sc.querySelector(".hc-stick .hc-ad")){ sc.scrollTop = 0; return; }
   const first = Math.min(...daysOf(...rangeOf(k)).flatMap(s => I(s).filter(x => x.start).map(x => toMin(x.start))), 99999);
-  const target = Math.min(8 * 60, first < 99999 ? first - 30 : 8 * 60);
+  const target = sc.closest(".hc-wk.ol") ? 8 * 60 : Math.min(8 * 60, first < 99999 ? first - 30 : 8 * 60);   // Outlook week: always opens at 8 AM
   sc.scrollTop = Math.max(0, (target - g.a * 60) / 60 * HPX); }
 
 function badge(k, s, small){ if(k !== "cal_office" || !layerOn(k, "work")) return k === "cal_res" ? resBadge(s) : "";
@@ -616,31 +709,34 @@ function badge(k, s, small){ if(k !== "cal_office" || !layerOn(k, "work")) retur
 function resBadge(s){ const st = T("cal_res").data ? T("cal_res").data.stays : []; const i = st.filter(x => x.in === s).length, o = st.filter(x => x.out === s).length;
   return i || o ? `<span class="hc-bdg" style="cursor:default">↘ ${i} in · ↗ ${o} out</span>` : ""; }
 const tip = x => x.title + " · " + (x.start ? frange(x.start, x.fin) : x.span ? fday(x.span.a) + " – " + fday(x.span.b) : "All day") + (x.sub ? " · " + x.sub : "");
-const chip = (x, month) => `<div class="hc-chip ${x.cls}${x.past ? " past" : ""}${month && x.start ? " t" : ""}" role="button" tabindex="0" data-it="${html(x.id)}"${x.edit && x.type !== "event" || (x.edit && !x.span) ? " data-drag" : ""} title="${html(tip(x))}"><span class="tx">${x.start ? `<em>${html(fshort(x.start))}</em> ` : ""}${x.short && !month ? `<b class="in">IN</b>${html(x.short)}` : html((x.pre || "") + x.title)}${x.span && x.onDay !== x.span.a ? ` <em>(cont.)</em>` : ""}</span>${x.rep ? `<i class="rp" aria-label="repeats">↻</i>` : ""}</div>`;
+const chip = (x, month) => `<div class="hc-chip ${x.cls}${x.past ? " past" : ""}${month && x.start ? " t" : ""}" role="button" tabindex="0" data-it="${html(x.id)}"${x.edit && x.type !== "event" || (x.edit && !x.span) ? " data-drag" : ""} title="${html(tip(x))}"><span class="tx">${x.start ? `<em>${html(fshort(x.start))}</em> ` : ""}${x.short && !month && !C.wide ? `<b class="in">IN</b>${html(x.short)}` : html((x.pre || "") + x.title)}${x.span && x.onDay !== x.span.a ? ` <em>(cont.)</em>` : ""}</span>${x.rep ? `<i class="rp" aria-label="repeats">↻</i>` : ""}</div>`;
 function lay(list){ list.sort((x, y) => x.s - y.s || y.e - x.e); let cols = [], grp = [], end = -1; const fin = () => grp.forEach(x => x.n = cols.length);
   list.forEach(x => { if(grp.length && x.s >= end){ fin(); grp = []; cols = []; } let c = cols.findIndex(e => e <= x.s); if(c < 0){ c = cols.length; cols.push(0); } cols[c] = x.e; x.c = c; grp.push(x); end = Math.max(end, x.e); });
   fin(); return list; }
 function gridHTML(k, days){
   const t = today(), sel = T(k).sel, n = days.length;
   // the hours stretch if something is earlier than 6 am or later than 10 pm
-  let gA = 8, gB = 20; days.forEach(s => I(s).filter(x => x.start).forEach(x => { gA = Math.min(gA, Math.floor(toMin(x.start) / 60)); gB = Math.max(gB, Math.ceil((x.fin ? toMin(x.fin) : toMin(x.start) + 60) / 60)); }));
+  let gA = 0, gB = 24; days.forEach(s => I(s).filter(x => x.start).forEach(x => { gA = Math.min(gA, Math.floor(toMin(x.start) / 60)); gB = Math.max(gB, Math.ceil((x.fin ? toMin(x.fin) : toMin(x.start) + 60) / 60)); }));
   gB = Math.min(24, gB); C.g = { a:gA, b:gB };
   // fit the screen: the all-day lines get the room they need (a too-full day shows "+N more"), the hours share what is left
-  const calEl = C.v && C.v.querySelector("#hccal"), avail = calEl ? calEl.clientHeight - 4 : 0, LH = 20, MINH = 24, hrs = gB - gA, headH = C.headH || 58;
+  const calEl = C.v && C.v.querySelector("#hccal"), avail = calEl ? Math.floor(window.innerHeight - Math.max(0, calEl.getBoundingClientRect().top) - 14) : 0,   /* room from the top of the calendar to the bottom of the window */ LH = 17, MINH = 20, hrs = gB - gA, headH = C.headH || 58;
   let adMax = 0; days.forEach(s => adMax = Math.max(adMax, I(s).filter(x => !x.start).length));
   let cap = 999; HPX = 48;
-  if(avail > 320){ const room = avail - headH - 6; cap = Math.max(3, Math.floor((room - hrs * MINH - 10) / LH));
-    const adH = Math.max(34, Math.min(adMax, cap) * LH + 10); HPX = Math.max(MINH, Math.min(60, Math.floor((room - adH) / hrs))); }
-  C.cap = cap;
-  const cols = `grid-template-columns:58px repeat(${n},minmax(${n > 1 ? 110 : 0}px,1fr))`, H = (gB - gA) * HPX, nm = nowMin();
-  let h = `<div class="hc-wk ol${n === 1 ? " one" : ""}" style="--hpx:${HPX}px${HPX < 36 ? ";--half:transparent" : ""}"><div class="hc-sc"><div class="hc-in"><div class="hc-stick"><div class="hc-row hc-hd" style="${cols}"><div class="hc-gut"></div>`;
+  let stk = true;
+  if(avail > 320){ const room = avail - headH - 6;
+    const adH = Math.max(34, adMax * LH + 10); let hh = hrs; stk = adH <= room * 0.65;   // the top always shows every line; pinned unless it is very tall
+    // lots of room (big screen, few lines)? show more of the day (to 9 PM, then from 7 AM) instead of very tall hours
+    HPX = Math.max(22, Math.min(64, Math.floor(((stk ? room - adH : room) - 16) / 11))); C.g = { a:gA, b:gB }; }   // 8 AM-7 PM (11 hours) fills the window under the pinned top; all 24 hours scroll (Jeff 2026-11-25)
+  C.cap = cap; C.wide = !!calEl && n > 1 && (calEl.clientWidth - 52) / n >= 190;
+  const cols = `grid-template-columns:${phone() ? 58 : 48}px repeat(${n},minmax(${n > 1 ? 104 : 0}px,1fr))`, H = (gB - gA) * HPX, nm = nowMin();
+  let h = `<div class="hc-wk ol${n === 1 ? " one" : ""}" style="--hpx:${HPX}px${HPX < 36 ? ";--half:transparent" : ""}${avail > 320 ? `;flex:none;height:${avail}px` : ""}"><div class="hc-sc"><div class="hc-in"><div class="hc-stick"><div class="hc-row hc-hd" style="${cols}"><div class="hc-gut"></div>`;
   const we = s => { const w = D(s).getDay(); return w === 0 || w === 6 ? " we" : ""; }, dnum = s => D(s).getDate() === 1 ? MONS[D(s).getMonth()] + " 1" : D(s).getDate();
   days.forEach(s => h += `<div class="hc-dh${s === t ? " td" : ""}${we(s)}"><button class="hc-dn" data-gday="${s}" title="Open ${html(flong(s))}">${DAYS[D(s).getDay()]}</button><div class="hc-dd"><b>${dnum(s)}</b>${badge(k, s, true)}${canAddOn(k) ? `<button class="hc-dadd" data-addday="${s}" data-keep-pop title="Add something on ${html(fday(s))}" aria-label="Add on ${html(fday(s))}">+</button>` : ""}</div></div>`);
-  h += `</div></div><div class="hc-row hc-ad" style="${cols}"><div class="hc-gut"><span>all day</span></div>`;
+  h += `${stk ? "</div>" : "</div></div>"}<div class="hc-row hc-ad" style="${cols}"><div class="hc-gut"><span>all day</span></div>`;
   let maxAd = 0; days.forEach(s => maxAd = Math.max(maxAd, I(s).filter(x => !x.start).length));
   days.forEach(s => { const ad = I(s).filter(x => !x.start), lim = cap;
     h += `<div class="hc-adc${s === t ? " td" : ""}${we(s)}" data-adday="${s}">${ad.slice(0, ad.length > lim ? lim - 1 : lim).map(x => chip(x)).join("")}${ad.length > lim ? `<button class="hc-more" data-adm="${s}" data-keep-pop>+${ad.length - lim + 1} more</button>` : ""}</div>`; });
-  h += `</div><div class="hc-row hc-bd" style="${cols};height:${H}px"><div class="hc-hrs" style="position:relative">${Array.from({ length:gB - gA }, (_, i) => `<span style="top:${i * HPX}px">${fhour(gA + i)}</span>`).join("")}</div>`;
+  h += `${stk ? "</div></div>" : "</div>"}<div class="hc-row hc-bd" style="${cols};height:${H}px"><div class="hc-hrs" style="position:relative">${Array.from({ length:gB - gA }, (_, i) => `<span style="top:${i * HPX}px">${fhour(gA + i)}</span>`).join("")}</div>`;
   days.forEach(s => {
     const bl = lay(I(s).filter(x => x.start).map(x => { const st = toMin(x.start), en0 = x.fin && toMin(x.fin) > st ? toMin(x.fin) : st + 60; return Object.assign({ s:st, e:Math.max(en0, st + 20) }, x); }));
     h += `<div class="hc-col${s === t ? " td" : ""}${we(s)}${canAddOn(k) ? " add" : ""}" data-col="${s}">${s === t && nm >= gA * 60 && nm < gB * 60 ? `<i class="hc-now" style="top:${(nm - gA * 60) / 60 * HPX}px"></i>` : ""}${bl.map(x => block(x, gA)).join("")}</div>`; });
@@ -710,8 +806,12 @@ function reachCard(k, s){ const ppl = C.people || [], { wk } = whoLists(k, s), o
     <p class="muted" style="font-size:11.5px;margin:6px 0 0">Managers, plus whoever is working that day.</p></div>`; }
 
 /* ---------- interactions ---------- */
-function go(k, day, view){ const t = T(k), vw = !!view && view !== t.view; if(day) t.sel = day; if(view) t.view = view; t.mini = null; C.adOpen = false; popClose(); refresh(k, { scrollNow:vw }); }
+function go(k, day, view){ const t = T(k), vw = !!view && view !== t.view; if(day) t.sel = day; if(view) t.view = view;
+  if(t.view === "range" && day && t.rs){ const len = dif(t.rs, t.re || t.rs); t.rs = day; t.re = addD(day, len); }   /* custom dates: Today / a picked day moves the window, same length */ t.mini = null; C.adOpen = false; popClose(); refresh(k, { scrollNow:vw }); }
 function wire(root, k){
+  root.addEventListener("change", e => { const el = e.target;
+    if(el.matches("[data-vsel]")){ const nv = el.value; if(nv === "range"){ el.value = T(k).view; return pickDate(k, root.querySelector("[data-pick]") || el, "range"); } C.prefs.view[k] = nv; savePrefs(); return go(k, null, nv); }
+    if(el.matches("[data-tsel]") && el.value !== k){ location.hash = "#/" + el.value; } });
   root.addEventListener("click", async e => {
     const el = e.target.closest("button,[data-it],[data-col],[data-mday],[data-adday],a"); if(!el || !root.contains(el)) return;
     if(el.closest("[data-join]")) return;   // the Join link opens by itself
@@ -719,7 +819,7 @@ function wire(root, k){
     if(ds.retry != null) return refresh(k, { force:true });
     if(ds.mv) { stepSel(k, +ds.mv); return go(k); }
     if(ds.today != null) return go(k, today());
-    if(ds.view){ const nv = ds.view; C.prefs.view[k] = nv; savePrefs(); return go(k, null, nv); }
+    if(ds.view){ const nv = ds.view; if(nv === "range") return pickDate(k, el, "range"); C.prefs.view[k] = nv; savePrefs(); return go(k, null, nv); }
     if(ds.gday){ e.stopPropagation(); return go(k, ds.gday, "day"); }
     if(ds.lyr){ const L = C.prefs.layers[k] = C.prefs.layers[k] || {}; L[ds.lyr] = !layerOn(k, ds.lyr); savePrefs(); return refresh(k); }
     if(ds.side != null){ C.prefs.side = !C.prefs.side; savePrefs(); syncBar(k); return drawSide(k); }
@@ -737,6 +837,8 @@ function wire(root, k){
     if(ds.adm){ return dayList(k, ds.adm, el, null, I(ds.adm).filter(x => !x.start)); }
     if(ds.who){ return whoPop(k, ds.who, el); }
     if(ds.addday && canAddOn(k)) return quick(k, { day:ds.addday, start:null }, el);
+    if(ds.newmenu != null) return newMenu(k, el);
+    if(ds.show != null) return showMenu(k, el);
     if(ds.it){ if(ds.day && t.view !== "list"){ /* side list: jump there */ }
       return openItem(k, ds.it, el); }
     if(ds.col != null && canAddOn(k) && el.classList.contains("hc-col") && !e.target.closest(".hc-bk")){
@@ -782,6 +884,9 @@ async function openItem(k, id, el){
   if(x.type === "event") return evPeek(k, x, el);
   if(x.type === "staff") return staffPeek(k, x, el);
   if(x.type === "meet") return meetBox(k, x.hm);
+  if(x.type === "busy"){ const own = x.uid && x.uid === myId(), ev = own ? ((T(k).data || {}).evs || []).find(e => e.id === x.eid) : null;
+    const p = pop(`<div class="pbar" style="--c:${x.shown ? "#5b9a2c" : "var(--red)"}"></div><div class="pb"><h3><span>${html(x.shown ? x.fullT || x.title : x.title)}</span><button class="px" aria-label="Close">✕</button></h3>${x.shown ? `<div class="pl"><i>👤</i><span>${html(x.who || "")}</span></div>` : ""}<div class="pl"><i>📅</i><span>${html(flong(x.day))}${x.start ? " · " + html(ftime(x.start)) + (x.fin ? "–" + html(ftime(x.fin)) : "") : " · all day"}</span></div>${x.shown && x.place ? `<div class="pl"><i>📍</i><span>${html(x.place)}</span></div>` : ""}<div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>${x.shown ? (own ? "Your personal event. The office sees the title and place, not your notes." : "A personal event they chose to show the office. Only they can change it.") : (own ? "Your personal event. The office sees “Busy” only." : "A personal event they marked Busy. Only they see what it is.")}</span></div>${ev ? `<div class="pa"><button class="btn small" data-bown>✎ Open my event</button></div>` : ""}</div>`, el);
+    const ob = p.querySelector("[data-bown]"); if(ob) ob.onclick = () => { popClose(); editor(k, ev); }; return p; }
   if(x.type === "off") return pop(`<div class="pbar" style="--c:var(--red)"></div><div class="pb"><h3><span>${html(x.title)}</span><button class="px" aria-label="Close">✕</button></h3><div class="pl"><i>📅</i><span>${html(flong(x.day))}</span></div><div class="pa"><a class="btn small" href="#/cal_off">Open Request Time Off</a></div></div>`, el);
   if(x.type === "checkins") return dayList(k, x.day, el, x.list);
   if(x.type === "stay"){ const s = x.stay, kd = stayKind(s), canRes = typeof DESKS !== "undefined" && (DESKS || []).some(q => q.key === "reservations" && q.status === "live");
@@ -806,7 +911,7 @@ async function evPeek(k, x, el){
     ${gs.length ? `<div class="pl"><i>🤝</i><span>${gs.map(g => html(g.name) + (g.company ? ` <span class="muted">(${html(g.company)})</span>` : "") + (g.email ? ` · <a href="mailto:${html(g.email)}">${html(g.email)}</a>` : "") + (g.phone ? ` · <a href="tel:${html(g.phone.replace(/[^0-9+]/g, ""))}">${html(g.phone)}</a>` : "")).join("<br>")}</span></div>` : ""}
     ${(e.remind || []).length ? `<div class="pl"><i>🔔</i><span>${html(e.remind.map(remTxt).join(", "))}</span></div>` : ""}
     ${e.notes ? `<div class="pl"><i>📝</i><span style="white-space:pre-wrap">${html(e.notes)}</span></div>` : ""}
-    <div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>${e.cal === "office" ? "Office calendar · everyone sees it" : "Only you see this"}${e.src === "email" ? " · added from an email invite" : ""}${e.created_by ? " · made by " + html(e.created_by) : ""}</span></div>
+    <div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>${e.cal === "office" ? "Office calendar · everyone sees it" : e.busy ? (e.office_show ? "The Office calendar shows the title and place (not your notes)" : "Only you see this · the Office calendar shows you as Busy (name only)") : "Only you see this"}${e.src === "email" ? " · added from an email invite" : ""}${e.created_by ? " · made by " + html(e.created_by) : ""}</span></div>
     <div class="pa">${ok ? `<button class="btn small primary" data-pe>✎ Edit</button>${kd === "event" ? `<button class="btn small" data-pd>⧉ Duplicate</button>` : ""}<button class="btn small" data-px>🗑 Delete</button>` : `<button class="btn small" data-pe>See all details</button>`}</div></div>`, el, x.cls);
   p.querySelector("[data-pe]").onclick = () => { popClose(); editor(k, e); };
   const dup = p.querySelector("[data-pd]"); if(dup) dup.onclick = () => { popClose(); editor(k, null, Object.assign({}, e, { id:null, series_id:null, rrule:null, dup:true, dupOf:e.id })); };
@@ -865,15 +970,30 @@ function whoPop(k, s, el){ const { wk, out } = whoLists(k, s);
   pop(`<div class="pb"><h3><span>👥 ${html(flong(s))}</span><button class="px" aria-label="Close">✕</button></h3><b style="font-size:13px">Working (${wk.length})</b>${wk.map(x => `<div class="wl"><span>${html(x.n)}</span><span class="muted">${html(shiftTxt(x))}</span></div>`).join("") || `<p class="muted" style="margin:4px 0">Nobody on the schedule.</p>`}
     ${out.length ? `<b style="font-size:13px;display:block;margin-top:10px">Out (${out.length})</b>${out.map(x => `<div class="wl"><span>${html(x.n)}</span><span class="muted">${html(x.start ? fshort(x.start) + "–" + fshort(x.end) : x.why || "all day")}</span></div>`).join("")}` : ""}
     <div class="pa"><a class="btn small" href="#/stf_sched">Open the Schedule</a></div></div>`, el); }
-function pickDate(k, el){ const t = T(k); let m = t.sel.slice(0, 7);
+function pickDate(k, el, startMode){ const t = T(k); let m = t.sel.slice(0, 7), mode = startMode || (t.view === "range" ? "range" : "day");
+  let a0 = t.view === "range" ? rangeOf(k)[0] : null, b0 = t.view === "range" ? rangeOf(k)[1] : null;
+  const apply = (a, b) => { if(!/^\d{4}-\d{2}-\d{2}$/.test(a || "") || !/^\d{4}-\d{2}-\d{2}$/.test(b || "")) return say("Pick the first day and the last day.");
+    if(b < a) [a, b] = [b, a]; if(dif(a, b) > 13){ b = addD(a, 13); toast("Showing 14 days, the most that fits."); }
+    t.rs = a; t.re = b; popClose(); go(k, a, "range"); };
   const draw2 = () => { const s0 = weekStart(m + "-01"), td = today(); let g = "";
-    for(let i = 0; i < 42; i++){ const s = addD(s0, i); if(i >= 35 && s.slice(0, 7) !== m) break; g += `<button data-pk="${s}" style="border:0;border-radius:9px;padding:8px 0;cursor:pointer;font-weight:700;background:${s === td ? "var(--forest)" : s === t.sel ? "var(--moose-soft)" : "none"};color:${s === td ? "#fff" : s.slice(0, 7) !== m ? "var(--muted)" : "var(--ink)"}">${D(s).getDate()}</button>`; }
-    const p = pop(`<div class="pb"><h3><span>Go to a date</span><button class="px" aria-label="Close">✕</button></h3><div style="display:flex;align-items:center;gap:6px;margin:4px 0 8px"><button class="btn small" data-pm="-1" aria-label="Previous month">‹</button><b style="flex:1;text-align:center">${MONL[D(m + "-01").getMonth()]} ${D(m + "-01").getFullYear()}</b><button class="btn small" data-pm="1" aria-label="Next month">›</button></div>
-      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center">${DOW.map(x => `<span class="muted" style="font-size:11px;font-weight:800">${x[0]}</span>`).join("")}${g}</div>
-      <div class="qrow" style="margin-top:10px"><input type="date" id="pkd" value="${t.sel}" style="flex:1"><button class="btn small primary" id="pkgo">Go</button></div></div>`, el);
+    for(let i = 0; i < 42; i++){ const s = addD(s0, i); if(i >= 35 && s.slice(0, 7) !== m) break;
+      const inR = mode === "range" && a0 && s >= a0 && s <= (b0 || a0), edge = mode === "range" && (s === a0 || s === b0);
+      g += `<button data-pk="${s}" class="pk${s === td ? " td" : ""}${s.slice(0, 7) !== m ? " o" : ""}${inR ? " in" : ""}${edge ? " ed" : ""}${mode === "day" && s === t.sel ? " sl" : ""}">${D(s).getDate()}</button>`; }
+    const p = pop(`<div class="pb hc-pk"><h3><span>Go to a date</span><button class="px" aria-label="Close">✕</button></h3>
+      <div class="pkm"><button data-pmode="day" class="${mode === "day" ? "on" : ""}">One day</button><button data-pmode="range" class="${mode === "range" ? "on" : ""}">Several days</button></div>
+      <p class="muted pkh">${mode === "day" ? "Tap a day to go there." : a0 && !b0 ? "Now tap the last day." : "Tap the first day, then the last day (up to 14 days)."}</p>
+      <div class="pkn"><button class="btn small" data-pm="-1" aria-label="Previous month">‹</button><b>${MONL[D(m + "-01").getMonth()]} ${D(m + "-01").getFullYear()}</b><button class="btn small" data-pm="1" aria-label="Next month">›</button></div>
+      <div class="pkg">${DOW.map(x => `<span>${x[0]}</span>`).join("")}${g}</div>
+      ${mode === "day" ? `<div class="qrow" style="margin-top:10px"><input type="date" id="pkd" value="${t.sel}"><button class="btn small primary" id="pkgo">Go</button></div>`
+        : `<div class="qrow" style="margin-top:10px"><input type="date" id="pka" value="${a0 || ""}"><span>to</span><input type="date" id="pkb" value="${b0 || ""}"><button class="btn small primary" id="pkgo">Show</button></div>`}</div>`, el);
+    p.querySelectorAll("[data-pmode]").forEach(b => b.onclick = () => { mode = b.dataset.pmode; if(mode === "range" && !a0){ a0 = null; b0 = null; } draw2(); });
     p.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => { m = addM(m + "-01", +b.dataset.pm).slice(0, 7); draw2(); });
-    p.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => go(k, b.dataset.pk));
-    p.querySelector("#pkgo").onclick = () => { const v = p.querySelector("#pkd").value; if(/^\d{4}-\d{2}-\d{2}$/.test(v)) go(k, v); }; };
+    p.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => { const s = b.dataset.pk;
+      if(mode === "day") return go(k, s);
+      if(!a0 || b0){ a0 = s; b0 = null; return draw2(); }
+      apply(a0, s); });
+    p.querySelector("#pkgo").onclick = () => { if(mode === "day"){ const v = p.querySelector("#pkd").value; if(/^\d{4}-\d{2}-\d{2}$/.test(v)) go(k, v); }
+      else apply(p.querySelector("#pka").value, p.querySelector("#pkb").value); }; };
   draw2(); }
 
 /* ---------- find ---------- */
@@ -954,13 +1074,12 @@ const tOpts = (sel, from, blank) => { const l = []; for(let m = from == null ? 5
 function quick(k, at, el){
   if(!canAddOn(k)) return;
   const t = T(k), isOff = k === "cal_office", b = boss(), day0 = (at && at.day) || (t.sel >= today() || t.view === "month" ? t.sel : today());
-  if(isOff && !b){ return editor(k, null, { kind:"out", cal:"office", day:day0 }); }   // only managers + admins add office work events
   const st0 = at ? at.start : (day0 === today() ? hhmm(Math.min(Math.ceil((nowMin() + 1) / 30) * 30, 22 * 60)) : "09:00"), en0 = st0 ? endTime(st0, 60) : "";
-  const p = pop(`<div class="pb"><h3><span>${isOff ? "New work event" : "New event"}</span><button class="px" aria-label="Close">✕</button></h3>
-    <input class="qt" id="qa_t" placeholder="${isOff ? "e.g. Lunch with BHL 1403 owner" : "e.g. Dentist"}" autocomplete="off" enterkeyhint="done">
+  const p = pop(`<div class="pb"><h3><span>${isOff && b ? "New work event" : "New event"}</span><button class="px" aria-label="Close">✕</button></h3>
+    <input class="qt" id="qa_t" placeholder="${isOff && b ? "e.g. Lunch with BHL 1403 owner" : isOff ? "e.g. At BHV 5534 with a vendor" : "e.g. Dentist"}" autocomplete="off" enterkeyhint="done">
     <div class="qprev" id="qa_p">Tip: you can type the day and time too, like “Thu 2pm 1h”.</div>
     <div class="qrow"><input type="date" id="qa_d" value="${day0}" aria-label="Day"></div><div class="qrow"><select id="qa_s" aria-label="Starts">${tOpts(st0, 0, "All day")}</select><span class="muted">to</span><select id="qa_e" aria-label="Ends" ${st0 ? "" : "disabled"}>${tOpts(en0, 0, "—")}</select></div>
-    ${b ? `<div class="qcal"><label><input type="radio" name="qa_c" value="office" ${isOff ? "checked" : ""}>Office calendar (everyone)</label><label><input type="radio" name="qa_c" value="personal" ${isOff ? "" : "checked"}>Only me</label></div>` : ""}
+    <div class="qcal">${b ? `<label title="A work event everyone sees and managers can change"><input type="radio" name="qa_c" value="office" ${isOff ? "checked" : ""}>Office event</label>` : ""}<label title="Only you see it"><input type="radio" name="qa_c" value="personal" ${isOff ? "" : "checked"}>Only me</label><label title="The Office calendar shows your name and Busy, nothing else"><input type="radio" name="qa_c" value="busy">Office sees Busy</label><label title="The Office calendar shows your name, the title and the place. Your notes stay private."><input type="radio" name="qa_c" value="show" ${isOff && !b ? "checked" : ""}>Office sees what & where</label></div>
     <div class="pa"><button class="btn small primary" id="qa_go">Save</button><button class="btn small" id="qa_more">More options…</button></div><p class="muted" id="qa_m" style="margin:6px 0 0;font-size:12.5px"></p></div>`, el);
   const $q = s => p.querySelector(s), T0 = $q("#qa_t"), S = $q("#qa_s"), E = $q("#qa_e"), Dd = $q("#qa_d");
   let auto = { day:false, start:false };
@@ -972,7 +1091,8 @@ function quick(k, at, el){
     else if(x.start){ S.innerHTML = tOpts(x.start, 0, "All day"); S.value = x.start; E.disabled = false; E.innerHTML = tOpts(x.end, 0, "—"); E.value = x.end; bits.push(frange(x.start, x.end)); }
     $q("#qa_p").innerHTML = bits.length ? `Got it: <b>${html(x.title || "…")}</b> · ${html(bits.join(" · "))}` : "Tip: you can type the day and time too, like “Thu 2pm 1h”."; };
   T0.focus();
-  const calNow = () => { const r = p.querySelector("[name=qa_c]:checked"); return r ? r.value : isOff ? "office" : "personal"; };
+  const calNow = () => { const r = p.querySelector("[name=qa_c]:checked"); return r ? (r.value === "busy" || r.value === "show" ? "personal" : r.value) : isOff && b ? "office" : "personal"; };
+  const lvlQ = () => { const r = p.querySelector("[name=qa_c]:checked"); return r && (r.value === "busy" || r.value === "show") ? r.value : "private"; };
   const save = async () => { const x = qparse(T0.value, Dd.value), title = (x.title || T0.value).trim();
     if(!title) { $q("#qa_m").textContent = "Add a name for it."; return T0.focus(); }
     if(S.value && E.value && E.value <= S.value) return $q("#qa_m").textContent = "The end time has to be after the start.";
@@ -981,12 +1101,13 @@ function quick(k, at, el){
     const r = await saveEv(k, null, { cal:c, kind:"event", title:title.slice(0, 200), day:Dd.value, end_day:null, start:S.value || null, end:S.value ? E.value || null : null, location:"", notes:"",
       attendees:c === "office" ? [] : null, virtual:!!x.link, link:x.link || null, remind:S.value && c === "personal" ? [15] : [], rule:null }, "one");
     if(r.error){ $q("#qa_go").disabled = false; return $q("#qa_m").textContent = "Couldn't save: " + nice(r.error); }
+    if(c === "personal" && lvlQ() !== "private"){ const br = await sb.rpc("cal_event_show", { p_id:r.data, p_level:lvlQ(), p_scope:"one" }); if(br.error){ $q("#qa_go").disabled = false; return $q("#qa_m").textContent = "Saved, but not who sees it: " + nice(br.error); } }
     popClose(); toast(`Added “${title}” · ${fday(Dd.value)}${S.value ? " " + ftime(S.value) : ""}`, async () => { await saveEv(k, { id:r.data }, null, "one", true); afterSave(k); });
     T(k).sel = Dd.value; afterSave(k, "e" + r.data); };
   T0.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); save(); } };
   $q("#qa_go").onclick = save;
-  $q("#qa_more").onclick = () => { const x = qparse(T0.value, Dd.value); popClose();
-    editor(k, null, { kind:"event", cal:calNow(), day:Dd.value, start:S.value || "", end:S.value ? E.value : "", title:(x.title || T0.value).trim(), link:x.link }); };
+  $q("#qa_more").onclick = () => { const x = qparse(T0.value, Dd.value), c0 = calNow(), l0 = lvlQ(); popClose();
+    editor(k, null, { kind:"event", cal:c0, lvl:l0, day:Dd.value, start:S.value || "", end:S.value ? E.value : "", title:(x.title || T0.value).trim(), link:x.link }); };
 }
 function afterSave(k){ invalidate(); refresh(k, { force:true, quiet:true }); }
 
@@ -1098,9 +1219,10 @@ function selOfRule(r, day){ if(!r || !r.f) return ["", {}];
   return ["custom", cu]; }
 async function editor(k, e, pre){
   pre = pre || {}; const isOff = k === "cal_office", b = boss(), me = myId(), ppl = C.people || await people(), d = T(k).data || { links:{}, guests:{} };
-  const kind = e ? (e.kind || "event") : (pre.kind || "event"), cal0 = e ? e.cal : (pre.cal || (isOff ? "office" : "personal")), ro = e && !canEdit(e);
+  const kind = e ? (e.kind || "event") : (pre.kind || "event"), cal0 = e ? e.cal : (pre.cal || (isOff && (b || (pre.kind || "event") !== "event") ? "office" : "personal")), ro = e && !canEdit(e);
   const isEv = kind === "event";
   const head = e ? (ro ? "Event" : isEv ? "Change event" : kind === "out" ? "Change time out" : "Change working") : pre.dup ? "Copy of event" : kind === "out" ? "🌴 Mark out" : kind === "working" ? "Mark working" : cal0 === "office" ? "New work event" : "New event";
+  const lvlOf = x => x && x.cal === "personal" && x.busy ? (x.office_show ? "show" : "busy") : "private";
   const src = e || pre, day0 = src.day || T(k).sel, st0 = src.start_time ? src.start_time.slice(0, 5) : (src.start || ""), en0 = src.end_time ? src.end_time.slice(0, 5) : (src.end || (st0 ? endTime(st0, 60) : ""));
   const lk0 = e ? d.links[e.id] || "" : pre.link || (pre.dupOf && d.links[pre.dupOf]) || "", virt0 = e ? !!e.virtual : !!(pre.link || pre.virtual);
   const G = ((e && d.guests[e.id]) || (pre.dupOf && d.guests[pre.dupOf]) || []).map(g => Object.assign({}, g));
@@ -1110,7 +1232,11 @@ async function editor(k, e, pre){
   const rem0 = e ? (e.remind || []) : pre.remind || (isEv && (cal0 === "personal") && st0 ? [15] : []);
   const dis = ro ? "disabled" : "";
   const who = cal0 === "office" && !isEv && b ? `<div class="ef"><label for="ev_p">Who</label><select id="ev_p" ${dis}>${ppl.map(p => `<option value="${p.id}" ${(e ? e.person_id : me) === p.id ? "selected" : ""}>${html(p.name)}</option>`).join("")}</select></div>` : "";
-  const showOn = isEv && b && !ro ? `<div class="ef"><span class="l">Calendar</span><div class="chips"><label class="chip ${cal0 === "office" ? "on" : ""}"><input type="radio" name="ev_cal" value="office" ${cal0 === "office" ? "checked" : ""}>🏢 Office (everyone sees it)</label><label class="chip ${cal0 === "personal" ? "on" : ""}"><input type="radio" name="ev_cal" value="personal" ${cal0 === "personal" ? "checked" : ""}>🔒 Only me</label></div></div>` : "";
+  // Kim #80 (2026-11-30): Private / Busy (office sees "<name> – Busy" only) / Office. Busy is for everyone; Office stays managers + admins.
+  const lvl0 = cal0 !== "personal" ? "private" : e ? lvlOf(e) : pre.lvl || (pre.busy ? "busy" : isOff && !b ? "show" : "private");
+  const v0 = cal0 === "office" ? "office" : lvl0 === "private" ? "personal" : lvl0;
+  const ch = (v, t) => `<label class="chip ${v0 === v ? "on" : ""}"><input type="radio" name="ev_cal" value="${v}" ${v0 === v ? "checked" : ""}>${t}</label>`;
+  const showOn = isEv && !ro && (b || cal0 === "personal") ? `<div class="ef"><span class="l">Who sees it</span><div><div class="chips">${ch("personal", "🔒 Private (only me)")}${ch("busy", "⛔ Office sees me as Busy")}${ch("show", "📍 Office sees what & where")}${b ? ch("office", "🏢 Office work event") : ""}</div><p class="hint" id="ev_calh"></p></div></div>` : "";
   const remH = !isEv ? "" : `<div class="ef"><span class="l">Remind</span><div><div id="ev_rems" class="chips"></div><p class="hint" id="ev_remh"></p></div></div>`;
   const repH = !isEv ? "" : `<div class="ef"><label for="ev_r">Repeat</label><div><select id="ev_r" ${dis} style="width:100%"></select>
     <div class="rbox" id="ev_cu" style="display:none"><div class="rw">Every <input id="cu_n" type="number" min="1" max="12" value="${cu0.n || 1}" style="width:70px"> <select id="cu_f"><option value="day">day(s)</option><option value="week">week(s)</option><option value="month">month(s)</option><option value="year">year(s)</option></select></div>
@@ -1153,7 +1279,11 @@ async function editor(k, e, pre){
         G.push({ name:x.name, company:x.trade ? "Vendor (" + x.trade + ")" : "Vendor", email:x.email || "", phone:x.phone || "", vendor_id:String(x.id) }); gDraw(); };
     } catch(_){ if(q("#ev_vp")) q("#ev_vp").style.display = "none"; } })();
   if(q("#ev_aq")) q("#ev_aq").oninput = () => { const s = q("#ev_aq").value.trim().toLowerCase(); q("#ev_att").querySelectorAll("[data-n]").forEach(l => l.style.display = !s || l.dataset.n.includes(s) || l.querySelector("input").checked ? "" : "none"); };
-  const calNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? r.value : cal0; };
+  const calNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? (r.value === "busy" || r.value === "show" ? "personal" : r.value) : cal0; };
+  const lvlNow = () => { const r = box.querySelector("[name=ev_cal]:checked"); return r ? (r.value === "busy" || r.value === "show" ? r.value : "private") : lvl0; };
+  const calHint = () => { const h = q("#ev_calh"), nm = (ME && ME.name) || "you", l = lvlNow(); if(h) h.textContent = calNow() === "office" ? "A work event: everyone sees the title, place and notes; managers can change it."
+    : l === "busy" ? "The Office calendar shows “" + nm + " – Busy” at this time. No title, place or notes." : l === "show" ? "The Office calendar shows “" + nm + ": <title>” and the place, so the office knows where you are. Your notes stay private. Only you can change it." : "Only you see it."; };
+  box.querySelectorAll("[name=ev_cal]").forEach(r => r.addEventListener("change", () => { box.querySelectorAll("[name=ev_cal]").forEach(x => x.closest(".chip") && x.closest(".chip").classList.toggle("on", x.checked)); calHint(); })); calHint();
   box.querySelectorAll("[name=ev_cal]").forEach(r => r.addEventListener("change", () => { const a = q("#ev_attw"); if(a) a.style.display = calNow() === "office" ? "grid" : "none"; remDraw(); }));
   box.querySelectorAll("[name=ev_v]").forEach(r => r.addEventListener("change", () => { const on = r.value === "1" && r.checked; if(!r.checked) return; q("#ev_vbox").style.display = on ? "block" : "none"; q("#ev_l").style.display = on ? "none" : "block"; if(on && q("#ev_link")) q("#ev_link").focus(); }));
   const unwrap = u => { try { const x = new URL(u); if(/(^|\.)google\.[a-z.]+$/i.test(x.hostname) && x.pathname === "/url"){ const v2 = x.searchParams.get("q") || x.searchParams.get("url"); if(v2 && /^https:\/\//i.test(v2)) return v2; } } catch(_){} return u; };
@@ -1221,6 +1351,9 @@ async function editor(k, e, pre){
     const r = await saveEv(k, e, f, scope);
     if(r.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Couldn't save: " + nice(r.error); }
     const id = r.data;
+    if(isEv && c === "personal" && id && lvlNow() !== lvlOf(e)){
+      const br = await sb.rpc("cal_event_show", { p_id:id, p_level:lvlNow(), p_scope:scope === "after" || (!e && f.rule && f.rule.f) ? "after" : "one" });
+      if(br.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Saved the event, but not who sees it: " + nice(br.error); } }
     if(isEv && (gl.length || (e && (d.guests[e.id] || []).length))){
       const gr = await sb.rpc("cal_guests_set", { p_event:id, p_guests:gl.map(g => ({ name:g.name, company:g.company, email:g.email, phone:g.phone, vendor_id:g.vendor_id || null })) });
       if(gr.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Saved the event, but not the people from outside Moose: " + nice(gr.error); }
@@ -1445,7 +1578,7 @@ function moveOne(k, m, day){
   q("#mo_s").onclick = async () => { const kk = q("#mo_k").value, st2 = q("#mo_t").value, sv = q("#mo_s"); sv.disabled = true; sv.textContent = "Saving…";
     const r = await sb.rpc("meeting_move", { p_meet:m.meet, p_from:q("#mo_f").value, p_kind:kk, p_to:kk === "move" ? q("#mo_d").value || null : null, p_start:kk === "move" && st2 ? st2 : null, p_minutes:kk === "move" && st2 ? +q("#mo_m").value : null, p_note:q("#mo_n").value || null });
     if(r.error){ sv.disabled = false; sv.textContent = "Save"; return q("#mo_e").textContent = "Couldn't save: " + nice(r.error); }
-    $("#evm").classList.remove("on"); C.meets = null; invalidate(); refresh(k, { force:true }); toast("Saved"); };
+    $("#evm").classList.remove("on"); C.meets = null; invalidate(); refresh(k, { force:true }); { const fr = q("#mo_f").value, to = q("#mo_d").value; toast(kk === "move" ? "Moved the " + fday(fr) + " meeting to " + fday(to || fr) + (st2 ? " " + ftime(st2) : "") : kk === "skip" ? "Skipped the " + fday(fr) + " meeting" : "Put the " + fday(fr) + " meeting back to normal"); } };
 }
 
 /* ---------- live updates: someone else's change shows by itself ---------- */
