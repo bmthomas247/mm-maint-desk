@@ -2401,7 +2401,8 @@ document.addEventListener("keydown", e => { if (!SR.sel?.size || e.target.closes
 // The table stays in the page (hidden), so Save, Send, the highlight bar and Build prices all keep working; the calendar reads and writes the same inputs.
 function srCalInit(R) {   // calendar card sits above Pricing strategy (Brandon 2026-11-30)
   if (!$("srCalView")) return; SR.calR = R;
-  if (!window.srBulkPaint0 && window.srBulkPaint) { window.srBulkPaint0 = true; const p = window.srBulkPaint; window.srBulkPaint = () => { p(); srCalDraw(); }; }
+  // every page redraw makes a new srBulkPaint (srBulk), so wrap the new one each time; the calendar + right panel redraw with every pick
+  { const p = window.srBulkPaint; if (p && !p._cal) { const w = () => { p(); srCalDraw(); }; w._cal = 1; window.srBulkPaint = w; } }
   srCalDraw();
 }
 // hover pop-up for one night (Brandon 2026-11-30, like PriceLabs): date, price, min stay + why, then how the price was built
@@ -2501,7 +2502,7 @@ function srCalDraw() {
   $("scPrev").onclick = () => go(months[mi - 1]); $("scNext").onclick = () => go(months[mi + 1]);
   box.querySelectorAll("[data-scmo]").forEach(b => b.onclick = () => go(b.dataset.scmo));
   if ($("scMore")) $("scMore").onclick = () => document.querySelector(".srmore [data-srmore]")?.click();
-  const paint = () => window.srBulkPaint ? window.srBulkPaint() : srCalDraw();
+  const paint = () => { window.srBulkPaint?.(); if (!window.srBulkPaint?._cal) srCalDraw(); };
   const all = Object.keys(by).sort(), range = (a, b) => { const i = all.indexOf(a), j = all.indexOf(b); return all.slice(Math.min(i, j), Math.max(i, j) + 1).filter(k => !by[k].v.booked); };
   // drag to pick (Brandon 2026-11-30): only the outlines change while dragging; the full redraw waits for the mouse to come up
   const look = () => box.querySelectorAll("[data-sck]").forEach(x => x.classList.toggle("ssel", sel.has(x.dataset.sck)));
@@ -2516,7 +2517,7 @@ function srCalDraw() {
   if (!window.srCalUp) { window.srCalUp = true;
     document.addEventListener("mouseup", () => { const D = SR.calDrag; if (!D) return; SR.calDrag = null;
       if (D.was && !D.moved) SR.sel.clear();   // tap the only picked night again = unpick it
-      window.srBulkPaint ? window.srBulkPaint() : srCalDraw(); }); }
+      window.srBulkPaint?.(); if (!window.srBulkPaint?._cal) srCalDraw(); }); }
   const put = (attr, val) => { for (const k of ks) { const i = document.querySelector(`[${attr}="${k}"]`); if (!i) continue; i.value = val; i.classList.remove("pre"); i.onchange?.(); } };
   if ($("scApply")) $("scApply").onclick = () => { const r = $("scRate").value, m = $("scMin").value;
     if (r !== "") put("data-srr", Math.min(20000, Math.max(25, Math.round(+r))));
