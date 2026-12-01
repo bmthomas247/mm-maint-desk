@@ -67,6 +67,7 @@ input.fx{font:inherit;font-size:13.5px;border:1px solid var(--line-2);border-rad
 .grp{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
 .grp span{font-size:13.5px;font-weight:700} .grp small{color:var(--muted);font-weight:600}
 .big{font-weight:800;font-size:15px}
+.ranges{display:flex;flex-direction:column;gap:8px;margin:8px 0 14px}.rng{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #e3e8de;border-radius:12px;padding:10px 12px;background:#fbfcfa}.rng .x{border:1px solid #e3e8de;background:#fff;border-radius:999px;width:34px;height:34px;cursor:pointer;font-size:15px}.rng .x:hover{background:#fde8e6;color:#b3261e}.addr{border-top:1px dashed #dcd6c8;padding-top:12px}.addr input[type=text],.addr input[type=date]{display:block;width:100%;max-width:220px;padding:9px 10px;border:1px solid #d7ddd2;border-radius:10px;font:inherit;background:#fff;box-sizing:border-box}.small{font-size:13px}
 </style>
 </head>
 <body>
@@ -140,6 +141,21 @@ function render(){
     </div>
     <p class="src">Stars compare our neighborhoods to Park City and Heber hotels: 1 = motel, 3 = good hotel, 5 = luxury resort.</p>
   </div>
+  <div class="card"><h2>Date-range floors</h2>
+    <p class="muted">For nights inside a date range, these numbers replace the standard rule above (newest one wins where two overlap). A home's own floor and owner minimums still win.</p>
+    <div class="ranges">${(S.ranges || []).map(r => `<div class="rng"><div><b>${esc(r.name)}</b> <span class="muted">${fd(r.from_day)} – ${fd(r.to_day)}</span><br>
+      <span class="small">$${+r.per_bed} a bed · $${+r.one_bed} for a 1-bed home · +${+r.star_pct}% a hotel star</span> <span class="src">added by ${esc(r.made_by || "")}</span></div>
+      <button class="x" data-rx="${r.id}" title="Remove this range">✕</button></div>`).join("") || '<p class="muted">None yet.</p>'}</div>
+    <div class="rules addr">
+      <div><label for="fr_name">Name</label><input id="fr_name" type="text" maxlength="60" placeholder="e.g. Christmas week"></div>
+      <div><label for="fr_from">From</label><input id="fr_from" type="date"></div>
+      <div><label for="fr_to">To</label><input id="fr_to" type="date"></div>
+      <div><label for="fr_per">Per bed, a night</label>$ <input class="n" id="fr_per" type="number" min="5" step="1" value="${rv("floor_per_bed") ?? 25}"></div>
+      <div><label for="fr_one">1-bed home, a night</label>$ <input class="n" id="fr_one" type="number" min="5" step="1" value="${rv("floor_one_bed") ?? 35}"></div>
+      <div><label for="fr_pct">Each hotel star</label><input class="n" id="fr_pct" type="number" min="0" max="100" step="1" value="${rv("floor_star_pct") ?? 10}"> %</div>
+      <div style="align-self:end"><button class="btn primary" id="addRange">+ Add this range</button></div>
+    </div>
+  </div>
   <div class="card"><h2>Neighborhood stars</h2><p class="muted">Tap a star to change it. It moves the floor for every home in that neighborhood.</p>
     <div class="grps">${(d.groups || []).map(g => `<div class="grp"><span>${esc(g.grp)} <small>· ${g.homes} on Set rates</small></span>${stars(g.grp, g.star)}</div>`).join("")}</div>
   </div>
@@ -162,7 +178,9 @@ function render(){
     <p class="src">Source: beds from Track's bed list, owner minimums from owner rules, stars set here. The floor is nightly rent; cleaning, fees and tax come on top.</p>
   </div>`;
 }
+const fd = s => s ? new Date(s + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
 async function load(){
+  const rg = await sb.rpc("rates_floor_range_list"); S.ranges = rg.error ? [] : (rg.data || []);
   const r = await sb.rpc("rates_floor_list");
   if(r.error){ $("#app").innerHTML = `<h1>Set floors</h1><p class="muted">${esc(errTxt(r.error))}</p>`; return; }
   S.d = r.data || {}; render();
@@ -188,6 +206,14 @@ document.addEventListener("click", async e => {
     await load(); return;
   }
   if(e.target.id === "saveRules") saveRules();
+  const rx = e.target.closest("[data-rx]"); if(rx){ const r0 = (S.ranges || []).find(x => String(x.id) === rx.dataset.rx);
+    if(!(await mmConfirm(`Remove "${r0 ? r0.name : "this range"}"? Those nights go back to the standard rule at the next morning re-price.`, { title: "Remove floor range", yes: "Remove", danger: true }))) return;
+    const r = await sb.rpc("rates_floor_range_off", { p_id: +rx.dataset.rx }); if(r.error){ await mmAlert(errTxt(r.error)); return; } await load(); return; }
+  if(e.target.id === "addRange"){ const v = id => $("#" + id).value.trim(), nm = v("fr_name"), a = v("fr_from"), z = v("fr_to");
+    if(!nm || !a || !z){ await mmAlert("Give it a name and both dates."); return; }
+    if(z < a){ await mmAlert("The end date is before the start date."); return; }
+    const r = await sb.rpc("rates_floor_range_add", { p_name: nm, p_from: a, p_to: z, p_per_bed: Number(v("fr_per")), p_one_bed: Number(v("fr_one")), p_star_pct: Number(v("fr_pct")) });
+    if(r.error){ await mmAlert(errTxt(r.error)); return; } await load(); await mmAlert("Saved. The next morning re-price uses it."); return; }
 });
 document.addEventListener("change", async e => {
   const f = e.target.closest("input[data-fx]"); if(!f) return;
