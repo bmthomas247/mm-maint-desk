@@ -155,6 +155,7 @@ body{padding-left:0!important}
 .csest{color:#8a5a00;font-style:italic;border-bottom:1px dotted #c9a227;cursor:help}.csest small{font-style:normal;font-weight:700;background:#fff4d6;border-radius:6px;padding:0 4px;margin-left:2px}
 .pknbh{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:2px 2px 6px}.pknbs{display:flex;flex-wrap:wrap;gap:6px}.pknbs .gfchip{font-size:12.5px;padding:4px 11px}.pknbs .gfchip span{opacity:.7}.pknbs .gfchip.part{box-shadow:inset 0 0 0 2px #9cbf74}
 #srAddPop{width:max-content;min-width:100%;max-width:min(380px,92vw)}#srAddPop .pkadd{white-space:nowrap}
+.cslogoadd{border:0;background:transparent;padding:0;margin:0;position:relative;cursor:pointer;min-height:0;width:auto;box-shadow:none;display:inline-flex}.cslogoadd i{position:absolute;right:-4px;bottom:-4px;width:13px;height:13px;border-radius:50%;background:#3c5f12;color:#fff;font-style:normal;font-size:11px;line-height:13px;text-align:center;font-weight:800}.cslogoadd:hover .cslogo{opacity:1;filter:none;outline:2px solid #9cbf74;outline-offset:1px}
 </style>
 <style id="locksLook">
 /* ===== Locks office look (Brandon 2026-10-30): same palette, font, header, pill tabs, cards and stat tiles as locks-desk.html ===== */
@@ -5131,7 +5132,7 @@ function csCalc() {
 }
 function csSeen(id, ch, at) { const t = Date.parse(at || ""); if (!t) return; const m = (CS.fresh[id] ||= {}); if (!m[ch] || t > m[ch]) m[ch] = t; }
 // Airbnb / Vrbo / our website logos: colored = we have prices from that site in the last 7 days; grey = no fresh data (needs fixing)
-function csLogos(id, links, ours) {
+function csLogos(id, links, ours, ed) {   // Brandon 2026-12-01: tap a grey logo with no link = paste that site's link
   const L = { Airbnb: ["airbnb", "#FF5A5F"], VRBO: ["Vrbo", "#245ABC"], Direct: [ours ? "Moose site" : "Direct", "#1f4d2b"] };
   return `<span class="cslogos">` + ["Airbnb", "VRBO", "Direct"].map(ch => {
     const ls = (links || []).filter(l => (l.channel || "").toUpperCase() === ch.toUpperCase());
@@ -5139,13 +5140,14 @@ function csLogos(id, links, ours) {
     const t = (CS.fresh[id] || {})[ch], win = ch === "Direct" ? 10 : 7, ok = t && Date.now() - t < win * 864e5;   // direct sites are read weekly
     // Brandon 2026-11-23 ("a lot of logos are still greyed out"): say WHY - no link at all, linked but no prices yet, or old prices
     const tip = ok ? `${ch}: prices from ${new Date(t).toLocaleDateString()}` : t ? `${ch}: linked, but newest prices are from ${new Date(t).toLocaleDateString()} (older than ${win} days)`
-      : u ? `${ch}: linked, no prices yet - new links get their first prices in the next nightly pull; if it stays grey, our price sources can't read this listing` : `${ch}: no listing link for this site (add one with 🔗 Add link)`;
+      : u ? `${ch}: linked, no prices yet - new links get their first prices in the next nightly pull; if it stays grey, our price sources can't read this listing` : `${ch}: no listing link for this site - tap the logo to add it`;
     const st = ok ? "" : u ? " off" : " off none";
     // real logos (site icons): Airbnb + Vrbo marks; Direct = that listing's own website icon when we have its link
     let dom = ch === "Airbnb" ? "airbnb.com" : ch === "VRBO" ? "vrbo.com" : "";
     if (ch === "Direct" && u) { try { dom = new URL(u).hostname.replace(/^www\./, ""); } catch (e) {} }
     const b = dom ? `<img class="cslogo img${st}" src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(dom)}&sz=64" alt="${L[ch][0]}" title="${pcEsc(tip)}" loading="lazy">`
       : `<span class="cslogo${st}" title="${pcEsc(tip)}">Direct</span>`;
+    if (!u && ed && !ours) return `<button type="button" class="cslogoadd" data-csaddch="${pcEsc(id)}|${ch}" title="Add this home's ${L[ch][0] === "Direct" ? "own booking site" : L[ch][0]} link">${b}<i>+</i></button>`;
     return u ? `<a href="${pcEsc(u)}" target="_blank" rel="noopener">${b}</a>` : b; }).join("") + `</span>`;
 }
 function csFits(d) {   // per our home: which in-use comps its pricing reads (same rule as rates_set_auto.py)
@@ -5204,16 +5206,16 @@ function csForm(o) {   // o = {title, head, url, label, beds, sleeps, baths, tie
 async function csAddOne(d, u, quiet) {
   const rd = await csRead(u);
   if (rd.ok === false && rd.error && /not allowed/i.test(rd.error)) return { error: "Not allowed" };
-  const site = rd.site || ""; const isDir = !/airbnb\.|vrbo\.com|homeaway\./i.test(u), pcrp = /parkcityvacationrentals\.com/i.test(u) && rd.unit;
+  const site = rd.site || ""; const isDir = !/airbnb\.|vrbo\.com|homeaway\./i.test(u), pcrp = /parkcityvacationrentals\.com/i.test(u) && rd.unit, readable = /hostfully\.com\/[^/]+\/property-details\/|vacasa\.(com|ca)\/unit\//i.test(u);
   const have = rd.title && rd.bedrooms != null && rd.sleeps != null;
   const miss = d.sleeps != null && rd.sleeps != null && Math.abs(rd.sleeps - d.sleeps) > d.win;
   let v = { label: rd.title, beds: rd.bedrooms, sleeps: rd.sleeps, baths: rd.baths, tier: "Primary" };
   if (!quiet || !have || rd.gone) {
     const note = [rd.gone ? "⚠ This page says the listing is gone (" + rd.http + ")." : "",
-      isDir ? (pcrp ? "Park City Rental Properties page: its prices are read every Tuesday." : `${pcEsc(site || "This site")} isn't priced by our pulls yet. Add the home's Airbnb or Vrbo link too (🔗 Add link on its row) so it gets prices.`) : "",
+      isDir ? (pcrp ? "Park City Rental Properties page: its prices are read every Tuesday." : readable ? "We read this site's prices every night (first prices within a few minutes). Tap the Airbnb / Vrbo logos on its row to add those links too." : `${pcEsc(site || "This site")} isn't priced by our pulls yet. Add the home's Airbnb or Vrbo link too (🔗 Add link on its row) so it gets prices.`) : "",
       ""].filter(Boolean).join("<br>");
     v = await csForm({ title: `Add a comp to ${d.grp}`, url: u, label: rd.title, beds: rd.bedrooms, sleeps: rd.sleeps, baths: rd.baths, tier: "Primary",
-      src: have ? `Filled in from ${rd.src}. Check it.` : rd.page || rd.kd ? `Read from ${rd.src}; fill in what's missing.` : "Couldn't read that page; fill it in.", note, warn: !!(rd.gone || isDir && !pcrp) });
+      src: have ? `Filled in from ${rd.src}. Check it.` : rd.page || rd.kd ? `Read from ${rd.src}; fill in what's missing.` : "Couldn't read that page; fill it in.", note, warn: !!(rd.gone || isDir && !pcrp && !readable) });
     if (!v) return { skipped: true };
   }
   const r = await sb.rpc("rates_comp_add_now", { p_set: d.add_set || (d.set_ids || [])[0], p_url: u, p_label: v.label, p_beds: v.beds, p_sleeps: v.sleeps,
@@ -5339,7 +5341,7 @@ function csDraw() {
     <div style="overflow:auto"><table id="csTbl"><tr><th>${ed ? `<input type="checkbox" class="csck" id="csAllCk" title="Tick every comp shown"${list.length && list.every(x => CS.sel.has(x.id)) ? " checked" : ""}>` : ""}</th>${[["label","Comp"],["miles","Neighborhood"],["bedrooms","Bd"],["sleeps","Sleeps"],["baths","Baths"],["ask","Asking (daily)"],["tot","Guest pays / night"],["adr12","Booked rate (12 mo)"],["occ12","Booked"],["last_booked","Last booked"],["rating","Rating"]].map(([k, l]) => `<th class="cssort${CS.sort && CS.sort.k === k ? " on" : ""}" data-sort="${k}" title="Tap to sort">${l}${CS.sort && CS.sort.k === k ? (CS.sort.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}<th></th></tr>
     ${list.map(x => { const ok = otaOk(x), a = askOf(x.id), tt = totOf(x.id), fi = fitsOf(x);
       return `<tr class="${x.tier === "Primary" && x.fits ? "" : "no"}${CS.sel.has(x.id) ? " cssel" : ""}"><td>${ed ? `<input type="checkbox" class="csck" data-ck="${pcEsc(x.id)}"${CS.sel.has(x.id) ? " checked" : ""}>` : ""}${st(x)}</td>
-      <td>${pcEsc(x.label)}${(CS.dead || {})[x.id] ? ` <span class="csdead" title="${pcEsc(CS.dead[x.id])}">Looks gone</span>${ed ? ` <button class="csbtn" data-cskeep="${pcEsc(x.id)}" title="It's still live: stop flagging it for 60 days">Keep it</button>` : ""}` : ""}${x.manager ? `<br><small class="muted">Manager: ${pcEsc(x.manager)}</small>` : ""}${ed ? ` <button class="csedn" data-csed="${pcEsc(x.id)}" title="Edit its name, bedrooms, sleeps or baths">✎</button>` : ""}${x.bedrooms == null || x.sleeps == null ? ` <span class="csmiss">needs ${x.bedrooms == null ? "bedrooms" : ""}${x.bedrooms == null && x.sleeps == null ? " + " : ""}${x.sleeps == null ? "sleeps" : ""} (not used in pricing)</span>` : ""}<br>${csLogos(x.id, x.links)}${x.added ? `<br><small class="muted">added ${pcEsc(x.added)}</small>` : ""}</td>
+      <td>${pcEsc(x.label)}${(CS.dead || {})[x.id] ? ` <span class="csdead" title="${pcEsc(CS.dead[x.id])}">Looks gone</span>${ed ? ` <button class="csbtn" data-cskeep="${pcEsc(x.id)}" title="It's still live: stop flagging it for 60 days">Keep it</button>` : ""}` : ""}${x.manager ? `<br><small class="muted">Manager: ${pcEsc(x.manager)}</small>` : ""}${ed ? ` <button class="csedn" data-csed="${pcEsc(x.id)}" title="Edit its name, bedrooms, sleeps or baths">✎</button>` : ""}${x.bedrooms == null || x.sleeps == null ? ` <span class="csmiss">needs ${x.bedrooms == null ? "bedrooms" : ""}${x.bedrooms == null && x.sleeps == null ? " + " : ""}${x.sleeps == null ? "sleeps" : ""} (not used in pricing)</span>` : ""}<br>${csLogos(x.id, x.links, false, ed)}${x.added ? `<br><small class="muted">added ${pcEsc(x.added)}</small>` : ""}</td>
       <td>${x.nbhd || x.city ? pcEsc(x.nbhd || x.city) : NA}${x.miles != null ? `<br><small class="${x.miles > 0.2 ? "csbad" : "muted"}" title="miles from the middle of our homes in this set">${x.miles} mi</small>` : ""}</td>
       <td>${x.bedrooms ?? NA}</td><td>${sleepsTxt(x)}</td><td>${x.baths ?? NA}</td>
       <td>${a ? (a.est ? `<span class="csest" title="${pcEsc(a.why)}">~${money(a.v)} <small>est.</small></span>` : money(a.v)) : NA}</td><td>${tt ? (tt.est ? `<span class="csest" title="${pcEsc(tt.why)}">~${money(tt.v)} <small>est.</small></span>` : money(tt.v) + ` <small class="muted">(${tt.n})</small>`) : NA}</td>
@@ -5414,10 +5416,7 @@ function csDraw() {
     if (!v) return;
     const r = await sb.rpc("rates_comp_edit", { p_comp: x.id, p_label: v.label, p_beds: v.beds, p_sleeps: v.sleeps, p_baths: v.baths });
     if (r.error) await mmAlert(r.error.message); else { CS.sets = null; await csFetch(true); rateSetsRefresh(); } });
-  W.querySelectorAll("[data-cslink]").forEach(b => b.onclick = async () => {
-    const x = rows.find(r => r.id === b.dataset.cslink);
-    const u = await mmAsk(`Paste another link for "${x.label}": its Airbnb, its Vrbo, or the home's own booking site (Evolve, AvantStay, the manager's website...).`, { placeholder: "https://..." });
-    if (!u) return;
+  const csLinkAdd = async (x, u) => {
     const r = await sb.rpc("rates_comp_link_add", { p_comp: x.id, p_url: u, p_note: null });
     if (r.error) { await mmAlert(r.error.message); return; }
     const j = r.data || {};
@@ -5427,8 +5426,19 @@ function csDraw() {
       const c = await sb.rpc("rates_comp_combine", { p_keep: x.id, p_dup: j.other_comp, p_note: null });
       if (c.error) { await mmAlert(c.error.message); return; }
       await mmAlert(`Combined. ${c.data?.moved ?? 0} link(s) moved onto "${x.label}".`);
-    } else await mmAlert(`Added the ${j.channel} link to "${x.label}".` + (j.channel === "Direct" ? " Its own-site prices show once a reader for that site is built." : ""));
-    await csFetch(true); });
+    } else await mmAlert(`Added the ${j.channel} link to "${x.label}".` + (j.channel === "Direct" ? (/hostfully|vacasa\.|parkcityvacationrentals/i.test(u) ? " Its own-site prices come in within a few minutes." : " Its own-site prices show once a reader for that site is built.") : " Its prices come in within a few minutes."));
+    await csFetch(true); };
+  W.querySelectorAll("[data-cslink]").forEach(b => b.onclick = async () => {
+    const x = rows.find(r => r.id === b.dataset.cslink);
+    const u = await mmAsk(`Paste another link for "${x.label}": its Airbnb, its Vrbo, or the home's own booking site (Evolve, AvantStay, the manager's website...).`, { placeholder: "https://..." });
+    if (u) await csLinkAdd(x, u.trim()); });
+  W.querySelectorAll("[data-csaddch]").forEach(b => b.onclick = async e => { e.preventDefault();
+    const [id, ch] = b.dataset.csaddch.split("|"), x = rows.find(r => r.id === id); if (!x) return;
+    const nm = ch === "Airbnb" ? "Airbnb" : ch === "VRBO" ? "Vrbo" : "own booking site (Hostfully, Vacasa, the manager's website…)";
+    let u = await mmAsk(`Paste the ${nm} link for "${x.label}".`, { title: `Add ${ch === "Direct" ? "a Direct" : "a " + nm} link`, placeholder: "https://..." }); if (!u) return; u = u.trim();
+    const isA = /airbnb\./i.test(u), isV = /vrbo\.com|homeaway\./i.test(u);
+    if (ch === "Airbnb" && !isA || ch === "VRBO" && !isV || ch === "Direct" && (isA || isV)) return await mmAlert(`That isn't ${ch === "Direct" ? "an own-site" : "a " + nm} link. Tap the ${isA ? "Airbnb" : isV ? "Vrbo" : "Direct"} logo for it instead.`);
+    await csLinkAdd(x, u); });
   W.querySelectorAll("[data-mvs]").forEach(s0 => s0.onchange = async () => {
     const to = s0.value; if (!to) return; const tn = ((CS.sets || []).find(x => x.id === to) || {}).name || to;
     if (!await mmConfirm(`Move ${s0.dataset.mvs} from ${d.name} to ${tn}? Its pricing reads the new set's comps from the next morning re-price.`)) { s0.value = ""; return; }
