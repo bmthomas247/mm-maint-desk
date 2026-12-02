@@ -245,7 +245,7 @@ body.only-trash header.top{position:static}
 .hoacard.tov{border-style:dashed}.hoacard.none{opacity:.85}
 .hoah{display:flex;gap:8px;align-items:center}.hoah b{flex:1;min-width:0}.hoah .pill{flex:none}.hoah .btn{flex:none}
 .hoacard .ql{color:var(--muted);font-size:12px;margin-right:6px}
-.hoaflag{color:var(--bad,#b42318);font-weight:700;font-size:12px}
+.hoaflag{color:var(--bad,#b42318);font-weight:700;font-size:12px}.hoaflagl{color:var(--bad,#b42318);font-weight:700;font-size:12.5px;margin:2px 0 6px;line-height:1.35}
 #oconm{position:fixed;z-index:9999;min-width:170px;max-width:calc(100vw - 16px);background:var(--surface,#fff);color:var(--ink,#1d2316);border:1px solid var(--line,#d9dccf);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column;gap:2px;font-size:14px}
 #oconm .ocv{padding:6px 10px 4px;color:var(--muted,#6b7160);font-size:12px;overflow-wrap:anywhere}
 #oconm a,#oconm button{all:unset;cursor:pointer;padding:9px 10px;border-radius:8px;color:inherit;font-weight:600}
@@ -2267,8 +2267,8 @@ function hoaFlag(h){ return h.flag?' <span class="hoaflag">'+esc(h.flag)+'</span
 function hoaPill(h){ return h.status==="verified"?'<span class="pill ok" title="'+esc("Contacted "+(h.verified_on||"")+(h.verified_by?" by "+h.verified_by:""))+'">Verified'+(h.verified_on?' '+esc(h.verified_on):'')+'</span>'
   :h.status==="to_verify"?'<span class="pill waiting">To verify</span>':''; }
 function hoaCard(h,extra){
-  return '<div class="hoacard hoaclick'+(h.status==="to_verify"?' tov':'')+'" data-hoapop="'+h.id+'" role="button" tabindex="0"><div class="hoah"><b>'+esc(h.name)+'</b>'+hoaFlag(h)+
-      (D._hoaEdit?'<button class="btn sm ghost" data-act="hoaedit" data-id="'+h.id+'">Edit</button>':'')+'</div>'+
+  return '<div class="hoacard hoaclick'+(h.status==="to_verify"?' tov':'')+'" data-hoapop="'+h.id+'" role="button" tabindex="0"><div class="hoah"><b>'+esc(h.name)+'</b>'+
+      (D._hoaEdit?'<button class="btn sm ghost" data-act="hoaedit" data-id="'+h.id+'">Edit</button>':'')+'</div>'+(h.flag?'<div class="hoaflagl">⚠ '+esc(h.flag)+'</div>':'')+
     [["Management",h.mgmt],["Contact",h.contact],["Phone",h.phone]].filter(function(x){ return x[1]; }).map(function(x){ return hoaLine(x[0]+": "+x[1]).html; }).join("")+
     (extra||'')+'<div class="hoamore">More details →</div></div>'; }
 function hoaPop(id){ var h=(D._hoas||[]).filter(function(x){ return String(x.id)===String(id); })[0]; if(!h) return;
@@ -2335,7 +2335,7 @@ function mHoa(id,comm){ var h=id?(D._hoas||[]).filter(function(x){ return x.id==
   var list=function(a){ return (a||[]).join(", "); };
   var vfy=(h&&h.kind==="community")?'<label class="f" style="background:#eef6e6;border-radius:10px;padding:8px 10px"><span><input type="checkbox" id="ho_verify"> ✓ I checked these details with the HOA / management company today'+(h.status==="verified"?' (last verified '+esc(h.verified_on||"")+(h.verified_by?' by '+esc(h.verified_by):'')+')':'')+'</span></label>':'';
   var body=(asana?'<div class="infobox">First copied from Porsha\'s Asana list'+(h.asana_url?' (<a href="'+esc(h.asana_url)+'" target="_blank" rel="noopener">open it ↗</a>)':'')+'. '+(h.hub_owned?'Edited in the hub, so the hub copy is the one that counts.':'Once you save changes or verify it here, the hub copy is the one that counts.')+'</div>':'')+vfy+
-      ('<div class="fields">'+fld("ho_name","HOA name",h?h.name:(comm||""))+fld("ho_mgmt","Management company",h?h.mgmt:"")+fld("ho_contact","Contact person",h?h.contact:"")+
+      ('<div class="fields">'+fld("ho_flag","Red note on the card (clear it when it\'s done)",h?h.flag:"","text",'placeholder="e.g. Awaiting response from owner"')+fld("ho_name","HOA name",h?h.name:(comm||""))+fld("ho_mgmt","Management company",h?h.mgmt:"")+fld("ho_contact","Contact person",h?h.contact:"")+
         fld("ho_phone","Phone",h?h.phone:"","tel")+fld("ho_email","Email",h?h.email:"","email")+fld("ho_portal","Website (https://)",h?h.portal:"","url")+'</div>'+
         area("ho_info","Community information (rules, parking, trash, who to call after hours) - no codes",h?h.info:"")+fld("ho_source","Where this came from"+(asana?"":" (required)"),h?h.source:""))+
     '<div class="fields" style="margin-top:8px">'+fld("ho_comms","Track communities it covers (comma between)",h?list(h.communities):(comm||""))+fld("ho_hoods","Whole neighborhoods it covers (a master association)",h?list(h.neighborhoods):"")+
@@ -2344,7 +2344,7 @@ function mHoa(id,comm){ var h=id?(D._hoas||[]).filter(function(x){ return x.id==
   openModal(h?"HOA · "+h.name:"Add an HOA",body,function(){ var sp=function(v){ return v.split(",").map(function(x){ return x.trim(); }).filter(Boolean); };
     var p={communities:sp(fv("ho_comms")),neighborhoods:sp(fv("ho_hoods")),homes:sp(fv("ho_homes")),note:fv("ho_note")};
     if($("ho_verify") && $("ho_verify").checked) p.verify=true;
-    { p.name=fv("ho_name"); p.mgmt=fv("ho_mgmt"); p.contact=fv("ho_contact"); p.phone=fv("ho_phone"); p.email=fv("ho_email"); p.portal=fv("ho_portal"); p.info=fv("ho_info"); p.source=fv("ho_source"); }
+    { p.name=fv("ho_name"); p.mgmt=fv("ho_mgmt"); p.contact=fv("ho_contact"); p.phone=fv("ho_phone"); p.email=fv("ho_email"); p.portal=fv("ho_portal"); p.info=fv("ho_info"); p.source=fv("ho_source"); p.flag=fv("ho_flag"); }
     if($("ho_off") && $("ho_off").checked) p.off=true;
     return window.MM_SB.rpc("hub_hoa_save",{p_id:h?h.id:null,p:p}).then(function(r){ if(r.error){ toast((r.error.message||"Couldn't save").replace(/^.*?: /,"")); return; }
       D._hoaP=0; D._hoas=null; hoaLoad(); toast(p.verify?"HOA saved and marked verified":"HOA saved"); closeModal(); }); },"Save"); }
