@@ -482,7 +482,7 @@ main.v-pulse>#ov,main.v-hotels>#ov,main.v-rater>#ov,main.v-reports>#ov,main.v-be
 .prmodes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.prdd{position:relative;max-width:560px}.prdd .prsrch{width:100%;height:44px;border-radius:12px;padding:0 14px;font-size:15px}
 .prlist{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:60;background:#fff;border:1px solid #cfd6c7;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.14);max-height:340px;overflow:auto;padding:4px}
 .propt{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer}.propt:hover{background:#eef4e6}.propt.on{background:#e3efd9}.propt small{margin-left:auto;color:#6b7563;font-size:12px}.prck{width:18px;color:#1f4d2b;font-weight:800}
-.pfclick{cursor:pointer}.pfclick:hover{border-color:#9bbfa2;background:#fbfdf8}.pfedit{max-width:760px}.pfedit h4{margin:16px 0 6px}.pfedit input[type=date]{height:38px;border:1px solid #cfd6c7;border-radius:10px;padding:0 10px;margin-left:6px}.prsel{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.prsel .gfchip button{border:0;background:none;color:inherit;margin-left:6px;cursor:pointer;font-size:13px}
+.pflevel{border:1px solid #e3e8dc;border-radius:12px;padding:10px 12px;margin:8px 0;background:#fafcf7}.pflvh{margin-top:6px}.pfclick{cursor:pointer}.pfclick:hover{border-color:#9bbfa2;background:#fbfdf8}.pfedit{max-width:760px}.pfedit h4{margin:16px 0 6px}.pfedit input[type=date]{height:38px;border:1px solid #cfd6c7;border-radius:10px;padding:0 10px;margin-left:6px}.prsel{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.prsel .gfchip button{border:0;background:none;color:inherit;margin-left:6px;cursor:pointer;font-size:13px}
 .prnb{margin:8px 0 4px;font-weight:700;font-size:13px;display:flex;gap:8px;align-items:center}.prchips{display:flex;flex-wrap:wrap;gap:5px}.prchip{border:1px solid #cfd6c7;border-radius:999px;padding:3px 10px;font-size:12.5px;cursor:pointer;background:#fff}.prchip.on{background:#1f4d2b;color:#fff;border-color:#1f4d2b}.prsrch{height:38px;border:1px solid #cfd6c7;border-radius:10px;padding:0 12px;min-width:240px}.pfov{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9999;display:grid;place-items:center;padding:16px}.pfdlg{background:#fff;border-radius:16px;padding:18px 20px;max-width:640px;width:100%;max-height:92vh;overflow:auto}.pfdlg label{display:block;font-weight:600;margin:8px 0}.pfdlg textarea{font:14px/1.45 inherit;border:1px solid #cfd6c7;border-radius:10px;padding:8px}
 </style></head>
 <body>
@@ -1552,16 +1552,17 @@ async function srPromoLoad() { const box = document.getElementById("srPromos"); 
   if (r.error) { box.innerHTML = ""; return; } SR.promos = r.data || [];
   SR.promos.sort((a, b) => (a.grp === "featured") - (b.grp === "featured") || (a.sort || 100) - (b.sort || 100) || b.id - a.id);
   const isLive = x => ["queued", "sending", "live", "stopping", "failed", "updating"].includes(x.status);
-  const live = SR.promos.filter(x => isLive(x) && x.grp !== "featured"), feat = SR.promos.filter(x => x.grp === "featured"), old = SR.promos.filter(x => !isLive(x) && x.grp !== "featured" && x.code_base !== "ZZTEST");
+  const vis = SR.promos.filter(x => x.grp !== "merged" && x.code_base !== "ZZTEST"), live = vis.filter(isLive), feat = [], old = vis.filter(x => !isLive(x));
   const row = x => { const R = x.results || {}, codes = (x.codes || []).map(c => `<code>${escH(c.code)}</code>`).join(" ") || `<code>${escH(x.code_base)}…</code>`;
     const st = { queued: "⏳ Waiting for Track", sending: "⏳ Making codes", live: "🟢 Live", stopping: "⏳ Switching off", failed: "🔴 Failed", ended: "Ended", off: "Stopped", updating: "⏳ Saving the change in Track" }[x.status] || x.status;
     const res = R.bookings != null ? `<b>${R.bookings}</b> booking${R.bookings === 1 ? "" : "s"} · ${srMoney(R.booked)} booked · ${srMoney(R.discount)} off${R.cancelled ? ` · ${R.cancelled} cancelled` : ""} · direct bookings ${R.direct_day_during}/day (was ${R.direct_day_before})` : "No results yet";
-    return `<div class="pfrow pfclick" data-pfed="${x.id}" title="Click to see or change this promotion"><div><b>${escH(x.name)}</b> <span class="pfst pf-${x.status}">${st}</span><div class="small">${codes} · book by ${srFd(srEndDay(x.ends_at), 1)} · ${x.stay_from ? `stays ${srFd(x.stay_from, 1)} – ${srFd(x.stay_to, 1)}` : "any stay dates"} · ${x.homes ? x.homes.length + " home" + (x.homes.length === 1 ? "" : "s") : "all homes"}</div>
-      <div class="small">${res}</div>${x.error ? `<div class="small" style="color:#b42318">${escH(x.error)}</div>` : ""}${x.social_at ? `<div class="small muted">✉ Note sent to ${escH(x.social_to || "social media")} ${srFd(String(x.social_at).slice(0, 10))}</div>` : ""}</div>
+    const lv = (x.tiers || []).some(t => t.label) ? `<div class="small">${x.tiers.map(t => `${escH(t.label)} <b>${srMoney(t.off)} off</b> <code>${escH(t.code || "")}</code> ${(t.homes || []).length} homes`).join(" · ")}</div>` : "";
+    return `<div class="pfrow pfclick" data-pfed="${x.id}" title="Click to see or change this promotion"><div><b>${escH(x.grp === "featured" ? "⭐ " : "")}${escH(x.name)}</b> <span class="pfst pf-${x.status}">${st}</span><div class="small">${codes} · book by ${srFd(srEndDay(x.ends_at), 1)} · ${x.stay_from ? `stays ${srFd(x.stay_from, 1)} – ${srFd(x.stay_to, 1)}` : "any stay dates"} · ${x.homes ? x.homes.length + " home" + (x.homes.length === 1 ? "" : "s") : "all homes"}</div>
+      ${lv}<div class="small">${res}</div>${x.error ? `<div class="small" style="color:#b42318">${escH(x.error)}</div>` : ""}${x.social_at ? `<div class="small muted">✉ Note sent to ${escH(x.social_to || "social media")} ${srFd(String(x.social_at).slice(0, 10))}</div>` : ""}</div>
       <div class="pfbtns">${["live", "ended"].includes(x.status) ? `<button type="button" class="ovchipb" data-pfsoc="${x.id}">✉ Note to Jon</button>` : ""}${["queued", "live", "failed"].includes(x.status) && x.code_base !== "ZZTEST" ? `<button type="button" class="ovchipb" data-pfstop="${x.id}">Stop</button>` : ""}</div></div>`; };
   const fr = feat.reduce((a, x) => { const R = x.results || {}; a.b += R.bookings || 0; a.v += R.booked || 0; a.d += R.discount || 0; a.h += (x.homes || []).length; return a; }, { b: 0, v: 0, d: 0, h: 0 });
   box.innerHTML = `<h4 style="margin:16px 0 6px">🎟 Website promo codes</h4>${live.length ? live.map(row).join("") : `<p class="small muted">None running.</p>`}
-    ${feat.length ? `<h4 style="margin:22px 0 4px">⭐ Featured properties</h4><div class="small muted" style="margin-bottom:6px">Codes MMFP1–5 by bedroom size, shown on our website's Promotions page (Track amenity "Featured Properties" follows the homes here). ${fr.h} homes · ${fr.b} booking${fr.b === 1 ? "" : "s"} · ${srMoney(fr.v)} booked · ${srMoney(fr.d)} off since Oct 1.</div>${feat.map(row).join("")}` : ""}
+    
     ${old.length ? `<details class="small" style="margin-top:12px"><summary>Earlier (${old.length})</summary>${old.map(row).join("")}</details>` : ""}`;
   box.querySelectorAll("[data-pfed]").forEach(el => el.onclick = e => { if (e.target.closest("button,a,code")) return; srPromoEdit(+el.dataset.pfed); });
   box.querySelectorAll("[data-pfstop]").forEach(b => b.onclick = async () => { const x = SR.promos.find(y => y.id === +b.dataset.pfstop); const why = await mmAsk(`Stop "${x.name}" now? Its codes switch off in Track within a minute. Why?`, { title: "Stop this promotion" }); if (!why) return;
@@ -1570,61 +1571,72 @@ async function srPromoLoad() { const box = document.getElementById("srPromos"); 
 
 // Click a promotion = see it and change anything (Brandon 2026-12-02: "edit them from here, including homes that are in it and length and
 // everything else"). promo_edit() saves; promo_push.py changes the Track codes within a minute (Track-only rules like blackouts stay).
+// a homes picker: chips + a dropdown that adds homes, a whole neighborhood or a whole county (used in the edit window)
+function pePicker(el, get, set) {
+  const opts = () => { const H = SR.allHomes || [], c = {}, n = {}; for (const h of H) { (c[prCounty(h)] ||= []).push(h.code); (n[prNb(h)] ||= []).push(h.code); }
+    return [...Object.keys(c).sort().map(k => ({ v: "c:" + k, t: "All of " + k, s: c[k].length + " homes", hs: c[k] })), ...Object.keys(n).sort().map(k => ({ v: "n:" + k, t: "All of " + k, s: n[k].length + " homes · neighborhood", hs: n[k] })),
+      ...H.map(h => ({ v: h.code, t: srName(h.code), s: [h.community, prNb(h)].filter(Boolean).join(" · "), hs: [h.code] }))]; };
+  const draw = keep => { const hs = get();
+    el.innerHTML = `<div class="prdd"><input type="search" class="prsrch" autocomplete="off" placeholder="Click to add homes, a neighborhood or a county"><div class="prlist" hidden></div></div>
+      <div class="prsel">${hs.length ? hs.map(c => `<span class="gfchip on">${escH(srName(c))}<button type="button" data-pex="${escH(c)}">✕</button></span>`).join("") + `<button type="button" class="gfchip" data-peclr="1">Clear all</button>` : `<span class="small muted">No homes yet.</span>`}</div>
+      <div class="small muted" style="margin-top:4px">${hs.length} home${hs.length === 1 ? "" : "s"}</div>`;
+    const qi = el.querySelector(".prsrch"), list = el.querySelector(".prlist");
+    el.querySelectorAll("[data-pex]").forEach(b => b.onclick = () => { set(get().filter(c => c !== b.dataset.pex)); draw(); });
+    el.querySelector("[data-peclr]")?.addEventListener("click", () => { set([]); draw(); });
+    const fill = () => { const q = (qi.value || "").toLowerCase().replace(/\s+/g, ""), on = new Set(get());
+      const o = opts().filter(o => !q || (o.t + o.s).toLowerCase().replace(/\s+/g, "").includes(q)).slice(0, 200);
+      list.innerHTML = o.map(o => { const done = o.hs.every(c => on.has(c)); return `<div class="propt${done ? " on" : ""}" data-pev="${escH(o.v)}"><span class="prck">${done ? "✓" : ""}</span><b>${escH(o.t)}</b><small>${escH(o.s)}</small></div>`; }).join("") || `<div class="propt"><small>Nothing matches.</small></div>`; list.hidden = false; };
+    qi.onfocus = fill; qi.onclick = fill; qi.oninput = fill; qi.onblur = () => setTimeout(() => { list.hidden = true; }, 150); list.onmousedown = e => e.preventDefault();
+    list.onclick = e => { const it = e.target.closest("[data-pev]"); if (!it) return; const o = opts().find(o => o.v === it.dataset.pev), on = new Set(get());
+      set(o.hs.every(c => on.has(c)) ? get().filter(c => !o.hs.includes(c)) : [...new Set([...get(), ...o.hs])]); draw(true); };
+    if (keep) { const n = el.querySelector(".prsrch"); n.focus(); n.click(); } };
+  draw(); }
+// Click a promotion = see it and change anything (Brandon 2026-12-02: "edit them from here, including homes that are in it and length and
+// everything else"). promo_edit() saves; promo_push.py changes the Track codes within a minute (Track-only rules like blackouts stay).
+// Featured properties = one promotion with a level per bedroom size; each level has its own code, $ off, rent floor and homes.
 async function srPromoEdit(id) { const x = (SR.promos || []).find(y => y.id === id); if (!x) return;
   if (!SR.allHomes) { const r = await sb.from("hub_homes").select("code,neighborhood,community,track_id,active").eq("active", true).not("track_id", "is", null).order("code");
     SR.allHomes = (r.data || []).filter(h => !/^(L-|2H-)/.test(h.code) && !["BHL 1101", "House Accounting"].includes(h.code)); }
-  const E = { all: !x.homes, homes: (x.homes || []).slice(), tiers: (x.tiers || []).map(t => ({ ...t })) }, fixedFloor = E.tiers.some(t => t.total == null && t.floor != null);
-  const endDay = String(new Date(new Date(x.ends_at).getTime() - 7 * 3600e3).toISOString()).slice(0, 10);
-  const ov = document.createElement("div"); ov.className = "pfov";
-  const tierRows = () => E.tiers.map((t, i) => `<div class="gfrow pftier"><span>$</span><input type="number" class="gfnum" data-et="${i}:off" value="${escH(String(t.off ?? ""))}" min="1">${fixedFloor
+  const E = { all: !x.homes, homes: (x.homes || []).slice(), tiers: (x.tiers || []).map(t => ({ ...t, homes: t.homes ? t.homes.slice() : undefined })) };
+  const lvHomes = E.tiers.some(t => Array.isArray(t.homes)), fixedFloor = E.tiers.some(t => t.total == null && t.floor != null);
+  const endDay = srEndDay(x.ends_at), ov = document.createElement("div"); ov.className = "pfov";
+  const tierRows = () => E.tiers.map((t, i) => `<div class="pflevel">${lvHomes ? `<div class="gfrow"><b>${escH(t.label || ("Level " + (i + 1)))}</b>${t.code ? `<code>${escH(t.code)}</code>` : ""}</div>` : ""}
+      <div class="gfrow pftier"><span>$</span><input type="number" class="gfnum" data-et="${i}:off" value="${escH(String(t.off ?? ""))}" min="1">${fixedFloor
       ? `<span>off · rent floor $</span><input type="number" class="gfnum pfbig" data-et="${i}:floor" value="${escH(String(t.floor ?? ""))}" min="0" title="The rent a code can't push the stay below">`
-      : `<span>off a stay total of $</span><input type="number" class="gfnum pfbig" data-et="${i}:total" value="${escH(String(t.total ?? ""))}" min="1"><span>or more</span>`}${E.tiers.length > 1 ? `<button type="button" class="ovchipb" data-etx="${i}">✕</button>` : ""}</div>`).join("")
-      + (!fixedFloor && E.tiers.length < 4 ? `<button type="button" class="gfchip" data-etadd="1">+ Add a level</button>` : "");
-  const homesHtml = () => `<label class="pfck"><input type="checkbox" id="peAll" ${E.all ? "checked" : ""}> All our nightly homes (${SR.allHomes.length})</label>${E.all ? "" : `
-    <div class="prdd" style="margin-top:8px"><input type="search" class="prsrch" id="peQ" autocomplete="off" placeholder="Click to add homes, a neighborhood or a county"><div class="prlist" id="peList" hidden></div></div>
-    <div class="prsel">${E.homes.length ? E.homes.map(c => `<span class="gfchip on">${escH(srName(c))}<button type="button" data-pex="${escH(c)}">✕</button></span>`).join("") + `<button type="button" class="gfchip" data-peclr="1">Clear all</button>` : `<span class="small muted">No homes yet.</span>`}</div>
-    <div class="small muted" style="margin-top:4px">${E.homes.length} home${E.homes.length === 1 ? "" : "s"}</div>`}`;
+      : `<span>off a stay total of $</span><input type="number" class="gfnum pfbig" data-et="${i}:total" value="${escH(String(t.total ?? ""))}" min="1"><span>or more</span>`}${E.tiers.length > 1 && !lvHomes ? `<button type="button" class="ovchipb" data-etx="${i}">✕</button>` : ""}</div>
+      ${lvHomes ? `<div class="pflvh" data-lvh="${i}"></div>` : ""}</div>`).join("")
+      + (!fixedFloor && !lvHomes && E.tiers.length < 4 ? `<button type="button" class="gfchip" data-etadd="1">+ Add a level</button>` : "");
   ov.innerHTML = `<div class="pfdlg pfedit"><div class="gfrow" style="justify-content:space-between"><h3 style="margin:0">${escH(x.name)}</h3><button type="button" class="ovchipb" id="peX">✕</button></div>
     <div class="small muted">${(x.codes || []).map(c => `<code>${escH(c.code)}</code>`).join(" ")} · ${{ live: "🟢 Live", ended: "Ended", off: "Stopped", failed: "🔴 Failed" }[x.status] || x.status}${x.results ? ` · ${x.results.bookings} bookings · ${srMoney(x.results.booked)} booked · ${srMoney(x.results.discount)} off` : ""}</div>
     <label>Name<input type="text" class="gftxt" id="peName" maxlength="60" value="${escH(x.name)}"></label>
-    <h4>Deal</h4>${x.kind === "pct" ? `<div class="gfrow"><input type="number" class="gfnum" id="pePct" value="${escH(String(x.pct))}" min="1" max="50"><span>% off the nightly rent</span></div>` : `<div id="peTiers">${tierRows()}</div>`}
+    <h4>Deal${lvHomes ? " <small class=\"muted\">(each level = its own code and homes)</small>" : ""}</h4>${x.kind === "pct" ? `<div class="gfrow"><input type="number" class="gfnum" id="pePct" value="${escH(String(x.pct))}" min="1" max="50"><span>% off the nightly rent</span></div>` : `<div id="peTiers">${tierRows()}</div>`}
     <h4>Promotion length</h4><div class="gfrow"><label>Guests can book from<input type="date" id="peBookFrom" value="${escH(x.book_from)}"></label><label>until the end of<input type="date" id="peEnds" value="${escH(endDay)}"></label></div>
     <h4>Booking dates <small class="muted">(the stays the deal is good for; blank = any)</small></h4><div class="gfrow"><label>From<input type="date" id="peStayFrom" value="${escH(x.stay_from || "")}"></label><label>To<input type="date" id="peStayTo" value="${escH(x.stay_to || "")}"></label><label>Min nights<input type="number" class="gfnum" id="peMin" value="${escH(String(x.min_nights))}" min="1" max="30"></label></div>
-    <h4>Which homes</h4><div id="peHomes">${homesHtml()}</div>
-    <h4>On our website</h4><div class="gfrow"><label class="pfck"><input type="checkbox" id="peAuto" ${x.autofill ? "checked" : ""}> Checkout tries this code by itself</label><label class="pfck"><input type="checkbox" id="peBon" ${x.banner_on && !x.site_manual ? "checked" : ""} ${x.site_manual && x.grp !== "featured" ? "disabled" : ""}> Banner at the top</label></div>
+    ${lvHomes ? "" : `<h4>Which homes</h4><label class="pfck"><input type="checkbox" id="peAll" ${E.all ? "checked" : ""}> All our nightly homes (${SR.allHomes.length})</label><div id="peHomes"${E.all ? " hidden" : ""}></div>`}
+    <h4>On our website</h4><div class="gfrow"><label class="pfck"><input type="checkbox" id="peAuto" ${x.autofill ? "checked" : ""}> Checkout tries these codes by itself</label><label class="pfck"><input type="checkbox" id="peBon" ${x.banner_on && !(x.site_manual && x.grp !== "featured") ? "checked" : ""} ${x.site_manual && x.grp !== "featured" ? "disabled" : ""}> Banner at the top</label></div>
     ${x.status === "off" ? `<label class="pfck" style="margin:6px 0"><input type="checkbox" id="peOn"> Turn it back on (it's stopped now)</label>` : ""}
     <input type="text" class="gftxt" id="peBtext" maxlength="160" value="${escH(x.banner_text || "")}" placeholder="Banner text" style="width:100%">
-    ${x.grp === "featured" ? `<p class="small muted">Blackout dates, the 30-night max and other rules set in Track stay as they are. The homes here also decide which homes our website's Promotions page lists.</p>` : `<p class="small muted">Rules set only in Track (like blackout dates) stay as they are.</p>`}
+    <p class="small muted">${x.grp === "featured" ? "Blackout dates, the 30-night max and other rules set in Track stay as they are. These homes also decide which homes our website's Promotions page lists." : "Rules set only in Track (like blackout dates) stay as they are."}</p>
     <div class="gfrow" style="justify-content:flex-end;margin-top:8px"><span class="small gfmsg" id="peMsg"></span><button type="button" class="ovbtn" id="peNo">Close</button><button type="button" class="ovbtn dygo" id="peGo">💾 Save changes to Track</button></div></div>`;
   document.body.appendChild(ov);
   const close = () => ov.remove(); ov.querySelector("#peX").onclick = close; ov.querySelector("#peNo").onclick = close; ov.onclick = e => { if (e.target === ov) close(); };
-  const drawHomes = keep => { ov.querySelector("#peHomes").innerHTML = homesHtml(); wireHomes(); if (keep) ov.querySelector("#peQ")?.focus(); };
-  const opts = () => { const H = SR.allHomes, c = {}, n = {}; for (const h of H) { (c[prCounty(h)] ||= []).push(h.code); (n[prNb(h)] ||= []).push(h.code); }
-    return [...Object.keys(c).sort().map(k => ({ v: "c:" + k, t: "All of " + k, s: c[k].length + " homes", hs: c[k] })), ...Object.keys(n).sort().map(k => ({ v: "n:" + k, t: "All of " + k, s: n[k].length + " homes · neighborhood", hs: n[k] })),
-      ...H.map(h => ({ v: h.code, t: srName(h.code), s: [h.community, prNb(h)].filter(Boolean).join(" · "), hs: [h.code] }))]; };
-  function wireHomes() { const all = ov.querySelector("#peAll"); all.onchange = () => { E.all = all.checked; drawHomes(); };
-    ov.querySelectorAll("[data-pex]").forEach(b => b.onclick = () => { E.homes = E.homes.filter(c => c !== b.dataset.pex); drawHomes(); });
-    ov.querySelector("[data-peclr]")?.addEventListener("click", () => { E.homes = []; drawHomes(); });
-    const qi = ov.querySelector("#peQ"), list = ov.querySelector("#peList"); if (!qi) return;
-    const fill = () => { const q = (qi.value || "").toLowerCase().replace(/\s+/g, ""), on = new Set(E.homes);
-      const o = opts().filter(o => !q || (o.t + o.s).toLowerCase().replace(/\s+/g, "").includes(q)).slice(0, 200);
-      list.innerHTML = o.map(o => { const done = o.hs.every(c => on.has(c)); return `<div class="propt${done ? " on" : ""}" data-pev="${escH(o.v)}"><span class="prck">${done ? "✓" : ""}</span><b>${escH(o.t)}</b><small>${escH(o.s)}</small></div>`; }).join("") || `<div class="propt"><small>Nothing matches.</small></div>`; list.hidden = false; };
-    qi.onfocus = fill; qi.onclick = fill; qi.oninput = fill; list.onmousedown = e => e.preventDefault();
-    list.onclick = e => { const el = e.target.closest("[data-pev]"); if (!el) return; const o = opts().find(o => o.v === el.dataset.pev), on = new Set(E.homes);
-      if (o.hs.every(c => on.has(c))) E.homes = E.homes.filter(c => !o.hs.includes(c)); else E.homes = [...new Set([...E.homes, ...o.hs])]; drawHomes(true); ov.querySelector("#peQ")?.click(); };
-    ov.querySelector(".pfedit").addEventListener("click", e => { if (!e.target.closest(".prdd")) { const l = ov.querySelector("#peList"); if (l) l.hidden = true; } }); }
-  wireHomes();
+  const wireLevels = () => { if (lvHomes) ov.querySelectorAll("[data-lvh]").forEach(el => { const i = +el.dataset.lvh; pePicker(el, () => E.tiers[i].homes, v => { E.tiers[i].homes = v; }); }); };
+  wireLevels();
+  const ph = ov.querySelector("#peHomes"); if (ph) { pePicker(ph, () => E.homes, v => { E.homes = v; }); ov.querySelector("#peAll").onchange = e => { E.all = e.target.checked; ph.hidden = E.all; }; }
   const tb = ov.querySelector("#peTiers"); if (tb) { tb.addEventListener("input", e => { const el = e.target.closest("[data-et]"); if (!el) return; const [i, f] = el.dataset.et.split(":"); E.tiers[+i][f] = el.value === "" ? null : +el.value; });
-    tb.addEventListener("click", e => { if (e.target.closest("[data-etadd]")) { E.tiers.push({ off: null, total: null }); tb.innerHTML = tierRows(); } const r = e.target.closest("[data-etx]"); if (r) { E.tiers.splice(+r.dataset.etx, 1); tb.innerHTML = tierRows(); } }); }
+    tb.addEventListener("click", e => { if (e.target.closest("[data-etadd]")) { E.tiers.push({ off: null, total: null }); tb.innerHTML = tierRows(); wireLevels(); } const r = e.target.closest("[data-etx]"); if (r) { E.tiers.splice(+r.dataset.etx, 1); tb.innerHTML = tierRows(); wireLevels(); } }); }
   ov.querySelector("#peGo").onclick = async () => { const v = s => ov.querySelector(s).value, msg = ov.querySelector("#peMsg"), m = +v("#peEnds").slice(5, 7);
-    if (!E.all && !E.homes.length) return await mmAlert("Pick at least one home, or tick All our nightly homes.");
+    let homes = E.all ? null : E.homes;
+    if (lvHomes) { if (E.tiers.some(t => !t.homes || !t.homes.length)) return await mmAlert("Each level needs at least one home."); homes = [...new Set(E.tiers.flatMap(t => t.homes))].sort(); }
+    else if (!E.all && !E.homes.length) return await mmAlert("Pick at least one home, or tick All our nightly homes.");
     const P = { name: v("#peName").trim(), book_from: v("#peBookFrom"), ends_at: `${v("#peEnds")}T23:59:00${m >= 4 && m <= 10 ? "-06:00" : "-07:00"}`, stay_from: v("#peStayFrom") || null, stay_to: v("#peStayTo") || null,
-      min_nights: +v("#peMin") || 2, homes: E.all ? null : E.homes, autofill: ov.querySelector("#peAuto").checked, banner_on: ov.querySelector("#peBon").checked, banner_text: v("#peBtext"), turn_on: !!ov.querySelector("#peOn")?.checked };
-    if (x.kind === "pct") P.pct = +v("#pePct"); else P.tiers = E.tiers.filter(t => t.off).map(t => fixedFloor ? { off: +t.off, floor: +t.floor || 0 } : { off: +t.off, total: +t.total });
-    if (!await mmConfirm(`Save these changes to "${P.name}"? Track's codes change within a minute (real discounts on real bookings).${P.homes ? ` ${P.homes.length} homes.` : " All our nightly homes."}`, { title: "Change this promotion?", yes: "Save to Track" })) return;
+      min_nights: +v("#peMin") || 2, homes, autofill: ov.querySelector("#peAuto").checked, banner_on: ov.querySelector("#peBon").checked, banner_text: v("#peBtext"), turn_on: !!ov.querySelector("#peOn")?.checked };
+    if (x.kind === "pct") P.pct = +v("#pePct");
+    else P.tiers = E.tiers.filter(t => t.off).map(t => { const o = fixedFloor ? { off: +t.off, floor: +t.floor || 0 } : { off: +t.off, total: +t.total }; if (t.label) o.label = t.label; if (t.code) o.code = t.code; if (t.homes) o.homes = t.homes; return o; });
+    if (!await mmConfirm(`Save these changes to "${P.name}"? Track's codes change within a minute (real discounts on real bookings).${homes ? ` ${homes.length} homes.` : " All our nightly homes."}`, { title: "Change this promotion?", yes: "Save to Track" })) return;
     const r = await sb.rpc("promo_edit", { p_id: x.id, p: P }); if (r.error) return await mmAlert(niceE(r.error));
     msg.textContent = "Saved ✓ Changing Track…"; ov.querySelector("#peGo").disabled = true;
-    for (let i = 0; i < 40; i++) { await new Promise(z => setTimeout(z, 4000)); const q = await sb.from("hub_promos").select("status,error").eq("id", x.id).single();
+    for (let i = 0; i < 45; i++) { await new Promise(z => setTimeout(z, 4000)); const q = await sb.from("hub_promos").select("status,error").eq("id", x.id).single();
       if (q.data && q.data.status !== "updating") { srPromoLoad(); if (q.data.status === "failed") return await mmAlert("Track didn't take it: " + (q.data.error || "")); close(); return await mmAlert("Changed in Track ✓"); } }
     msg.textContent = "Track is taking a while; the list updates by itself."; srPromoLoad(); };
 }
