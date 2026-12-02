@@ -3120,15 +3120,15 @@ function ocParts(){ var it=OC.items.filter(function(x){ return /part/i.test(x.na
 function ocPlan(tid){ var tb=S.taskbill[tid]||{}, j=D.byId["bw-"+tid]||{id:"bw-"+tid,prop:tb.prop,title:"Task "+tid,finished:""}, kind=tb.billTo||"none";
   var hrs=+tb.hours||0, rate=+tb.rate||0, ot=ownerText(j,tb), title=noNum(ot.newTitle||j.title||"").trim(), sum=(ot.summary||(typeof draftSummary==="function"?draftSummary(j):"")||"").trim();
   var fees=(tb.lines||[]).filter(function(l){ return !/trip|call[ -]?out|service call/i.test(l.what||""); }), feeT=fees.reduce(function(a,l){ return a+(+l.amount||0); },0), partT=taskBillParts(j,tb).reduce(function(a,p){ return a+(+p.amount||0); },0);
-  var labor=+(hrs*rate).toFixed(2), parts=+(partT+feeT).toFixed(2);
+  var labor=+(hrs*rate).toFixed(2), parts=+(partT+feeT).toFixed(2), dlv=+fees.filter(function(l){ return /deliver/i.test(l.what||""); }).reduce(function(a,l){ return a+(+l.amount||0); },0).toFixed(2);
   return {tid:tid, j:j, home:tb.prop||j.prop||"", kind:kind==="moose"?"moose":kind==="none"?"skip":kind, date:(j.finished||"").slice(0,10)||ymd(Date.now()),
-    title:title, sum:sum, hrs:hrs, fees:fees.map(function(l){ return l.what; }), quick:hrs>=1&&(+j.minutes||0)>0&&(+j.minutes||0)<50, labor:kind==="courtesy"?1:labor, parts:kind==="courtesy"?0:parts,
+    title:title, sum:sum, hrs:hrs, dlv:dlv, fees:fees.map(function(l){ return l.what; }), quick:hrs>=1&&(+j.minutes||0)>0&&(+j.minutes||0)<50, labor:kind==="courtesy"?1:labor, parts:kind==="courtesy"?0:parts,
     detail:{hours:hrs, rate:rate, fees:fees, parts:taskBillParts(j,tb).map(function(p){ return {what:p.what, amount:p.amount}; }), billTo:kind, plan:planOf(tb.prop||j.prop)}}; }
 /* what the owner reads: what we did, then one short line with the two amounts */
 function ocMemo(p,labor,parts){ var did=(p.title+(p.sum&&p.sum.toLowerCase()!==p.title.toLowerCase()?". "+p.sum:"")).replace(/\s+/g," ").replace(/\.\.+/g,".").trim();
   if(did&&!/[.!?]$/.test(did)) did+=".";
   if(p.kind==="courtesy") return (did+" We took care of this at no charge.").trim().slice(0,600);
-  var bits=[]; if(labor>0) bits.push("Labor"+(p.hrs?" ("+(+p.hrs)+" h"+(p.quick?" + home inspection":"")+")":"")+" "+money2(labor)); if(parts>0) bits.push("Parts & materials "+money2(parts));
+  var bits=[]; if(labor>0) bits.push("Labor"+(p.hrs?" ("+(+p.hrs)+" h"+(p.quick?" + home inspection":"")+")":"")+" "+money2(labor)); var dv=(p.dlv>0&&parts>=p.dlv)?p.dlv:0; if(parts-dv>0.004) bits.push("Parts & materials "+money2(parts-dv)); if(dv) bits.push("Delivery "+money2(dv));
   return (did+(bits.length?" "+bits.join(" · ")+".":"")).trim().slice(0,600); }
 /* 2026-11-10 (Brandon): each charge = a Track work order: a short job title the owner reads (the hub writes it from Breezeway's notes with
    owner-text, editable), an optional explanation (empty unless Chris adds one), and Labor + Parts & materials. */
@@ -3229,7 +3229,7 @@ function tbCostRows(tid,lines,locked){
   if(locked) return '<div class="note">Can\'t change costs once it\'s sent to Track.</div>';
   return '<datalist id="savedCostList">'+savedCosts().map(function(c){ return '<option value="'+esc(c.what)+'">'+(c.price!=null&&c.price!==""?'$'+(+c.price).toFixed(2)+(c.tax?' + tax':''):'')+'</option>'; }).join("")+'</datalist>'+
     '<div id="tbc_'+tid+'">'+tbCostRow({},false)+'</div>'+
-    (locked?(lines.length?'':'<div class="note">None</div>'):'<button class="btn sm" style="align-self:flex-start;width:auto" data-tbcadd="'+esc(tid)+'">+ Add a cost</button>'); }
+    (locked?(lines.length?'':'<div class="note">None</div>'):'<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" style="align-self:flex-start;width:auto" data-tbcadd="'+esc(tid)+'">+ Add a cost</button><button class="btn sm" style="align-self:flex-start;width:auto" data-tbcdlv="'+esc(tid)+'" title="Adds our $25 delivery fee. Press Save or Ready for Track to keep it.">🚚 + $25 delivery fee</button></span>'); }
 function tbCostRead(tid){ var box=$("tbc_"+tid), out=[], bad=false; if(!box) return [];
   [].slice.call(box.querySelectorAll(".tbc")).forEach(function(r){ var w=r.querySelector(".tbc-i").value.trim(), ds=r.querySelector(".tbc-d").value.trim(), p=r.querySelector(".tbc-p").value.trim();
     if(!w&&!ds&&!p) return; var a=+p.replace(/[$,]/g,""); if(!w||p===""||isNaN(a)){ bad=true; return; }
@@ -3251,7 +3251,8 @@ document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.targ
   items.push({what:w, price:pr===""?null:+pr, tax:false, src:"Saved by "+(nameFor(S.me)||S.me||"")+", "+ymd(Date.now())});
   items.sort(function(a,c){ return a.what.localeCompare(c.what); });
   put("paycost","savedcosts",{items:items},cur).then(function(){ toast("Saved to saved costs: "+w); }); });
-document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.target.closest("[data-tbcadd],[data-tbcdel]"); if(!b) return; ev.preventDefault();
+document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.target.closest("[data-tbcadd],[data-tbcdel],[data-tbcdlv]"); if(!b) return; ev.preventDefault();
+  if(b.dataset.tbcdlv){ var bx=$("tbc_"+b.dataset.tbcdlv); if(!bx) return; bx.insertAdjacentHTML("beforeend",tbCostRow({what:"Delivery fee",amount:25},false)); toast("$25 delivery fee added — press Save or Ready for Track"); return; }
   if(b.dataset.tbcadd){ var box=$("tbc_"+b.dataset.tbcadd); if(!box) return; box.insertAdjacentHTML("beforeend",tbCostRow({},false)); var r=box.lastElementChild; if(r) r.querySelector(".tbc-i").focus(); return; }
   var row=b.closest(".tbc"); if(row) row.remove(); });
 function taskBillRow(j,f,tb){ var tid=j.id.slice(3), d=tb||taskBillDefaults(j,f), pl=PLANS[planOf(j.prop)]||PLANS.prime;
@@ -3271,8 +3272,7 @@ function taskBillRow(j,f,tb){ var tid=j.id.slice(3), d=tb||taskBillDefaults(j,f)
   return '<tr class="xrow"><td colspan="7" style="background:var(--surface-2)">'+ownerCard(j)+'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">'+
     '<div>'+taskLinks(j)+'<div class="lbl">What was done</div>'+reportBlock(j)+thumbs(j,4,true,60)+'<div style="height:8px"></div>'+
       '<div class="note"><b>'+esc((j.crew||[]).join(", ")||j.doneByName||"")+'</b> · '+(+j.minutes>720?'timer left running':(j.minutes||0)+' min on the Breezeway timer')+(d.onsite!=null&&d.onsite!==""?' · <b>'+(+d.onsite)+' h on site (changed)</b>':'')+'</div>'+
-      ((f&&f.fees&&f.fees.length)?'<div class="lbl" style="margin-top:10px">Costs found in notes & comments</div>'+f.fees.map(function(x){ return '<div class="note">'+money2(x.amount)+' — '+esc(x.what)+' ('+esc(x.src)+')</div>'; }).join(""):'')+'</div>'+
-    '<div>'+ownerSees(j,d,tid,locked)+costs+(locked?'':maybeReceipts(j))+'<div class="fields" style="margin-top:10px">'+
+      ((f&&f.fees&&f.fees.length)?'<div class="lbl" style="margin-top:10px">Costs found in notes & comments</div>'+f.fees.map(function(x){ return '<div class="note">'+money2(x.amount)+' — '+esc(x.what)+' ('+esc(x.src)+')</div>'; }).join(""):'')+'<div class="lbl" style="margin-top:14px">Billing</div>'+'<div class="fields" style="margin-top:10px">'+
       '<label class="f"><span>Time on site (h)</span><input id="tb_o_'+tid+'" type="number" min="0" step="0.25" placeholder="'+(+j.minutes&&+j.minutes<=720?(j.minutes/60).toFixed(2):'')+'" value="'+esc(d.onsite!=null?d.onsite:"")+'"'+(locked?' disabled':'')+'><span class="hint">Blank = the Breezeway timer'+(+j.minutes&&+j.minutes<=720?' ('+j.minutes+' min)':'')+'. Counts toward crew hours on tasks.</span></label>'+
       '<label class="f"><span>Bill to</span><select id="tb_to_'+tid+'"'+(locked?' disabled':'')+'><option value="owner"'+(d.billTo!=="tenant"&&d.billTo!=="courtesy"?" selected":"")+'>Owner</option><option value="tenant"'+(d.billTo==="tenant"?" selected":"")+'>Lease tenant</option><option value="courtesy"'+(d.billTo==="courtesy"?" selected":" hidden")+'>$1 courtesy</option></select></label>'+
       '<label class="f"><span>Labor hours</span><input id="tb_h_'+tid+'" type="number" min="0" step="0.5" value="'+esc(d.hours)+'"'+(locked?' disabled':'')+'><span class="hint">'+(+j.minutes&&+j.minutes<=720?j.minutes+' min → '+billHours(j.minutes)+' h'+((j.crew||[]).length>1?' × '+j.crew.length+' techs':'')+' (1 h min, then ½ h)':'1 h min, then ½ h')+'</span></label>'+
@@ -3283,7 +3283,8 @@ function taskBillRow(j,f,tb){ var tid=j.id.slice(3), d=tb||taskBillDefaults(j,f)
        '<button class="btn sm" data-tbsave="'+esc(tid)+'">Save</button>'+(d.billTo==="courtesy"?'<button class="btn sm" data-tbnorm="'+esc(tid)+'">Charge it normally</button>':'<button class="btn sm" data-tbfree="'+esc(tid)+'" title="Labor, parts and fees go to $0 — the owner sees one $1.00 courtesy charge">Do it for free ($1)</button>')+
        (tb&&tb.ready?'<span class="pill scheduled">Ready for Track</span><button class="btn sm ghost" data-tbunready="'+esc(tid)+'">Not ready</button>':'<button class="btn sm pri" data-tbready="'+esc(tid)+'">✓ Ready for Track</button>')+
        ''+(st&&st.k==="stop"?' <span class="pill stop" title="'+esc(st.e||"")+'">Last push failed</span>':''))+
-      (tb&&tb.by?'<span class="note">by '+esc(nameFor(tb.by))+' '+esc(ago(ymd(tb.at)))+'</span>':'')+'</div></div></div></td></tr>'; }
+      (tb&&tb.by?'<span class="note">by '+esc(nameFor(tb.by))+' '+esc(ago(ymd(tb.at)))+'</span>':'')+'</div>'+'</div>'+
+    '<div>'+ownerSees(j,d,tid,locked)+costs+(locked?'':maybeReceipts(j))+''+'</div></div></td></tr>'; }
 /* month end: every task marked Ready goes to Breezeway in one push */
 /* 2026-11-11 (Brandon: "keep reports of items we are doing for $1 charge"): every task billed as a $1 courtesy, with what the work was worth */
 /* 2026-11-18 (Brandon: "chris to be able to adjust hours on site per job"): taskbill.onsite (hours) wins over the Breezeway timer */
