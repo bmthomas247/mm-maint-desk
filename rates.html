@@ -1605,7 +1605,7 @@ function srCompPop(k) { const L = srCompList(k), op = L.filter(x => x.open && x.
       ${vt != null ? tile(`${fmt(ogt)} <i class="${vt > 0 ? "up" : "dn"}">${vt > 0 ? "+" : ""}${vt}%</i>`, `Our guest total vs avg ${fmt(tmean)} · under ${tall.length - trank} of ${tall.length}`)
         : our != null ? tile(`${fmt(our)} <i class="${vs > 0 ? "up" : "dn"}">${vs > 0 ? "+" : ""}${vs}%</i>`, `Ours vs avg daily rate · under ${op.length - rank} of ${op.length}`) : ""}</div>
     ${(() => { const m = srMkt(k), T0 = srTgtFind(srTgts(SR.dyn || SR.dynSaved || {}), k); if (m.mk == null && m.open.length < 2) return "";
-      const f = SR.fee?.Airbnb, ourPre = our != null && f ? our * f.mult * (1 + f.feeR) + f.clean / SR_STAY : null, bt = v => fmt(v / (1 + AIRBNB_TAX)), mkPre = m.mk != null ? m.mk / (1 + AIRBNB_TAX) : null;
+      const f = SR.fee?.Airbnb, ourPre = our != null && f ? our * (f.real ?? f.mult) * (1 + f.feeR) + f.clean / SR_STAY : null, bt = v => fmt(v / (1 + AIRBNB_TAX)), mkPre = m.mk != null ? m.mk / (1 + AIRBNB_TAX) : null;
       const vsM = ourPre != null && mkPre ? Math.round((ourPre / mkPre - 1) * 100) : null, ov = m.open.map(x => x[0] / (1 + AIRBNB_TAX)), pos = ourPre != null ? ov.filter(x => x < ourPre).length + 1 : null;
       let tg = ""; if (T0 && T0.mode === "adj") tg = `<div class="ctmk"><b>🎯 ${escH(srTgtLabel(T0))}</b> on top of the normal price for these dates (Build prices)</div>`; else if (T0) { const [T, w] = srTgtTotal(T0, m), r = T != null ? srRackFor(T, 3) : null; tg = `<div class="ctmk"><b>🎯 Target: ${escH(srTgtLabel(T0))}</b> ${T != null && r != null ? `→ guest total ${bt(T)} before tax → our rate about ${fmt(r)}` : `skipped: ${escH(T == null ? w : "no Airbnb quotes of our own")}`}</div>`; }
       return `<div class="ctmk"><b>Market</b> ${mkPre != null ? `${fmt(mkPre)} a night before tax (middle of ${m.mkEst ? `${m.mkN} open comps, estimated from daily rates` : `${m.mkN} comps' Airbnb quotes`})` : "not enough comp quotes"}${ourPre != null ? ` · <b>ours</b> ${fmt(ourPre)}${vsM != null ? ` <i class="${vsM > 0 ? "up" : "dn"}">${vsM > 0 ? "+" : ""}${vsM}%</i>` : ""}${ov.length ? ` · ${srOrd(pos)} cheapest of ${ov.length + 1} (us + ${ov.length} comps still open)` : ""}` : ""}<br><span style="color:#6b7563">Guest totals per night on Airbnb: rent + cleaning + fees, before tax; ours at this night's rate, cleaning over 3 nights.</span></div>${tg}`; })()}
@@ -2342,15 +2342,15 @@ function srFeeModel(rows, cid) {
     const mult = med(rs.map(r => { let rack = 0; for (let i = 0; i < r.nights; i++) { const t = SR.track[addD(r.check_in, i)]; if (!t) return null; rack += +t.rate; } return rack ? r.rent / rack : null; }));
     const feeR = med(rs.map(r => (+r.fees || 0) / r.rent)), clean = med(rs.map(r => r.cleaning != null ? +r.cleaning : null));
     const taxR = med(rs.map(r => r.pre_tax ? AIRBNB_TAX : (r.rent + (+r.cleaning || 0) + (+r.fees || 0)) ? r.total / (r.rent + (+r.cleaning || 0) + (+r.fees || 0)) - 1 : null));
-    if (rs.length) out[ch] = { mult: ({ Airbnb: 1.17, VRBO: 1.15, Direct: 1.0 })[ch] ?? 1, /* 2026-12-01: Airbnb last minute 28 days + early bird 1 month = almost every booking gets 10% off: 1.17 x 0.9 */ feeR: feeR ?? 0, clean: clean ?? 0, taxR: taxR ?? 0, n: rs.length, pre: rs[0].pre_tax };
+    if (rs.length) out[ch] = { mult: ({ Airbnb: (typeof srRule === "function" ? srRule("aim_airbnb_mult", 1.17) : 1.17), VRBO: 1.15, Direct: 1.0 })[ch] ?? 1, /* 2026-12-02: markups + deals off in Track. mult = aim point for building the Track rate (Rates memory aim_airbnb_mult) and for past bookings; real = what the site gets now */ real: 1, /* 2026-12-01: Airbnb last minute 28 days + early bird 1 month = almost every booking gets 10% off: 1.17 x 0.9 */ feeR: feeR ?? 0, clean: clean ?? 0, taxR: taxR ?? 0, n: rs.length, pre: rs[0].pre_tax };
   }
   return out;
 }
 const SR_STAY = 3;   // cleaning spread over a typical 3-night stay (same as the Desk's STAY_N)
 const SR_LOS = [4, 7, 14, 28];
-function srGuestN(rate, ch, n, off) { const f = SR.fee?.[ch]; if (rate == null || !f) return null; return (rate * (1 - (off || 0) / 100) * f.mult * (1 + f.feeR) + f.clean / n) * (1 + f.taxR); }
+function srGuestN(rate, ch, n, off) { const f = SR.fee?.[ch]; if (rate == null || !f) return null; return (rate * (1 - (off || 0) / 100) * (f.real ?? f.mult) * (1 + f.feeR) + f.clean / n) * (1 + f.taxR); }
 function srLosOff(Y, n) { let o = 0; for (const L of SR_LOS) if (n >= L && Y["los" + L] !== "" && Y["los" + L] != null) o = +Y["los" + L] || 0; return o; }
-function srGuest(rate, ch) { const f = SR.fee?.[ch]; if (rate == null || !f) return null; return (rate * f.mult * (1 + f.feeR) + f.clean / SR_STAY) * (1 + f.taxR); }
+function srGuest(rate, ch) { const f = SR.fee?.[ch]; if (rate == null || !f) return null; return (rate * (f.real ?? f.mult) * (1 + f.feeR) + f.clean / SR_STAY) * (1 + f.taxR); }
 // Comps' all-in Airbnb price per night (their checkout total incl. cleaning + fees, + 13.12% est. tax), average of comps priced that night
 function srCompAllIn(rows, ch, minN) { const by = {}; ch = ch || "Airbnb"; minN = minN || 2;   // ch = Airbnb / VRBO / Direct (Brandon 2026-11-30: comps total per site)
   for (const r of rows) { if (r.tier !== "Primary" || r.channel !== ch || !priced(r)) continue;
@@ -2569,7 +2569,7 @@ function srDraw() {
           return `What an Airbnb guest pays a night at our average rate ($${Math.round(base)}), cleaning spread over the stay: ` + [2, 3, 4, 7, 14, 28].map(n => `<b>${n} nights ${fmt(srGuestN(base, "Airbnb", n, srLosOff(Y, n)))}</b>${srLosOff(Y, n) ? " (−" + srLosOff(Y, n) + "%)" : ""}`).join(" · ") +
             `. The walk-away rent per stay still holds.`; })()}</div>
         <div class="srwarn dylosx" style="margin-top:4px"><b>These go in Airbnb and Vrbo by hand</b> (the hub doesn't change listing settings). Airbnb: Calendar ▸ Discounts ▸ <b>Weekly ${Y.los7 || 0}%</b> (7+ nights), <b>Monthly ${Y.los28 || 0}%</b> (28+ nights)${(+Y.los4 || +Y.los14) ? `, and "Trip length" for ${[+Y.los4 ? "4+ nights " + Y.los4 + "%" : "", +Y.los14 ? "14+ nights " + Y.los14 + "%" : ""].filter(Boolean).join(", ")}` : ""}. Vrbo: same % in its weekly/monthly discount settings.
-          Airbnb shows discounts of 10% or more in search, and only one host discount applies per booking (stay length, early-bird or last-minute), but our last-minute price is in the nightly rate, so a week booked last minute gets both. Airbnb adds its own monthly savings on 28+ nights (Airbnb pays it). Source: airbnb.com/help/article/1233 and /3421 (read 2026-11-08); Vrbo's help site didn't load for checking.</div></div>
+          Airbnb shows discounts of 10% or more in search, and only one host discount applies per booking (stay length, early-bird or last-minute), and since Dec 2, 2026 we have no early-bird or last-minute deals (our last-minute price is in the nightly rate). Airbnb adds its own monthly savings on 28+ nights (Airbnb pays it). Source: airbnb.com/help/article/1233 and /3421 (read 2026-11-08); Vrbo's help site didn't load for checking.</div></div>
       </div></div>
       <div class="dyng dyapply"><b>Apply</b><label>Round to<select id="dyRd">${[["1", "$1"], ["5", "$5"], ["10", "$10"], ["9", "Ends in 9 ($149)"]].map(([v, t]) => `<option value="${v}"${String(Y.rd) === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
         <label>Which nights<select id="dyWhich"><option value="all"${Y.which === "all" ? " selected" : ""}>Every night in the dates</option><option value="empty"${Y.which === "empty" ? " selected" : ""}>Only nights without a suggestion</option></select></label>
@@ -2648,7 +2648,7 @@ function srGuestCells(r) {
     `<td class="gp gpc">${ca ? fmt(ca) + `<span class="muted small"> · ${SR.compAll[r.k].n}</span>` : "—"}</td><td class="gp gpc" title="${mid != null ? escH(`Our site ${fmt(mid)} vs the comps' ${ca ? fmt(ca) : "—"}`) : ""}">${g == null ? "" : `<span class="ovpill ${Math.abs(g) <= 5 ? "g" : g > 15 ? "r" : g < -15 ? "r" : "y"}">${(g > 0 ? "+" : "") + Math.round(g)}%</span>`}</td>`;
 }
 function srFeeNote() {
-  const f = SR.fee || {}, p = v => (v * 100).toFixed(1) + "%", one = (ch, nm) => f[ch] ? `<b>${nm}</b>: rate × ${f[ch].mult.toFixed(2)} + ${p(f[ch].feeR)} fees + $${Math.round(f[ch].clean)} cleaning${f[ch].pre ? ` + ${p(AIRBNB_TAX)} est. tax` : ` + ${p(f[ch].taxR)} tax`}` : "";
+  const f = SR.fee || {}, p = v => (v * 100).toFixed(1) + "%", one = (ch, nm) => f[ch] ? `<b>${nm}</b>: rate × ${(f[ch].real ?? f[ch].mult).toFixed(2)}${ch === "Airbnb" ? ` (we aim as if × ${f[ch].mult.toFixed(2)}, so our Airbnb price sits under the comps)` : ""} + ${p(f[ch].feeR)} fees + $${Math.round(f[ch].clean)} cleaning${f[ch].pre ? ` + ${p(AIRBNB_TAX)} est. tax` : ` + ${p(f[ch].taxR)} tax`}` : "";
   const parts = [one("Airbnb", "Airbnb"), one("VRBO", "Vrbo"), one("Direct", "Our site")].filter(Boolean);
   return parts.length ? `<div class="srfee">How our rate becomes the guest's price (from ${Object.values(f).reduce((a, x) => a + x.n, 0)} Track quotes for this home): ${parts.join(" · ")}. Cleaning is spread over a ${SR_STAY}-night stay. Grey = Track's current rate (nothing set yet).</div>` : `<div class="srfee">No Track quotes for this home yet, so guest prices can't be worked out.</div>`;
 }
@@ -5652,7 +5652,7 @@ function csCalc() {
     if (seen) (CS.bk[x.comp_id] ||= {})[ch] = bk / seen;
   }
   // our homes' asking per site = Track rack rate x that site's markup (Track rate types: ABB-N 10 +17%, VRBO-N-10 +15%, our site = rack), open nights in the dates
-  const MK = { Airbnb: 1.17, VRBO: 1.15, Direct: 1 };  /* 2026-12-01 eve: Track ABB-N 10 = +30%, 1.30 x 0.9 = 1.17 */   // 2026-12-01: Airbnb 1.17 x 0.9 (10% off on almost every booking)
+  const MK = { Airbnb: 1, VRBO: 1, Direct: 1 };   /* 2026-12-02: markups + deals off, every site gets the Track rate */  /* 2026-12-01 eve: Track ABB-N 10 = +30%, 1.30 x 0.9 = 1.17 */   // 2026-12-01: Airbnb 1.17 x 0.9 (10% off on almost every booking)
   for (const o of (CS.data && CS.data.ours) || []) { const x = (CS.snap || {})[o.code]; if (!x) continue; const cal = (CS.cal || {})[o.comp_id], av = cal ? String(cal.avail || "") : "";
     const co = cal ? Math.round((new Date(a + "T12:00") - new Date(String(cal.start_date).slice(0, 10) + "T12:00")) / 864e5) : 0;
     const o0 = Math.round((new Date(a + "T12:00") - new Date(String(x.start_day).slice(0, 10) + "T12:00")) / 864e5), n0 = Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 864e5) + 1;
@@ -6173,7 +6173,7 @@ function pcDefaults() {
 // for it under rates so we can see the calculator and hidden fees"). Data = rates_fee_home(code) (hub_rates_fee_setup.sql): Track's own fee setup
 // copied by fee_setup_pull.py (charges, per-home amounts, rate types, owner contracts, taxes), real Track folios of recent stays, newest real quotes.
 // The calculator copies how Track builds each channel's price; "Check against real prices" shows how close it is. Never changes Track.
-const FE = { list: null, code: "", D: null, ci: "", n: 3, pet: false, rate: "", disc: true, busy: false };
+const FE = { list: null, code: "", D: null, ci: "", n: 3, pet: false, rate: "", disc: false, busy: false };   /* 2026-12-02: no early-bird / last-minute deals any more */
 const feE = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fe$ = (v, d) => v == null || isNaN(v) ? "–" : (v < 0 ? "−$" : "$") + Math.abs(Number(v)).toLocaleString("en-US", { minimumFractionDigits: d ? 2 : 0, maximumFractionDigits: d ? 2 : 0 });
 const feP = (v, d = 1) => v == null || isNaN(v) ? "–" : (Number(v) * 100).toFixed(d) + "%";
@@ -6212,14 +6212,13 @@ function feCtl() {   // Brandon 2026-12-02: a pricing-page look — pick a home,
       <label>Example home<select id="feHome"><option value="">Pick a home…</option>${(FE.list || []).map(c => `<option${c === FE.code ? " selected" : ""}>${feE(c)}</option>`).join("")}</select></label>
       <label>Nightly rent<span class="fprent"><b>$</b><input type="number" id="feRate" min="1" inputmode="numeric" value="${feE(FE.rate)}" placeholder="250"><em>/night</em></span></label>
       <label>Nights<input type="number" class="fpnum" id="feN" min="1" max="29" value="${FE.n}"></label>
-      ${sw("feDisc", FE.disc, "Site's 10% discount")}
       ${sw("fePet", FE.pet, "Dog coming")}
     </div>
     <div class="fphint" id="feHint"></div>`;
   $("feHome").onchange = e => { FE.code = e.target.value; FE.rate = ""; try { localStorage.setItem("mm_fee_home", FE.code); } catch (x) {} if (FE.code) feLoadHome(FE.code); };
   $("feN").oninput = e => { FE.n = Math.max(1, Math.min(29, +e.target.value || 1)); feDraw(); };
   $("feRate").oninput = e => { FE.rate = e.target.value; feDraw(); };
-  $("feDisc").onclick = () => { FE.disc = !FE.disc; $("feDisc").classList.toggle("on", FE.disc); feDraw(); };
+  if ($("feDisc")) $("feDisc").onclick = () => { FE.disc = !FE.disc; $("feDisc").classList.toggle("on", FE.disc); feDraw(); };
   $("fePet").onclick = () => { FE.pet = !FE.pet; $("fePet").classList.toggle("on", FE.pet); feDraw(); };
 }
 function feTypical() {   // Track's average rack rate for the next 30 nights from the example check-in
@@ -6647,26 +6646,23 @@ function feLogo(ch) {   // real logos: Airbnb + Vrbo site icons, ours = the Moos
   return ch === "Direct" ? `<img class="felogo" src="moose-logo.png" alt="Moose">`
     : `<img class="felogo" src="https://www.google.com/s2/favicons?domain=${ch === "Airbnb" ? "airbnb.com" : "vrbo.com"}&sz=64" alt="${ch}">`;
 }
-function feHow() {   // plain words: one Track price becomes three (Brandon 2026-12-02)
+function feHow() {   // plain words (Brandon 2026-12-02): since Dec 2 every site gets the same Track rate
   const r = +FE.rate || 100, $2 = v => fe$(v, 1), ex = +FE.rate ? "" : " (example $100)";
-  const a = feRateMult("ABB-N 10") || 1.3, v = feRateMult("VRBO-N-10") || 1.15;
+  const a = feRateMult("ABB-N 10"), v = feRateMult("VRBO-N-10"), on = a > 1.001 || v > 1.001;
   const st = (t, val, c) => `<div class="fpstep${c ? " " + c : ""}"><span>${t}</span><b>${val}</b></div>`;
   const col = (ch, name, rows, why) => `<div class="fphowc"><div class="hd">${feLogo(ch)}${name}</div>${rows}<div class="why">${why}</div></div>`;
-  return `<div class="fphow"><h4>How one price becomes three</h4>
-    <p class="lead">We set one nightly rent in Track. Track then sends each site its own version: Airbnb and Vrbo get it marked up (Track calls these "derivative rates"), and those sites take 10% back off as a last-minute or early-bird deal. The markup is there so the deal costs us nothing and guests still see a crossed-out price. Your rent${ex}:</p>
+  return `<div class="fphow"><h4>One price, every site</h4>
+    <p class="lead">We set one nightly rent in Track and Track sends the same rent to every site. Since Dec 2, 2026 there are no markups (derivative rates) and no early-bird or last-minute deals. What changes from site to site is the fees around the rent. Your rent${ex}:</p>
     <div class="fphowg">
-      ${col("Airbnb", "Airbnb", st("Your rent", $2(r)) + st(`Track markup +${Math.round((a - 1) * 100)}%`, $2(r * a)) + st("Airbnb's 10% deal", "−" + $2(r * a * .1), "d") + st("Guest's nightly rent", $2(r * a * .9), "t"), `About +${Math.round((a * .9 - 1) * 100)}% over our website after the deal. Airbnb's own fees and cleaning are added on top in its all-in price.`)}
-      ${col("Vrbo", "Vrbo", st("Your rent", $2(r)) + st(`Track markup +${Math.round((v - 1) * 100)}%`, $2(r * v)) + st("Vrbo's 10% deal", "−" + $2(r * v * .1), "d") + st("Guest's nightly rent", $2(r * v * .9), "t"), `About +${(Math.round((v * .9 - 1) * 1000) / 10)}% over our website after the deal. Fees and Vrbo's service fee show as their own lines.`)}
-      ${col("Direct", "Our website", st("Your rent", $2(r)) + st("Markup", "none") + st("Discount", "none") + st("Guest's nightly rent", $2(r), "t"), "Plain rent, always. Cheapest place to book, which is the point.")}
+      ${col("Airbnb", "Airbnb", st("Your rent", $2(r)) + st("Markup", a > 1.001 ? "+" + Math.round((a - 1) * 100) + "%" : "none") + st("Deal", "none") + st("Rent in the price", $2(r * a), "t"), "Airbnb shows one all-in price: rent plus the hidden recovery fee, cleaning and our fees. Airbnb adds taxes.")}
+      ${col("Vrbo", "Vrbo", st("Your rent", $2(r)) + st("Markup", v > 1.001 ? "+" + Math.round((v - 1) * 100) + "%" : "none") + st("Deal", "none") + st("Rent in the price", $2(r * v), "t"), "The recovery fee sits inside the nightly price; cleaning, our fees and Vrbo's service fee show as their own lines.")}
+      ${col("Direct", "Our website", st("Your rent", $2(r)) + st("Markup", "none") + st("Deal", "none") + st("Rent in the price", $2(r), "t"), "No recovery fee, so it's the cheapest place to book.")}
     </div>
-    <div class="fpwarn"><b class="t">⚠️ When the 10% deal doesn't happen (the guest pays the full markup)</b><ul>
-      <li>${feLogo("Airbnb")}<b>Airbnb, booked 29–30 days before check-in.</b> The last-minute deal covers 28 days or less and the early-bird deal 1 month or more, so this short gap pays the full +${Math.round((a - 1) * 100)}%. About 1% of our Airbnb bookings.</li>
-      <li>${feLogo("Vrbo")}<b>Vrbo, booked 31–59 days before check-in.</b> Last minute covers 30 days or less and early booking 60 days or more. About 1 in 6 Vrbo bookings land in the gap.</li>
-      <li>${feLogo("Airbnb")}<b>Airbnb gives one host discount per booking.</b> A weekly, monthly or new-listing discount, or a promotion, replaces the 10% deal; they don't add up.</li>
-      <li>${feLogo("Vrbo")}<b>Vrbo uses only its deepest promotion.</b> A member deal or another promotion replaces the 10%, not on top of it.</li>
-      <li><b>The crossed-out price on the listing page is Airbnb's call.</b> Airbnb always shows the deal at checkout, but crosses out the price on the listing only when it's under that night's own 60-day average.</li>
-      <li><b>Other sites (Whimstay, Hopper, HomeToGo …) get the plain rent</b> unless their rate type is switched on in Track. See the table below.</li>
-      <li><b>If Kim changes the discount days or the markup in Track,</b> the hub's pricing math has to change the same day (it assumes Airbnb ends up at × ${(a * .9).toFixed(3)}).</li>
+    <div class="fpwarn"><b class="t">⚠️ Good to know</b><ul>
+      ${on ? `<li><b>Track still shows a markup on ${a > 1.001 ? "ABB-N 10" : "VRBO-N-10"}.</b> The hub's pricing assumes it's 0%; check Track.</li>` : ""}
+      <li><b>The hub still aims our Airbnb price under the comps.</b> It works the Track rate out as comps' Airbnb price ÷ 1.17 (Rates memory "aim point"), so our Airbnb price sits about 15% (on rent) under the comps' average. Lowering the aim point toward 1.0 raises our prices.</li>
+      <li><b>Weekly, monthly and new-listing discounts</b> and Vrbo's member and mobile deals are still on where they were set.</li>
+      <li><b>If anyone switches the markups or deals back on in Track,</b> the hub's math has to change the same day.</li>
     </ul></div></div>`;
 }
 function feExplain(m, m0) {   // every fee on the booking: why we charge it and how it ties to the others (Brandon 2026-12-02)
@@ -6832,7 +6828,7 @@ function feDraw() {   // Brandon 2026-12-02: pricing-page cards (was the 11-30 h
 function feConnect() {
   const li = (t, s) => `<li>${t}<br><span class="small muted">Source: ${feE(s)}</span></li>`;
   return `<details class="pccard" open><summary><b>How it all connects</b></summary><ol class="fenotes">
-    ${li("Track sends each booking site its own price. Airbnb gets Track's rate × 1.30 (rate type ABB-N 10, since Dec 1, 2026; was 1.17), and Airbnb's 10% early-bird / last-minute discount brings that back to about × 1.17; Vrbo × 1.15 (VRBO-N-10); our website gets the plain rack rate.", FE_SRC.track)}
+    ${li("Since Dec 2, 2026 Track sends every booking site the same nightly rate (the derivative markups ABB-N 10 and VRBO-N-10 are set to 0%, and the early-bird / last-minute deals are off). Before that Airbnb got × 1.30 less a 10% deal, and Vrbo × 1.15.", FE_SRC.track)}
     ${li("On top of rent, Track adds a commission recovery fee: 19.41% of rent on Airbnb, 20% on Vrbo (also Whimstay 9.05%, Rentalz 18.06%, Hopper 20.92%, HomeToGo 26%, RootRez 3.41%, BDC + Key.Co 22.40%, Savvy 8.70%). It is hidden inside the nightly price. Track splits it in its books: on Airbnb about 87% to 'Airbnb Commission Fees', 7% to Beyond, 6% to Track; on Vrbo about 69% Vrbo, 18% Beyond, 14% Track.", FE_SRC.track + "; " + FE_SRC.folio)}
     ${li("Airbnb only shows guests one all-in price (plus its own taxes), so cleaning, Guest Services and the damage waiver go to Airbnb as 'pass-through' fees. Track sends Airbnb copies of them made 19.41% bigger (the 'Airbnb Derived' charges) so Airbnb's fee on them is covered.", FE_SRC.track + "; Airbnb help article 3610: US guests see a fee-inclusive total before taxes")}
     ${li("Airbnb takes 15.5% of the whole price from our payout; Vrbo takes 12% of rent + fees and adds its own traveler fee on top.", FE_SRC.abb15 + "; " + FE_SRC.vrbo12)}
