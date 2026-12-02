@@ -49,10 +49,10 @@ details.racc[open]{padding-bottom:8px} .rgall{background:none;border:0;color:var
 body.rpopen{overflow:hidden} @media(max-width:640px){ .rpop{padding:0} .rpbox{border-radius:0;min-height:100%} }
 /* queue in the Locks office look (Brandon 2026-10-30) */
 .rlk{max-width:min(1800px,calc(100vw - 48px))!important}
-.rhead{display:flex;align-items:center;gap:12px;color:#fff;background:linear-gradient(135deg,var(--forest),var(--forest-2));border-radius:var(--radius);padding:12px 16px;margin-bottom:12px}
+.rhead{display:flex;align-items:center;flex-wrap:wrap;gap:12px;color:#fff;background:linear-gradient(135deg,var(--forest),var(--forest-2));border-radius:var(--radius);padding:12px 16px;margin-bottom:12px}
 .rhead .logo{position:relative;width:46px;height:46px;flex:none} .rhead .logo img{width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.85),0 2px 8px rgba(0,0,0,.25);display:block}
 .rhead .lk{position:absolute;right:-4px;bottom:-4px;width:20px;height:20px;border-radius:50%;background:var(--moose);display:grid;place-items:center;box-shadow:0 0 0 2px var(--forest)} .rhead .lk svg{width:11px;height:11px;color:#16220a}
-.rhead h1{font-size:19px;margin:0;font-weight:800;letter-spacing:-.01em;line-height:1.15;color:#fff} .rhead .sub{font-size:13px;opacity:.8;font-weight:600} .rhead .grow{flex:1;min-width:0}
+.rhead h1{font-size:19px;margin:0;font-weight:800;letter-spacing:-.01em;line-height:1.15;color:#fff} .rhead .sub{font-size:13px;opacity:.8;font-weight:600} .rhead .grow{flex:1 1 200px;min-width:200px}
 .rhead .deskbtn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;text-decoration:none;font-weight:800;font-size:14px;white-space:nowrap} .rhead .deskbtn svg{width:18px;height:18px}
 .rgbox{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card,#fff)} .rgbox>summary{cursor:pointer} .rgin{margin-top:6px;font-size:13.5px} .rgq{margin-top:6px;font-style:italic;color:var(--muted)} .rgt{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px} .rgt th{text-align:left;color:var(--muted);font-weight:600;padding:3px 6px} .rgt td{padding:5px 6px;border-top:1px solid var(--line);vertical-align:top}
 .rhead .rhbtns{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end} .rhead .rsync{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;max-width:560px} .rhead .rsync>svg{width:18px;height:18px;flex:none} .rhead .rsync b{display:block;font-size:13px;font-weight:800;line-height:1.2} .rhead .rsync small{display:block;font-size:11.5px;opacity:.85;line-height:1.3}
@@ -204,8 +204,18 @@ async function load(force){
   if(B){ try { B.abb = ab.error ? null : ab.data; } catch(e){ B.abb = null; } }   // Airbnb payout matches (hub_res_abb_payouts.sql)
   if(B) B.stays.forEach(prep);
   if(B) seenRecord(sn && sn.data);
+  if(B) mgrSnap();
   return B;
 }
+/* "Managers needed" -> bell + Penny's morning briefing (Brandon/Pyper/Janae 2026-12-02): each load saves the open list;
+   res_mgr_tips() (every 10 min) makes one bell item per stay for the office managers + Brandon + Kimberley. */
+function mgrSnap(){ try {
+  const today = B.today, items = B.stays.filter(s => (s.blockers || []).includes("Managers needed") && !["closed", "cancelling"].includes(s.stage) && (s.depart || "9") >= today)
+    .map(s => ({ res:String(s.res), unit:s.unit || "", guest:s.guest || "", arrive:s.arrive || "",
+      asked:(B.asks || []).some(a => a.res === s.res && a.status === "open"),
+      steps:(s.steps || []).filter(t => t.mgr && !t.opt && !t.done).map(t => t.label) }));
+  sb.rpc("res_mgr_snap_save", { p_items:items }).then(() => {}, () => {});
+} catch(e){} }
 /* ---------- When each automatic tick happened (Brandon 2026-11-03: "date and time next to all automations").
    Real time when the data has one (exact); otherwise the first time the hub saw the step done ("by …", res_auto_seen). */
 function seenRecord(seen){
