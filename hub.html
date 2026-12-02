@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261202rank2">
+<meta name="mm-build" content="20261202inbox">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -89,6 +89,7 @@ a.mgear{flex:none;display:grid;place-items:center;width:32px;height:32px;border-
 .mbell{position:relative;padding:0;cursor:pointer} .me button.mbell{padding:0;min-height:0;width:32px;height:32px;display:grid;place-items:center} .mbell svg{width:17px;height:17px;display:block} .topbar .me button.mbell{width:32px;height:32px;min-height:0;padding:0}
 .mbell .bdot{position:absolute;top:-8px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d64545;color:#fff;font-size:10.5px;font-weight:800;line-height:17px;text-align:center;border:2px solid var(--forest);display:none}
 .mbell.has .bdot{display:block}
+.mboard .mbdot{position:absolute;top:-8px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d64545;color:#fff;font-size:10.5px;font-weight:800;line-height:17px;text-align:center;border:2px solid var(--forest);display:none}.mboard .mbdot.on{display:block}
 .bellpop{position:fixed;z-index:45;width:min(360px,calc(100vw - 24px));max-height:min(70vh,520px);overflow:auto;background:var(--card,#fff);color:var(--ink,#16220a);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(10,30,20,.25);padding:8px;display:none}
 .bellpop.on{display:block}
 /* 🔍 search the whole hub from the green banner (Brandon 2026-11-06: "search the whole hub there if they dont want to use penny") */
@@ -966,20 +967,43 @@ function bellSetup(){
   document.querySelectorAll(".mboard").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const q = $("#boardpop"); $("#bellpop").classList.remove("on"); if($("#findpop")) $("#findpop").classList.remove("on");
     if(q.classList.contains("on")) return q.classList.remove("on");
     place(b, q); boardDraw(); q.classList.add("on"); });
-  findSetup(); hudSetup(); BELL.at = Date.now(); setTimeout(() => { BELL.at = 0; bellLoad(true); }, 2500);   // 2026-11-29: page data first, bell 2.5 s later (tapping the bell still loads it at once)
+  findSetup(); hudSetup(); setTimeout(() => boardLoad(true), 3000); setInterval(() => boardLoad(true), 5 * 60 * 1000); BELL.at = Date.now(); setTimeout(() => { BELL.at = 0; bellLoad(true); }, 2500);   // 2026-11-29: page data first, bell 2.5 s later (tapping the bell still loads it at once)
 }
-/* 💬 Message board: the button opens a preview of the newest messages first (Brandon 2026-11-02); the board itself is built later.
-   boardPreview() returns the newest posts [{who, text, at}] once the board exists. */
-function boardPreview(){ return []; }
+/* 💬 Messages (Brandon 2026-12-02: "when we send a message through the hub to someone it should also populate here in the hub
+   for them"): every Slack DM the hub sends is copied to the person it went to (hub_inbox.sql). The button opens the newest 5;
+   the board page lists them all. Red dot = unread. */
+const BOARD = { list:null, at:0 };
+const bmd = t => esc(String(t || "")).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/_([^_\n]+)_/g, "<i>$1</i>")
+  .replace(/&lt;(https?:[^|&]+)\|([^&]+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$2</a>').replace(/\n/g, "<br>");
+const bsrc = s => String(s || "Moose Hub").replace(/^Hub · /, "").replace(/\s*\d{4}-\d{2}-\d{2}.*$/, "").replace(/\s*DM\b/, "").trim();
+const bwhen = d => new Date(d).toLocaleString("en-US", { timeZone:"America/Denver", weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" });
+async function boardLoad(force){
+  if(!force && BOARD.list && Date.now() - BOARD.at < 60000) return BOARD.list;
+  try { const r = await sb.rpc("hub_inbox_mine", { p_limit:200 }); if(!r.error){ BOARD.list = r.data || []; BOARD.at = Date.now(); } } catch(e){}
+  const un = (BOARD.list || []).filter(x => !x.read).length;
+  document.querySelectorAll(".mbdot").forEach(d => { d.textContent = un ? (un > 9 ? "9+" : un) : ""; d.classList.toggle("on", !!un); });
+  return BOARD.list || [];
+}
+function boardPreview(){ return (BOARD.list || []).slice(0, 5); }
 function boardDraw(){
   const q = $("#boardpop"), m = boardPreview();
-  q.innerHTML = `<h4>Message board</h4>` + (m.length ? m.slice(0, 5).map(x => `<a class="bn" href="#/board"><span class="bi">💬</span><span><b>${esc(x.who)}</b><small>${esc(x.text)}</small></span></a>`).join("")
-    : `<div class="bnone">No messages yet. The message board is coming soon.</div>`) + `<a class="bn" href="#/board" style="justify-content:center;font-weight:700">Open the message board →</a>`;
+  q.innerHTML = `<h4>Messages to you</h4>` + (m.length ? m.map(x => `<a class="bn" href="#/board"><span class="bi">${x.read ? "💬" : "🟢"}</span><span><b>${esc(bsrc(x.source))}</b><small>${esc(String(x.text || "").replace(/[*_]/g, "").split("\n")[0].slice(0, 110))}</small><small style="opacity:.7">${esc(bwhen(x.at))}</small></span></a>`).join("")
+    : `<div class="bnone">${BOARD.list ? "No messages yet. Messages the hub sends you show up here." : "Loading…"}</div>`) + `<a class="bn" href="#/board" style="justify-content:center;font-weight:700">See all my messages →</a>`;
   q.querySelectorAll("a").forEach(a => a.onclick = () => q.classList.remove("on"));
+  if(!BOARD.list) boardLoad(true).then(() => { if(q.classList.contains("on")) boardDraw(); });
 }
-function boardView(v){
-  $("#ttl").textContent = $("#utl").textContent = "Message board";
-  v.innerHTML = `<div class="page"><div class="card" style="text-align:center;padding:28px 18px"><div style="font-size:40px">💬</div><h2 style="margin:6px 0">Message board</h2><p class="muted">Coming soon: a place to post and talk with the whole Moose team.</p><a class="btn" href="#/home">← Home</a></div></div>`;
+async function boardView(v){
+  $("#ttl").textContent = $("#utl").textContent = "Messages";
+  v.innerHTML = `<div class="page"><div class="card"><b style="font-size:17px">💬 Messages to you</b><p class="muted" style="margin:4px 0 0">Every message the hub sends you in Slack, kept here too (last 30 days and on). Newest first.</p></div><div id="bdlist"><div class="card muted">Loading…</div></div></div>`;
+  const L = await boardLoad(true); const box = v.querySelector("#bdlist"); if(!box) return;
+  const F = { q:"" };
+  const draw = () => { const qq = F.q.toLowerCase(), rows = L.filter(x => !qq || (String(x.text) + " " + x.source).toLowerCase().includes(qq));
+    box.innerHTML = `<div class="card" style="padding:10px 12px"><input id="bdq" placeholder="Search my messages" value="${esc(F.q)}" style="width:100%"></div>` +
+      (rows.length ? rows.map(x => `<div class="card" style="padding:12px 14px${x.read ? "" : ";border-left:4px solid #5b9a2c"}"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b>${esc(bsrc(x.source))}</b><span class="muted" style="font-size:13px">${esc(bwhen(x.at))}${x.ok === false ? " · didn't reach Slack" : ""}</span></div><div style="margin-top:6px;line-height:1.45;font-size:14.5px">${bmd(x.text)}</div></div>`).join("")
+        : `<div class="card muted">${L.length ? "Nothing matches." : "No messages yet. Messages the hub sends you show up here."}</div>`);
+    const i = box.querySelector("#bdq"); i.oninput = () => { F.q = i.value; const p = i.selectionStart; draw(); const j = box.querySelector("#bdq"); j.focus(); j.setSelectionRange(p, p); }; };
+  draw();
+  if(L.some(x => !x.read)){ try { await sb.rpc("hub_inbox_read", {}); L.forEach(x => x.read = true); document.querySelectorAll(".mbdot").forEach(d => { d.textContent = ""; d.classList.remove("on"); }); } catch(e){} }
 }
 async function favToggle(k){
   const o = (PREFS.desk_order || []).slice(), f = "fav:" + k, i = o.indexOf(f), favs = o.filter(x => /^fav:/.test(x));
@@ -1010,7 +1034,7 @@ function shell(){
   const SN = sideNav(DESKS, PREFS.desk_order || []);
   const teams = (ME.teams||[]).map(t => t.replace(/_/g," ")).join(" · ");
   // 2026-10-28 (Brandon): profile, settings and sign out sit top right (were at the bottom of the sidebar)
-  const meHtml = `<div class="me"><a class="mlink" href="#/settings" title="My settings and picture">${avatarHtml()}<span class="nm">${esc(ME.name)}<small>${esc(teams)}</small></span></a><button class="mgear mfind" title="Search the hub (Ctrl+K)" aria-label="Search the hub">${ICON.search}</button><button class="mgear mhud" title="Start a Slack huddle" aria-label="Start a Slack huddle">${ICON.headset}</button><button class="mgear mbell" title="Notifications" aria-label="Notifications">${ICON.bell}<span class="bdot"></span></button>${ME && ME.admin ? `<a class="mgear mboard" href="#/board" title="Message board" aria-label="Message board">${ICON.chat}</a>` : ""}<a class="mgear" href="#/settings" title="My settings" aria-label="My settings">${ICON.gear}</a><button class="uout">Sign out</button></div>`;
+  const meHtml = `<div class="me"><a class="mlink" href="#/settings" title="My settings and picture">${avatarHtml()}<span class="nm">${esc(ME.name)}<small>${esc(teams)}</small></span></a><button class="mgear mfind" title="Search the hub (Ctrl+K)" aria-label="Search the hub">${ICON.search}</button><button class="mgear mhud" title="Start a Slack huddle" aria-label="Start a Slack huddle">${ICON.headset}</button><button class="mgear mbell" title="Notifications" aria-label="Notifications">${ICON.bell}<span class="bdot"></span></button><a class="mgear mboard" href="#/board" title="Messages" aria-label="Messages" style="position:relative">${ICON.chat}<span class="bdot mbdot"></span></a><a class="mgear" href="#/settings" title="My settings" aria-label="My settings">${ICON.gear}</a><button class="uout">Sign out</button></div>`;
   app.innerHTML = `<div class="topbar"><button id="menu" aria-label="Desks">${ICON.menu}</button><b id="ttl">Moose Hub</b>${meHtml}</div>
   <div class="scrim" id="scrim"></div>
   <div class="shell">
