@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261202inbox">
+<meta name="mm-build" content="20261202clock">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -853,7 +853,7 @@ async function bellLoad(force){
     fr: DESKS.some(x => x.key === "res_report" || x.key === "tools_report") ? q(sb.from("res_folio_reports").select("id", { count:"exact", head:true }).eq("status", "new").neq("reporter_name", ME.name || "")) : null,
     cu: /^(janae|pyper)/i.test(ME.name || "") ? q(sb.rpc("calls_upload_due")) : null,
     rh: DESKS.some(x => x.key === "rates_set") ? q(sb.from("rates_set_homes").select("code, auto_summary").eq("on_test", true)) : null,
-    hn: q(sb.rpc("home_notes_recent", { p_days:7 })) };
+    hn: q(sb.rpc("home_notes_recent", { p_days:7 })), cn: q(sb.rpc("clock_nudge_me")) };
   const _arr = v => Array.isArray(v) ? v : [];
   const [tips, chk, off, ppl, fb, sqr] = await Promise.all([
     q(sb.from("penny_tips").select("id, title, rule", { count:"exact" }).eq("active", true).eq("status", "new").order("due", { ascending:true, nullsFirst:false }).limit(3)),
@@ -863,6 +863,10 @@ async function bellLoad(force){
     q(sb.rpc("hub_feedback_board")),
     has("cal_off") ? q(sb.rpc("sched_req_list")) : {}]);   // hub_sched_adjust.sql (2026-11-06)
   if(!NOTIFY){ const n = (_P.nt && await _P.nt) || await q(sb.rpc("hub_notify_mine")); NOTIFY = n.data || { items:[] }; }
+  try { const cn = ((await _P.cn) || {}).data; CLK.st = cn; CLK.stAt = Date.now();   /* clock-in reminders (Brandon 2026-12-02) */
+    if(cn && cn.team && !cn.in){
+      if(cn.shift_start && cn.late_min >= 10) it.unshift({ ic:"🕒", t:"You're not clocked in", s:`Your shift started at ${clk12(cn.shift_start)}. Tap to clock in on Home.`, href:"#/home" });
+      else if(CLK.used) it.unshift({ ic:"🕒", t:"You're not clocked in", s:"You've been using the hub. If you're working, clock in on Home.", href:"#/home" }); } } catch(e){}
   if(tips.count) it.push({ ic:"💡", t:`Penny has ${tips.count} tip${tips.count === 1 ? "" : "s"} for you`, s:(tips.data || []).map(x => x.title).slice(0, 2).join(" · "), href:"#/home", k:"bell_tips" });
   const open = (chk.data || []).filter(c => !c.run || !["ok","done"].includes(c.run.status));
   if(open.length) it.push({ ic:"☑️", t:`${open.length} check${open.length === 1 ? "" : "s"} to do${open.some(c => c.overdue) ? " (overdue)" : " today"}`, s:open.map(c => c.title).slice(0, 2).join(" · "), href:"#/home", k:"bell_checks" });
@@ -3179,6 +3183,36 @@ async function patrickView(v){
     if(stale && hidAt && Date.now() - hidAt > 20 * 60 * 1000 && !busy()) return location.reload(); check(); });
   setTimeout(check, 20000); setInterval(check, 5 * 60 * 1000);
 })();
+/* Clock-in reminders (Brandon 2026-12-02): "a bell notification for when someone isnt clocked in themselve also when someone uses
+   the hub more than 5 minutes in a row and not clocked in should get a pop up reminder to clock in". Only people on the hub time
+   clock who aren't on the skip list (clock_nudge_me, hub_clock_nudge.sql). 5 minutes of taps/typing/scrolling with no 2-minute
+   break -> one pop-up; "Not working right now" = no pop-up for 2 hours on this device. The bell item shows during a shift that
+   started 10+ minutes ago, or after the pop-up was answered "not now". */
+const CLK = { st:null, stAt:0, first:0, last:0, used:false, asking:false };
+function clk12(h){ const [a, b] = String(h || "").split(":").map(Number); if(isNaN(a)) return h; return (a % 12 || 12) + (b ? ":" + String(b).padStart(2, "0") : "") + (a < 12 ? " AM" : " PM"); }
+function clkSnoozed(){ try { return Date.now() < +(localStorage.getItem("mm_clock_nag_until") || 0); } catch(e){ return false; } }
+async function clkPunchIn(){
+  const go = (lat, lng, acc) => sb.rpc("clock_punch", { p_kind:"in", p_lat:lat, p_lng:lng, p_acc:acc }).then(r => {
+    if(r.error) return mmAlert(/failed to fetch|networkerror|load failed/i.test(r.error.message || "") ? "No signal right now. Try again when you have service." : (window.niceErr ? niceErr(r.error) : r.error.message));
+    CLK.st = Object.assign({}, CLK.st || {}, { in:true }); CLK.used = false; gpsAfterPunch("in"); savedTip("Clocked in ✓");
+    if(/^#\/home/.test(location.hash) || !location.hash){ const h = document.getElementById("hclk"); if(h) homeClock(h); } bellLoad(true); }, () => mmAlert("No signal right now. Try again when you have service."));
+  if(!navigator.geolocation) return go(null, null, null);
+  navigator.geolocation.getCurrentPosition(p => go(p.coords.latitude, p.coords.longitude, Math.round(p.coords.accuracy)), () => go(null, null, null), { enableHighAccuracy:true, timeout:10000, maximumAge:60000 });
+}
+async function clkCheck(){
+  if(!ME || CLK.asking || clkSnoozed() || document.hidden) return;
+  if(!CLK.first || CLK.last - CLK.first < 5 * 60 * 1000 || Date.now() - CLK.last > 60 * 1000) return;
+  if(!CLK.st || Date.now() - CLK.stAt > 2 * 60 * 1000){ try { const r = await sb.rpc("clock_nudge_me"); CLK.st = r.data; CLK.stAt = Date.now(); } catch(e){ return; } }
+  const st = CLK.st; if(!st || !st.team || st.in) return;
+  CLK.asking = true; CLK.used = true;
+  const yes = await mmConfirm(`You've been using the hub for a few minutes but you're not clocked in.${st.shift_start ? ` Your shift started at ${clk12(st.shift_start)}.` : ""} If you're working, clock in now.`,
+    { title:"🕒 Clock in?", yes:"Clock in now", no:"Not working right now" });
+  CLK.asking = false;
+  if(yes) clkPunchIn(); else { try { localStorage.setItem("mm_clock_nag_until", String(Date.now() + 2 * 60 * 60 * 1000)); } catch(e){} bellLoad(true); }
+}
+["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => document.addEventListener(ev, () => { const n = Date.now();
+  if(!CLK.last || n - CLK.last > 2 * 60 * 1000) CLK.first = n; CLK.last = n; }, { passive:true, capture:true }));
+setInterval(clkCheck, 30 * 1000);
 window.addEventListener("hashchange", route);
 document.addEventListener("keydown", e => { if(e.key === "Escape"){ const m = document.querySelector(".modal.on"); if(m) m.classList.remove("on"); } });
 sb.auth.onAuthStateChange(ev => { if(ev === "SIGNED_OUT") { if(window.MMOFF) MMOFF.wipe(); LASTPW = null; ME = null; TS.ok = false; TS.weak = false; TS.mc = undefined; loginView(window.MMIDLE ? MMIDLE.reason() : ""); } });
