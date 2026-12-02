@@ -1028,6 +1028,8 @@ async function installHome(pid){
   const keyHow = (keys, what) => `<ol class="how">${keys.map(([k,m])=>`<li><span class="key">${k}</span><span>${m}</span></li>`).join("")}</ol>${what?`<div class="muted">${what}</div>`:""}`;
   // 2026-11-13 (Brandon): techs pair in the Home Assistant app. The Moose Hub picks the device up, names it, and keeps the codes.
   const HA_ZW = "/config/integrations/integration/zwave_js";
+  const LAN = hub && hub.status && hub.status.lan_ip ? String(hub.status.lan_ip) : "";
+  const haAddr = LAN ? "http://" + LAN + ":8123" : "";
   const haCard = (devKeys) => `<div class="card" style="border-color:var(--moose);margin:6px 0">
       <b style="font-size:16px">📱 Pair it in the Home Assistant app</b>
       <div class="row" style="gap:8px;margin:8px 0;flex-wrap:wrap"><a class="btn go grow" href="homeassistant://navigate${HA_ZW}">Open the Home Assistant app</a>
@@ -1037,7 +1039,11 @@ async function installHome(pid){
         ["🏷️","It asks for a name and a room. Type anything (\"front\", \"garage\", \"upstairs\") or skip it. The Moose Hub names it for you, and the front desk can change it later."],
         ["✓","Wait about a minute - it shows up here and this step ticks itself."]])}
       <div class="muted" style="font-size:12.5px">Never set or change door codes in Home Assistant, and never delete a device there. Codes only come from the Moose Hub. Stuck? Call Chris or Brandon.</div>
-      <div class="muted" style="font-size:12.5px">App won't open? <a href="http://homeassistant.local${HA_ZW}" target="_blank">Open Home Assistant in the browser</a> (on this home's Wi-Fi).</div></div>`;
+      ${haAddr ? `<div style="background:#fff7e6;border:1px solid #f0d9a8;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:13px">
+        <b>App says "Unable to fetch auth providers" or can't find the hub?</b> Make sure the phone is on this home's Wi-Fi (not "xfinitywifi" or a guest network). Then in the app choose <b>Enter address manually</b> and type:
+        <div class="row" style="gap:8px;margin-top:6px;align-items:center;flex-wrap:wrap"><code style="font-size:15px;font-weight:700">${esc(haAddr)}</code><button class="btn small" data-copytxt="${esc(haAddr)}">📋 Copy</button></div>
+        <div class="muted" style="font-size:12px;margin-top:4px">This is the hub's address on the home Wi-Fi, sent by the hub itself.</div></div>` : ""}
+      <div class="muted" style="font-size:12.5px">App won't open? <a href="${haAddr || "http://homeassistant.local"}${HA_ZW}" target="_blank">Open Home Assistant in the browser</a> (on this home's Wi-Fi).</div></div>`;
   const backupPair = (inner) => `<details style="margin-top:6px"><summary class="muted">Backup: pair from the Moose Hub instead</summary>${inner}</details>`;
   const homeMaster = h.master_code;
   const isNewHome = /never on Brivo/.test(((h.install||{}).brivo||{}).by||"") || (!brivoM.length && !h.track_unit_id);   // never on Brivo: the app owns the master code
@@ -2281,5 +2287,7 @@ new MutationObserver(()=>addPwEyes()).observe(document.documentElement,{childLis
 document.addEventListener("DOMContentLoaded",()=>addPwEyes());
 addPwEyes();
 </script>
+<script>document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-copytxt]");if(!b)return;var v=b.getAttribute("data-copytxt");
+  (navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(function(){b.textContent="✓ Copied";},function(){window.prompt("Copy this:",v);});});</script>
 </body>
 </html>
