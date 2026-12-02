@@ -1477,8 +1477,8 @@ function homeRO(html,code){ if(!document.getElementById('homerocss')){ var st=do
   /* read-only: "Private BBQ  Yes · Propane (tank)" and "Private hot tub  Yes · seats 6" (Brandon 2026-12-02) */
   var mergeRO=function(h,a,b,pre){ var re=new RegExp('<label class="f"><span>'+b+'</span><div class="hv[^"]*">([^<]*)</div></label>'), m=re.exec(h), v=m?m[1]:"";
     h=h.replace(re,""); if(!v||v==="—"||/^not set yet$/i.test(v)) return h;
-    return h.replace(new RegExp('(<span>'+a+'</span><div class="hv">)(Yes)(</div>)'),function(_,x,y,z){ return x+y+' · '+pre+v+z; }); };
-  html=mergeRO(mergeRO(html,"Private BBQ","BBQ type",""),"Private hot tub","Hot tub seats","seats ");
+    return h.replace(new RegExp('(<span>'+a+'</span><div class="hv">)(Yes|Private|Shared \(community\)|Both)(</div>)'),function(_,x,y,z){ return x+y+' · '+pre+v+z; }); };
+  html=mergeRO(mergeRO(html,"Private BBQ","BBQ type",""),"Hot tub","Hot tub seats","seats ");
   return '<div class="homero">'+html+'</div>'; }
 /* street address from the Track home list + a map link (Brandon 2026-11-05) */
 var SUMEL=null; document.addEventListener("click",function(e){ var sm=e.target.closest&&e.target.closest("summary"); SUMEL=sm&&!sm.querySelector("[data-recacc],[data-applacc],[data-histacc]")?sm.parentNode:null; },true);
@@ -1541,7 +1541,7 @@ function homeDetail(code){
       return '<option value=""'+(e&&PLANS[e]?'':' selected')+'>From Track'+(t.raw?' ('+esc(t.raw)+')':'')+' — $'+PLANS[tk].rate+'/h</option>'+
       Object.keys(PLANS).map(function(k){ return '<option value="'+k+'"'+(e===k?' selected':'')+'>'+esc(PLANS[k].name)+' — $'+PLANS[k].rate+'/h</option>'; }).join(""); })()+'</select></label>'+
     '<label class="f"><span>Heat tape</span><select id="h_ht"><option value="yes"'+(hi.heatTape===true?' selected':'')+'>Yes</option><option value="no"'+(hi.heatTape===false?' selected':'')+'>No</option>'+(hi.heatTape==null?'<option value="" selected>Not sure</option>':'')+'</select>'+
-      (/^(2H-|L-)?BHL\b/.test(code)?'<span class="hint">Bear Hollow Lodges — HOA handles it</span>':src("heatTape"))+'</label>'+(function(){ var bq=hasBBQ(code); var ht2=hasHotTub(code); return '<label class="f"><span>Private hot tub</span><select id="h_hk"><option value="yes"'+(ht2.v===true?' selected':'')+'>Yes</option><option value="no"'+(ht2.v===false?' selected':'')+'>No</option>'+(ht2.v==null?'<option value="" selected>Not sure</option>':'')+'</select><span class="hint">'+esc(ht2.why)+'</span></label><label class="f"><span>Hot tub seats</span><input id="h_hks" type="number" min="1" max="20" inputmode="numeric" value="'+esc((S.propedits[sid(code)]||{}).hotTubSeats||"")+'" placeholder="How many people fit"><span class="hint">'+esc((S.propedits[sid(code)]||{}).hotTubSeats?"set on this page":"Not on file yet")+'</span></label><label class="f"><span>Private BBQ</span><select id="h_bq"><option value="yes"'+(bq.v===true?' selected':'')+'>Yes</option><option value="no"'+(bq.v===false?' selected':'')+'>No</option>'+(bq.v==null?'<option value="" selected>Not sure</option>':'')+'</select><span class="hint">'+esc(bq.why)+'</span></label>'+bbqTypeField(code); })()+'</div>'+(S.ui.homeEd===code?fireFields(code):'')+
+      (/^(2H-|L-)?BHL\b/.test(code)?'<span class="hint">Bear Hollow Lodges — HOA handles it</span>':src("heatTape"))+'</label>'+(function(){ var bq=hasBBQ(code); var ht2=hasHotTub(code); return hotTubField(code,ht2)+'<label class="f"><span>Hot tub seats</span><input id="h_hks" type="number" min="1" max="20" inputmode="numeric" value="'+esc((S.propedits[sid(code)]||{}).hotTubSeats||"")+'" placeholder="How many people fit"><span class="hint">'+esc((S.propedits[sid(code)]||{}).hotTubSeats?"set on this page":"Not on file yet")+'</span></label><label class="f"><span>Private BBQ</span><select id="h_bq"><option value="yes"'+(bq.v===true?' selected':'')+'>Yes</option><option value="no"'+(bq.v===false?' selected':'')+'>No</option>'+(bq.v==null?'<option value="" selected>Not sure</option>':'')+'</select><span class="hint">'+esc(bq.why)+'</span></label>'+bbqTypeField(code); })()+'</div>'+(S.ui.homeEd===code?fireFields(code):'')+
     '<div class="links" style="margin-top:8px"><button class="btn sm pri" data-act="savehome" data-code="'+esc(code)+'">Save</button><button class="btn sm ghost" data-act="cancelhome">Cancel</button>'+
     (pe.by?'<span class="note" style="align-self:center">Last changed by '+esc(nameFor(pe.by))+' '+esc(ago(ymd(pe.at)))+'</span>':'')+'</div></div>';
   h+=S.ui.homeEd===code?hb:homeRO(hb,code);
@@ -1599,7 +1599,7 @@ function homeDetail(code){
   h+=histBlock(code);
   return h+'</div>';
 }
-var HIST_LBL={yearBuilt:"Year built",sqft:"Sq ft",beds:"Bedrooms",plan:"Maintenance plan",heatTapeYN:"Heat tape",bbqYN:"BBQ",bbqType:"BBQ type",hotTubYN:"Hot tub",hotTubSeats:"Hot tub seats",keybox:"Key box location",fuse:"Fuse box",water:"Water shut-off",fire:"Fire suppression",fireLast:"Last fire inspection",fireExp:"Fire tag expires",licNo:"License #",licExp:"License expires",ownerCloset:"Owner closet"};
+var HIST_LBL={yearBuilt:"Year built",sqft:"Sq ft",beds:"Bedrooms",plan:"Maintenance plan",heatTapeYN:"Heat tape",bbqYN:"BBQ",bbqType:"BBQ type",hotTubYN:"Private hot tub",hotTubKind:"Hot tub",hotTubSeats:"Hot tub seats",keybox:"Key box location",fuse:"Fuse box",water:"Water shut-off",fire:"Fire suppression",fireLast:"Last fire inspection",fireExp:"Fire tag expires",licNo:"License #",licExp:"License expires",ownerCloset:"Owner closet"};
 function histLbl(k){ return HIST_LBL[k]||(/^hoa/i.test(k)?"HOA":/^wifi/i.test(k)?"Wi-Fi":/^co_/.test(k)?"Moose Office":String(k).replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,function(c){ return c.toUpperCase(); })); }
 function histBlock(code){ var H=(D._hist=D._hist||{}), on=S.ui.histOpen===code, st=H[code];
   if(on && st===undefined){ H[code]=null; st=null; if(window.MM_SB) window.MM_SB.rpc("home_history",{p_home:code}).then(function(r){ H[code]=r.error?{err:1}:(r.data||[]); schedule(); }); else H[code]={err:1}; }
@@ -4339,6 +4339,19 @@ function careHomes(c){ var feed=S.feeds["bw-care"]||{}, has=(feed.has||{})[c.onl
     if(has.some(function(x){ return canon(x)===h.code; })) return true;
     var rx=c.only==="hottub"?/hot ?tub/i:c.only==="bbq"?/\b(bbq|grill)\b/i:/(portable|wall|window)\s*a\/?c/i;
     return (h.appliances||[]).some(function(a){ return rx.test((a.type||"")+" "+(a.brand||"")+" "+(a.notes||"")); }) || (h.info||[]).some(function(i){ return rx.test((i.label||"")+" "+(i.notes||"")); }); }); }
+/* Hot tub: Private / Shared / Both / None (Brandon 2026-12-02: "show private or public or both"). Saved as propedits hotTubKind
+   (hotTubYN kept in step = private hot tub yes/no for the code that already reads it). Until someone sets it: the old yes/no,
+   then Track's amenities as a guess ("Private Hot Tub" = private; only "Hot Tub" = shared). */
+var HT_KINDS=[["private","Private"],["shared","Shared (community)"],["both","Both"],["none","None"]];
+function hotTubKindOf(code,ht2){ var pe=S.propedits[sid(code)]||{}; if(pe.hotTubKind) return {v:pe.hotTubKind,why:"set on this page"};
+  trackLoad(code); var t=D._trk&&D._trk[code], am=(t&&t.amenities)||[], pv=am.indexOf("Private Hot Tub")>=0, gen=am.indexOf("Hot Tub")>=0;
+  if(ht2&&ht2.v===true) return {v:"private",why:ht2.why+(gen&&!pv?"":"")};
+  if(pv) return {v:"private",why:"Track lists a private hot tub (check if there's a shared one too)"};
+  if(gen) return {v:"shared",why:"Track lists a hot tub but not a private one (check it)"};
+  if(ht2&&ht2.v===false) return {v:"none",why:ht2.why};
+  return {v:"",why:"Not on file yet"}; }
+function hotTubField(code,ht2){ var k=hotTubKindOf(code,ht2);
+  return '<label class="f"><span>Hot tub</span><select id="h_hk">'+(k.v?'':'<option value="" selected>Not sure</option>')+HT_KINDS.map(function(o){ return '<option value="'+o[0]+'"'+(k.v===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join("")+'</select><span class="hint">'+esc(k.why)+'</span></label>'; }
 /* BBQ type (Brandon 2026-12-02: "note what type of bbq is at each home and if they have one or not"). Saved on the home
    (propedits bbqType). Until someone sets it, a suggestion only when Track's guest BBQ text is clear (most homes use the same
    "Gas: ... Propane: ..." template, which doesn't say which). */
@@ -5924,7 +5937,7 @@ document.addEventListener("click",function(ev){
     case "mrouteoff": return put("recurring",d.id,{active:false},S.recurring[d.id]).then(function(){ closeModal(); toast("Routine turned off"); });
     case "edithome": S.ui.homeEd=d.code; return render();
     case "cancelhome": S.ui.homeEd=""; return render();
-    case "savehome": var c=d.code, k=sid(c); S.ui.homeEd=""; return put("propedits",k,{yearBuilt:fv("h_yb"),sqft:fv("h_sq"),beds:fv("h_bd"),plan:fv("h_plan"),heatTapeYN:fv("h_ht"),bbqYN:fv("h_bq"),bbqType:fv("h_bqt"),hotTubYN:fv("h_hk"),hotTubSeats:fv("h_hks"),keybox:fv("h_kb"),fuse:fv("h_fb"),water:fv("h_ws"),fire:fv("h_fs"),fireLast:fv("h_fl"),fireExp:(fv("h_fe")&&fv("h_fe")!==addYear(fv("h_fl"))?fv("h_fe"):""),licNo:fv("h_ln"),licExp:fv("h_le")},S.propedits[k]).then(function(){ toast("Saved"); });
+    case "savehome": var c=d.code, k=sid(c); S.ui.homeEd=""; return put("propedits",k,{yearBuilt:fv("h_yb"),sqft:fv("h_sq"),beds:fv("h_bd"),plan:fv("h_plan"),heatTapeYN:fv("h_ht"),bbqYN:fv("h_bq"),bbqType:fv("h_bqt"),hotTubKind:fv("h_hk"),hotTubYN:({private:"yes",both:"yes",shared:"no",none:"no"})[fv("h_hk")]||"",hotTubSeats:fv("h_hks"),keybox:fv("h_kb"),fuse:fv("h_fb"),water:fv("h_ws"),fire:fv("h_fs"),fireLast:fv("h_fl"),fireExp:(fv("h_fe")&&fv("h_fe")!==addYear(fv("h_fl"))?fv("h_fe"):""),licNo:fv("h_ln"),licExp:fv("h_le")},S.propedits[k]).then(function(){ toast("Saved"); });
     case "addappl": return mAppl(d.code,"");
   }
   if(d.rconfirm) return put("recurring",d.rconfirm,{draft:false},S.recurring[d.rconfirm]).then(function(){ toast("Confirmed"); });
