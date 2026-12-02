@@ -298,7 +298,7 @@ body.hpopen{overflow:hidden}
 .bwfil.topf{display:contents}.toolbar .bfsearch{flex:1 1 100%;max-width:none}.toolbar .bfsearch input{width:100%}.rcwrap{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);margin-top:10px}
 .rcacc{border:1px solid var(--line);border-radius:8px;margin-top:6px;background:var(--surface-2)}.rcacc>summary{cursor:pointer;padding:9px 12px;list-style:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rcacc>summary::before{content:"▸";color:var(--muted)}.rcacc[open]>summary::before{content:"▾"}.rcacc>*:not(summary){margin:0 10px 10px}
 .tlogo{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-weight:700;font-size:12.5px;text-decoration:none;color:inherit}.tlogo i{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#fff;font-style:normal;font-size:11px;font-weight:800}
-.tlogo.bw i{background:#1aa3a1}.tlogo.trk i{background:#6b4fbb}.tlogo.trk i svg{width:13px;height:13px;fill:#fff}.tlogo.fd i{background:#25c16f}
+.tlogo.bw i{background:#1aa3a1}.tlogo.bw img{width:20px;height:20px;object-fit:contain}.tlogo.trk i{background:#6b4fbb}.tlogo.trk i svg{width:13px;height:13px;fill:#fff}.tlogo.fd i{background:#25c16f}
 .ocard.ohz{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 14px}.ocard.ohz .ob{flex:1 1 150px;min-width:0}.ocard.ohz .ob+.ob{border-left:1px solid var(--line);padding-left:16px}
 .ocard{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);margin-top:12px}.ocard .orow{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}.bwfil.topf .bfn{display:none}
 .tall{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;cursor:pointer;min-height:44px}.tall .cb{flex:none;width:22px!important;height:22px!important;min-width:0!important;min-height:0!important;max-height:22px;padding:0!important;margin:0;align-self:center;border-radius:6px;border-width:2px}.tall .cb:checked::after{left:6px;top:2px;width:5px;height:11px}
@@ -788,6 +788,10 @@ function jobRow(j,cur){
 function photosFor(j){ if(!j||!D.photos) return []; if(j.src==="breezeway") return D.photos[j.id.slice(3)]||[]; if(j.bw&&j.bw.t) return D.photos[j.bw.t.id.slice(3)]||[]; return []; }
 function thumbs(j,n,link,h){ var ps=photosFor(j).slice(0,n||4); if(!ps.length) return "";
   return '<span class="thumbs">'+ps.map(function(p,i){ return '<img src="'+p.t+'" alt="Photo" loading="lazy" style="height:'+(h||44)+'px'+(link?';cursor:zoom-in':'')+'"'+(link?' data-pzoom="'+esc(j.id+"|"+i)+'"':'')+'>'; }).join("")+'</span>'; }
+/* 2026-12-02 (Brandon: "we want to see the before and after photos"): every photo on the task, labeled */
+function photoStrip(j){ var ps=photosFor(j); if(!ps.length) return '<div class="note" style="margin-top:6px">No photos from Breezeway yet — they come in with the next Breezeway run.</div>';
+  return '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">'+ps.slice(0,12).map(function(p,i){ return '<figure style="margin:0;text-align:center"><img src="'+esc(p.t)+'" alt="'+esc(p.a||"Photo")+'" loading="lazy" style="height:92px;width:92px;object-fit:cover;border-radius:8px;cursor:zoom-in;display:block" data-pzoom="'+esc(j.id+"|"+i)+'">'+
+    (p.a&&p.a!=="Photo"?'<figcaption class="note" style="font-weight:700;color:'+(p.a==="Before"?'#b45309':p.a==="After"?'var(--accent)':'inherit')+'">'+esc(p.a)+'</figcaption>':'')+'</figure>'; }).join("")+'</div>'; }
 /* photo viewer: opens in place, arrows step through the task's photos */
 function mPhoto(jid,i){ var j=D.byId[jid], ps=photosFor(j); if(!ps.length) return; i=(i+ps.length)%ps.length; var p=ps[i];
   openModal((j.prop?j.prop+" · ":"")+(j.title||"Photo").slice(0,60),'<div style="text-align:center;background:#111;border-radius:8px;padding:6px"><img src="'+p.t+'" alt="Photo" style="width:min(640px,86vw);max-height:68vh;object-fit:contain;image-rendering:auto"></div>'+
@@ -3116,6 +3120,11 @@ var OC_GUESS=[[/bulb|\bled\b/i,27],[/extinguish/i,28],[/smoke|carbon|\bco\b|dete
   [/keurig/i,37],[/coffee/i,36],[/mattress.*twin/i,39],[/mattress/i,38],[/fire ?stick/i,40],[/shovel/i,41],[/melt|ice salt/i,42],[/propane/i,22],[/\btv\b|television/i,73]];
 function ocHas(id){ return OC.items.some(function(x){ return x.id===id; }); }
 function ocGuess(w){ for(var i=0;i<OC_GUESS.length;i++) if(OC_GUESS[i][0].test(w||"")&&ocHas(OC_GUESS[i][1])) return OC_GUESS[i][1]; return 8; }
+/* 2026-12-02 (Brandon: "dont need to click save after every edit"): billing boxes save themselves; Costs & totals redraws */
+function tbAuto(tid){ clearTimeout((window.__tbA||(window.__tbA={}))[tid]); window.__tbA[tid]=setTimeout(function(){ var b=document.querySelector('[data-tbsave="'+tid+'"]'); if(b) b.click(); },250); }
+document.addEventListener("change",function(ev){ var t=ev.target; if(!t) return; var m=t.id&&/^tb_([ohr]|to)_(.+)$/.exec(t.id); if(m) return tbAuto(m[2]);
+  if(t.classList&&(t.classList.contains("tbc-p")||t.classList.contains("tbc-i")||t.classList.contains("tbc-d"))){ var row=t.closest(".tbc"), box=t.closest("[id^=tbc_]"); if(!row||!box) return;
+    if(row.querySelector(".tbc-i").value.trim()&&row.querySelector(".tbc-p").value.trim()) tbAuto(box.id.slice(4)); } },true);
 /* 2026-12-02 (Brandon): Track item #119 "Delivery Fee" = its own line on the owner statement */
 function ocDlv(){ var it=OC.items.filter(function(x){ return /deliver/i.test(x.name); })[0]; return it?it.id:null; }
 function ocParts(){ var it=OC.items.filter(function(x){ return /part/i.test(x.name)&&/material/i.test(x.name); })[0]; return it?it.id:null; }
@@ -3223,16 +3232,18 @@ function savedPick(it){ var x=savedCosts().filter(function(c){ return (c.what||"
   var tr=x.tax?rcTaxRate():0, pr=x.price==null||x.price===""?null:+x.price;
   return {price:pr==null?null:+(pr*(1+(tr||0))).toFixed(2), desc:pr!=null&&x.tax?(tr?'$'+pr.toFixed(2)+' + '+(tr*100).toFixed(1)+'% tax':'$'+pr.toFixed(2)+' before tax'):''}; }
 function tbCostRow(l,locked){ var dis=locked?' disabled':'';
-  return '<div class="tbc" style="display:grid;grid-template-columns:minmax(120px,1fr) minmax(140px,1.3fr) 170px 70px;gap:6px;margin-bottom:6px">'+
-    '<input class="tbc-i" list="savedCostList" placeholder="Item — type or pick a saved cost" value="'+esc(l.what||"")+'"'+dis+'>'+
-    '<input class="tbc-d" placeholder="Description (if needed)" value="'+esc(l.desc||"")+'"'+dis+'>'+
-    '<span style="display:flex;gap:4px;align-items:center"><input class="tbc-p" type="number" min="0" step="0.01" placeholder="Price $" value="'+(l.amount!=null&&l.amount!==""?esc(l.amount):"")+'"'+dis+'>'+(locked?'':'<label class="note" style="white-space:nowrap;display:flex;gap:3px;align-items:center" title="Adds our usual sales tax to this price when you save"><input type="checkbox" class="tbc-t">+ tax</label>')+'</span>'+
-    (locked?'<span></span>':'<span style="display:flex;gap:2px"><button class="btn sm ghost" data-tbcsave="1" title="Save this item and price to saved costs" aria-label="Save to saved costs">💾</button><button class="btn sm ghost" data-tbcdel="1" title="Remove this cost" aria-label="Remove this cost">✕</button></span>')+'</div>'; }
+  return '<div class="tbc" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface)">'+
+    '<label class="note" style="display:block;margin:0">Item<input class="tbc-i" list="savedCostList" placeholder="Type a new item, or pick a saved one" value="'+esc(l.what||"")+'"'+dis+' style="width:100%;margin-top:3px"></label>'+
+    '<label class="note" style="display:block;margin:0">Description <span class="muted">(optional)</span><input class="tbc-d" placeholder="What it was for" value="'+esc(l.desc||"")+'"'+dis+' style="width:100%;margin-top:3px"></label>'+
+    '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="note" style="display:block;margin:0;flex:0 1 140px">Price $<input class="tbc-p" type="number" min="0" step="0.01" placeholder="0.00" value="'+(l.amount!=null&&l.amount!==""?esc(l.amount):"")+'"'+dis+' style="width:100%;margin-top:3px"></label>'+
+    (locked?'':'<label class="note" style="white-space:nowrap;display:flex;gap:4px;align-items:center;margin:0 0 10px" title="Adds our usual sales tax to this price"><input type="checkbox" class="tbc-t">+ tax</label>'+
+      '<span style="display:flex;gap:2px;margin:0 0 4px auto"><button class="btn sm ghost" data-tbcsave="1" title="Save this item and price to saved costs" aria-label="Save to saved costs">💾</button><button class="btn sm ghost" data-tbcdel="1" title="Remove this cost" aria-label="Remove this cost">✕</button></span>')+'</div></div>'; }
 function tbCostRows(tid,lines,locked){
   if(locked) return '<div class="note">Can\'t change costs once it\'s sent to Track.</div>';
   return '<datalist id="savedCostList">'+savedCosts().map(function(c){ return '<option value="'+esc(c.what)+'">'+(c.price!=null&&c.price!==""?'$'+(+c.price).toFixed(2)+(c.tax?' + tax':''):'')+'</option>'; }).join("")+'</datalist>'+
     '<div id="tbc_'+tid+'">'+tbCostRow({},false)+'</div>'+
-    (locked?(lines.length?'':'<div class="note">None</div>'):'<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" style="align-self:flex-start;width:auto" data-tbcadd="'+esc(tid)+'">+ Add a cost</button><button class="btn sm" style="align-self:flex-start;width:auto" data-tbcdlv="'+esc(tid)+'" title="Adds our $25 delivery fee. Press Save or Ready for Track to keep it.">🚚 + $25 delivery fee</button></span>'); }
+    (locked?(lines.length?'':'<div class="note">None</div>'):'<span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="btn sm" style="align-self:flex-start;width:auto" data-tbcadd="'+esc(tid)+'">+ New cost</button>'+
+      (savedCosts().length?'<select data-tbcpick="'+esc(tid)+'" style="width:auto;max-width:240px"><option value="">＋ Pick a saved item…</option>'+savedCosts().map(function(c,i){ return '<option value="'+i+'">'+esc(c.what)+(c.price!=null&&c.price!==""?' — $'+(+c.price).toFixed(2)+(c.tax?' + tax':''):'')+'</option>'; }).join("")+'</select>':'')+'<button class="btn sm" style="align-self:flex-start;width:auto" data-tbcdlv="'+esc(tid)+'" title="Adds our $25 delivery fee. Press Save or Ready for Track to keep it.">🚚 + $25 delivery fee</button></span>'); }
 function tbCostRead(tid){ var box=$("tbc_"+tid), out=[], bad=false; if(!box) return [];
   [].slice.call(box.querySelectorAll(".tbc")).forEach(function(r){ var w=r.querySelector(".tbc-i").value.trim(), ds=r.querySelector(".tbc-d").value.trim(), p=r.querySelector(".tbc-p").value.trim();
     if(!w&&!ds&&!p) return; var a=+p.replace(/[$,]/g,""); if(!w||p===""||isNaN(a)){ bad=true; return; }
@@ -3244,6 +3255,11 @@ document.addEventListener("click",function(ev){ var x=ev.target.closest&&ev.targ
   var v=x.dataset.tbcx.split("|"), tid=v[0], i=+v[1], ln=tbCostBase(tid), gone=ln.splice(i,1)[0]; if(!gone) return;
   var j=D.byId["bw-"+tid], cur=S.taskbill[tid], base=cur?{}:Object.assign({},taskBillDefaults(j,(((S.feeds["bw-fees"]||{}).tasks)||{})[tid]),{prop:j?j.prop:"",month:j?(j.finished||"").slice(0,7):""});
   put("taskbill",tid,Object.assign(base,{lines:ln}),cur).then(function(){ render(); toast("Removed "+(gone.what||"the cost")); }); });
+/* 2026-12-02 (Brandon: "add a new cost or select from a prepriced item"): pick list adds the item, priced, and saves */
+document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.dataset||t.dataset.tbcpick==null||t.value==="") return; var tid=t.dataset.tbcpick, c=savedCosts()[+t.value]; t.value=""; if(!c) return;
+  var box=$("tbc_"+tid); if(!box) return; var x=savedPick(c.what)||{}; var empty=[].slice.call(box.querySelectorAll(".tbc")).filter(function(r){ return !r.querySelector(".tbc-i").value.trim()&&!r.querySelector(".tbc-p").value.trim(); })[0];
+  var html=tbCostRow({what:c.what,desc:x.desc||"",amount:x.price!=null?(+x.price).toFixed(2):(c.price!=null?(+c.price).toFixed(2):"")},false);
+  if(empty) empty.outerHTML=html; else box.insertAdjacentHTML("beforeend",html); tbAuto(tid); },true);
 document.addEventListener("input",function(ev){ var t=ev.target; if(!t.classList||!t.classList.contains("tbc-i")) return; var x=savedPick(t.value); if(!x) return; var row=t.closest(".tbc"), pr=row.querySelector(".tbc-p"), ds=row.querySelector(".tbc-d");
   if(x.price!=null && pr && !pr.value) pr.value=x.price.toFixed(2); if(x.desc && ds && !ds.value) ds.value=x.desc; });
 document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.target.closest("[data-tcadd],[data-tcdel]"); if(!b) return; ev.preventDefault();
@@ -3255,7 +3271,7 @@ document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.targ
   items.sort(function(a,c){ return a.what.localeCompare(c.what); });
   put("paycost","savedcosts",{items:items},cur).then(function(){ toast("Saved to saved costs: "+w); }); });
 document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.target.closest("[data-tbcadd],[data-tbcdel],[data-tbcdlv]"); if(!b) return; ev.preventDefault();
-  if(b.dataset.tbcdlv){ var bx=$("tbc_"+b.dataset.tbcdlv); if(!bx) return; bx.insertAdjacentHTML("beforeend",tbCostRow({what:"Delivery fee",amount:25},false)); toast("$25 delivery fee added — press Save or Ready for Track"); return; }
+  if(b.dataset.tbcdlv){ var bx=$("tbc_"+b.dataset.tbcdlv); if(!bx) return; bx.insertAdjacentHTML("beforeend",tbCostRow({what:"Delivery fee",amount:25},false)); tbAuto(b.dataset.tbcdlv); return; }
   if(b.dataset.tbcadd){ var box=$("tbc_"+b.dataset.tbcadd); if(!box) return; box.insertAdjacentHTML("beforeend",tbCostRow({},false)); var r=box.lastElementChild; if(r) r.querySelector(".tbc-i").focus(); return; }
   var row=b.closest(".tbc"); if(row) row.remove(); });
 function taskBillRow(j,f,tb){ var tid=j.id.slice(3), d=tb||taskBillDefaults(j,f), pl=PLANS[planOf(j.prop)]||PLANS.prime;
@@ -3273,7 +3289,7 @@ function taskBillRow(j,f,tb){ var tid=j.id.slice(3), d=tb||taskBillDefaults(j,f)
     '<div style="display:flex;gap:8px;padding:7px 0 2px;align-items:baseline"><b style="flex:1">'+(d.billTo==="owner"?'Total to bill the owner':d.billTo==="tenant"?'Total to bill the tenant':d.billTo==="moose"?'Total (Moose pays — not billed)':'Nothing to bill')+'</b><b class="mono" style="font-size:16px">'+money2(d.billTo==="owner"||d.billTo==="tenant"?labor+feeT+partT:0)+'</b></div>'+
     '<div class="note">Labor '+money2(labor)+' + supplies &amp; parts '+money2(partT+feeT)+'</div></div>');
   return '<tr class="xrow"><td colspan="7" style="background:var(--surface-2)">'+ownerCard(j)+'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">'+
-    '<div>'+taskLinks(j)+'<div class="lbl">What was done</div>'+reportBlock(j)+thumbs(j,4,true,60)+'<div style="height:8px"></div>'+
+    '<div>'+taskLinks(j)+'<div class="lbl">What was done</div>'+reportBlock(j)+photoStrip(j)+'<div style="height:8px"></div>'+
       '<div class="note"><b>'+esc((j.crew||[]).join(", ")||j.doneByName||"")+'</b> · '+(+j.minutes>720?'timer left running':(j.minutes||0)+' min on the Breezeway timer')+(d.onsite!=null&&d.onsite!==""?' · <b>'+(+d.onsite)+' h on site (changed)</b>':'')+'</div>'+
       ((f&&f.fees&&f.fees.length)?'<div class="lbl" style="margin-top:10px">Costs found in notes & comments</div>'+f.fees.map(function(x){ return '<div class="note">'+money2(x.amount)+' — '+esc(x.what)+' ('+esc(x.src)+')</div>'; }).join(""):'')+'<div class="lbl" style="margin-top:14px">Billing</div>'+'<div class="fields" style="margin-top:10px">'+
       '<label class="f"><span>Time on site (h)</span><input id="tb_o_'+tid+'" type="number" min="0" step="0.25" placeholder="'+(+j.minutes&&+j.minutes<=720?(j.minutes/60).toFixed(2):'')+'" value="'+esc(d.onsite!=null?d.onsite:"")+'"'+(locked?' disabled':'')+'><span class="hint">Blank = the Breezeway timer'+(+j.minutes&&+j.minutes<=720?' ('+j.minutes+' min)':'')+'. Counts toward crew hours on tasks.</span></label>'+
@@ -3413,6 +3429,7 @@ function maybeReceipts(j,only){ var t=j.finished||j.due||"", crew=(j.crew||[]).m
   Object.keys(S.expenses).forEach(function(k){ var e=S.expenses[k]; if(!e||e.deleted||!e.date) return; var dd=daysBetween(t,e.date);
     if(only){ if(k!==only) return; out.push({k:k,e:e,why:"on this job",sug:[],mine:(e.allocs||[]).some(function(a){ return a.jobId===j.id; }),hit:true}); return; }
     if((e.notFor||[]).indexOf(j.id)>-1) return;
+    if(crew.length && e.who && !(e.allocs||[]).some(function(a){ return a.jobId===j.id; })){ var w1=String(e.who).toLowerCase().split(/\s+/)[0]; if(!crew.some(function(c){ return c.split(/\s+/)[0]===w1; })) return; }
     var mine=(e.allocs||[]).some(function(a){ return a.jobId===j.id; }), sug=(e.suggest||[]).filter(function(s){ return (s.jobId||s)===j.id; });
     if(!mine && (dd<-4||dd>3)) return;
     if(!mine){ var it0=rcItems(Object.assign({__id:k},e)); if(it0.length && it0.every(function(x,ii){ return rcUsed(e,ii,j.id)>=x.qty; })) return; }
@@ -3429,9 +3446,13 @@ function maybeReceipts(j,only){ var t=j.finished||j.due||"", crew=(j.crew||[]).m
       '<div style="flex:1;min-width:230px"><div><b>'+esc(e.vendor||"Receipt")+'</b> · '+esc(fmtD(e.date))+' · '+money2(e.amount)+'</div>'+
       '<div class="note">'+esc(r.why)+(e.who?' · posted by '+esc(e.who):'')+(e.jobName?' · job name "'+esc(e.jobName)+'"':'')+(tf!==1?' · tax '+((tf-1)*100).toFixed(1)+'% spread on items':'')+'</div>'+
       '<table class="t" style="margin-top:4px;font-size:12.5px"><thead><tr><th></th><th>Item</th><th class="num">On receipt</th><th class="num">Left</th><th class="num">To this job</th><th class="num">$</th></tr></thead><tbody>'+
-      it.map(function(x,i){ var used=rcUsed(e,i,j.id), left=Math.max(0,x.qty-used), c=cur[i], s=sq[i], on=!!c||(s!=null&&!r.mine), q=c?c.qty:(s!=null?s:(it.length===1&&!used?x.qty:Math.min(1,left)||left)), amt=c?c.amount:+(q*x.each*tf).toFixed(2);
-        return '<tr style="'+(hl.indexOf(i)>-1?'background:rgba(255,200,0,.18)':'')+'"><td><input type="checkbox" data-rci="'+esc(r.k)+'" data-i="'+i+'"'+(on?' checked':'')+'></td><td>'+esc(x.what)+'</td><td class="num">'+x.qty+' · '+money2(x.amount)+'</td><td class="num">'+(used?left:'all')+'</td>'+
-          '<td class="num"><input type="number" min="0" step="0.5" style="width:62px" data-rcq="'+esc(r.k)+'" data-i="'+i+'" data-each="'+(x.each*tf).toFixed(4)+'" value="'+q+'"></td><td class="num"><input type="number" min="0" step="0.01" style="width:78px" data-rca="'+esc(r.k)+'" data-i="'+i+'" value="'+amt.toFixed(2)+'"></td></tr>'; }).join("")+
+      (function(){ var G=[], gk={}; it.forEach(function(x,i){ var key=String(x.what||"").toLowerCase().trim()+"|"+(+x.each||0).toFixed(2); if(gk[key]==null){ gk[key]=G.length; G.push({idx:[],what:x.what,qty:0,amount:0,each:+x.each||0}); } var g=G[gk[key]]; g.idx.push(i); g.qty+=+x.qty||0; g.amount+=+x.amount||0; });
+        return G.map(function(g){ var i=g.idx[0], used=0, cq=0, ca=0, hasC=false, sqv=null, hi=false;
+          g.idx.forEach(function(ii){ used+=rcUsed(e,ii,j.id); if(cur[ii]){ hasC=true; cq+=+cur[ii].qty||0; ca+=+cur[ii].amount||0; } if(sq[ii]!=null) sqv=(sqv||0)+(+sq[ii]||0); if(hl.indexOf(ii)>-1) hi=true; });
+          var left=Math.max(0,g.qty-used), on=hasC||(sqv!=null&&!r.mine), q=hasC?cq:(sqv!=null?sqv:(it.length===1&&!used?g.qty:Math.min(1,left)||left)), amt=hasC?ca:+(q*g.each*tf).toFixed(2);
+          var pk=(S.ui.rcPick||{})[r.k+"|"+i]; if(pk){ if(pk.on!=null) on=pk.on; if(pk.q!=null) q=pk.q; if(pk.a!=null) amt=+pk.a; }
+          return '<tr style="'+(hi?'background:rgba(255,200,0,.18)':'')+'"><td><input type="checkbox" data-rci="'+esc(r.k)+'" data-i="'+i+'" data-is="'+g.idx.join(",")+'"'+(on?' checked':'')+'></td><td>'+esc(g.what)+(g.idx.length>1?' <span class="muted">×'+g.idx.length+' on receipt</span>':'')+'</td><td class="num">'+g.qty+' · '+money2(g.amount)+'</td><td class="num">'+(used?left:'all')+'</td>'+
+            '<td class="num"><input type="number" min="0" step="0.5" style="width:62px" data-rcq="'+esc(r.k)+'" data-i="'+i+'" data-each="'+(g.each*tf).toFixed(4)+'" value="'+q+'"></td><td class="num"><input type="number" min="0" step="0.01" style="width:78px" data-rca="'+esc(r.k)+'" data-i="'+i+'" value="'+(+amt).toFixed(2)+'"></td></tr>'; }).join(""); })()+
       '</tbody></table><div style="display:flex;gap:8px;margin-top:6px;align-items:center"><button class="btn sm pri" data-rcsave="'+esc(r.k+"|"+j.id)+'">'+(r.mine?'Update this job':'Add checked to this job')+'</button>'+(r.mine?'<button class="btn sm ghost" data-rcclear="'+esc(r.k+"|"+j.id)+'">Take off this job</button>':'<button class="btn sm ghost" data-rcnot="'+esc(r.k+"|"+j.id)+'">Not part of this job</button>')+
       '<span class="note">Check the items for this job and how many — the rest stays for the other homes.</span></div></div></div>'; };
   if(only) return out.length?card(out[0]):'<div class="note">That receipt isn\'t loaded.</div>';
@@ -3440,10 +3461,24 @@ function maybeReceipts(j,only){ var t=j.finished||j.due||"", crew=(j.crew||[]).m
   var sec=function(key,title,sub,rows,extra){ return '<details class="rcacc" name="rc_'+esc(j.id)+'" data-rcg="'+key+'" data-rcj="'+esc(j.id)+'"'+(op===key?' open':'')+'><summary><b>'+title+'</b> <span class="pill">'+rows.length+'</span>'+(sub?' <span class="note">'+sub+'</span>':'')+'</summary>'+
     (rows.length?rows.slice(0,15).map(card).join(""):'<div class="note" style="padding:6px 0">None.</div>')+(extra||'')+'</details>'; };
   if(!Object.keys(S.expenses).length) return '<div class="rcwrap"><div class="note">Receipts haven\'t been read yet — they\'re read from Breezeway every hour.</div></div>';
+  var rq=((S.ui.rcQ||{})[j.id]||"").trim().toLowerCase(), found=[];
+  if(rq.length>1) Object.keys(S.expenses).forEach(function(k){ var e=S.expenses[k]; if(!e||e.deleted||!e.date||Math.abs(daysBetween(t,e.date))>120) return;
+    var tx=[e.vendor,e.who,e.jobName,e.note,e.category].concat(rcItems(Object.assign({__id:k},e)).map(function(x){ return x.what; })).join(" ").toLowerCase();
+    if(rq.split(/\s+/).every(function(w){ return tx.indexOf(w)>-1; })) found.push({k:k,e:e,why:"search",sug:[],mine:(e.allocs||[]).some(function(a){ return a.jobId===j.id; }),hit:true}); });
+  found.sort(function(a,b){ return Math.abs(daysBetween(t,a.e.date))-Math.abs(daysBetween(t,b.e.date)); });
   return '<div class="rcwrap"><div class="lbl" style="margin-bottom:4px">Receipts</div>'+
+    '<input type="search" data-rcsearch="'+esc(j.id)+'" placeholder="Search every receipt: store, item or who (e.g. salt, filter, Home Depot)" value="'+esc((S.ui.rcQ||{})[j.id]||"")+'" style="width:100%;margin-bottom:8px">'+
+    (rq.length>1?'<div class="lbl" style="margin:4px 0">Search: '+found.length+' receipt'+(found.length===1?'':'s')+' <span class="note">(any tech, 4 months either side)</span></div>'+(found.length?found.slice(0,15).map(card).join(""):'<div class="note">Nothing found.</div>'):'')+
     sec("m","Matches for this job",hit.some(function(r){ return r.sug.length; })?"Claude\'s picks first":"same home, tech or job name",hit)+
-    sec("d","All receipts those days","every receipt posted 4 days before to 3 days after",rest,dr.length?'<div class="note" style="margin-top:6px">Daily receipts tasks in Breezeway: '+dr.map(function(x){ return '<a href="'+esc(x.srcUrl)+'" target="_blank" rel="noopener">'+esc(fmtD(x.finished||x.due))+' ↗</a>'; }).join(" · ")+'</div>':'')+'</div>'; }
+    sec("d","All receipts those days","posted by "+esc((j.crew||[]).join(", ")||"the techs")+", 4 days before to 3 days after",rest,dr.length?'<div class="note" style="margin-top:6px">Daily receipts tasks in Breezeway: '+dr.map(function(x){ return '<a href="'+esc(x.srcUrl)+'" target="_blank" rel="noopener">'+esc(fmtD(x.finished||x.due))+' ↗</a>'; }).join(" · ")+'</div>':'')+'</div>'; }
 document.addEventListener("toggle",function(e){ var d=e.target; if(!d||!d.matches||!d.matches("details.rcacc")) return; S.ui.rcOpen=S.ui.rcOpen||{}; if(d.open) S.ui.rcOpen[d.dataset.rcj]=d.dataset.rcg; else if(S.ui.rcOpen[d.dataset.rcj]===d.dataset.rcg) S.ui.rcOpen[d.dataset.rcj]="-"; },true);
+document.addEventListener("input",function(ev){ var t=ev.target; if(!t||!t.dataset||t.dataset.rcsearch==null) return; var jid=t.dataset.rcsearch; S.ui.rcQ=S.ui.rcQ||{}; S.ui.rcQ[jid]=t.value; clearTimeout(window.__rcQt);
+  window.__rcQt=setTimeout(function(){ var pos=t.selectionStart; render(); var n=document.querySelector('[data-rcsearch="'+jid+'"]'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } },400); },true);
+/* 2026-12-02 (Brandon: "they uncheck themselves"): the page redraws when anything saves; keep each receipt row's tick, qty and $ */
+document.addEventListener("input",function(ev){ var t=ev.target; if(!t||!t.dataset) return; var k=t.dataset.rci||t.dataset.rcq||t.dataset.rca; if(k==null||t.dataset.i==null) return;
+  S.ui.rcPick=S.ui.rcPick||{}; var p=S.ui.rcPick[k+"|"+t.dataset.i]=S.ui.rcPick[k+"|"+t.dataset.i]||{};
+  if(t.dataset.rci!=null) p.on=t.checked; else if(t.dataset.rcq!=null){ p.q=+t.value||0; if(+t.value>0) p.on=true; var am=document.querySelector('[data-rca="'+k+'"][data-i="'+t.dataset.i+'"]'); if(am) p.a=+am.value||0; } else p.a=+t.value||0; },true);
+document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.dataset||t.dataset.rci==null) return; S.ui.rcPick=S.ui.rcPick||{}; var p=S.ui.rcPick[t.dataset.rci+"|"+t.dataset.i]=S.ui.rcPick[t.dataset.rci+"|"+t.dataset.i]||{}; p.on=t.checked; },true);
 /* what the owner sees in Breezeway and on the Track statement: the task title and the report summary */
 function draftSummary(j){ var r=reportOf(j); if(r&&r.summary) return r.summary; var a=r&&(r.done||[]).map(function(x){ return x.a; }).filter(function(t){ return t && t.length>8 && !/^(yes|no|n\/a)$/i.test(t); });
   return a&&a.length?a.slice(0,2).join(" ").slice(0,400):""; }
@@ -3451,7 +3486,7 @@ function draftSummary(j){ var r=reportOf(j); if(r&&r.summary) return r.summary; 
 function noNum(t){ return String(t||"").replace(/^\s*\d+\s*[-.)]\s*/,""); }
 function ownerText(j,tb){ var o={}; if(tb&&tb.newTitle&&tb.newTitle!==j.title) o.newTitle=noNum(tb.newTitle); else if(noNum(j.title)!==String(j.title||"")) o.newTitle=noNum(j.title); if(tb&&tb.summary) o.summary=tb.summary; return o; }
 /* 2026-11-18 (Brandon): logos only when there's something to open; owner + what this home cost this month and last */
-function taskLinks(j){ var tx=[j.title,j.desc,j.detail,j.notes,(j.links||[]).join(" ")].join(" "), out=['<a class="tlogo bw" href="'+esc(j.srcUrl)+'" target="_blank" rel="noopener" title="Open this task in Breezeway"><i>B</i>Breezeway</a>'];
+function taskLinks(j){ var tx=[j.title,j.desc,j.detail,j.notes,(j.links||[]).join(" ")].join(" "), out=['<a class="tlogo bw" href="'+esc(j.srcUrl)+'" target="_blank" rel="noopener" title="Open this task in Breezeway"><img src="seo/logos/breezeway.png" alt="" width="20" height="20" style="display:block">Breezeway</a>'];
   var res=(tx.match(/trackhs\.com\/pms\/reservations\/view\/(\d+)/)||tx.match(/\b(?:res(?:ervation)?|folio)\s*#?\s*(3\d{5})\b/i)||[])[1];
   if(res) out.push('<a class="tlogo trk" href="https://moosemanagement.trackhs.com/pms/reservations/view/'+esc(res)+'/" target="_blank" rel="noopener" title="Open reservation '+esc(res)+' in Track"><i>'+OC_TRK+'</i>Track #'+esc(res)+'</a>');
   var tk={}; (tx.match(/freshdesk\.com\/a\/tickets\/(\d+)/g)||[]).forEach(function(u){ tk[u.split("/").pop()]=1; }); (j.fdTickets||[]).forEach(function(n){ tk[n]=1; });
@@ -5796,7 +5831,7 @@ document.addEventListener("click",function(ev){
     var sk=[].slice.call(document.querySelectorAll('[data-tbpart="'+tid+'"]')).filter(function(c){ return !c.checked; }).map(function(c){ return c.value; });
     var tb={onsite:fv("tb_o_"+tid), hours:+fv("tb_h_"+tid)||0, rate:+fv("tb_r_"+tid)||0, billTo:fv("tb_to_"+tid), lines:lines, skipParts:sk, newTitle:fv("tb_t_"+tid), summary:fv("tb_s_"+tid), prop:jj?jj.prop:"", month:jj?(jj.finished||"").slice(0,7):"", ready:d.tbready?true:d.tbunready?false:!!old.ready};
     if(d.tbready){ tb.readyBy=S.me; tb.readyAt=Date.now(); }
-    return put("taskbill",tid,tb,S.taskbill[tid]).then(function(){ var cb=$("tbc_"+tid); if(cb) cb.innerHTML=tbCostRow({},false); if(d.tbfree) S.ui.openTask={}; render(); toast(d.tbready?(tb.billTo==="owner"||tb.billTo==="tenant"?"Ready — post it from Ready to post to Track":tb.billTo==="courtesy"?"Ready — goes to the owner as a $1.00 courtesy charge":"Marked done — nothing to bill the owner"):d.tbunready?"Not ready":"Saved"); }); }
+    return put("taskbill",tid,tb,S.taskbill[tid]).then(function(){ var cb=$("tbc_"+tid); if(cb) cb.innerHTML=tbCostRow({},false); if(d.tbfree) S.ui.openTask={}; render(); if(!d.tbready&&!d.tbunready&&!d.tbfree) return toast("Saved ✓"); toast(d.tbready?(tb.billTo==="owner"||tb.billTo==="tenant"?"Ready — post it from Ready to post to Track":tb.billTo==="courtesy"?"Ready — goes to the owner as a $1.00 courtesy charge":"Marked done — nothing to bill the owner"):d.tbunready?"Not ready":"Saved"); }); }
   if(d.bill){ if(!need()) return; return queueBill(d.bill).then(function(){ toast("Billing for "+d.bill+" queued for Breezeway"); }); }
   if(d.rplan){ if(!need()) return; return mPlan(d.rplan); }
   if(d.rbw){ var rr=Object.assign({id:d.rbw},S.recurring[d.rbw]); if(!need()) return;
@@ -5865,7 +5900,11 @@ document.addEventListener("click",function(ev){
     var al=(e0.allocs||[]).filter(function(a){ return a.jobId!==jid; });
     if(d.rcsave){ var it=rcItems(e0), over=[];
       [].forEach.call(document.querySelectorAll('[data-rci="'+ek+'"]'),function(cb){ if(!cb.checked) return; var i=+cb.dataset.i, q=+(document.querySelector('[data-rcq="'+ek+'"][data-i="'+i+'"]')||{}).value||0, am=+(document.querySelector('[data-rca="'+ek+'"][data-i="'+i+'"]')||{}).value||0;
-        if(!(q>0||am>0)) return; if(q>it[i].qty-rcUsed(e0,i,jid)+1e-9) over.push(it[i].what); al.push({item:i,jobId:jid,prop:jj.prop,qty:q,amount:+am.toFixed(2),by:S.me,at:Date.now()}); });
+        if(!(q>0||am>0)) return; var idx=String(cb.dataset.is||i).split(",").map(Number), lt=idx.reduce(function(a,ii){ return a+Math.max(0,it[ii].qty-rcUsed(e0,ii,jid)); },0);
+        if(q>lt+1e-9) over.push(it[i].what);
+        var rq=q, ra=+am.toFixed(2); idx.forEach(function(ii,n){ var last=n===idx.length-1, lf=Math.max(0,it[ii].qty-rcUsed(e0,ii,jid)), tq=last?rq:Math.min(lf,rq), ta=last?ra:(q>0?+(am*tq/q).toFixed(2):(n===0?ra:0));
+          if(tq>0||ta>0){ al.push({item:ii,jobId:jid,prop:jj.prop,qty:tq,amount:+ta.toFixed(2),by:S.me,at:Date.now()}); rq-=tq; ra=+(ra-ta).toFixed(2); } }); });
+      if(S.ui.rcPick) Object.keys(S.ui.rcPick).forEach(function(k){ if(k.indexOf(ek+"|")===0) delete S.ui.rcPick[k]; });
       if(over.length) toast("Heads up: more than what's left of "+over.join(", "));
       if(!al.some(function(a){ return a.jobId===jid; })) return toast("Check at least one item"); }
     return put("expenses",ek,{allocs:al},e0).then(function(){ toast(d.rcsave?"On "+jj.prop+" — "+jj.title.slice(0,40):"Taken off this job"); }); }
