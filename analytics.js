@@ -946,11 +946,12 @@ async function revMore(el, tab, ctx){
   const daysTo = s => s ? Math.round((new Date(String(s).slice(0, 10) + "T12:00") - new Date(new Date().toISOString().slice(0, 10) + "T12:00")) / 864e5) : null;
 
   if(tab === "alerts"){
+    const HO = await sb.rpc("review_handle_ok"), handle = !!HO.data;   // managers + admins, or a one-person allow (rev_handle, Keno 2026-12-01)
     const days = (() => { try { return localStorage.getItem("rv_al_days") || "30"; } catch(e){ return "30"; } })();
     const r = await sb.rpc("review_alerts", { p_days:+days });
     if(r.error){ el.innerHTML = `<div class="card"><p class="muted">Couldn't load: ${esc((window.niceErr ? niceErr(r.error) : r.error.message))}</p></div>`; return; }
     const L = r.data || [];
-    el.innerHTML = `<p class="muted" style="margin:0 0 8px">Bad reviews that need handling before the next guest: 3 stars or less, a category at 3 or less, or a private note. Each shows when the next guest arrives and the home's open jobs.${edit ? " Mark each one handled (say what was done) or no action needed." : ""}</p>
+    el.innerHTML = `<p class="muted" style="margin:0 0 8px">Bad reviews that need handling before the next guest: 3 stars or less, a category at 3 or less, or a private note. Each shows when the next guest arrives and the home's open jobs.${handle ? " Mark each one handled (say what was done) or no action needed." : ""}</p>
       <div class="anbar"><select id="ras"><option value="open">Still open</option><option value="handled">Handled</option><option value="not_needed">No action needed</option><option value="">All</option></select>
         <select id="rad"><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option></select>
         <input id="rah" placeholder="Home (e.g. PL 805)"></div><div id="ral"></div>
@@ -968,7 +969,7 @@ async function revMore(el, tab, ctx){
           · ${x.open_jobs ? `<a class="anlink" href="#/maintenance">${x.open_jobs} open job${x.open_jobs === 1 ? "" : "s"}</a>` : `<span class="muted">no open jobs</span>`}
           · ${x.replied ? "we replied" : x.text ? `<b>no reply from us yet</b>` : "no public text"}</p>
         ${x.mark_by ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${esc(x.mark_by)}, ${esc(dt(x.mark_at))}${x.mark_note ? ": " + esc(x.mark_note) : ""}</p>` : ""}
-        ${edit ? `<div class="anbar" style="margin:8px 0 0"><textarea class="angrow" rows="1" data-n placeholder="What was done / why no action"></textarea>
+        ${handle ? `<div class="anbar" style="margin:8px 0 0"><textarea class="angrow" rows="1" data-n placeholder="What was done / why no action"></textarea>
           ${x.status === "open" ? `<button class="btn small primary" data-m="handled">✓ Handled</button><button class="btn small" data-m="not_needed">No action needed</button>` : `<button class="btn small" data-m="open">Reopen</button>`}<span class="muted" data-msg></span></div>` : ""}</div>`; }).join("")
         : `<div class="card"><p class="muted">${s === "open" ? "No open alerts — nothing bad in these days still needs handling." : "Nothing here."}</p></div>`;
       el.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => { const c = b.closest("[data-rv]"), m = c.querySelector("[data-msg]");
@@ -980,16 +981,48 @@ async function revMore(el, tab, ctx){
   }
 
   if(tab === "respond"){
-    const A = await ctx.all(), since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
-    const open = A.filter(x => x.text && !x.response && ["Airbnb", "Homeaway", "Google"].includes(x.channel) && String(x.check_in) >= since);
+    /* Keno's reply queue (Brandon 2026-12-01: "get keno into something with reviews as he does them now for us"): public Airbnb / Vrbo / Google
+       reviews from the last 60 days with no reply from us, "✨ Draft a reply" (Edge Function review-reply, saved in review_reply_drafts), copy it,
+       post it on the site, tap "✓ I posted it" (kept on this device until the daily review sync sees the reply). */
+    const A = await ctx.all(), since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10), d30 = new Date(Date.now() - 30 * 864e5).toISOString();
+    const POSTED = (() => { try { return JSON.parse(localStorage.getItem("rv_posted") || "{}"); } catch(e){ return {}; } })();
+    const site = c => c === "Homeaway" ? "Vrbo" : c;
+    const all = A.filter(x => x.text && !x.response && ["Airbnb", "Homeaway", "Google"].includes(x.channel) && String(x.check_in) >= since);
+    const open = all.filter(x => !POSTED[x.id]), posted = all.filter(x => POSTED[x.id]);
     const easy = open.filter(x => +x.overall >= 5 && !x.tc.size && !x.private), look = open.filter(x => !easy.includes(x));
-    const card = x => `<div class="card" style="margin:0 0 8px;padding:10px 14px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${stars(x.overall)}<b>${esc(x.code)}</b>
-      <span class="muted" style="font-size:13px">${esc(x.channel === "Homeaway" ? "Vrbo" : x.channel)} · ${esc(dd(x.check_in))}</span>${lowCats(x)}</div><p style="margin:6px 0 0">${esc(x.text)}</p></div>`;
-    el.innerHTML = `<div class="card" style="margin:0 0 12px;padding:12px 14px"><b>Coming next: replies from the hub.</b>
-      <p style="margin:6px 0 0">The plan: 5-star reviews with nothing to fix get a short thank-you reply automatically; anything lower, or with a complaint or private note, goes to a manager to look at first. Until that's built, this lists the public reviews from the last 60 days that have no reply from us, split the same way.</p></div>
-      <h3 class="anh3">A manager should look (${look.length})</h3>${look.length ? look.map(card).join("") : `<p class="muted">None.</p>`}
+    const ids = all.map(x => x.id);
+    const [DR, ST] = await Promise.all([ids.length ? sb.from("review_reply_drafts").select("review_id,text,by_name,created_at").in("review_id", ids).order("created_at", { ascending:false }) : Promise.resolve({ data:[] }),
+      sb.from("track_reviews").select("submitted_at,host_responded_at,channel").gte("submitted_at", d30).in("channel", ["Airbnb", "Homeaway", "Google"]).limit(2000)]);
+    const DRAFT = {}; ((DR && DR.data) || []).forEach(d => { if(!DRAFT[d.review_id]) DRAFT[d.review_id] = d; });
+    const S30 = (ST && ST.data) || [], rep = S30.filter(r => r.host_responded_at), hrs = rep.map(r => (new Date(r.host_responded_at) - new Date(r.submitted_at)) / 36e5).filter(h => h >= 0).sort((a, b) => a - b);
+    const mid = hrs.length ? hrs[Math.floor(hrs.length / 2)] : null, fmtH = h => h == null ? "—" : h < 1 ? "under 1 hour" : h < 48 ? Math.round(h) + " hours" : Math.round(h / 24) + " days";
+    const box = x => { const d = DRAFT[x.id];
+      return `<div data-dbox="${x.id}">${d ? `<textarea class="angrow" rows="4" style="width:100%;margin-top:8px" data-dtext>${esc(d.text)}</textarea>
+        <p class="muted" style="margin:2px 0 0;font-size:12.5px">Drafted${d.by_name ? " by " + esc(String(d.by_name).split(" ")[0]) : ""} ${esc(dt(d.created_at))} by Claude (AI). Read it, change anything, then post it on ${esc(site(x.channel))}.</p>` : ""}</div>`; };
+    const card = x => `<div class="card" style="margin:0 0 8px;padding:10px 14px" data-rv="${x.id}"${POSTED[x.id] ? ' data-posted="1"' : ""}><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${stars(x.overall)}<b>${esc(x.code)}</b>
+      <span class="muted" style="font-size:13px">${esc(site(x.channel))} · stay ${esc(dd(x.check_in))}</span>${lowCats(x)}</div><p style="margin:6px 0 0">${esc(x.text)}</p>
+      ${x.private ? `<p style="margin:6px 0 0;font-size:13.5px"><b>Private note to us (not for the reply):</b> ${esc(x.private)}</p>` : ""}${box(x)}
+      <div class="anbar" style="margin:8px 0 0">${POSTED[x.id] ? `<span class="pill green">Posted ${esc(dt(POSTED[x.id]))}</span><button class="btn small" data-unpost>Not posted yet</button>`
+        : `<button class="btn small primary" data-draft>${DRAFT[x.id] ? "✨ Draft again" : "✨ Draft a reply"}</button>${DRAFT[x.id] ? `<button class="btn small" data-copy>📋 Copy</button>` : ""}<button class="btn small" data-post>✓ I posted it</button>`}<span class="muted" data-msg></span></div></div>`;
+    const tile = (n, a, b) => `<div class="card" style="margin:0;padding:10px 14px"><small>${a}</small><b style="display:block;font-size:22px">${n}</b><small class="muted">${b}</small></div>`;
+    el.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 12px">
+        ${tile(open.length, "Waiting for a reply", "public reviews, last 60 days")}${tile(rep.length, "Replied", "reviews that came in the last 30 days")}
+        ${tile(fmtH(mid), "Typical time to reply", "middle of the last 30 days")}${tile(S30.length - rep.length, "Still no reply", "of " + S30.length + " in the last 30 days")}</div>
+      <p class="muted" style="margin:0 0 10px">Reply to each one on its site (Airbnb, Vrbo or Google). Tap ✨ to have the hub write a first draft from what the guest said and any maintenance jobs at the home since; always read it before posting. The reply drops off this list after the daily review sync sees it; tap "✓ I posted it" to move it out of the way now.</p>
+      <h3 class="anh3">Needs care: lower score, a complaint or a private note (${look.length})</h3>${look.length ? look.map(card).join("") : `<p class="muted">None.</p>`}
       <h3 class="anh3">Simple thank-you (${easy.length})</h3>${easy.length ? easy.map(card).join("") : `<p class="muted">None.</p>`}
-      <p class="ansrc">Source: guest reviews in the hub (Airbnb + Vrbo from Track, Google). "No reply" = the review has no host response saved. Our website's reviews can't be replied to and are left out.</p>`;
+      ${posted.length ? `<details class="card" style="padding:10px 14px"><summary>Posted, waiting for the sync (${posted.length})</summary>${posted.map(card).join("")}</details>` : ""}
+      <p class="ansrc">Source: guest reviews in the hub (Airbnb + Vrbo from Track, Google), synced once a day. "No reply" = the review has no host response saved yet. Drafts: Claude (AI), saved for the team. Our website's reviews can't be replied to and are left out.</p>`;
+    const save = () => { try { localStorage.setItem("rv_posted", JSON.stringify(POSTED)); } catch(e){} };
+    el.querySelectorAll("[data-rv]").forEach(c => { const id = +c.dataset.rv, m = c.querySelector("[data-msg]");
+      const b = c.querySelector("[data-draft]"); if(b) b.onclick = async () => { b.disabled = true; m.textContent = "Writing a draft…";
+        const r = await sb.functions.invoke("review-reply", { body:{ review:id } });
+        b.disabled = false; const e = r.error || (r.data && !r.data.ok && r.data.error);
+        if(e){ m.textContent = "Couldn't write a draft: " + (typeof e === "string" ? e : (window.niceErr ? niceErr(e) : e.message)); return; }
+        DRAFT[id] = { text:r.data.text, by_name:"", created_at:new Date().toISOString() }; revMore(el, tab, ctx); };
+      const cp = c.querySelector("[data-copy]"); if(cp) cp.onclick = async () => { const t = c.querySelector("[data-dtext]"); try { await navigator.clipboard.writeText(t.value); m.textContent = "Copied ✓"; } catch(e){ t.select(); m.textContent = "Press Ctrl+C to copy"; } };
+      const ps = c.querySelector("[data-post]"); if(ps) ps.onclick = () => { POSTED[id] = new Date().toISOString(); save(); revMore(el, tab, ctx); };
+      const up = c.querySelector("[data-unpost]"); if(up) up.onclick = () => { delete POSTED[id]; save(); revMore(el, tab, ctx); }; });
     return;
   }
 
