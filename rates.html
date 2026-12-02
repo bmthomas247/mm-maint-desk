@@ -6472,15 +6472,19 @@ async function pcMarket() {
 async function loadPacing() {
   pcMarket();
   if (!PC.from) { const d = pcDefaults(); PC.from = d.from; PC.to = d.to; }
-  if (!PC.set) { try { PC.set = localStorage.getItem("mmPacingSet"); } catch (e) {} }
-  const sets = (state.sets || []).filter(s => s.active !== false);
-  if (!PC.set || !sets.some(s => s.id === PC.set)) PC.set = (sets.find(s => /bear hollow village up to/i.test(s.name)) || sets[0] || {}).id;
+  // Brandon 2026-12-02: "market pacing by comp sets instead of neighborhood and size" = the same comp sets as Rates > Comp sets
+  // (neighborhood group + bedrooms + our homes' sleeping); key 'cs|group|beds|sleeps' (rates_cs_ids on the server)
+  if (!PC.cs) { const r0 = await sb.rpc("rates_sleep_sets"); PC.cs = (r0.data || []).map(x => ({ id: `cs|${x.grp}|${x.beds}|${x.sleeps ?? ""}`, grp: x.grp,
+      name: `${x.grp} · ${+x.beds ? x.beds + "BR" : "Studio"} · sleeps ${x.sleeps ?? "?"} · ${(x.ours || []).map(o => o.code).join(", ")}${(x.ours || []).some(o => o.live) ? " (our prices)" : ""}` })); }
+  if (!PC.set) { try { PC.set = localStorage.getItem("mmPacingCs"); } catch (e) {} }
+  const sets = PC.cs;
+  if (!PC.set || !sets.some(s => s.id === PC.set)) PC.set = (sets.find(s => /^cs\|Bear Hollow Village\|4\|12$/.test(s.id)) || sets[0] || {}).id;
   const opt = sets.map(s => `<option value="${pcEsc(s.id)}"${s.id === PC.set ? " selected" : ""}>${pcEsc(s.name)}</option>`).join("");
   const d = pcDefaults();
-  $("pcCtl").innerHTML = `<div class="pcctl"><label>Neighborhood + size<select id="pcSet">${opt}</select></label>
+  $("pcCtl").innerHTML = `<div class="pcctl"><label>Comp set<select id="pcSet">${opt}</select></label>
     <label>From<input type="date" id="pcFrom" value="${PC.from}"></label><label>To<input type="date" id="pcTo" value="${PC.to}"></label>
     <div class="pcchips"><span class="pcchip" data-pr="winter">Winter (Nov 20 - Apr 18)</span><span class="pcchip" data-pr="30">Next 30 days</span><span class="pcchip" data-pr="90">Next 90 days</span><span class="pcchip" data-pr="180">Next 180 days</span></div></div>`;
-  $("pcSet").onchange = e => { PC.set = e.target.value; try { localStorage.setItem("mmPacingSet", PC.set); } catch (x) {} pcFetch(); };
+  $("pcSet").onchange = e => { PC.set = e.target.value; try { localStorage.setItem("mmPacingCs", PC.set); } catch (x) {} pcFetch(); };
   $("pcFrom").onchange = e => { PC.from = e.target.value; pcFetch(); };
   $("pcTo").onchange = e => { PC.to = e.target.value; pcFetch(); };
   document.querySelectorAll("#pcCtl [data-pr]").forEach(b => b.onclick = () => {
@@ -6529,7 +6533,7 @@ function pcUnits(D, W) {
 
 function pcRank() {
   const K = PC.rank; if (!K || !(K.rows || []).length) return "";
-  const sn = ((state.sets || []).find(s => s.id === PC.set) || {}).name || "";
+  const sn = ((PC.cs || []).find(s => s.id === PC.set) || {}).grp || ((state.sets || []).find(s => s.id === PC.set) || {}).name || "";
   const nm = x => { if (x.tier === "Ours") { try { return houseName(x.label, sn); } catch (e) { return x.label; } } return x.label; };
   const m = v => v == null ? "–" : "$" + Math.round(v).toLocaleString(), p = v => v == null ? "–" : Math.round(v * 100) + "%";
   const rows = K.rows.filter(x => x.rating != null || x.rev12 != null);
@@ -6799,7 +6803,7 @@ function pcLine(W, series, opt) {
   }
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">${g}</svg>`;
 }
-function pcName(u) { const sn = ((state.sets || []).find(s => s.id === PC.set) || {}).name || ""; try { return houseName(u.label, sn); } catch (e) { return u.label; } }
+function pcName(u) { const sn = ((PC.cs || []).find(s => s.id === PC.set) || {}).grp || ((state.sets || []).find(s => s.id === PC.set) || {}).name || ""; try { return houseName(u.label, sn); } catch (e) { return u.label; } }
 function pcDraw() {
   const D = PC.data, c = D.counts || {}, mk = D.market || "Park City Area";
   const U = PC.units.find(x => x.id === PC.unit), UW = {}; if (U) (U.weeks || []).forEach(w => UW[w.week] = w);
