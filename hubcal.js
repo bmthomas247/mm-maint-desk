@@ -893,6 +893,7 @@ async function openItem(k, id, el){
     const p = pop(`<div class="pbar ${x.cls}" style="background:var(--c)"></div><div class="pb"><h3><span>${html(s.unit)} · ${html(KIND_L[kd])}</span><button class="px" aria-label="Close">✕</button></h3>
     ${s.guest ? `<div class="pl"><i>👤</i><span>${html(s.guest)}</span></div>` : ""}<div class="pl"><i>📅</i><span>In ${html(fday(s.in))} · out ${html(fday(s.out))} · ${s.nights} night${s.nights === 1 ? "" : "s"}${s.type ? " · " + html(s.type) : ""}</span></div>
     ${s.res && canRes ? `<div class="pa"><a class="btn small primary" href="#/reservations/${encodeURIComponent(s.res)}">Open the check list</a></div>` : ""}
+    ${s.res ? `<div class="pa" style="margin-top:6px"><a class="btn small" href="https://moosemanagement.trackhs.com/pms/reservations/view/${encodeURIComponent(s.res)}/" target="_blank" rel="noopener">Open in Track ↗</a></div>` : ""}
     <p class="muted" style="font-size:12px;margin:8px 0 0">From Track${s.res ? " · reservation " + html(s.res) : ""}. Contact info stays on Home for the teams that have it.</p></div>`, el, x.cls);
     p.querySelectorAll("a[href^='#/']").forEach(a => a.addEventListener("click", popClose)); return p; }
   if(x.type === "check") return chkPeek(k, x, el);
