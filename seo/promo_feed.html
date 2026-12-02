@@ -1,0 +1,38 @@
+<!-- MM-PROMOFEED (Brandon 2026-12-02): website promo codes made in the Moose Hub (Rates > Set rates > Pricing strategy > Promotion).
+     Reads the public feed site-feeds/promos.json (written by hub_site/promo_push.py): a banner at the top of every page for the newest
+     promotion with banner text, and on checkout it tries every live code that fits the home and keeps the one that takes the most $ off.
+     Lives in the header template (elementor_library 28, widget 255e027). Source: hub_site/website_pages/promo_feed.html -->
+<style id="mm-promo-bar-css">#mm-promo-bar{display:block;background:#2f4a0e;color:#fff;text-align:center;font:600 14px/1.2 Helvetica,Arial,sans-serif;padding:5px 40px;position:relative;z-index:99999}#mm-promo-bar a{color:#fff!important;text-decoration:none!important;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}#mm-promo-bar img{width:20px;height:20px;flex:none}#mm-promo-bar .go{background:#fff;color:#2f4a0e;border-radius:999px;padding:2px 12px;font-weight:800;white-space:nowrap;font-size:13px}#mm-promo-bar .x{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:0}@media(max-width:700px){#mm-promo-bar{font-size:12.5px;padding:4px 34px}#mm-promo-bar .sm{display:none}}</style>
+<script id="mm-promo-feed">(function(){
+var FEED='https://ogugdhhiajebfdwpzofp.supabase.co/storage/v1/object/public/site-feeds/promos.json';
+function load(){return fetch(FEED,{cache:'no-cache'}).then(function(r){return r.ok?r.json():{promos:[]}}).catch(function(){return {promos:[]}})}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function day(ts){try{return new Date(ts).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Denver'})}catch(e){return ''}}
+load().then(function(F){var now=Date.now(),P=(F.promos||[]).filter(function(p){return new Date(p.ends).getTime()>now});if(!P.length)return;
+ /* banner: newest promotion with banner text; not when the hand-made Cyber bar is showing */
+ var b=P.filter(function(p){return p.banner}).pop();
+ function bar(){if(!b||document.getElementById('mm-promo-bar')||document.getElementById('mm-cyber-bar'))return;try{if(sessionStorage.getItem('mm_promo_x_'+b.id))return}catch(e){}
+  var codes=b.codes.map(function(c){return c.code}).join(' · ');var d=document.createElement('div');d.id='mm-promo-bar';
+  d.innerHTML='<a href="/booking-engine/results/"><img src="https://ogugdhhiajebfdwpzofp.supabase.co/storage/v1/object/public/mkt-images/brand/moose-only.png" alt=""><span>'+esc(b.banner)+'<span class="sm"> · code'+(b.codes.length>1?'s ':' ')+esc(codes)+' · ends '+esc(day(b.ends))+'</span></span><span class="go">Find a home →</span></a><button class="x" aria-label="Close">×</button>';
+  d.querySelector('.x').onclick=function(){d.remove();try{sessionStorage.setItem('mm_promo_x_'+b.id,'1')}catch(e){}};document.body.insertBefore(d,document.body.firstChild)}
+ if(document.body)setTimeout(bar,400);else document.addEventListener('DOMContentLoaded',function(){setTimeout(bar,400)});
+ /* checkout auto-fill: try every code that fits this home, keep the one that takes the most $ off */
+ if(location.pathname.indexOf('/booking-engine/booking')!==0)return;
+ var unit=new URLSearchParams(location.search).get('unit')||'';
+ var CODES=[];P.forEach(function(p){if(p.homes&&p.homes.length&&p.homes.indexOf(unit)<0)return;p.codes.forEach(function(c){CODES.push(c.code)})});if(!CODES.length)return;
+ var busy=false,done=false,tries=0,set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+ function txt(){return document.body?document.body.innerText:''}
+ function btn(re){return [].slice.call(document.querySelectorAll('button')).filter(function(x){return re.test((x.textContent||'').trim())})[0]}
+ function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
+ function amt(c){var m=txt().match(new RegExp(c+' applied\\s*-?\\$?([0-9,]+(\\.[0-9]+)?)','i'));return m?parseFloat(m[1].replace(/,/g,'')):null}
+ function clr(){var i=document.getElementById('booking-form-promo-code');if(i){set.call(i,'');i.dispatchEvent(new Event('input',{bubbles:true}))}}
+ async function tryCode(c){var i=document.getElementById('booking-form-promo-code');if(!i)return 0;set.call(i,c);i.dispatchEvent(new Event('input',{bubbles:true}));
+  var x=null;for(var q=0;q<20&&!x;q++){x=btn(/^apply$/i);if(!x)await wait(150)}if(!x)return 0;x.click();
+  for(var k=0;k<30;k++){await wait(300);var v=amt(c);if(v!==null)return v||0.01;if(k>=9&&/could not be applied/i.test(txt())){clr();return 0}}clr();return 0}
+ async function removeIt(){var r=btn(/^remove$/i);if(r)r.click();await wait(1500);for(var k=0;k<30;k++){await wait(300);if(!/ applied/i.test(txt())&&document.getElementById('booking-form-promo-code'))return}}
+ async function run(){if(busy||done)return;var i=document.getElementById('booking-form-promo-code');if(!i)return;if(/ applied/i.test(txt())||i.value){done=true;return}
+  busy=true;var best=null,bv=0;for(var n=0;n<CODES.length;n++){var v=await tryCode(CODES[n]);if(v>0){if(v>bv){bv=v;best=CODES[n]}await removeIt()}}
+  if(best)await tryCode(best);done=true;busy=false}
+ var iv=setInterval(function(){if(done||++tries>60){clearInterval(iv);return}run()},700);
+});})();</script>
+<!-- MM-PROMOFEED-END -->
