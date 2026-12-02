@@ -2760,7 +2760,7 @@ function vMoney(){
   var fees=((S.feeds["bw-fees"]||{}).tasks)||{}, feeOf=function(j){ var f=fees[j.id.slice(3)]; return f&&f.fees?f.fees.reduce(function(a,x){ return a+(+x.amount||0); },0):0; };
   var feeTot=bwDone.reduce(function(a,j){ return a+feeOf(j); },0);
   G.bw+='<section class="panel"><div class="ph"><h3>Completed in Breezeway</h3><span class="ct">'+bwDone.length+' tasks'+(feeTot?' · '+money(feeTot)+' in fees found':'')+'</span>'+(function(){ var rp=readyToPush(m), sum=rp.reduce(function(a,tid){ var j=D.byId["bw-"+tid]; return a+(j?taskBillTotal(j,S.taskbill[tid]):0); },0);
-    return '<span class="note">'+(rp.length?rp.length+' ready ('+money(sum)+') — post them from Ready to post to Track below':'Open a task, check its costs, mark it Ready')+'</span>'; })()+'</div>';
+    return '<span class="note">'+(rp.length?rp.length+' ready ('+money(sum)+') — <a href="#" data-rdyjump="1">see them in Ready for Track ↓</a>':'Open a task, check its costs, mark it Ready')+'</span>'; })()+'</div>';
   /* filter + sort (tech, home, date range; click a column to sort) */
   if((S.ui.bwF||{}).from||(S.ui.bwF||{}).to) list=D.jobs.filter(function(j){ if(!(j.src==="breezeway" && j.status==="done" && j.bwStatus!=="closed" && !(D.bulk&&D.bulk[j.id]) && !j.vendorVisit && !j.schedNote && !j.officeOnly)) return false;
     var st=tbState(j.id.slice(3)); if(st && st.k!=="stop") return false; return j.prop!=="Moose company" && (showAll || !isInsp(j)) && (S.ui.showIgn || !isIgn(j)); });
@@ -3316,29 +3316,66 @@ function tbillDoc(tid){ var tb=S.taskbill[tid], j=D.byId["bw-"+tid]||{id:"bw-"+t
     lines:[Object.assign({taskId:tid,taskUrl:j.srcUrl,title:j.title,hours:+tb.hours||0,billHours:+tb.hours||0,rate:+tb.rate||0,labor:+((+tb.hours||0)*(+tb.rate||0)).toFixed(2),fees:tb.lines||[]},ownerText(j,tb),laborSupply(tb)?{laborSupply:laborSupply(tb)}:{})],
     parts:taskBillParts(j,tb).map(function(p){ return {what:p.what,amount:p.amount,jobId:j.id}; }),total:+taskBillTotal(j,tb).toFixed(2),status:"queued",by:S.me,at:Date.now()}; }
 
-/* ---- Ready for Breezeway: everything marked ready this month, and what's already pushed ---- */
+/* ---- Ready for Track (2026-12-02, Brandon): sortable headers, filter chips, search, tick + post ticked / post all, rows open the task pop-up ---- */
 function readyPanel(m){
   ocLoad(m);
   var ids=Object.keys(S.taskbill).filter(function(tid){ var tb=S.taskbill[tid]; if(!tb||!(tb.ready||tb.sent)) return false; var j=D.byId["bw-"+tid]; return (tb.month||(j&&(j.finished||"").slice(0,7)))===m; });
-  var rows=ids.map(function(tid){ var tb=S.taskbill[tid], j=D.byId["bw-"+tid]||{id:"bw-"+tid,prop:tb.prop,title:"Task "+tid,srcUrl:"https://app.breezeway.io/task/"+tid};
+  var toPush=readyToPush(m), isP={}; toPush.forEach(function(t){ isP[t]=1; });
+  var all=ids.map(function(tid){ var tb=S.taskbill[tid], j=D.byId["bw-"+tid]||{id:"bw-"+tid,prop:tb.prop,title:"Task "+tid,srcUrl:"https://app.breezeway.io/task/"+tid};
     var labor=(+tb.hours||0)*(+tb.rate||0), fees=(tb.lines||[]).reduce(function(a,l){ return a+(+l.amount||0); },0), parts=taskBillParts(j,tb).reduce(function(a,x){ return a+x.amount; },0);
-    return {tid:tid,tb:tb,j:j,labor:labor,fees:fees,parts:parts,tot:(tb.billTo==="owner"||tb.billTo==="tenant")?labor+fees+parts:tb.billTo==="courtesy"?1:0,st:tbState(tid)}; })
-    .sort(function(a,b){ return (a.j.prop||"").localeCompare(b.j.prop||"",undefined,{numeric:true}); });
-  var toPush=readyToPush(m), waitT=0, pushedT=0;
-  rows.forEach(function(r){ if(toPush.indexOf(r.tid)>-1) waitT+=r.tot; else if(r.st&&(r.st.k==="done"||r.st.k==="waiting")) pushedT+=r.tot; });
-  var h='<section class="panel"><div class="ph"><h3>Ready to post to Track</h3><span class="ct">'+toPush.length+' ready · '+money2(waitT)+(pushedT?' · '+money2(pushedT)+' pushed':'')+'</span>'+
-    (toPush.length?'<button class="btn sm pri" data-act="tbpush" title="Review, then send to each owner\'s Track statement">Review &amp; post '+toPush.length+' to Track</button>':'')+'</div>';
-  if(!rows.length) return h+'<div class="empty">Nothing marked ready this month yet. Open a task under Completed in Breezeway, check its costs and press ✓ Ready for Track.</div></section>';
-  h+='<div class="appl" style="border:0;border-radius:0;max-height:420px;overflow-y:auto"><table class="t"><thead><tr><th>Home</th><th>Task</th><th>Bill to</th><th class="num">Labor</th><th class="num">Parts</th><th class="num">Fees</th><th class="num">Total</th><th>Status</th><th></th></tr></thead><tbody>'+
-    rows.slice(0,S.ui.rdyMore?rows.length:5).map(function(r){ var pushed=r.st&&(r.st.k==="done"||r.st.k==="waiting");
-      return '<tr><td>'+propLink(r.j.prop)+'</td><td><a href="'+esc(r.j.srcUrl)+'" target="_blank" rel="noopener">'+esc(r.j.title)+'</a><div class="muted">'+esc(fmtD(r.j.finished||""))+' · '+(+r.tb.hours||0)+' h @ '+money2(r.tb.rate)+'</div></td><td>'+(r.tb.billTo==="owner"?"Owner":r.tb.billTo==="tenant"?"Tenant":r.tb.billTo==="courtesy"?'<span class="pill scheduled">Courtesy $1</span><div class="muted">worth '+money2(r.labor+r.fees+r.parts)+'</div>':r.tb.billTo==="moose"?"Moose":"—")+'</td>'+
+    var bill=tb.billTo==="owner"?"Owner":tb.billTo==="tenant"?"Tenant":tb.billTo==="courtesy"?"Courtesy $1":tb.billTo==="moose"?"Moose":"—";
+    return {tid:tid,tb:tb,j:j,prop:j.prop||tb.prop||"",title:tb.newTitle||j.title||"",bill:bill,labor:labor,fees:fees,parts:parts,tot:(tb.billTo==="owner"||tb.billTo==="tenant")?labor+fees+parts:tb.billTo==="courtesy"?1:0,st:tbState(tid),wait:!!isP[tid]}; });
+  var waitT=0, pushedT=0; all.forEach(function(r){ if(r.wait) waitT+=r.tot; else if(r.st&&(r.st.k==="done"||r.st.k==="waiting")) pushedT+=r.tot; });
+  var F=S.ui.rdyF||"ready", cnt={ready:0,owner:0,tenant:0,courtesy:0,nohome:0,sent:0,all:all.length};
+  all.forEach(function(r){ if(r.wait){ cnt.ready++; if(r.tb.billTo==="owner") cnt.owner++; if(r.tb.billTo==="tenant") cnt.tenant++; if(r.tb.billTo==="courtesy") cnt.courtesy++; if(!r.prop) cnt.nohome++; } else cnt.sent++; });
+  var keep=function(r){ return F==="all"?true:F==="sent"?!r.wait:!r.wait?false:F==="ready"?true:F==="nohome"?!r.prop:r.tb.billTo===F; };
+  var Q=(S.ui.rdyQ||"").toLowerCase().trim();
+  var rows=all.filter(keep).filter(function(r){ return !Q||(r.prop+" "+r.title+" "+(r.j.title||"")+" "+r.bill+" "+(r.j.crew||[]).join(" ")).toLowerCase().indexOf(Q)>-1; });
+  var so=S.ui.rdySort||{k:"home",d:1}, kv={done:function(r){ return r.j.finished||""; },home:function(r){ return r.prop; },task:function(r){ return r.title.toLowerCase(); },bill:function(r){ return r.bill; },
+    labor:function(r){ return r.labor; },parts:function(r){ return r.parts; },fees:function(r){ return r.fees; },total:function(r){ return r.tot; },status:function(r){ return r.st?r.st.t:""; }}[so.k]||function(r){ return r.prop; };
+  rows.sort(function(a,b){ var x=kv(a), y=kv(b), c=typeof x==="number"?x-y:String(x).localeCompare(String(y),undefined,{numeric:true}); if(!c) c=a.prop.localeCompare(b.prop,undefined,{numeric:true})||(a.j.finished||"").localeCompare(b.j.finished||""); return c*so.d; });
+  var sel=S.ui.rdySel||{}, selN=toPush.filter(function(t){ return sel[t]; });
+  S.ui.rdyShown=rows.filter(function(r){ return r.wait; }).map(function(r){ return r.tid; });
+  var h='<section class="panel" id="rdytrack"><div class="ph"><h3>Ready for Track</h3><span class="ct">'+toPush.length+' ready · '+money2(waitT)+(pushedT?' · '+money2(pushedT)+' sent':'')+'</span>'+
+    '<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+(selN.length?'<button class="btn sm" data-rdypost="1" title="Review, then send only the ticked tasks">Post '+selN.length+' ticked to Track</button>':'')+
+    (toPush.length?'<button class="btn sm pri" data-act="tbpush" title="Review, then send every ready task to each owner\'s Track statement">Post all '+toPush.length+' to Track</button>':'')+'</span></div>';
+  if(!all.length) return h+'<div class="empty">Nothing marked ready this month yet. Open a task under Completed in Breezeway, check its costs and press ✓ Ready for Track.</div></section>';
+  var ch=function(k,l){ return '<button class="chip" data-rdyf="'+k+'" aria-pressed="'+(F===k)+'">'+esc(l)+'<span class="n">'+cnt[k]+'</span></button>'; };
+  h+='<div class="pad" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)">'+
+    '<input id="rdyq" type="search" placeholder="Search: home, task or tech…" value="'+esc(S.ui.rdyQ||"")+'" style="flex:1 1 240px;max-width:360px">'+
+    ch("ready","Waiting to post")+ch("owner","Owner")+(cnt.tenant?ch("tenant","Tenant"):'')+ch("courtesy","Courtesy $1")+(cnt.nohome?ch("nohome","No home"):'')+ch("sent","Sent / in Track")+ch("all","All")+'</div>';
+  var th=function(k,l,num){ var on=so.k===k; return '<th'+(num?' class="num"':'')+'><button class="linkbtn" data-rdysort="'+k+'" style="font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;background:none;border:0;padding:0;cursor:pointer;'+(on?'color:var(--accent);':'')+'" title="Sort by '+esc(l)+'">'+esc(l)+(on?(so.d>0?' ▲':' ▼'):'')+'</button></th>'; };
+  var allOn=S.ui.rdyShown.length&&S.ui.rdyShown.every(function(t){ return sel[t]; });
+  h+='<div class="appl" style="border:0;border-radius:0;max-height:560px;overflow-y:auto"><table class="t"><thead><tr><th style="width:30px"><input type="checkbox" data-rdyall="1"'+(allOn?' checked':'')+' title="Tick every ready task shown" aria-label="Tick every ready task shown"></th>'+
+    th("done","Done")+th("home","Home")+th("task","Task")+th("bill","Bill to")+th("labor","Labor",1)+th("parts","Parts",1)+th("fees","Fees",1)+th("total","Total",1)+th("status","Status")+'<th></th></tr></thead><tbody>'+
+    (rows.length?rows.slice(0,S.ui.rdyMore?rows.length:10).map(function(r){ var pushed=r.st&&(r.st.k==="done"||r.st.k==="waiting");
+      return '<tr class="xtr" data-xtask="'+esc(r.tid)+'" style="cursor:pointer"><td class="bwpk">'+(r.wait?'<input type="checkbox" data-rdysel="'+esc(r.tid)+'"'+(sel[r.tid]?' checked':'')+' aria-label="Tick this task">':'')+'</td>'+
+        '<td class="mono">'+esc(fmtD(r.j.finished||""))+'</td><td>'+(r.prop?propLink(r.prop):'<span class="pill stop">No home</span>')+'</td>'+
+        '<td><span style="color:var(--accent);font-weight:600">'+esc(r.title)+'</span><div class="muted">'+(+r.tb.hours||0)+' h @ '+money2(r.tb.rate)+((r.j.crew||[]).length?' · '+esc(r.j.crew.join(", ")):'')+'</div></td>'+
+        '<td>'+(r.tb.billTo==="courtesy"?'<span class="pill scheduled">Courtesy $1</span><div class="muted">worth '+money2(r.labor+r.fees+r.parts)+'</div>':esc(r.bill))+'</td>'+
         '<td class="num">'+money2(r.labor)+'</td><td class="num">'+(r.parts?money2(r.parts):'')+'</td><td class="num">'+(r.fees?money2(r.fees):'')+'</td><td class="num"><b>'+money2(r.tot)+'</b></td>'+
-        '<td>'+(r.st&&r.st.oc?ocBadge(r.st.oc):r.st?'<span class="pill '+r.st.k+'"'+(r.st.e?' title="'+esc(r.st.e)+'"':'')+'>'+r.st.t+'</span>':'')+(r.st?''+(r.st.e?'<div class="note" style="color:var(--stop)">'+esc(r.st.e)+'</div>':'')+(r.st.oc&&(r.st.oc.status==="queued"||r.st.oc.status==="skipped"||r.st.oc.status==="failed")?' <button class="btn sm ghost" data-occancel="'+r.st.oc.id+'">Cancel</button>':''):'')+(bwBilled(r.tid)?'<div class="note" style="color:var(--wait)">Breezeway Cost tab: '+money2(bwBilled(r.tid))+'</div>':'')+'</td>'+
-        '<td style="white-space:nowrap"><button class="btn sm ghost" data-rdyopen="'+esc(r.tid)+'">Edit</button>'+(pushed?'':'<button class="btn sm ghost" data-rdyoff="'+esc(r.tid)+'">Not ready</button>')+'</td></tr>'; }).join("")+
-    '<tr><td colspan="6" style="text-align:right"><b>Waiting to push</b></td><td class="num"><b>'+money2(waitT)+'</b></td><td colspan="2"></td></tr></tbody></table></div>'+
-    (rows.length>5?'<div class="pad" style="text-align:center"><button class="btn sm" data-rdymore="1">'+(S.ui.rdyMore?'Show fewer':'See '+(rows.length-5)+' more')+'</button></div>':'')+
-    '<div class="pad note">The hub posts each ready task to its owner\'s Track statement as one charge (labor, parts and fees as Track items, with your note for the owner). Don\'t also add these on Breezeway\'s Cost tab or use Export to Partner for them — that bills the owner twice. A charge that hasn\'t reached Track yet can be cancelled here; one on the statement is changed in Track.</div></section>';
+        '<td>'+(r.st&&r.st.oc?ocBadge(r.st.oc):r.st?'<span class="pill '+r.st.k+'"'+(r.st.e?' title="'+esc(r.st.e)+'"':'')+'>'+r.st.t+'</span>':'')+(r.st?(r.st.e?'<div class="note" style="color:var(--stop)">'+esc(r.st.e)+'</div>':'')+(r.st.oc&&(r.st.oc.status==="queued"||r.st.oc.status==="skipped"||r.st.oc.status==="failed")?' <button class="btn sm ghost" data-occancel="'+r.st.oc.id+'">Cancel</button>':''):'')+(bwBilled(r.tid)?'<div class="note" style="color:var(--wait)">Breezeway Cost tab: '+money2(bwBilled(r.tid))+'</div>':'')+'</td>'+
+        '<td style="white-space:nowrap"><button class="btn sm ghost" data-rdyedit="'+esc(r.tid)+'">Edit</button>'+(pushed?'':'<button class="btn sm ghost" data-rdyoff="'+esc(r.tid)+'">Not ready</button>')+'</td></tr>'; }).join(""):'<tr><td colspan="11"><div class="empty">Nothing matches.</div></td></tr>')+
+    '<tr><td colspan="8" style="text-align:right"><b>Shown: '+rows.length+'</b></td><td class="num"><b>'+money2(rows.reduce(function(a,r){ return a+r.tot; },0))+'</b></td><td colspan="2"></td></tr></tbody></table></div>'+
+    (rows.length>10?'<div class="pad" style="text-align:center"><button class="btn sm" data-rdymore="1">'+(S.ui.rdyMore?'Show fewer':'See '+(rows.length-10)+' more')+'</button></div>':'')+
+    '<div class="pad note">Tap a row (or Edit) to change its title, costs, hours or bill to. Tap a column name to sort. Tick tasks to post just those, or Post all. The hub posts each one to its owner\'s Track statement as one charge — don\'t also add these on Breezeway\'s Cost tab or Export to Partner (that bills the owner twice). A charge that hasn\'t reached Track yet can be cancelled here; one on the statement is changed in Track.</div></section>';
   return h; }
+document.addEventListener("click",function(ev){ var t=ev.target, b=t.closest&&t.closest("[data-rdysort],[data-rdyf],[data-rdypost],[data-rdyedit],[data-rdyjump]"); if(!b) return;
+  ev.preventDefault(); ev.stopPropagation(); var d=b.dataset;
+  if(d.rdyjump){ var e=$("rdytrack"); if(e) e.scrollIntoView({behavior:"smooth"}); return; }
+  if(d.rdysort){ var so=S.ui.rdySort||{k:"home",d:1}; S.ui.rdySort={k:d.rdysort,d:so.k===d.rdysort?-so.d:(/labor|parts|fees|total|done/.test(d.rdysort)?-1:1)}; return render(); }
+  if(d.rdyf){ S.ui.rdyF=(S.ui.rdyF||"ready")===d.rdyf&&d.rdyf!=="ready"?"ready":d.rdyf; return render(); }
+  if(d.rdyedit){ S.ui.openTask={}; S.ui.openTask[d.rdyedit]=1; var hp=$("hpop"); if(hp) hp.scrollTop=0; return render(); }
+  if(d.rdypost){ var sel=S.ui.rdySel||{}, rp=readyToPush(S.ui.month).filter(function(x){ return sel[x]; }); if(!rp.length) return toast("Tick the tasks to post first"); return ocReview(rp); } },true);
+document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.dataset) return;
+  if(t.dataset.rdysel){ S.ui.rdySel=S.ui.rdySel||{}; S.ui.rdySel[t.dataset.rdysel]=t.checked; return render(); }
+  if(t.dataset.rdyall){ S.ui.rdySel=S.ui.rdySel||{}; (S.ui.rdyShown||[]).forEach(function(k){ S.ui.rdySel[k]=t.checked; }); return render(); } },true);
+document.addEventListener("input",function(ev){ var t=ev.target; if(!t||t.id!=="rdyq") return; S.ui.rdyQ=t.value; clearTimeout(window.__rdyQt);
+  window.__rdyQt=setTimeout(function(){ var pos=t.selectionStart; render(); var n=$("rdyq"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } },350); },true);
+/* owner title + summary save when you leave the box, once the task has a bill (2026-12-02, Brandon: the title didn't change on Ready for Track) */
+document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.id) return; var m=/^tb_([ts])_(.+)$/.exec(t.id); if(!m) return; var tid=m[2], old=S.taskbill[tid]; if(!old) return;
+  var p={}; p[m[1]==="t"?"newTitle":"summary"]=t.value; if((old[m[1]==="t"?"newTitle":"summary"]||"")===t.value) return;
+  put("taskbill",tid,p,old).then(function(){ toast(m[1]==="t"?"Title saved":"Summary saved"); }); },true);
 /* month done: every push landed in Breezeway → Export to Partner (Track) */
 function partnerBox(m,rows,toPush){ var q=S.bwq[sid("partner_"+m)], done=rows.filter(function(r){ return r.st&&r.st.k==="done"; }), wait=rows.filter(function(r){ return r.st&&r.st.k==="waiting"; });
   var mn=new Date(m+"-15").toLocaleDateString(undefined,{month:"long"});
