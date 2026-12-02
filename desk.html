@@ -1300,6 +1300,7 @@ function vHomes(){
       '<select id="hcm" aria-label="Community"><option value="">All communities</option>'+Object.keys(cms).sort().map(function(k){ return '<option value="'+esc(k)+'"'+(k===cm?' selected':'')+'>'+esc(k)+' ('+cms[k]+')</option>'; }).join("")+'</select></div>')+
     '<span class="qcount">'+list.length+' shown</span><button class="btn sm" data-inssearch="1">🔎 Inspections</button><button class="btn sm pri" data-act="newhome">+ Add property</button></div>';
   /* Moose Office is one page, not a list: it stays open on its own tab */
+  if(ht==="lease" && !q) h+=lzInfoHtml();
   if(ht==="co" && !q) return h+'<section class="panel detail">'+homeDetail(list.length?list[0].code:"Moose company")+'</section>';
   /* Moose Locks look (Brandon 2026-10-29): one tile per home grouped by neighborhood, codes + Wi-Fi on the tile; the full home opens in a pop-up */
   var by={}; list.forEach(function(p){ var c=commOf(p)||"Other"; (by[c]=by[c]||[]).push(p); });
@@ -1694,6 +1695,30 @@ document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.targ
   if(d.oioff){ var x=(D._oinfo||[]).filter(function(r){ return String(r.id)===String(d.oioff); })[0]; if(!x) return;
     var go=function(why){ if(why===null) return; window.MM_SB.rpc("office_info_off",{p_id:x.id,p_why:why||""}).then(function(r){ if(r.error) return toast((r.error.message||"Couldn't").replace(/^.*?:\s*/,"")); D._oinfo=null; D._oiAsk=0; coInfo(); toast("Taken off"); }); };
     return window.mmAsk?window.mmAsk('Take “'+x.title+'” off the page? It’s kept in the history. Why (optional)?',{title:"Take it off"}).then(go):go(prompt("Why (optional)?")); } });
+/* Leasing info cards on Property Details > Lease (Pyper #87/#88, 2026-12-02): admins, managers, leasing team. hub_lease_info.sql */
+function lzInfo(){ if(D._lzinfo || D._lzAsk) return D._lzinfo||null; D._lzAsk=1; var sb=window.MM_SB; if(!sb) { D._lzAsk=0; return null; }
+  sb.rpc("area_info_ok",{p_area:"lease"}).then(function(o){ if(!o || o.error || !o.data){ D._lzinfo=[]; D._lzno=1; D._lzAsk=0; schedule(); return; }
+    sb.rpc("area_info_list",{p_area:"lease"}).then(function(r){ D._lzinfo=(r&&!r.error&&r.data)||[]; D._lzno=0; D._lzAsk=0; schedule(); }); }); return null; }
+function lzInfoHtml(){ var L=lzInfo(); if(D._lzno) return "";
+  var op=!!(S.ui&&S.ui.lzOpen);
+  var body=L===null?'<div class="note">Loading…</div>':(!L.length?'<div class="note">Nothing yet. Tap “+ Add info”.</div>':
+    '<div class="oigrid">'+L.map(function(x){ var d=String(x.edited_at||x.at||"").slice(0,10);
+      return '<div class="oicard"><div class="oihd"><b>'+esc(x.title)+'</b>'+(x.can_edit?'<span class="oibtn"><button class="btn sm ghost" data-lzed="'+x.id+'">✎ Edit</button><button class="btn sm ghost" data-lzoff="'+x.id+'">Take off</button></span>':'')+'</div>'+
+        (x.body?'<div class="oibody" style="max-height:340px;overflow:auto">'+linkify(x.body).replace(/\n/g,"<br>")+'</div>':'')+
+        '<div class="hint">'+esc(x.edited_by?("Changed by "+x.edited_by):("Added by "+(x.by_name||"")))+(d?' · '+esc(d):'')+'</div></div>'; }).join("")+'</div>');
+  return '<style>.oigrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-top:6px}.oicard{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface-2)}.oihd{display:flex;align-items:flex-start;gap:8px}.oihd b{font-size:14.5px;flex:1}.oibtn{display:flex;gap:4px;flex:none}.oibody{font-size:13.5px;line-height:1.45;margin:6px 0 4px}</style>'+
+    '<details class="cooffice lzbox" style="margin:10px 0 12px"'+(op?' open':'')+'><summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px"><span style="font-size:20px">📌</span><span style="flex:1"><b>Leasing info</b> <small class="muted">'+(L?L.length+' cards · ':'')+'utilities, monthly pricing, owners who approved monthly stays</small></span><button class="btn sm ghost" data-lzadd="1">+ Add info</button></summary>'+body+'</details>'; }
+function mLzInfo(id){ var x=id?(D._lzinfo||[]).filter(function(r){ return String(r.id)===String(id); })[0]:null;
+  openModal(x?"Change leasing info":"Add leasing info",'<div class="hint" style="margin-bottom:8px">Admins, managers and the leasing team see this (not field crew). No codes or passwords.</div><div class="fields">'+fld("lz_t","Title",x?x.title:"")+'</div>'+area("lz_b","What people should know",x?x.body:"","")+'',
+    function(){ var t=fv("lz_t").trim(), b=fv("lz_b").trim(); if(!t){ toast("Give it a title first."); return Promise.reject(); }
+      return window.MM_SB.rpc("area_info_save",{p_area:"lease",p_id:x?x.id:null,p_title:t,p_body:b}).then(function(r){ if(r.error){ toast((r.error.message||"Couldn't save").replace(/^.*?:\s*/,"")); throw r.error; } D._lzinfo=null; D._lzAsk=0; lzInfo(); toast("Saved"); closeModal(); }); },"Save"); }
+document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.target.closest("[data-lzadd],[data-lzed],[data-lzoff]"); if(!b) return; ev.preventDefault(); ev.stopPropagation(); var d=b.dataset;
+  if(d.lzadd) return mLzInfo(null);
+  if(d.lzed) return mLzInfo(d.lzed);
+  if(d.lzoff){ var x=(D._lzinfo||[]).filter(function(r){ return String(r.id)===String(d.lzoff); })[0]; if(!x) return;
+    var go=function(why){ if(why===null) return; window.MM_SB.rpc("office_info_off",{p_id:x.id,p_why:why||""}).then(function(r){ if(r.error) return toast((r.error.message||"Couldn't").replace(/^.*?:\s*/,"")); D._lzinfo=null; D._lzAsk=0; lzInfo(); toast("Taken off"); }); };
+    return window.mmAsk?window.mmAsk('Take “'+x.title+'” off the page? It’s kept in the history. Why (optional)?',{title:"Take it off"}).then(go):go(prompt("Why (optional)?")); } },true);
+document.addEventListener("toggle",function(ev){ var t=ev.target; if(t&&t.classList&&t.classList.contains("lzbox")){ S.ui.lzOpen=t.open; } },true);
 function coCodeLines(txt){ var found=[], keep=[]; String(txt||"").split("\n").forEach(function(l){ var m=CO_CODE_RX.exec(l); if(m){ found.push({label:m[1].replace(/[:\-\s]+$/,"").replace(/^./,function(x){ return x.toUpperCase(); }),code:m[2].trim()}); } else keep.push(l); }); return {found:found,text:keep.join("\n").trim()}; }
 function coCodeAdmin(){ return coCodes().some(function(c){ return c.teams; }); }
 function coCode(key,label){ var c=coCodes().filter(function(x){ return x.key===key; })[0]; if(!c) return "";
@@ -2344,7 +2369,9 @@ function mHoa(id,comm){ var h=id?(D._hoas||[]).filter(function(x){ return x.id==
   openModal(h?"HOA · "+h.name:"Add an HOA",body,function(){ var sp=function(v){ return v.split(",").map(function(x){ return x.trim(); }).filter(Boolean); };
     var p={communities:sp(fv("ho_comms")),neighborhoods:sp(fv("ho_hoods")),homes:sp(fv("ho_homes")),note:fv("ho_note")};
     if($("ho_verify") && $("ho_verify").checked) p.verify=true;
-    { p.name=fv("ho_name"); p.mgmt=fv("ho_mgmt"); p.contact=fv("ho_contact"); p.phone=fv("ho_phone"); p.email=fv("ho_email"); p.portal=fv("ho_portal"); p.info=fv("ho_info"); p.source=fv("ho_source"); p.flag=fv("ho_flag"); }
+    { p.name=fv("ho_name"); p.mgmt=fv("ho_mgmt"); p.contact=fv("ho_contact"); p.phone=fv("ho_phone"); p.email=fv("ho_email"); p.portal=fv("ho_portal").trim(); p.info=fv("ho_info"); p.source=fv("ho_source"); p.flag=fv("ho_flag"); }
+    if(p.portal && !/^https?:\/\//i.test(p.portal)) p.portal="https://"+p.portal.replace(/^\/+/,""); if(/^http:\/\//i.test(p.portal)) p.portal=p.portal.replace(/^http:/i,"https:");
+    if(!h && !String(p.source||"").trim()){ toast("Say where the info came from (e.g. HOA website, email from the manager)."); return Promise.reject(); }
     if($("ho_off") && $("ho_off").checked) p.off=true;
     return window.MM_SB.rpc("hub_hoa_save",{p_id:h?h.id:null,p:p}).then(function(r){ if(r.error){ toast((r.error.message||"Couldn't save").replace(/^.*?: /,"")); return; }
       D._hoaP=0; D._hoas=null; hoaLoad(); toast(p.verify?"HOA saved and marked verified":"HOA saved"); closeModal(); }); },"Save"); }
