@@ -1574,7 +1574,7 @@ function srGoalForm(p, save) { const g = srGf(p);
     <div class="gfsay"></div>
     <div class="gfrow"><button type="button" class="ovbtn dygo gfsave">${save}</button><span class="small gfmsg"></span></div></div>`; }
 function srGfWire(box, p, who, onSave) { if (!box) return; const g = srGf(p);
-  const say = () => { const s = box.querySelector(".gfsay"); if (s) s.innerHTML = srGfSay(p, who()); };
+  const say = () => { const s = box.querySelector(".gfsay"); if (s) s.innerHTML = srGfSay(p, who()); box.srOnChange?.(); };
   const marks = () => { box.querySelectorAll("[data-gfs]").forEach(b => { const [f, v] = b.dataset.gfs.split(":"); b.classList.toggle("on", String(g[f]) === v); });
     box.querySelectorAll("[data-gfp]").forEach(b => b.classList.toggle("on", b.dataset.gfp === g.name)); box.querySelectorAll("[data-gfw]").forEach(b => b.classList.toggle("on", b.dataset.gfw === g.from + "|" + g.to)); };
   const redraw = () => { box.querySelector(".gfopts").innerHTML = srGfOpts(p); box.querySelectorAll(".gfkind").forEach(b => b.classList.toggle("on", b.dataset.gfk === g.kind));
@@ -1616,6 +1616,7 @@ function srTgtWire() {
   document.querySelector("details.srabout")?.addEventListener("toggle", e => { try { localStorage.setItem("mm_sr_about", e.target.open ? "1" : "0"); } catch (x) {} });
   document.querySelectorAll("[data-jump]").forEach(a => a.onclick = e => { e.preventDefault(); const t = a.dataset.jump === "dyacc" ? document.querySelector("details.dyacc") : $(a.dataset.jump); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({ behavior: "smooth", block: "start" }); } });
   const box = $("srGoals"); if (!box) return; srPromoLoad();
+  { const f = $("gfFormBox"); if (f) f.srOnChange = () => { const g = srGf("one"), b = f.querySelector(".gfsave"); if (b) b.textContent = g.kind === "promo" && g.pmode !== "drop" ? "🎟 Start this promotion" : "💾 Save this strategy"; }; }
   const ga = $("gfArea"); if (ga) ga.onclick = e => { e.preventDefault(); window.scrollTo(0, 0); $("srPkBtn")?.click(); };
   const gfSet = on => { SR.gfOpen = on; try { localStorage.setItem("mm_sr_gf", on ? "1" : "0"); } catch (e) {} $("gfBody").hidden = !on; $("srGoals").classList.toggle("gfon", on); $("gfOpen").setAttribute("aria-expanded", on); $("gfOpen").querySelector(".gfchev").textContent = on ? "▾" : "▸"; };
   $("gfOpen").onclick = e => { if (e.target.closest("a")) return; gfSet(!SR.gfOpen); };
@@ -1666,7 +1667,8 @@ function srAreaWire() { const box = $("arBox"); if (!box) return;
   box.querySelectorAll("[data-ardel]").forEach(b => b.onclick = async () => { const key = b.dataset.ardel, codes = b.dataset.codes.split("|"), t = JSON.parse(key);
     if (!await mmConfirm(`Remove "${srTgtSay(t)}" (${srFd(t.from, 1)} to ${srFd(t.to, 1)}) from ${codes.map(srName).join(", ")}? Those dates go back to the normal pricing settings.`)) return;
     await save(codes, T => T.filter(x => JSON.stringify(x) !== key), "Not changed"); });
-  { const b = form?.querySelector(".gfsave"); if (b) b.disabled = !checked().length && !(srGf("area").kind === "promo" && srGf("area").pmode !== "drop" && srGf("area").allhomes); }
+  if (form) { form.srOnChange = () => { const g = srGf("area"), b = form.querySelector(".gfsave"); if (!b) return; const pr = g.kind === "promo" && g.pmode !== "drop", n = checked().length;
+      b.disabled = !n && !(pr && g.allhomes); b.textContent = pr ? "🎟 Start this promotion" : `💾 Save to ${n} home${n === 1 ? "" : "s"}`; }; form.srOnChange(); }
   srPromoLoad();
   form?.srSay?.(); }
 // Several homes picked (Brandon 2026-11-25): the page shows the averages of those homes
