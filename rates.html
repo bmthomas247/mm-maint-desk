@@ -507,6 +507,8 @@ main[class*="v-"] #rd{display:none!important}
 .rdsvg{width:100%;height:auto;display:block;margin-top:8px}
 .rdsay ul{margin:8px 0 10px 18px;padding:0;line-height:1.6}.rdsrc{margin-top:10px}
 @media print{body.printrd main>*:not(#rd){display:none!important}body.printrd .rdpick,body.printrd .ovdq,body.printrd #rdPrint,body.printrd #rdCopy{display:none!important}body.printrd{background:#fff}}
+.csposw{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;white-space:nowrap}.cspi{width:52px;height:32px;border:1px solid #cfd6c7;border-radius:8px;text-align:center;font-weight:700}
+.cspb{width:26px;height:28px;border:1px solid #cfd6c7;background:#fff;border-radius:7px;cursor:pointer;font-size:11px;padding:0}.cspl{color:var(--muted)}.cspl.lo{color:#2e7d32}.cspl.hi{color:#b7791f}.cspm{width:100%;color:var(--ours)}
 </style>
 </head>
 <body>
@@ -1107,6 +1109,37 @@ function rdWire(say) {
 }
 if (!window._rdOut) { window._rdOut = 1; document.addEventListener("click", e => { if (RD.open && !e.target.closest(".rdpick")) { RD.open = false; if (RD.codes.join() !== (RD._last || "")) { RD._last = RD.codes.join(); rdSave(); loadRundown(true); } else rdDraw(!RD.data); } }); }
 
+// ===== Comp sets ▸ "Sit at N% of the comps" (Brandon 2026-12-02): 50 = the comps' middle; lower = cheaper, higher = pricier than the comp set.
+// Saved in rates_set_homes.dyn.compPct (rates_comp_pct_set); the morning re-price and Set rates' Build prices use it; the home re-prices within minutes.
+const CSP = { v: null, at: 0, busy: false, t: {}, msg: {} };
+function csPosLoad() {
+  if (CSP.busy || (CSP.v && Date.now() - CSP.at < 60000)) return; CSP.busy = true;
+  sb.rpc("rates_comp_pct_get", { p_codes: (CS.sets || []).flatMap(x => (x.ours || []).map(h => h.code)) }).then(({ data }) => {
+    CSP.v = data || {}; CSP.at = Date.now(); CSP.busy = false;
+    document.querySelectorAll("td.cspos[data-cpc]").forEach(td => { const h = { code: td.dataset.cpc }; td.innerHTML = csPosCell(h, td.dataset.ed === "1", true); }); });
+}
+function csPosCell(h, ed, inner) {
+  if (!inner) setTimeout(() => document.querySelectorAll("td.cspos:not([data-cpc])").forEach(td => { const c = td.querySelector("[data-cpcode]"); if (c) { td.dataset.cpc = c.dataset.cpcode; td.dataset.ed = c.dataset.ed; } }), 0);
+  if (!CSP.v) { csPosLoad(); return `<span data-cpcode="${pcEsc(h.code)}" data-ed="${ed ? 1 : 0}" class="muted small">…</span>`; }
+  const r = CSP.v[h.code];
+  if (!r) return `<span data-cpcode="${pcEsc(h.code)}" data-ed="${ed ? 1 : 0}" class="muted small" title="Beyond prices this home. Put it on our pricing (Set rates) to set where it sits.">Beyond prices it</span>`;
+  const p = Math.round(+r.pct), lab = p === 50 ? "middle of the comps" : p < 50 ? "under the middle" : "over the middle", m = CSP.msg[h.code] || "";
+  return `<span data-cpcode="${pcEsc(h.code)}" data-ed="${ed ? 1 : 0}" class="csposw" title="Where this home's price sits among its comps' guest totals: 50 = the middle of the comps, lower = cheaper, higher = pricier. Holidays move by the same amount. The home re-prices within a few minutes${r.live ? " and the new prices go to Track" : ""}.">
+    <small>Sit at</small>${ed ? `<button class="cspb" data-cpd="-5" aria-label="5 lower">▼</button>` : ""}<input type="number" class="cspi" min="2" max="98" step="5" value="${p}" data-cpi="${pcEsc(h.code)}"${ed ? "" : " disabled"}><small>% of comps</small>${ed ? `<button class="cspb" data-cpd="5" aria-label="5 higher">▲</button>` : ""}
+    <small class="cspl ${p < 50 ? "lo" : p > 50 ? "hi" : ""}">${lab}</small>${m ? `<small class="cspm">${pcEsc(m)}</small>` : ""}</span>`;
+}
+async function csPosSave(code, v) {
+  v = Math.max(2, Math.min(98, Math.round(+v || 50)));
+  const { error } = await sb.rpc("rates_comp_pct_set", { p_code: code, p_pct: v });
+  CSP.msg[code] = error ? "Not saved: " + (window.niceErr ? niceErr(error) : error.message) : "Saved · re-pricing in a few minutes";
+  if (!error) { CSP.v = { ...CSP.v, [code]: { ...(CSP.v[code] || {}), pct: v } }; }
+  document.querySelectorAll(`td.cspos[data-cpc="${CSS.escape(code)}"]`).forEach(td => td.innerHTML = csPosCell({ code }, td.dataset.ed === "1", true));
+}
+if (!window._cspWired) { window._cspWired = 1;
+  document.addEventListener("click", e => { const b = e.target.closest("[data-cpd]"); if (!b) return; const w = b.closest("[data-cpcode]"), i = w && w.querySelector("[data-cpi]"); if (!i) return;
+    i.value = Math.max(2, Math.min(98, (+i.value || 50) + +b.dataset.cpd)); clearTimeout(CSP.t[i.dataset.cpi]); const c = i.dataset.cpi, v = i.value; CSP.t[c] = setTimeout(() => csPosSave(c, v), 900); });
+  document.addEventListener("change", e => { const i = e.target.closest && e.target.closest("[data-cpi]"); if (!i) return; clearTimeout(CSP.t[i.dataset.cpi]); csPosSave(i.dataset.cpi, i.value); }); }
+
 function renderOv() {
   const el = $("ov"); if (!el || !state.set) return;
   el.classList.remove("ovload");
@@ -1639,7 +1672,7 @@ function srTgtTotal(t, m) { const b = v => "$" + Math.round(v / (1 + AIRBNB_TAX)
 // each home's rates_set_homes.dyn.targets (rates_set_auto RPC); ⚡ Build prices and the morning re-price use them (rates_set_target.py).
 const SR_GF_KINDS = [["market", "📊", "Under or over the market", "e.g. 5% under similar homes"], ["rank", "🏅", "Rank against the comps", "e.g. be the 3rd cheapest"],
   ["adj", "↕️", "Raise or lower our price", "e.g. summer +8%"], ["promo", "🏷️", "Promotion", "e.g. $100–$500 off with a code on our site"]];
-const srGfKinds = p => p === "pr" ? SR_GF_KINDS : SR_GF_KINDS.filter(k => k[0] !== "promo");   // Promotions = Rates ▸ Promotions (Brandon 2026-12-02)
+const srGfKinds = p => p === "pr" ? SR_GF_KINDS : SR_GF_KINDS.filter(k => k[0] !== "promo" && k[0] !== "rank");   // 2026-12-02 Brandon: ranking vs the comps = Comp sets "Sit at N% of the comps"   // Promotions = Rates ▸ Promotions (Brandon 2026-12-02)
 const SR_PROMOS = [["New listing", 15, 60], ["Last-minute deal", 10, 14], ["Holiday deal", 10, 0], ["Long-stay deal", 10, 0]];   // name, % off, days from today (0 = keep the dates)
 function srGf(p) { return (SR.gf ||= {})[p] ||= { kind: "market", dir: "under", val: 5, n: 3, rdir: "cheap", adir: "up", aval: 8, name: "New listing", pval: 15, from: "", to: "", pmode: "code", pname: "", pcode: "", pdeal: "tiers", tiers: [[100, 750], [250, 1500], [500, 3000]], ppct: 10, bookdays: 7, bookto: "", minn: 2, allhomes: false, bon: true, btext: "" }; }
 const srFd = (k, y) => new Date(k + "T12:00:00").toLocaleDateString(undefined, y ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" });
@@ -3265,7 +3298,9 @@ function srWire(R) {
     for (const r of R) { if (SR.bkd?.[r.k]) continue; if (Y.which === "empty" && r.v.set) continue;
       const ct = srCompTot(r.k), clo = A && ct ? srCompLow(r.k, LP) : null, out0 = Math.round((new Date(r.k + "T12:00:00") - new Date(today + "T12:00:00")) / 864e5);
       const hN = (typeof holOf === "function" && holOf(r.k).filter(srPriced)[0]) || (typeof peakOf === "function" && peakOf(r.k)) || "", gF = srRule("hol_glide_from", 45), gN = srRule("hol_normal_days", 7), hQ = 0.5 + (srRule("hol_pct_far", 0.75) - 0.5) * Math.max(0, Math.min(1, (out0 - gN) / Math.max(1, gF - gN)));   /* Brandon 2026-12-01: holidays glide down to normal (same as rates_set_auto.py) */
-      const hV = A && ct && hN && out0 > gN ? srCompLow(r.k, hQ) : null, cv = hV != null && hV > ct.v ? hV : ct?.v;
+      const hV = A && ct && hN && out0 > gN ? srCompLow(r.k, hQ) : null; let cv = hV != null && hV > ct.v ? hV : ct?.v;
+      { const CP = Y.compPct == null || Y.compPct === "" ? null : Math.max(2, Math.min(98, +Y.compPct));   // 2026-12-02: Comp sets "Sit at N% of the comps" (same as rates_set_auto.py)
+        if (A && ct && CP != null && Math.abs(CP - 50) > 0.1) { const v_ = srCompLow(r.k, hN && out0 > gN ? Math.max(0.02, Math.min(0.98, hQ + (CP - 50) / 100)) : CP / 100); if (v_) cv = v_; } }
       // standard = comps' average − $under (holidays: the comps' high end), moved by what bookings taught us; last minute slides toward the cheaper comps (not on holidays)
       const std = ct ? (cv * (1 + O / 100) - U) * (1 + L / 100) * (1 + RV / 100) * (1 + RRp / 100) * EQF : null, low = clo != null ? (clo - U) * (1 + Math.min(L, 0) / 100) : null;
       const mix = (hN && out0 > gN) || ourAv(r.k) === "0" ? 0 : out0 <= 3 ? (+Y.mix3 || 0) / 100 : out0 <= 7 ? (+Y.mix7 || 0) / 100 : 0;
@@ -5745,6 +5780,7 @@ function csDraw() {
     return `<tr${CS.hl === h.code ? ' class="cshl1"' : ""}><td><b>${pcEsc(h.code)}</b> <small class="cshk ${kind(h).toLowerCase()}">${kind(h)}</small></td><td>${csLogos(h.comp_id, h.links, true)}</td><td>${h.beds ?? NA} bd</td><td>sleeps ${h.sleeps ?? NA}</td>
       <td>${f.use.size} comps <small class="${low ? "csbad" : "muted"}">${f.rule === "sleeps" ? `same bedrooms, sleep ${h.sleeps - d.win}–${+h.sleeps + d.win}` : `no comps sleep ${h.sleeps - d.win}–${+h.sleeps + d.win}: using every ${h.beds}-bedroom comp until some are added`}</small></td>
       <td>${totOf(h.comp_id) ? money(totOf(h.comp_id).v) + ` <small class='muted'>guest pays${totOf(h.comp_id).src === "airbnb" ? " · from Airbnb" : totOf(h.comp_id).src === "track" ? " · Track's price" : ""}</small>` : NA}</td>
+      <td class="cspos">${csPosCell(h, ed)}</td>
       <td>${ed ? `<select class="csmv" data-mvs="${pcEsc(h.code)}"><option value="">Move to another comp set…</option>${setOpts(h.set_id)}</select>` : ""}</td></tr>`; }).join("");
   let pick = CS.f === "dead" ? rows.filter(x => (CS.dead || {})[x.id]) : CS.f === "inuse" ? inuse : CS.f === "abonly" ? abOnly : CS.f === "paused" ? paused : CS.f === "sec" ? sec : CS.f === "out" ? out : rows;
   let list = pick.slice();
