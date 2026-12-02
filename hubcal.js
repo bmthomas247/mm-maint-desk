@@ -563,6 +563,8 @@ function popEl(){ let p = document.getElementById("hcpop"); if(!p){ p = document
     document.addEventListener("pointerdown", e => { if(p.classList.contains("on") && !p.contains(e.target) && !e.target.closest("[data-keep-pop]")) popClose(); }, true);
     let pw0 = window.innerWidth; window.addEventListener("resize", () => { if(Math.abs(window.innerWidth - pw0) > 40){ pw0 = window.innerWidth; popClose(); } }); /* phones: keyboard = height-only resize (Kim #79) */ window.addEventListener("hashchange", () => popClose()); }
   return p; }
+/* a link removed from the page before the browser follows it goes nowhere (2026-12-02: Open the check list did nothing) */
+function popGo(e){ const h = e.currentTarget.getAttribute("href"); e.preventDefault(); popClose(); location.hash = h; }
 function popClose(){ const p = document.getElementById("hcpop"); if(p){ p.classList.remove("on"); p.innerHTML = ""; } C.open = null; }
 function pop(inner, at, cls, below){ const p = popEl(); p.className = "hc-pop hc-root on " + (cls || ""); p.innerHTML = inner;
   const w = Math.min(380, window.innerWidth - 24), r = at && at.getBoundingClientRect ? at.getBoundingClientRect() : at || { left:window.innerWidth / 2 - w / 2, right:window.innerWidth / 2 + w / 2, top:120, bottom:120 };
@@ -895,7 +897,7 @@ async function openItem(k, id, el){
     ${s.res && canRes ? `<div class="pa"><a class="btn small primary" href="#/reservations/${encodeURIComponent(s.res)}">Open the check list</a></div>` : ""}
     ${s.res ? `<div class="pa" style="margin-top:6px"><a class="btn small" href="https://moosemanagement.trackhs.com/pms/reservations/view/${encodeURIComponent(s.res)}/" target="_blank" rel="noopener">Open in Track ↗</a></div>` : ""}
     <p class="muted" style="font-size:12px;margin:8px 0 0">From Track${s.res ? " · reservation " + html(s.res) : ""}. Contact info stays on Home for the teams that have it.</p></div>`, el, x.cls);
-    p.querySelectorAll("a[href^='#/']").forEach(a => a.addEventListener("click", popClose)); return p; }
+    p.querySelectorAll("a[href^='#/']").forEach(a => a.addEventListener("click", popGo)); return p; }
   if(x.type === "check") return chkPeek(k, x, el);
   if(x.type === "checks") return chkList(k, x, el);
 }
@@ -926,7 +928,7 @@ function staffPeek(k, x, el){
     ${(x.people || []).length ? `<div class="pl"><i>👥</i><span>${html(x.people.map(nameOf).join(", "))}</span></div>` : ""}
     <div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>A regular staff meeting. Its usual time is set under Calendar ▸ Meetings.</span></div>
     <div class="pa">${x.join ? `<a class="btn small primary" href="${html(x.join)}" target="_blank" rel="noopener noreferrer">▶ Join</a>` : ""}${x.meet && m.open !== false ? `<a class="btn small" href="#/${html(x.meet)}">Open the agenda</a>` : ""}${ME && ME.admin && x.meet && m.dow != null ? `<button class="btn small" data-smv>Move or skip this one</button>` : ""}</div></div>`, el, "c-mt");
-  p.querySelectorAll("a[href^='#/']").forEach(a => a.addEventListener("click", popClose));
+  p.querySelectorAll("a[href^='#/']").forEach(a => a.addEventListener("click", popGo));
   const b = p.querySelector("[data-smv]"); if(b) b.onclick = () => { popClose(); moveOne(k, m, (mv && mv.from) || x.day); };
 }
 function chkList(k, x, el){
@@ -954,7 +956,7 @@ function chkPeek(k, x, el){
     ${c.how ? `<div class="pl"><i>📝</i><span>${html(c.how)}</span></div>` : ""}
     <div class="pa">${canDone ? `<button class="btn small primary" data-cd>✓ Mark done</button>` : ""}${c.link ? `<a class="btn small" href="${html(c.link)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : ""}${boss() ? `<a class="btn small" href="#/checks">Daily checks page</a>` : ""}</div>
     <p class="muted" style="font-size:12px;margin:8px 0 0">${html(c.title)} · a daily check${c.kind === "auto" ? " the hub runs by itself (it says when something needs a person)" : ""}.</p></div>`, el, "c-chk");
-  p.querySelectorAll("a[href^='#/']").forEach(a => a.addEventListener("click", popClose));
+  p.querySelectorAll("a[href^='#/']").forEach(a => a.addEventListener("click", popGo));
   const b = p.querySelector("[data-cd]"); if(b) b.onclick = async () => { b.disabled = true; b.textContent = "Saving…";
     const res = await sb.rpc("check_done", { p_key:c.key, p_day:x.day, p_note:null });
     if(res.error){ b.disabled = false; b.textContent = "✓ Mark done"; return say(/not allowed/i.test(res.error.message || "") ? "Only the people this check is for (or a manager) can mark it done." : "Couldn't save: " + nice(res.error)); }
