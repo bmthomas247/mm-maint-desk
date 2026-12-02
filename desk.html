@@ -3118,7 +3118,7 @@ function ocHas(id){ return OC.items.some(function(x){ return x.id===id; }); }
 function ocGuess(w){ for(var i=0;i<OC_GUESS.length;i++) if(OC_GUESS[i][0].test(w||"")&&ocHas(OC_GUESS[i][1])) return OC_GUESS[i][1]; return 8; }
 function ocParts(){ var it=OC.items.filter(function(x){ return /part/i.test(x.name)&&/material/i.test(x.name); })[0]; return it?it.id:null; }
 function ocPlan(tid){ var tb=S.taskbill[tid]||{}, j=D.byId["bw-"+tid]||{id:"bw-"+tid,prop:tb.prop,title:"Task "+tid,finished:""}, kind=tb.billTo||"none";
-  var hrs=+tb.hours||0, rate=+tb.rate||0, ot=ownerText(j,tb), title=(ot.newTitle||j.title||"").trim(), sum=(ot.summary||(typeof draftSummary==="function"?draftSummary(j):"")||"").trim();
+  var hrs=+tb.hours||0, rate=+tb.rate||0, ot=ownerText(j,tb), title=noNum(ot.newTitle||j.title||"").trim(), sum=(ot.summary||(typeof draftSummary==="function"?draftSummary(j):"")||"").trim();
   var fees=(tb.lines||[]).filter(function(l){ return !/trip|call[ -]?out|service call/i.test(l.what||""); }), feeT=fees.reduce(function(a,l){ return a+(+l.amount||0); },0), partT=taskBillParts(j,tb).reduce(function(a,p){ return a+(+p.amount||0); },0);
   var labor=+(hrs*rate).toFixed(2), parts=+(partT+feeT).toFixed(2);
   return {tid:tid, j:j, home:tb.prop||j.prop||"", kind:kind==="moose"?"moose":kind==="none"?"skip":kind, date:(j.finished||"").slice(0,10)||ymd(Date.now()),
@@ -3324,7 +3324,7 @@ function readyPanel(m){
   var all=ids.map(function(tid){ var tb=S.taskbill[tid], j=D.byId["bw-"+tid]||{id:"bw-"+tid,prop:tb.prop,title:"Task "+tid,srcUrl:"https://app.breezeway.io/task/"+tid};
     var labor=(+tb.hours||0)*(+tb.rate||0), fees=(tb.lines||[]).reduce(function(a,l){ return a+(+l.amount||0); },0), parts=taskBillParts(j,tb).reduce(function(a,x){ return a+x.amount; },0);
     var bill=tb.billTo==="owner"?"Owner":tb.billTo==="tenant"?"Tenant":tb.billTo==="courtesy"?"Courtesy $1":tb.billTo==="moose"?"Moose":"—";
-    return {tid:tid,tb:tb,j:j,prop:j.prop||tb.prop||"",title:tb.newTitle||j.title||"",bill:bill,labor:labor,fees:fees,parts:parts,tot:(tb.billTo==="owner"||tb.billTo==="tenant")?labor+fees+parts:tb.billTo==="courtesy"?1:0,st:tbState(tid),wait:!!isP[tid]}; });
+    return {tid:tid,tb:tb,j:j,prop:j.prop||tb.prop||"",title:noNum(tb.newTitle||j.title||""),bill:bill,labor:labor,fees:fees,parts:parts,tot:(tb.billTo==="owner"||tb.billTo==="tenant")?labor+fees+parts:tb.billTo==="courtesy"?1:0,st:tbState(tid),wait:!!isP[tid]}; });
   var waitT=0, pushedT=0; all.forEach(function(r){ if(r.wait) waitT+=r.tot; else if(r.st&&(r.st.k==="done"||r.st.k==="waiting")) pushedT+=r.tot; });
   var F=S.ui.rdyF||"ready", cnt={ready:0,owner:0,tenant:0,courtesy:0,nohome:0,sent:0,all:all.length};
   all.forEach(function(r){ if(r.wait){ cnt.ready++; if(r.tb.billTo==="owner") cnt.owner++; if(r.tb.billTo==="tenant") cnt.tenant++; if(r.tb.billTo==="courtesy") cnt.courtesy++; if(!r.prop) cnt.nohome++; } else cnt.sent++; });
@@ -3443,7 +3443,9 @@ document.addEventListener("toggle",function(e){ var d=e.target; if(!d||!d.matche
 /* what the owner sees in Breezeway and on the Track statement: the task title and the report summary */
 function draftSummary(j){ var r=reportOf(j); if(r&&r.summary) return r.summary; var a=r&&(r.done||[]).map(function(x){ return x.a; }).filter(function(t){ return t && t.length>8 && !/^(yes|no|n\/a)$/i.test(t); });
   return a&&a.length?a.slice(0,2).join(" ").slice(0,400):""; }
-function ownerText(j,tb){ var o={}; if(tb&&tb.newTitle&&tb.newTitle!==j.title) o.newTitle=tb.newTitle; if(tb&&tb.summary) o.summary=tb.summary; return o; }
+/* 2026-12-02 (Brandon): "1- Bi-Weekly Inspection" -> "Bi-Weekly Inspection" for the owner */
+function noNum(t){ return String(t||"").replace(/^\s*\d+\s*[-.)]\s*/,""); }
+function ownerText(j,tb){ var o={}; if(tb&&tb.newTitle&&tb.newTitle!==j.title) o.newTitle=noNum(tb.newTitle); else if(noNum(j.title)!==String(j.title||"")) o.newTitle=noNum(j.title); if(tb&&tb.summary) o.summary=tb.summary; return o; }
 /* 2026-11-18 (Brandon): logos only when there's something to open; owner + what this home cost this month and last */
 function taskLinks(j){ var tx=[j.title,j.desc,j.detail,j.notes,(j.links||[]).join(" ")].join(" "), out=['<a class="tlogo bw" href="'+esc(j.srcUrl)+'" target="_blank" rel="noopener" title="Open this task in Breezeway"><i>B</i>Breezeway</a>'];
   var res=(tx.match(/trackhs\.com\/pms\/reservations\/view\/(\d+)/)||tx.match(/\b(?:res(?:ervation)?|folio)\s*#?\s*(3\d{5})\b/i)||[])[1];
@@ -3466,7 +3468,7 @@ function ownerCard(j){ var o=ownerOf(j.prop), pl=PLANS[planOf(j.prop)]||PLANS.pr
   return '<div class="ocard ohz"><div class="ob" style="flex:2 1 260px"><div class="lbl">Owner · '+esc(j.prop||"")+' · '+esc(pl.name)+' $'+pl.rate+'/h</div>'+who+'</div>'+blk(mn(m)+' so far',a)+blk(mn(lm),b)+'</div>'; }
 function ownerSees(j,d,tid,locked){ var r=reportOf(j), cur=(r&&r.summary)||"";
   return '<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);margin-bottom:10px"><div class="lbl">What the owner sees</div><div class="note" style="margin:2px 0 4px">Filled in from Breezeway to start. Change it here: what you type is what goes on the owner&#39;s Track statement.</div>'+
-    '<label class="f" style="margin-top:6px"><span style="display:flex;align-items:center;gap:8px">Task title'+(locked?'':' <button class="btn sm ghost" data-tbwrite="'+esc(tid)+'|t" style="margin-left:auto;text-transform:none;letter-spacing:0">✨ Better title</button>')+'</span><input id="tb_t_'+tid+'" value="'+esc(d.newTitle||j.title)+'"'+(locked?' disabled':'')+'></label>'+
+    '<label class="f" style="margin-top:6px"><span style="display:flex;align-items:center;gap:8px">Task title'+(locked?'':' <button class="btn sm ghost" data-tbwrite="'+esc(tid)+'|t" style="margin-left:auto;text-transform:none;letter-spacing:0">✨ Better title</button>')+'</span><input id="tb_t_'+tid+'" value="'+esc(noNum(d.newTitle||j.title))+'"'+(locked?' disabled':'')+'></label>'+
     '<label class="f" style="margin-top:6px"><span style="display:flex;align-items:center;gap:8px">Summary <span class="muted" style="text-transform:none;letter-spacing:0">(optional)</span>'+(locked?'':' <button class="btn sm ghost" data-tbwrite="'+esc(tid)+'|s" style="margin-left:auto;text-transform:none;letter-spacing:0">✨ Write a summary</button>')+'</span><textarea id="tb_s_'+tid+'" style="min-height:60px" placeholder="Only if the title doesn\'t say enough"'+(locked?' disabled':'')+'>'+esc(d.summary!=null?d.summary:draftSummary(j))+'</textarea>'+
       '<span class="hint">'+(cur?'Breezeway summary now: "'+esc(cur.slice(0,90))+'"':'Leave it blank when the title says it all')+'</span></label></div>'; }
 
