@@ -992,9 +992,9 @@ async function revMore(el, tab, ctx){
     const easy = open.filter(x => +x.overall >= 5 && !x.tc.size && !x.private), look = open.filter(x => !easy.includes(x));
     const ids = all.map(x => x.id);
     const [DR, ST] = await Promise.all([ids.length ? sb.from("review_reply_drafts").select("review_id,text,by_name,created_at").in("review_id", ids).order("created_at", { ascending:false }) : Promise.resolve({ data:[] }),
-      sb.from("track_reviews").select("submitted_at,host_responded_at,channel").gte("submitted_at", d30).in("channel", ["Airbnb", "Homeaway", "Google"]).limit(2000)]);
+      sb.from("track_reviews").select("submitted_at,host_responded_at,channel,public_review").gte("submitted_at", d30).in("channel", ["Airbnb", "Homeaway", "Google"]).limit(2000)]);
     const DRAFT = {}; ((DR && DR.data) || []).forEach(d => { if(!DRAFT[d.review_id]) DRAFT[d.review_id] = d; });
-    const S30 = (ST && ST.data) || [], rep = S30.filter(r => r.host_responded_at), hrs = rep.map(r => (new Date(r.host_responded_at) - new Date(r.submitted_at)) / 36e5).filter(h => h >= 0).sort((a, b) => a - b);
+    const S30 = ((ST && ST.data) || []).filter(r => String(r.public_review || "").trim()), rep = S30.filter(r => r.host_responded_at), hrs = rep.map(r => (new Date(r.host_responded_at) - new Date(r.submitted_at)) / 36e5).filter(h => h >= 0).sort((a, b) => a - b);
     const mid = hrs.length ? hrs[Math.floor(hrs.length / 2)] : null, fmtH = h => h == null ? "—" : h < 1 ? "under 1 hour" : h < 48 ? Math.round(h) + " hours" : Math.round(h / 24) + " days";
     const box = x => { const d = DRAFT[x.id];
       return `<div data-dbox="${x.id}">${d ? `<textarea class="angrow" rows="4" style="width:100%;margin-top:8px" data-dtext>${esc(d.text)}</textarea>
@@ -1006,7 +1006,7 @@ async function revMore(el, tab, ctx){
         : `<button class="btn small primary" data-draft>${DRAFT[x.id] ? "✨ Draft again" : "✨ Draft a reply"}</button>${DRAFT[x.id] ? `<button class="btn small" data-copy>📋 Copy</button>` : ""}<button class="btn small" data-post>✓ I posted it</button>`}<span class="muted" data-msg></span></div></div>`;
     const tile = (n, a, b) => `<div class="card" style="margin:0;padding:10px 14px"><small>${a}</small><b style="display:block;font-size:22px">${n}</b><small class="muted">${b}</small></div>`;
     el.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 12px">
-        ${tile(open.length, "Waiting for a reply", "public reviews, last 60 days")}${tile(rep.length, "Replied", "reviews that came in the last 30 days")}
+        ${tile(open.length, "Waiting for a reply", "public reviews, last 60 days")}${tile(rep.length, "Replied", "public reviews that came in the last 30 days")}
         ${tile(fmtH(mid), "Typical time to reply", "middle of the last 30 days")}${tile(S30.length - rep.length, "Still no reply", "of " + S30.length + " in the last 30 days")}</div>
       <p class="muted" style="margin:0 0 10px">Reply to each one on its site (Airbnb, Vrbo or Google). Tap ✨ to have the hub write a first draft from what the guest said and any maintenance jobs at the home since; always read it before posting. The reply drops off this list after the daily review sync sees it; tap "✓ I posted it" to move it out of the way now.</p>
       <h3 class="anh3">Needs care: lower score, a complaint or a private note (${look.length})</h3>${look.length ? look.map(card).join("") : `<p class="muted">None.</p>`}
