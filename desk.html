@@ -454,7 +454,7 @@ var ROSTER=[["Brandon","BT"],["Chris","CM"],["Dave","DV"],["Jordan","JP"],["Vict
   ["Pyper","PB"],["Charmayne","CH"],["Kimberley","KB"],["Haylee","HL"],["Keno","KO"],["Cheree","CE"],
   ["Porsha","PT"],["Sheryl","SM"]];
 if(window.MM_ME && window.MM_ME.initials && !ROSTER.some(function(x){return x[1]===window.MM_ME.initials;})) ROSTER.push([window.MM_ME.name.split(" ")[0],window.MM_ME.initials]);
-var FORMER={Jordan:1};
+var FORMER={Jordan:1,Cory:1};   /* 2026-12-02 Brandon: Cory + Jordan off every crew list */
 var TECHS=["Chris","Dave","Victor","Klancey","Shelby","Brandon"];   /* 2026-11-23: people who left taken off (old jobs keep their names) */
 function nameFor(x){ for(var i=0;i<ROSTER.length;i++) if(ROSTER[i][1]===x) return ROSTER[i][0]; return x||""; }
 var STATUS=[["open","Open"],["scheduled","Scheduled"],["waiting","Waiting"],["done","Done"]];
@@ -2760,7 +2760,7 @@ function vMoney(){
     (budget?'<div class="note" style="margin-top:8px">Budget by category: '+Object.keys(R.budget).filter(function(k){return +R.budget[k];}).map(function(k){ return esc(k)+' '+money((byCat[k]||0))+' / '+money(R.budget[k]); }).join(" · ")+'</div>':'')+'</div></section>'+
     '<section class="panel"><div class="ph"><h3>By home</h3></div><div class="pad">'+bars(byProp,money,"home")+'</div></section></div></div>';
   // crew
-  var names=Object.keys(per).sort(function(a,b){ return (per[b].allMin||0)-(per[a].allMin||0); });
+  var names=Object.keys(per).filter(function(w){ return !FORMER[String(w).split(/\s+/)[0]]; }).sort(function(a,b){ return (per[b].allMin||0)-(per[a].allMin||0); });
   G.crew+='<section class="panel" style="margin-top:14px"><div class="ph"><h3>Crew cost vs work done</h3><span class="ct">'+esc(new Date(m+"-15").toLocaleDateString(undefined,{month:"long"}))+'</span></div>';
   G.crew+=names.length?'<div class="appl" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Who</th><th class="num">Hours (Breezeway + logged)</th><th class="num">Trips</th><th class="num">Miles</th><th class="num">Homes</th><th class="num">Jobs closed</th><th class="num">Cost</th><th class="num">Billable</th><th class="num">Cost / job</th></tr></thead><tbody>'+
     names.map(function(w){ var x=per[w], c=(+R.techCost[w]||R.defaultCost), cost=x.allMin/60*c+x.miles*R.mileage, b=x.allMin/60*R.billRate, cj=closed[w]||0;
@@ -2991,7 +2991,7 @@ function billingPanel(m,bwDone){
       (q&&q.status==="created"?'<span class="pill done">In Breezeway</span>':q&&q.status==="queued"?'<span class="pill waiting">Sending</span>':q&&q.status==="failed"?'<span class="pill stop" title="'+esc(q.error||"")+'">Failed</span> <button class="btn sm" data-bill="'+esc(code)+'">Retry</button>':
        '')+'</td></tr>'; });
   /* 2026-11-23 (Brandon): a folded summary per home; charges go to Track from Ready to post to Track, not from here */
-  var h='<section class="panel" style="margin-top:14px"><details'+(S.ui.billOpen?' open':'')+' data-billacc="1"><summary class="ph" style="cursor:pointer"><h3>Bill to owners settings</h3><span class="ct">'+money(grand)+' for '+homes.length+' homes</span></summary>';
+  var h='<section class="panel" style="margin-top:14px"><details'+(S.ui.billOpen?' open':'')+' data-billacc="1"><summary class="ph" style="cursor:pointer"><h3>Bill to owners settings</h3><span class="ct">'+money(grand)+' for '+homes.length+' homes</span><button class="btn sm pri" data-scedit="1" style="margin-left:10px" title="Change the names and prices of the saved items in the Pick a saved item list">✎ Edit saved items &amp; prices ('+savedCosts().length+')</button></summary>';
   h+=homes.length?'<div class="appl" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Home</th><th>Plan</th><th class="num">Tasks</th><th class="num">Tech hours</th><th class="num">Labor</th><th class="num">Parts</th><th class="num">Fees found</th><th class="num">Total</th><th></th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div>':
     '<div class="empty">No one-off Breezeway work finished this month yet.</div>';
   h+='<div class="pad note">Labor = time on the Breezeway task × techs on it, at the home\'s plan rate (plan from the owner\'s name in Track; rates on Rates & budget). Parts = expenses logged as "Owner-billed". Fees found = amounts read from the task notes and comments (that reader is paused). '+
@@ -3253,6 +3253,30 @@ function tbState(tid){ var oc=ocOf(tid);
   if(q&&q.status==="queued") return {k:"waiting",t:"Waiting to be entered"}; if(tb.ready) return {k:"scheduled",t:"Ready"}; return null; }
 /* 2026-11-11 (Brandon: "a section where we can add costs, item, description if needed and price"): tb.lines = [{what, desc, amount}].
    On the Track statement they count as Parts & materials. */
+/* 2026-12-02 (Brandon: "edit the total cost of these … an easy button in the bill to owner setting section"): edit the saved-items list in one window */
+function scRow(c){ c=c||{}; var tr=rcTaxRate()||0, tot=c.price!=null&&c.price!==""?(+c.price*(c.tax&&tr?1+tr:1)).toFixed(2):"";
+  return '<tr class="scr"><td><input class="sc-w" value="'+esc(c.what||"")+'" placeholder="Item name" style="width:100%"></td>'+
+    '<td><input class="sc-p" type="number" min="0" step="0.01" value="'+(c.price!=null&&c.price!==""?(+c.price).toFixed(2):"")+'" placeholder="0.00" style="width:100px"></td>'+
+    '<td style="text-align:center"><input class="sc-t" type="checkbox"'+(c.tax?' checked':'')+' title="Add our usual sales tax"></td>'+
+    '<td class="num sc-tot" style="white-space:nowrap">'+(tot?'$'+tot:'')+'</td>'+
+    '<td><button class="btn sm ghost sc-x" title="Remove this item" style="color:#c62828">✕</button></td></tr>'; }
+function scEdit(){ if(!need()) return; var tr=rcTaxRate()||0, L=savedCosts().slice().sort(function(a,b){ return String(a.what).localeCompare(String(b.what)); });
+  openModal("Saved items & prices",'<div class="note" style="margin-bottom:8px">These fill in when someone picks a saved item on a task. Change a name or price, tick "+ tax" to add our usual sales tax ('+(tr*100).toFixed(1)+'%), or ✕ to take an item off. Bills already made keep their prices.</div>'+
+    '<div style="max-height:60vh;overflow:auto"><table class="t" style="font-size:13px"><thead><tr><th>Item</th><th>Price before tax $</th><th>+ tax</th><th class="num">Total</th><th></th></tr></thead><tbody id="scbody">'+L.map(scRow).join("")+'</tbody></table></div>'+
+    '<button class="btn sm" id="scadd" style="margin-top:8px">+ Add an item</button>',function(){
+    var cur=((S.paycost||{}).savedcosts)||{}, old={}; (cur.items||[]).forEach(function(c){ old[String(c.what||"").toLowerCase()]=c; }), out=[], seen={}, bad="";
+    [].forEach.call(document.querySelectorAll("#scbody tr.scr"),function(r){ var w=r.querySelector(".sc-w").value.trim(), p=r.querySelector(".sc-p").value.trim(), t=r.querySelector(".sc-t").checked; if(!w&&!p) return;
+      if(!w){ bad="Every item needs a name"; return; } if(seen[w.toLowerCase()]){ bad="\""+w+"\" is in the list twice"; return; } seen[w.toLowerCase()]=1;
+      var o=old[w.toLowerCase()]||{}, np=p===""?null:+(+p).toFixed(2), ch=o.what!==w||(o.price==null?null:+o.price)!==np||!!o.tax!==t;
+      out.push({what:w,price:np,tax:t,src:ch?"Changed by "+(nameFor(S.me)||S.me||"")+", "+ymd(Date.now()):(o.src||"")}); });
+    if(bad) return toast(bad);
+    return put("paycost","savedcosts",{items:out},cur).then(function(){ closeModal(); toast("Saved items updated ("+out.length+")"); render(); }); },"Save prices");
+  var mb=document.getElementById("scbody"); if(!mb) return;
+  var upd=function(r){ var p=+r.querySelector(".sc-p").value, t=r.querySelector(".sc-t").checked, td=r.querySelector(".sc-tot"); td.textContent=r.querySelector(".sc-p").value.trim()===""?"":"$"+(p*(t&&tr?1+tr:1)).toFixed(2); };
+  mb.addEventListener("input",function(e){ var r=e.target.closest("tr.scr"); if(r) upd(r); }); mb.addEventListener("change",function(e){ var r=e.target.closest("tr.scr"); if(r) upd(r); });
+  mb.addEventListener("click",function(e){ var x=e.target.closest(".sc-x"); if(x){ e.preventDefault(); x.closest("tr").remove(); } });
+  var ad=document.getElementById("scadd"); if(ad) ad.addEventListener("click",function(e){ e.preventDefault(); mb.insertAdjacentHTML("beforeend",scRow({})); var r=mb.lastElementChild; if(r) r.querySelector(".sc-w").focus(); }); }
+document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.target.closest("[data-scedit]"); if(!b) return; ev.preventDefault(); ev.stopPropagation(); scEdit(); },true);
 function savedCosts(){ return ((((S.paycost||{}).savedcosts)||{}).items)||[]; }
 /* tax on saved pre-tax prices = the middle tax rate on our own read receipts (Brandon: "these are all pre tax") */
 function rcTaxRate(){ var r=[]; Object.keys(S.expenses).forEach(function(k){ var e=S.expenses[k]; if(!e||e.deleted||!e.amount) return; var f=rcTaxF(Object.assign({__id:k},e)); if(f>1.01&&f<1.15) r.push(f-1); });
