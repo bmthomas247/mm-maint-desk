@@ -217,8 +217,9 @@ async function load(){
   const r = await sb.rpc("leads_list", { p_days:90 });
   if(r.error){ $("#app").innerHTML = `<h1>Leads</h1><p class="err">${esc(niceErr(r.error))}</p>`; return; }
   S.d = r.data;
-  const [cl, mc, tk, pl, pp] = await Promise.all([sb.rpc("lead_calls_list", { p_days:30 }), sb.rpc("lead_missed_calls", { p_days:14 }), sb.rpc("lead_tasks_list", {}),
-    S.plans ? null : sb.rpc("lead_plans_list"), S.people ? null : sb.rpc("lead_people")]);
+  const [cl, mc, tk, pl, pp, dc] = await Promise.all([sb.rpc("lead_calls_list", { p_days:30 }), sb.rpc("lead_missed_calls", { p_days:14 }), sb.rpc("lead_tasks_list", {}),
+    S.plans ? null : sb.rpc("lead_plans_list"), S.people ? null : sb.rpc("lead_people"), sb.rpc("lead_discounts")]);
+  S.disc = dc.error ? { free:5, max:10, open:[] } : dc.data;
   S.calls = cl.error ? [] : (cl.data || []); S.missed = mc.error ? [] : (mc.data || []); S.tasks = tk.error ? [] : (tk.data || []);
   if(pl && !pl.error){ S.plans = pl.data.plans || []; S.planEdit = pl.data.can_edit; }
   if(pp && !pp.error) S.people = pp.data || [];
@@ -267,6 +268,7 @@ function render(){
   if(S.tab === "plans") return renderPlans();
   const lbl = F[S.show] ? F[S.show][0] : "All open";
   $("#tabbody").innerHTML = `
+    ${discWaitBox()}
     <div class="tiles">${S.view === "board" ? boardTiles(L) : Object.entries(F).map(([k, [l, f]]) => `<button class="tile${S.show === k ? " on" : ""}" data-show="${k}"><b>${L.filter(x => f(x) && whoOk(x)).length}</b><span>${esc(l)}</span></button>`).join("")}
       ${mineBooked.length ? `<div class="tile" style="cursor:default"><b>${mineBooked.length}</b><span>Booked by you (30 days) · ${money(mineBooked.reduce((a, l) => a + (+l.booked_total || 0), 0))}</span></div>` : ""}</div>
     <div class="bar"><span class="vsw" role="group" aria-label="View"><button data-view="list" class="${S.view === "list" ? "on" : ""}">☰ List</button><button data-view="board" class="${S.view === "board" ? "on" : ""}">▦ Board</button></span>
@@ -303,7 +305,7 @@ function card(l){
     <button class="lhead" data-id="${l.id}" aria-expanded="${S.open === l.id}">
       <div class="c1"><div class="top">${chPill(l)}<span class="pill ${l.status}">${esc(STGN[stOf(l)])}</span>${l.est_value ? `<span class="pill" title="${esc(VH[l.value_how] || "")}">${money(l.est_value)}</span>` : ""}${l.trust && TRUSTC[l.trust.level] ? `<span class="pill ${l.trust.level === "warn" ? "due" : "working"}" title="${esc((l.trust.flags || []).join(" · "))}">${TRUSTC[l.trust.level]}</span>` : ""}
         ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${tagsOf(l.moments).length ? tagsOf(l.moments).map(m => tagPill(m)).join("") : isCel(l) ? `<span class="pill cel">🎉 celebrating</span>` : ""}
-        ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}</div>
+        ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}${discPill(l)}</div>
         <div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>${l.phone ? `<div style="font-weight:700">📞 ${esc(l.phone)}</div>` : ""}
         <div>${l.arrive ? `<b>${esc(fmtDs(l.arrive))} – ${esc(fmtD(l.depart))}</b>` : `<small>No dates yet</small>`}${group(l) ? "<br>" + esc(group(l)) : ""}</div></div>
       <div class="c2">${(l.wants || []).length || (l.homes_asked || []).length ? `<div class="w"><small>Wants:</small> ${esc([...(l.homes_asked || []), ...(l.wants || [])].join(" · "))}</div>` : ""}
@@ -693,6 +695,7 @@ function drawLead(l){
       <div class="sec">Came in through</div><div class="ln2">${esc(chOf(l))}${l.channel_detail ? ` <span class="muted">(${esc(l.channel_detail)})</span>` : ""} · <span class="muted">first reached us ${esc(fmtD(l.first_at))}</span></div>
       ${(l.homes_asked || []).length || (l.wants || []).length ? `<div class="sec">What they want</div><div class="ln2">${esc([...(l.homes_asked || []), ...(l.wants || [])].join(" · "))}</div>` : ""}
       ${l.budget ? `<div class="sec">Budget</div><div class="ln2">${esc(l.budget)}</div>` : ""}
+      ${OPEN.has(l.status) ? discBox(l) : ""}
       <div class="sec">🏷 Tags <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(used in replies and advertising)</span></div>
       <div class="tagrow">${tagsOf(mom).map(m => tagPill(m, m.id)).join("") || `<span class="muted">No tags yet.</span>`}</div>
       ${tagsOf(mom).some(m => m.detail) ? `<div class="ln2 muted" style="font-size:12.5px">${tagsOf(mom).filter(m => m.detail).map(m => esc(m.kind + ": " + m.detail)).join("<br>")}</div>` : ""}
@@ -729,6 +732,10 @@ ${esc(t.text || "")}<small>${esc(fmtDT(t.at))}</small></li>`).join("")}</ul></de
       const a = b.dataset.a; if(!a) return;
       if(a === "close"){ const dl = document.getElementById("ldlg"); if(dl && dl.open && S.dlgLead === l.id){ dl.close(); return; } S.open = null; render(); return; }
       if(a === "guest") return guestPage(l.id);
+      if(a === "discask"){ const pct = +document.getElementById("dpct").value, why = document.getElementById("dwhy").value.trim();
+        if(!why){ toast("Say what it will take to get the booking"); return; }
+        const r = await sb.rpc("lead_discount_ask", { p_lead:l.id, p_pct:pct, p_why:why }); if(r.error){ toast(niceErr(r.error)); return; }
+        toast(r.data.status === "approved" ? pct + "% off is OK to offer" : "Sent to a manager to OK"); return load(); }
       if(a === "tagadd"){ const k = document.getElementById("tgk").value; if(!k){ toast("Pick a tag first"); return; }
         const r = await sb.rpc("lead_moment_add", { p:{ lead_id:l.id, contact_id:l.contact_id || "", name:l.name || "", kind:k, on:document.getElementById("tgd").value, detail:document.getElementById("tgt").value.trim() } });
         if(r.error){ toast(niceErr(r.error)); return; } toast("Tag added"); return load(); }
@@ -839,6 +846,29 @@ function replyCenter(l, dr){
     ${card("text", "💬", "Text", tt ? `Goes to <b>${esc(prettyPh(tt.split("@")[0]))}</b> as a text through TextBetter. Short, under 300 characters.` : "", !!tt, "No phone number for them yet. Add it on the left.")}</div>
     <p class="muted" style="margin:8px 0 0;font-size:12.5px">Nothing goes out until you press Send.</p>`;
 }
+/* Discounts (Brandon 2026-12-03): reservation staff may offer up to 5% off the rent on their own, up to 10% with a manager's OK. */
+const discOf = id => ((S.disc || {}).open || []).filter(d => d.lead_id === id);
+const discLive = id => discOf(id).find(d => d.status === "approved" || d.status === "waiting");
+function discPill(l){ const d = discLive(l.id); return d ? `<span class="pill ${d.status === "approved" ? "booked" : "working"}">💸 ${d.pct}% off${d.status === "waiting" ? " · waiting on a manager" : ""}</span>` : ""; }
+function discBox(l){
+  const D = S.disc || { free:5, max:10 }, live = discLive(l.id), last = discOf(l.id)[0];
+  const head = `<div class="sec">💸 Discount <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(off the rent only)</span></div>`;
+  if(live) return head + `<div class="box" style="background:${live.status === "approved" ? "var(--moose-soft)" : "var(--amber-soft)"}"><b>${live.pct}% off the rent · ${live.status === "approved" ? "OK to offer" : "waiting on a manager"}</b>
+      <div class="muted" style="font-size:12.5px">${esc(live.asked_by || "")}: ${esc(live.why)}${live.status === "approved" && live.decided_by && live.decided_by !== live.asked_by ? ` · OK'd by ${esc(live.decided_by)}` : ""}</div>
+      ${live.status === "approved" ? `<div style="font-size:12.5px;margin-top:4px">Take it off the rent when you book it in Track.</div>` : ""}
+      <div class="acts" style="margin:6px 0 0">${live.status === "waiting" && D.manager && !live.mine ? `<button class="btn sm win" data-dok="${live.id}">✓ OK it</button><button class="btn sm lose" data-dno="${live.id}">✕ No</button>` : ""}
+        ${live.mine || D.manager ? `<button class="btn sm ghost" data-doff="${live.id}">Take it back</button>` : ""}</div></div>`;
+  return head + (last && last.status === "denied" ? `<div class="muted" style="font-size:12.5px">Last ask (${last.pct}%) was a no${last.decide_note ? ": " + esc(last.decide_note) : ""}.</div>` : "")
+    + `<div class="acts tagadd"><select id="dpct">${[2, 3, 5, 7, 8, 10].filter(n => n <= D.max).map(n => `<option value="${n}">${n}% ${n <= D.free || D.manager ? "" : "(needs a manager)"}</option>`).join("")}</select>
+      <input id="dwhy" maxlength="500" placeholder="What will it take to get the booking?"><button class="btn sm" data-a="discask">Offer it</button></div>
+    <div class="muted" style="font-size:12px">Up to ${D.free}% you can offer yourself. Up to ${D.max}% a manager OKs it first.</div>`;
+}
+function discWaitBox(){
+  const D = S.disc || {}, w = (D.open || []).filter(d => d.status === "waiting" && !d.mine);
+  if(!D.manager || !w.length) return "";
+  return `<div class="box" style="background:var(--amber-soft);margin:8px 0"><b>💸 ${w.length} discount${w.length > 1 ? "s" : ""} waiting for your OK</b>${w.map(d => `<div style="margin-top:6px">${esc(d.lead_name || "Guest")}: <b>${d.pct}%</b> off the rent, asked by ${esc(d.asked_by || "")} · ${esc(d.why)}
+      <button class="btn sm win" data-dok="${d.id}">✓ OK it</button><button class="btn sm lose" data-dno="${d.id}">✕ No</button><button class="btn sm ghost" data-id="${d.lead_id}">Open lead</button></div>`).join("")}</div>`;
+}
 function readDraft(l){ const x = { to:$("#dto").value.trim(), subject:$("#dsub").value.trim(), body:$("#dbody").value }; S.draft[l.id] = { ...S.draft[l.id], ...x }; return x; }
 function draftBox(l, dr){
   const live = S.d.send === "on" || (S.d.send === "admins" && S.d.board);
@@ -919,6 +949,11 @@ document.addEventListener("click", async e => {
   if(t.dataset.mf){ S.mf = S.mf === t.dataset.mf ? "open" : t.dataset.mf; renderMissed(); return; }
   if(t.dataset.sp){ S.sp = t.dataset.sp; renderSpeed(); return; }
   if(t.dataset.ctag){ tagCall(t.dataset.ctag, t.dataset.o); return; }
+  if(t.dataset.dok || t.dataset.dno){ e.stopPropagation(); const ok = !!t.dataset.dok, id = +(t.dataset.dok || t.dataset.dno);
+    const note = ok ? "" : await mmAsk("Why not? (they'll see this)"); if(!ok && !note) return;
+    const r = await sb.rpc("lead_discount_decide", { p_id:id, p_ok:ok, p_note:note || "" }); if(r.error){ toast(niceErr(r.error)); return; } toast(ok ? "OK'd" : "Said no"); load(); return; }
+  if(t.dataset.doff){ e.stopPropagation(); const why = await mmAsk("Why take it back?"); if(why === null) return;
+    const r = await sb.rpc("lead_discount_off", { p_id:+t.dataset.doff, p_why:why || "" }); if(r.error){ toast(niceErr(r.error)); return; } load(); return; }
   if(t.dataset.moff){ e.stopPropagation(); if(!await mmConfirm("Take this tag off?")) return; const r = await sb.rpc("lead_moment_off", { p_id:+t.dataset.moff }); if(r.error){ toast(niceErr(r.error)); return; } load(); return; }
   if(t.dataset.id){ openLead(+t.dataset.id); return; }
   if(t.id === "add"){ addLead(); return; }
