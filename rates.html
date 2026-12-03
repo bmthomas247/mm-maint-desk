@@ -8326,6 +8326,8 @@ async function evSaveRpc(args) { const x = await sb.rpc("rates_event_save", args
   const e = evList().find(z => z.ref === args.p.ref), t = e?.twin; if (!t) return x;
   await sb.rpc("rates_event_save", { p_id: t.row?.id || null, p: { ...args.p, ref: t.ref, name: t.name }, p_why: args.p_why }); return x; }
 
+document.addEventListener("click", e => { if (!e.target.closest("[data-evall]")) return; EV.all = !EV.all; const box = $("evSec"); if (box) { box.innerHTML = evHtml(); evWire(box); } });
+
 function evRow(e, i) { const K = EV_KIND[e.kind] || EV_KIND.event, sp = evSpike(e.from, e.to), bz = e.priced ? evBusy(e.from, e.to) : null, edited = e.row && e.built && (e.row.from_day !== e.origFrom || e.row.to_day !== e.origTo);
   // Brandon 2026-12-03: each holiday / event drops down to change the dates it affects
   const nights = []; if (!e.label) for (let d = pbAdd(e.from, -4); d <= pbAdd(e.to, 4) && nights.length < 40; d = pbAdd(d, 1)) nights.push(d);
@@ -8365,7 +8367,7 @@ function evHtml() { const L = evList(), C = evClusters(), F = evFeedGroups(), ta
   const tiles = [["list", "On our list", L.filter(e => e.priced).length, "holidays & events priced"], ["busy", "Busy dates to look at", C.length, "comps 10+ pts busier, nothing on our list"], ["feed", "Events from the feeds", F.length, "Ticketmaster, Eventbrite, our notes · within 12 mi"]];
   let body = "";
   if (tab === "list") body = `<div class="pfrow" style="justify-content:space-between"><span class="small muted">Pick how each holiday or event counts: ⭐ Big holiday, 🎉 Holiday and 🎫 Event mark those nights up, 🏫 School break only adds an extra % if you set one; ⬜ Normal nights price like any other night. Each one can add its own minimum nights, and an extra % that's full 180+ days out and fades to nothing by 90 days out. Showing the next 365 days. Open a row to change which days count. Busy = how much more booked the comps are than normal for that weekday.</span><button type="button" class="ovbtn dygo" data-evadd="1">＋ Add a holiday or event</button></div>
-    <div id="evFormBox"></div><div class="evlist">${L.map(evRow).join("")}</div>`;
+    <div id="evFormBox"></div><div class="evlist">${L.map((e, i) => i < 8 || EV.all ? evRow(e, i) : "").join("")}</div>${L.length > 8 ? `<button type="button" class="pbaddrule" data-evall="1">${EV.all ? "Show fewer" : `Show ${L.length - 8} more`}</button>` : ""}`;
   else if (tab === "busy") body = `<p class="small muted">Nights where the comps are booked well above normal for that weekday (Key Data calendars, read in the last 10 days) and nothing on our list covers them. Add one to price those nights as an event.</p>
     <div id="evFormBox"></div><div class="evlist">${C.slice(0, 40).map((c, i) => `<div class="evrow"><span class="evk" style="background:#fff4d6;color:#8a5a00">📈 Busy</span><div class="evn"><b>${srFd(c.from, 1)}${c.to !== c.from ? " – " + srFd(c.to, 1) : ""}</b>
       <small>comps ${c.top.booked}% booked vs ${c.top.normal}% normal${c.ev.length ? " · " + c.ev.slice(0, 3).map(e => escH(e.title)).join(" · ") : " · no event in the feeds"}</small></div>${evSpikeTxt({ top: c.top })}
