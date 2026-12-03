@@ -7697,7 +7697,10 @@ function pbCard() { const k = ST.pbDay || pbAdd(stT0(), 14), code = ST.pbCode ||
   let R = code ? (ST.pbP === undefined ? null : pbFromParts(ST.pbP)) : pbExample(k), realRate = null;
   // Brandon 2026-12-03: "all rate will be standard $100 to make math simple" = a home's night is shown on a $100 start too
   if (code && R && R.rows?.length && +R.rows[0].v > 0) { const f = 100 / +R.rows[0].v; realRate = R.final;
-    R = { ...R, final: R.final * f, rows: R.rows.map(r => ({ ...r, v: r.v != null ? r.v * f : r.v, d: r.d != null ? r.d * f : r.d })) }; }
+    let run = 100, prev = +R.rows[0].v;   // chain each step's own % on $100 (a step with no % keeps its own size)
+    const rows = R.rows.map((r, i) => { if (i === 0 || r.note || r.cond || r.v == null) { if (r.v != null && !r.note && !r.cond) prev = +r.v; return { ...r, v: i === 0 ? 100 : r.v != null ? run : r.v, d: i === 0 ? null : r.d }; }
+      const was = run; run = r.p != null ? run * (1 + r.p / 100) : (prev > 0 ? run * (+r.v / prev) : run); prev = +r.v; return { ...r, v: run, d: run - was }; });
+    R = { ...R, final: run, rows }; }
   const dl = new Date(k + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   const quick = [["Tonight", stT0()], ["This Saturday", (() => { const d = new Date(stT0() + "T12:00:00"); d.setDate(d.getDate() + (6 - d.getDay())); return iso(d); })()], ["In 30 days", pbAdd(stT0(), 30)], ["In 90 days", pbAdd(stT0(), 90)]]
     .concat((typeof PEAKS !== "undefined" ? PEAKS : []).filter(([a, z]) => z >= stT0()).slice(0, 4).map(([a, z, n]) => [n.replace(/ weekend| week/, ""), a]));
