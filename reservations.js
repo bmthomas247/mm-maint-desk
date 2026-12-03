@@ -877,6 +877,27 @@ async function queue(v){
 
 /* ---------- one check list */
 const GOPEN = {};   // res # → open group ("" = none, "*" = all), kept while the page is open
+/* Who made the sale (Brandon 2026-12-03: "the agent that processed it plus the agent that did the sale ... bonuses").
+   Track's Agent = who processed it. The sale is kept in the hub (res_sale, hub_res_people.sql): picked here, else Leads credit,
+   else nobody when a booking site / our website booked it by itself. Reports ▸ Bookings by person & source adds it all up. */
+async function saleBox(v, s){
+  const el = v.querySelector("#rsale-" + CSS.escape(String(s.res))); if(!el) return;
+  const r = await sb.rpc("res_sale_get", { p_res:+s.res });
+  if(r.error || !r.data){ el.innerHTML = `<span class="muted">Who made the sale</span><span class="muted">${esc((r.error && r.error.message) || "Couldn't load")}</span>`; return; }
+  const d = r.data, cur = d.current, sg = d.suggest || {};
+  const shown = cur ? (cur.how === "none" ? "Nobody (booked by themselves)" : cur.name) : (sg.name || (sg.ask ? "Not picked yet" : "Nobody (booked by themselves)"));
+  const sel = cur ? (cur.how === "none" ? "none" : (d.people.find(p => p.name === cur.name) || {}).id || "") : "";
+  el.innerHTML = `<span class="muted">Who made the sale</span><span><b>${esc(shown)}</b> <span class="muted">${cur ? `· picked by ${esc(cur.by || "")} ${esc(when(cur.at))}` : `· hub's guess: ${esc(sg.why || "")}`}</span></span>
+    <span><select data-salepick style="font:inherit;font-size:12.5px;padding:2px 6px;border-radius:8px"><option value="">${cur ? "Change…" : "Pick who…"}</option>
+      <option value="none"${sel === "none" ? " selected" : ""}>Nobody, they booked by themselves</option>${d.people.map(p => `<option value="${p.id}"${p.id === sel ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+      ${!cur && sg.name ? `<button type="button" class="btn small" data-saleok style="min-height:26px;padding:0 8px;font-size:12px">✓ ${esc(sg.name.split(" ")[0])} is right</button>` : ""}</span>
+    <span class="muted">Processed by (Track agent): <b>${esc(d.processed || "—")}</b> · typed in by: ${esc(d.entered || "—")}</span>`;
+  const save = async (user, how) => { const x = await sb.rpc("res_sale_set", { p_res:+s.res, p_user:user || null, p_how:how }); if(x.error){ await mmAlert(niceErr(x.error)); return; } saleBox(v, s); };
+  const pk = el.querySelector("[data-salepick]");
+  if(pk) pk.onchange = e => { e.stopPropagation(); const val = pk.value; if(!val) return; save(val === "none" ? null : val, val === "none" ? "none" : "picked"); };
+  const ok = el.querySelector("[data-saleok]");
+  if(ok) ok.onclick = e => { e.preventDefault(); e.stopPropagation(); const p = d.people.find(x => (x.name || "").split(" ")[0].toLowerCase() === (sg.name || "").split(" ")[0].toLowerCase()); if(p) save(p.id, "picked"); else mmAlert("Couldn't find " + sg.name + " in the hub's people. Pick from the list."); };
+}
 async function card(v, res){
   const pop = v.closest && v.closest("#rpop"), keepY = pop ? pop.scrollTop : 0;
   if(!(pop && v.firstElementChild)) v.innerHTML = `<div class="page rpage"><p class="muted">Loading…</p></div>`;
@@ -910,6 +931,7 @@ async function card(v, res){
         <span>Guarantee: <b>${esc(s.guarantee || "—")}</b></span><span>Agreement: <b>${esc(s.agreement || "—")}</b></span>
         ${B.money ? `<span>Rent ${money(s.rent)}</span><span>Fees ${money(s.fees)}</span><span>Taxes ${money(s.taxes)}</span><span>Total <b>${money(s.total)}</b></span>` : ""}
         <span>Paid <b>${money(s.paid)}</b></span>${s.status === "Cancelled" ? `<span title="On a cancelled stay Track's reservation balance is the old quote minus payments and never clears. The real number is on the folio.">Balance <b>see folio</b> <a class="muted" href="https://moosemanagement.trackhs.com/pms/reservations/view/${encodeURIComponent(s.res)}/" target="_blank" rel="noopener">open in Track ↗</a></span>` : `<span>Balance <b>${money(s.balance)}</b></span>`}${chargeBtn(s)}</div>
+      ${["owner", "oguest"].includes(s.chan) ? "" : `<div class="rmoney rsale" id="rsale-${esc(s.res)}"><span class="muted">Who made the sale</span><span class="muted">Loading…</span></div>`}
       ${s.chan === "abnb" && (s.abb || s.stage === "abb_pay") ? `<div class="rmoney"><span class="muted">Airbnb payout</span>${abbPill(s)}${s.abb && B.money && s.abb.payout != null ? `<span>Airbnb paid <b>${money(s.abb.payout)}</b></span>` : ""}${s.abb && B.money && s.abb.earn != null ? `<span>Track You Earn <b>${money(s.abb.earn)}</b></span>` : ""}${s.abb && s.abb.src ? `<span class="muted">${esc(s.abb.src)}</span>` : ""}${s.abb && s.abb.tagged === "hub" ? `<span class="pill green">Pmt Rec tag added by the hub</span>` : ""}${s.abb && s.abb.at ? `<span class="muted">checked ${esc(when(s.abb.at))}</span>` : ""}</div>` : ""}
       ${s.ah ? `<div class="rmoney"><span class="muted">Autohost</span><span>Status: <b>${esc(s.ah.verify || "unknown")}</b></span>${s.ah.reason ? `<span>${esc(s.ah.reason)}</span>` : ""}<span>Portal: <b>${s.ah.portal ? "done" : "not done"}</b></span></div>` : ""}
       ${s.td && s.td.msgs && (s.td.msgs.in || s.td.msgs.out) ? `<div class="rmoney"><span class="muted">Guest messages (Track)</span><span>${s.td.msgs.in} from the guest · ${s.td.msgs.out} from us</span>
@@ -953,6 +975,7 @@ async function card(v, res){
     </div>
   </div>`;
   v.querySelectorAll("[data-petinfo]").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); petInfo(); });
+  saleBox(v, s);
   const msg = t => $("#rx_msg").textContent = t;
   const set = async args => { const r = await sb.rpc("res_set", { p_res:s.res, ...args }); if(r.error){ msg("Couldn't save: " + r.error.message); return false; } await load(true); card(v, res); return true; };
   v.querySelectorAll("[data-step]").forEach(cb => cb.onchange = async () => {
