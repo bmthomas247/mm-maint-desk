@@ -52,6 +52,9 @@ window.MM_LIC = function(A){
     var out = S.hubHomes.filter(function(h){ return h.active && h.kind !== "other"; }).map(function(h){ var c = canon(h.code), p = byCode[c];
       var base = p ? Object.assign({}, p, { active:true }) : { code:c, community:h.community || "", active:true, info:[], appliances:[], heatTape:"", yearBuilt:"", trackOnly:true };
       base.code = c; if(c !== h.code) base.trackCode = h.code; base.track = h; return base; });
+    /* homes added by hand in Property Details that aren't active in Track yet still show (2026-12-02, Pyper #91) */
+    var inT = {}; out.forEach(function(o){ inT[o.code] = 1; });
+    Object.keys(byCode).forEach(function(c){ var p = byCode[c]; if(p.addedAt && p.active !== false && !inT[c]) out.push(Object.assign({}, p, { code:c, active:true, notInTrack:true })); });
     return out.concat([COMPANY]).sort(function(a, b){ return a.code.localeCompare(b.code, undefined, { numeric:true }); }); }
   function trackHome(code){ return (S.hubHomes || []).filter(function(h){ return h.code === code; })[0] || null; }
 
