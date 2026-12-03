@@ -3124,7 +3124,11 @@ function ocGuess(w){ for(var i=0;i<OC_GUESS.length;i++) if(OC_GUESS[i][0].test(w
 document.addEventListener("input",function(ev){ var t=ev.target; if(!t||t.id!=="bwf_home2") return; S.ui.bwF=S.ui.bwF||{}; S.ui.bwF.home=t.value; clearTimeout(window.__bwQt);
   window.__bwQt=setTimeout(function(){ var pos=t.selectionStart; render(); var n=$("bwf_home2"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } },300); },true);
 /* 2026-12-02 (Brandon: "dont need to click save after every edit"): billing boxes save themselves; Costs & totals redraws */
-function tbAuto(tid){ clearTimeout((window.__tbA||(window.__tbA={}))[tid]); window.__tbA[tid]=setTimeout(function(){ var b=document.querySelector('[data-tbsave="'+tid+'"]'); if(b) b.click(); },250); }
+function tbAuto(tid,wait){ clearTimeout((window.__tbA||(window.__tbA={}))[tid]); window.__tbA[tid]=setTimeout(function(){ var ae=document.activeElement;
+  /* still clicking the ▲▼ arrows or typing in a number box: wait until they stop (Brandon 2026-12-02) */
+  if(ae&&ae.type==="number"&&/^tb_[hro]_|tbc-/.test((ae.id||"")+" "+(ae.className||""))&&Date.now()-(window.__tbLast||0)<1500) return tbAuto(tid,800);
+  var b=document.querySelector('[data-tbsave="'+tid+'"]'); if(b) b.click(); },wait||1200); }
+document.addEventListener("input",function(ev){ var t=ev.target; if(t&&t.type==="number"&&/^tb_[hro]_|tbc-/.test((t.id||"")+" "+(t.className||""))){ window.__tbLast=Date.now(); var m=/^tb_[hro]_(.+)$/.exec(t.id||""); if(m) tbAuto(m[1]); } },true);
 document.addEventListener("change",function(ev){ var t=ev.target; if(!t) return; var m=t.id&&/^tb_([ohr]|to)_(.+)$/.exec(t.id); if(m) return tbAuto(m[2]);
   if(t.classList&&(t.classList.contains("tbc-p")||t.classList.contains("tbc-q")||t.classList.contains("tbc-i")||t.classList.contains("tbc-d"))){ var row=t.closest(".tbc"), box=t.closest("[id^=tbc_]"); if(!row||!box) return;
     if(row.querySelector(".tbc-i").value.trim()&&row.querySelector(".tbc-p").value.trim()) tbAuto(box.id.slice(4)); } },true);
