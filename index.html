@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261203fastboot">
+<meta name="mm-build" content="20261203boardoff">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -982,7 +982,7 @@ function bellSetup(){
   document.querySelectorAll(".mboard").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const q = $("#boardpop"); $("#bellpop").classList.remove("on"); if($("#findpop")) $("#findpop").classList.remove("on");
     if(q.classList.contains("on")) return q.classList.remove("on");
     place(b, q); boardDraw(); q.classList.add("on"); });
-  findSetup(); hudSetup(); setTimeout(() => boardLoad(true), 3000); setInterval(() => boardLoad(true), 5 * 60 * 1000); BELL.at = Date.now(); setTimeout(() => { BELL.at = 0; bellLoad(true); }, 2500);   // 2026-11-29: page data first, bell 2.5 s later (tapping the bell still loads it at once)
+  findSetup(); hudSetup(); setTimeout(() => boardLoad(true), 3000); setInterval(() => { if(!document.hidden && ME && !BOARD.off) boardLoad(true); }, 5 * 60 * 1000);   /* 2026-12-03: not while hidden or signed out */ BELL.at = Date.now(); setTimeout(() => { BELL.at = 0; bellLoad(true); }, 2500);   // 2026-11-29: page data first, bell 2.5 s later (tapping the bell still loads it at once)
 }
 /* 💬 Messages (Brandon 2026-12-02: "when we send a message through the hub to someone it should also populate here in the hub
    for them"): every Slack DM the hub sends is copied to the person it went to (hub_inbox.sql). The button opens the newest 5;
@@ -994,7 +994,8 @@ const bsrc = s => String(s || "Moose Hub").replace(/^Hub · /, "").replace(/\s*\
 const bwhen = d => new Date(d).toLocaleString("en-US", { timeZone:"America/Denver", weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" });
 async function boardLoad(force){
   if(!force && BOARD.list && Date.now() - BOARD.at < 60000) return BOARD.list;
-  try { const r = await sb.rpc("hub_inbox_mine", { p_limit:200 }); if(!r.error){ BOARD.list = r.data || []; BOARD.at = Date.now(); } } catch(e){}
+  try { const r = await sb.rpc("hub_inbox_mine", { p_limit:200 }); if(!r.error){ BOARD.list = r.data || []; BOARD.at = Date.now(); BOARD.off = false; }
+    else if(/JWT|PGRST30|401|not allowed/i.test((r.error.code || "") + " " + (r.error.message || ""))) BOARD.off = true; } catch(e){}   /* signed out: stop asking every 5 min */
   const un = (BOARD.list || []).filter(x => !x.read).length;
   document.querySelectorAll(".mbdot").forEach(d => { d.textContent = un ? (un > 9 ? "9+" : un) : ""; d.classList.toggle("on", !!un); });
   return BOARD.list || [];
