@@ -616,8 +616,8 @@ async function reviews(v, pre, desk){   // desk = the Reservations / Guest ▸ R
   let tab = TABS[String(pre || "").toLowerCase()] || "list"; if(TABS[String(pre || "").toLowerCase()]) pre = "";
   let only = null;   // review ids picked from an improvement ("Read the N reviews")
   let cplt = false;  // "With a complaint" tile tapped (Brandon 2026-11-17)
-  v.innerHTML = `<div class="page wide">${bk}<h2>${h2}</h2>
-    <div class="anbar" id="rvtabs" style="gap:6px">${[["superhost", "🏆 Superhost"], ["alerts", "Alerts"], ["respond", "Respond"], ["list", "Research"], ["patterns", "Patterns"], ["improve", "Improvements"], ["listing", "Listing ideas"]].map(([k, t]) =>
+  v.innerHTML = `<div class="page wide">${bk}${desk ? "" : `<h2>${h2}</h2>`}
+    <div class="anbar" id="rvtabs" style="gap:6px"${desk ? " hidden" : ""}>${[["superhost", "🏆 Superhost"], ["alerts", "Alerts"], ["respond", "Respond"], ["list", "Research"], ["patterns", "Patterns"], ["improve", "Improvements"], ["listing", "Listing ideas"]].map(([k, t]) =>
       `<button class="btn small" data-tab="${k}">${t}</button>`).join("")}</div>
     <div id="rvins" hidden></div><div id="rvmain">
     <p class="muted">Every guest review (Airbnb, Vrbo, our website, Google, Trustpilot) with what guests bring up, by home and neighborhood. Topics are a keyword count: a <b>complaint</b> is a sentence that reads negative ("the hot tub was cold"), a <b>mention</b> is any sentence with the topic's words. Read the reviews before acting on a count. Click a topic or a home to filter.</p>
