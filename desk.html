@@ -3165,21 +3165,25 @@ function ocReview(tids){ if(!OC.items.length) return toast("Track's item list is
               '<div class="note" style="margin-top:6px">Breezeway: <a href="'+esc(jj.srcUrl||("https://app.breezeway.io/task/"+p.tid))+'" target="_blank" rel="noopener">'+esc(jj.title||("Task "+p.tid))+'</a>'+
                 ((jj.crew||[]).length?' · '+esc(jj.crew.join(", ")):'')+(mins?' · '+(mins>720?'timer left running':(mins>=60?Math.floor(mins/60)+'h ':'')+(mins%60)+'m on the task'):'')+(worth?' · work worth '+money2(worth):'')+'</div>'+
               (sm?'<div class="note" style="margin-top:4px">'+esc(sm)+'</div>':'')+'</td></tr>'; }).join("")+'</tbody></table></div>'; })()+
-    P.map(function(p,i){ var dup=bwBilled(p.tid), cz=p.kind==="courtesy", no=p.kind==="skip"||p.kind==="moose";
-      if(cz&&!dup) return '';
-      return '<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px"><div style="display:flex;gap:8px;align-items:baseline"><b style="flex:1">'+esc(p.home)+' <span class="muted" style="font-weight:600">· Breezeway: '+esc(p.j.title||"")+'</span></b>'+
-        '<span class="pill'+(cz?' scheduled':'')+'">'+esc(cz?"$1 courtesy":p.kind==="skip"?"Skip":p.kind==="moose"?"Moose pays":p.kind==="tenant"?"Tenant":"Owner")+'</span></div>'+
-        (dup?'<div class="warnbox" style="margin-top:6px">Breezeway\'s Cost tab already bills the owner '+money2(dup)+' for this task. Posting here too would bill twice — take it off in Breezeway first, or skip it here.</div>':'')+
-        (no?'<div class="note">Nothing goes to Track: it\'s marked '+(p.kind==="moose"?"Moose pays":"skipped")+' so it leaves the list.</div>':
-        '<label class="f" style="margin-top:8px"><span>Job title the owner sees <span class="muted" id="oc_w_'+i+'" style="text-transform:none;letter-spacing:0;font-weight:400">· writing it from Breezeway…</span></span><input id="oc_m_'+i+'" maxlength="120" value="'+esc(ocTitle(p))+'"></label>'+
-        '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 12px;margin-top:8px">'+
-          '<label class="f"><span title="'+esc(planWhy(p.home))+'">'+(cz?'Courtesy (no charge)':'Labor'+(p.hrs?' · '+(+p.hrs)+' h'+(p.detail.rate?' × $'+(+p.detail.rate)+' '+esc((PLANS[p.detail.plan]||{}).name||""):'')+(p.quick?' + home inspection':''):''))+'</span><input id="oc_l_'+i+'" type="number" min="0" step="0.01" value="'+p.labor+'"'+(cz?' disabled':'')+'></label>'+
-          '<label class="f"><span>Parts &amp; materials</span><input id="oc_p_'+i+'" type="number" min="0" step="0.01" value="'+p.parts+'"'+(cz?' disabled':'')+'></label>'+
-          '<label class="f"><span>Delivery fee</span><input id="oc_d_'+i+'" type="number" min="0" step="0.01" value="'+(cz?0:(p.dlv||0))+'"'+(cz?' disabled':'')+'></label></div>'+
-        '<details style="margin-top:8px"'+(cz?'':'')+'><summary class="note" style="cursor:pointer">Explain more to the owner (optional)</summary>'+
-          '<textarea id="oc_x_'+i+'" maxlength="1000" style="min-height:56px;width:100%;margin-top:6px" placeholder="Leave empty — owners can reach out with questions"></textarea>'+
-          '<div class="note" id="oc_s_'+i+'"></div></details>'+
-        '<div class="note" id="oc_t_'+i+'"><b>'+money2(cz?1:p.labor+p.parts+(p.dlv||0))+'</b> on the owner statement</div>')+'</div>'; }).join("");
+    /* 2026-12-02 (Brandon: "a wider quicker look at whats going to post"): one row per charge, edit in place, one Post button */
+    (function(){ var R=P.map(function(p,i){ return {p:p,i:i}; }).filter(function(x){ return !(x.p.kind==="courtesy"&&!bwBilled(x.p.tid)); }); if(!R.length) return '';
+      var inp='padding:6px 8px;min-height:0;height:34px;font-size:13px';
+      return '<div style="border:1px solid var(--line);border-radius:12px;margin-top:10px;overflow:auto"><div style="display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--surface-2)"><b style="flex:1">'+R.length+' charge'+(R.length===1?'':'s')+' to owners</b><span class="note">Change any title or amount right here. ▸ adds a note to the owner.</span></div>'+
+        '<table class="t" style="margin:0;font-size:13px"><thead><tr><th>Home</th><th style="min-width:260px">Job title the owner sees</th><th class="num">Labor</th><th class="num">Parts &amp; materials</th><th class="num">Delivery</th><th class="num">Total</th></tr></thead><tbody>'+
+        R.map(function(x){ var p=x.p, i=x.i, dup=bwBilled(p.tid), cz=p.kind==="courtesy", no=p.kind==="skip"||p.kind==="moose", jj=p.j||{};
+          var head='<td style="white-space:nowrap"><b>'+(p.home?esc(p.home):'<span style="color:var(--danger,#b42318)">No home</span>')+'</b>'+(p.kind==="tenant"?'<div class="note">Tenant</div>':'')+'</td>';
+          if(no) return '<tr>'+head+'<td colspan="5" class="note">'+esc(jj.title||"")+' — nothing goes to Track (marked '+(p.kind==="moose"?"Moose pays":"skip")+')</td></tr>';
+          return '<tr'+(dup?' style="background:rgba(198,40,40,.07)"':'')+'>'+head+
+            '<td><input id="oc_m_'+i+'" maxlength="120" value="'+esc(ocTitle(p))+'" style="width:100%;'+inp+'">'+
+              '<div class="note" style="margin-top:2px">Breezeway: <a href="'+esc(jj.srcUrl||("https://app.breezeway.io/task/"+p.tid))+'" target="_blank" rel="noopener">'+esc(jj.title||("Task "+p.tid))+'</a> · '+esc(fmtD(p.date))+(p.hrs?' · '+(+p.hrs)+' h × $'+(+p.detail.rate||0):'')+' <span id="oc_w_'+i+'"></span></div>'+
+              (dup?'<div class="note" style="color:#c62828;font-weight:700">Breezeway\'s Cost tab already bills '+money2(dup)+' — would bill twice</div>':'')+
+              '<details style="margin-top:2px"><summary class="note" style="cursor:pointer">▸ Note to the owner (optional)</summary><textarea id="oc_x_'+i+'" maxlength="1000" style="min-height:48px;width:100%;margin-top:4px" placeholder="Leave empty — owners can reach out with questions"></textarea><div class="note" id="oc_s_'+i+'"></div></details></td>'+
+            '<td class="num"><input id="oc_l_'+i+'" type="number" min="0" step="0.01" value="'+p.labor+'"'+(cz?' disabled':'')+' style="width:84px;'+inp+'"></td>'+
+            '<td class="num"><input id="oc_p_'+i+'" type="number" min="0" step="0.01" value="'+p.parts+'"'+(cz?' disabled':'')+' style="width:84px;'+inp+'"></td>'+
+            '<td class="num"><input id="oc_d_'+i+'" type="number" min="0" step="0.01" value="'+(cz?0:(p.dlv||0))+'"'+(cz?' disabled':'')+' style="width:74px;'+inp+'"></td>'+
+            '<td class="num"><b id="oc_t_'+i+'">'+money2(cz?1:p.labor+p.parts+(p.dlv||0))+'</b></td></tr>'; }).join("")+
+        '</tbody></table></div>'; })()+
+    '<div id="oc_sum" style="margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--surface-2);font-weight:700"></div><style>#modal.ocw{max-width:1240px!important;width:96vw!important}</style>';
   openModal("Post to Track owner statements ("+P.filter(function(p){ return p.home; }).length+")",h,function(){ var sb=window.MM_SB; if(!sb) return toast("Sign in first");
     var go=[], err="";
     P.forEach(function(p,i){ if(p.kind==="skip"||p.kind==="moose"){ go.push({p:p, lines:[], memo:"", x:""}); return; }
@@ -3193,12 +3197,16 @@ function ocReview(tids){ if(!OC.items.length) return toast("Track's item list is
     if(err) return toast(err);
     var bad=go.filter(function(g){ return bwBilled(g.p.tid)&&g.lines.length; });
     if(bad.length&&!confirm(bad.length+" of these are already billed on Breezeway's Cost tab. Queue them anyway? (The hub won't send those until the Breezeway cost is removed.)")) return;
-    return go.reduce(function(pr,g){ return pr.then(function(){ return sb.rpc("owner_charge_queue",{p_task:+g.p.tid,p_home:g.p.home,p_kind:g.p.kind,p_date:g.p.date,p_memo:g.memo,p_lines:g.lines,p_detail:g.p.detail,p_explain:g.x})
-      .then(function(r){ if(r.error) throw new Error(g.p.home+": "+r.error.message.replace(/^.*?ERROR:\s*/,"")); }); }); },Promise.resolve())
-      .then(function(){ toast(go.length+" charge"+(go.length===1?"":"s")+" queued for Track"); closeModal(); ocLoad(S.ui.month,true); })
-      .catch(function(e){ toast(String(e.message||e)); }); },"Post to Track");
+    var skipN=0; return go.reduce(function(pr,g){ return pr.then(function(){ return sb.rpc("owner_charge_queue",{p_task:+g.p.tid,p_home:g.p.home,p_kind:g.p.kind,p_date:g.p.date,p_memo:g.memo,p_lines:g.lines,p_detail:g.p.detail,p_explain:g.x})
+      .then(function(r){ if(r.error){ if(/already has a charge/i.test(r.error.message)){ skipN++; return; } throw new Error(g.p.home+": "+r.error.message.replace(/^.*?ERROR:\s*/,"")); } }); }); },Promise.resolve())
+      .then(function(){ toast((go.length-skipN)+" charge"+(go.length-skipN===1?"":"s")+" sent to Track"+(skipN?" · "+skipN+" already had one":"")); closeModal(); ocLoad(S.ui.month,true); })
+      .catch(function(e){ toast(String(e.message||e)); }); },"✓ Confirm — post to Track");
+  $("modal").classList.add("ocw");
+  var ocSum=function(){ var n=0, c=0, t=0, held=0; P.forEach(function(p,i){ if(p.kind==="skip"||p.kind==="moose") return; if(!p.home){ held++; return; } if(p.kind==="courtesy"){ c++; t+=1; return; } n++; t+=(+fv("oc_l_"+i)||0)+(+fv("oc_p_"+i)||0)+(+fv("oc_d_"+i)||0); });
+    var el=$("oc_sum"); if(el) el.innerHTML='Posting '+(n+c)+' to Track: '+n+' charge'+(n===1?'':'s')+' + '+c+' at $1 courtesy = <span style="font-size:17px">'+money2(t)+'</span>'+(held?' <span class="note" style="font-weight:400">· '+held+' with no home are left out</span>':'')+'<div class="note" style="font-weight:400">Each one goes on its owner Track statement within about a minute of pressing Confirm.</div>'; };
+  ocSum();
   P.forEach(function(p,i){ var m=$("oc_m_"+i); if(m) m.addEventListener("input",function(){ m.dataset.typed="1"; });
-    ["oc_l_"+i,"oc_p_"+i,"oc_d_"+i].forEach(function(id){ var el=$(id); if(el) el.addEventListener("input",function(){ var t=$("oc_t_"+i); if(t) t.innerHTML="<b>"+money2(p.kind==="courtesy"?1:(+fv("oc_l_"+i)||0)+(+fv("oc_p_"+i)||0)+(+fv("oc_d_"+i)||0))+"</b> on the owner statement"; }); }); });
+    ["oc_l_"+i,"oc_p_"+i,"oc_d_"+i].forEach(function(id){ var el=$(id); if(el) el.addEventListener("input",function(){ var t=$("oc_t_"+i); if(t) t.textContent=money2(p.kind==="courtesy"?1:(+fv("oc_l_"+i)||0)+(+fv("oc_p_"+i)||0)+(+fv("oc_d_"+i)||0)); ocSum(); }); }); });
   /* owner-friendly wording from Breezeway's notes (owner-text Edge Function); never overwrites what someone typed */
   var ids=P.map(function(p){ return +p.tid; }).filter(function(x){ var tb=S.taskbill[String(x)]||{}; return x>0&&x<900000000&&!tb.auto&&tb.billTo!=="courtesy"; }), sb=window.MM_SB;
   var done=function(msg){ P.forEach(function(p,i){ var w=$("oc_w_"+i); if(w) w.textContent=msg; }); };
