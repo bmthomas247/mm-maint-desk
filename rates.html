@@ -640,6 +640,7 @@ main[class*="v-"] #rd{display:none!important}
 @media (max-width:700px){.pbitbox{grid-template-columns:1fr}.pbitthen{border-left:0;border-top:1px solid var(--line)}}</style>
 <style id="pbHaccLook">.pbhacc{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0}.pbhacc>summary{cursor:pointer;font-weight:700}.pbhacc>.pbrdk{margin-top:8px}</style>
 <style id="pbWhenLook">.pbwh{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}.pbwrun{background:#ecfdf5;color:#047857;border-radius:999px;padding:4px 12px;font-weight:700;font-size:13px}.pbwrg{background:#f3e8ff;color:#6d28d9;border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:600}.pbwbh{display:block;margin-top:4px}</style>
+<style id="pbWedLook">.pbwed{display:grid;gap:6px;margin-top:6px}.pbwli{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fdf2f2;border:1px solid #f5d0d0;border-radius:10px;padding:6px 10px;font-size:13px}.pbwli:first-child:has(span:first-child:not(:empty)){}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7896,7 +7897,7 @@ function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILT
 function pbEngWire() { const E = document.querySelector(".pbeng"); if (!E) return;
   const Q = E.querySelector("#pbQ"); if (Q && !Q._w) { Q._w = 1; Q.oninput = () => { ST.pbQ = Q.value; pbApplyFilter(); }; }
   E.querySelectorAll("[data-pbfl]").forEach(b => b.onclick = () => { ST.pbF = b.dataset.pbfl; E.querySelectorAll("[data-pbfl]").forEach(x => x.classList.toggle("on", x === b)); pbApplyFilter(); });
-  pbApplyFilter(); pbNumWire(E); pbOwnLoad(); pbTypeWire(E); evLoad(); pbTabs(E);
+  pbApplyFilter(); pbNumWire(E); pbOwnLoad(); pbTypeWire(E); evLoad(); pbTabs(E); pbWhenWire(E);
   E.querySelectorAll("[data-pbisw]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.pbisw, on = !!srRule(k, 1), R = PB_INFO.find(x => x[0] === b.dataset.pbiid);
     if (on && !(await mmConfirm(`Switch off "If ${R[2]}, then ${R[3]}" for every home?
 
@@ -8291,7 +8292,7 @@ const PB_RUNS = () => ({ day_sun_pct: "Every Sunday night, all year", day_midwee
   rule_slide_on: `From ${srRule("slide_from_days", 21)} days out`, pickup_on: `Up to ${srRule("pickup_days", 90)} days out`, rule_xmas_on: "Dec 24 – Jan 1, every year", rule_hol_on: "Holiday and priced event nights (see Holidays & events)" });
 function pbHolNames(n) { const t0 = stT0(); return (typeof PEAKS !== "undefined" ? PEAKS : []).concat(typeof HOLIDAYS !== "undefined" ? HOLIDAYS : []).filter(([a, z, nm]) => z >= t0 && !/^Hanukkah/.test(nm) && !(/^Opening day/.test(nm) && !/Park City|Deer Valley|Woodward/.test(nm)))
     .filter((x, i, A) => A.findIndex(y => y[2] === x[2] && y[0] === x[0]) === i).sort((a, b) => a[0].localeCompare(b[0])).slice(0, n).map(([a, z, nm]) => `${nm} (${srFd(a)}${z !== a ? " – " + srFd(z) : ""})`); }
-function pbWhen(k, keys) { const kk = [k].concat(keys || []), rg = (ST.ranges || []).filter(r => !r.off && Object.keys(r.rules || {}).some(x => kk.includes(x)));
+function pbWhen(k, keys) { const kk = [k].concat(keys || []), rg = (ST.ranges || []).filter(r => !r.off && Object.keys(r.rules || {}).some(x => kk.includes(x)) && !(r.rules[k] != null && +r.rules[k] === 0));
   let bl = PB_BLACK[k]; const hol = pbHolNames(8);
   if (bl === "hol") bl = ["Holiday and priced event nights, which keep their holiday price: " + hol.join(", ") + (hol.length ? "…" : "")];
   else if (bl === "holslide") bl = ["Holiday nights with no booking yet (they use the holiday glide instead)"];
@@ -8299,12 +8300,47 @@ function pbWhen(k, keys) { const kk = [k].concat(keys || []), rg = (ST.ranges ||
   bl = (bl || []).concat(["Nights already booked", "Nights a person set by hand on Set rates"]);
   return `<div class="pbrdk pbwhen"><b>📅 When it runs</b><div class="pbwh"><span class="pbwrun">${escH(PB_RUNS()[k] || "Every night, all year")}</span>
       ${rg.map(r => `<span class="pbwrg">🎚 ${srFd(r.from_day, 1)} – ${srFd(r.to_day, 1)}${r.yearly ? ", every year" : ""}: ${escH(Object.entries(r.rules).filter(([x]) => kk.includes(x)).map(([x, v]) => stLbl(x) + " " + v).join(", "))}${r.name ? " (" + escH(r.name) + ")" : ""}</span>`).join("")}</div>
-    <b class="pbwbh">⛔ Blackouts (it doesn't run on)</b><ul class="pbul">${bl.map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>`; }
+    <b class="pbwbh">⛔ Blackouts (it doesn't run on)</b><ul class="pbul">${bl.map(x => `<li>${escH(x)}</li>`).join("")}</ul>${pbWhenEdit(k)}</div>`; }
 function pbWhenOurs(a) { const fd = x => srFd(x, 1), losers = (ST.adj2 || []).filter(x => (x.wins_over || []).map(Number).includes(+a.id));
   const bl = [...losers.map(x => `Nights where “${x.name}” also applies (it wins)`), a.day_type ? `Any night that isn't ${PB_DTS[a.day_type]}` : null, a.dows?.length ? `Days other than ${a.dows.map(d => PB_DN[d]).join(", ")}` : null,
     a.booked_min != null ? `Weeks under ${a.booked_min}% booked` : null, a.booked_max != null ? `Weeks over ${a.booked_max}% booked` : null, a.homes ? "Homes not picked" : null, "Nights already booked", "Nights a person set by hand on Set rates"].filter(Boolean);
   return `<div class="pbrdk pbwhen"><b>📅 When it runs</b><div class="pbwh"><span class="pbwrun">${a.from_day ? `${fd(a.from_day)} – ${fd(a.to_day)}${a.yearly ? ", every year" : ""}` : "All year"}</span></div>
-    <b class="pbwbh">⛔ Blackouts (it doesn't run on)</b><ul class="pbul">${bl.map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>`; }
+    <b class="pbwbh">⛔ Blackouts (it doesn't run on)</b><ul class="pbul">${bl.map(x => `<li>${escH(x)}</li>`).join("")}</ul><p class="small muted">Change its dates, days and homes in ✏️ Edit this rule just below.</p></div>`; }
+
+// ---- edit a built-in rule's dates + blackouts right in its drop-down (Brandon 2026-12-03: "we want to edit the dates and blackouts there too") ----
+// A blackout = a date-range row (rates_rule_ranges) that sets the rule's key to 0 on those nights; "only run between" = a yearly blackout for the rest of the year.
+const PB_DATEOK = ["day_sun_pct", "day_midweek_pct", "day_prehol_pct", "day_posthol_pct", "fill_on", "pickup_on", "size_cap_on", "rule_hol_on", "rule_slide_on", "rule_far_on", "rule_hottub_on", "rule_pets_on", "rule_pool_on", "rule_gap_on", "rule_next_on", "rule_snow_on", "rule_smooth_on", "rule_under_on"];
+const PB_WIN = "Outside its dates: ";
+function pbWhenEdit(k) { if (!PB_DATEOK.includes(k)) return `<p class="small muted">This one works on the whole home, not night by night, so it can't be blacked out by date. Switch it off instead.</p>`;
+  const rg = (ST.ranges || []).filter(r => !r.off && r.rules && +r.rules[k] === 0), win = rg.find(r => (r.name || "").startsWith(PB_WIN)), bl = rg.filter(r => r !== win);
+  const md = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `<div class="pbwed" data-pbwk="${k}">
+    ${win ? `<div class="pbwli"><span>🗓 Runs only ${md(pbAdd(win.to_day, 1))} – ${md(pbAdd(win.from_day, -1))}, every year</span><button type="button" class="pbx" data-pbwoff="${win.id}" title="Back to its normal dates">✕</button></div>` : ""}
+    ${bl.map(r => `<div class="pbwli"><span>⛔ ${srFd(r.from_day, 1)} – ${srFd(r.to_day, 1)}${r.yearly ? ", every year" : ""}${r.name && !/^Blackout:/.test(r.name) ? " · " + escH(r.name) : ""} <small class="muted">${escH(r.made_by || "")}</small></span><button type="button" class="pbx" data-pbwoff="${r.id}" title="Take this blackout off">✕</button></div>`).join("")}
+    <div class="pfrow"><button type="button" class="ovchipb" data-pbwnew="black">＋ Add a blackout</button><button type="button" class="ovchipb" data-pbwnew="win">🗓 ${win ? "Change" : "Set"} the dates it runs</button></div><div class="pbwform"></div></div>`; }
+function pbWhenForm(kind) { const t0 = stT0();
+  return `<div class="evform">${kind === "win" ? `<span class="small"><b>Runs only between</b> (every year)</span>` : `<label>Name <input class="pbwN" maxlength="60" placeholder="e.g. Sundance week" autocomplete="off" data-lpignore="true"></label>`}
+    <label>From <input type="date" class="pbwF" value="${t0}"></label><label>To <input type="date" class="pbwT" value="${pbAdd(t0, 6)}"></label>
+    ${kind === "win" ? "" : `<label class="pfday"><input type="checkbox" class="pbwY"> every year</label>`}
+    <label class="evwhy">Why <input class="pbwW" maxlength="300" placeholder="so the team knows" autocomplete="off" data-lpignore="true"></label>
+    <div class="pfrow"><button type="button" class="ovbtn" data-pbwx="1">Cancel</button><button type="button" class="ovbtn dygo" data-pbws="${kind}">Save</button></div></div>`; }
+function pbWhenWire(E) {
+  E.querySelectorAll("[data-pbwnew]").forEach(b => b.onclick = e => { e.preventDefault(); const w = b.closest(".pbwed"), f = w.querySelector(".pbwform"); f.innerHTML = pbWhenForm(b.dataset.pbwnew);
+    f.querySelector("[data-pbwx]").onclick = () => { f.innerHTML = ""; };
+    f.querySelector("[data-pbws]").onclick = async () => { const k = w.dataset.pbwk, kind = f.querySelector("[data-pbws]").dataset.pbws, q = s => f.querySelector(s);
+      let a = q(".pbwF").value, z = q(".pbwT").value; const why = q(".pbwW").value.trim(), lbl = stLbl(k);
+      if (!a || !z) return await mmAlert("Pick the dates."); if (!why) return await mmAlert("Say why.");
+      let name, from, to, yearly;
+      if (kind === "win") { if (z < a) return await mmAlert("To is before From.");
+        from = pbAdd(z, 1); to = pbAdd(a, -1); while (to < from) to = (+to.slice(0, 4) + 1) + to.slice(4);
+        name = PB_WIN + lbl; yearly = true;
+        const old = (ST.ranges || []).find(r => !r.off && r.rules && +r.rules[k] === 0 && (r.name || "").startsWith(PB_WIN));
+        if (old) { const x = await sb.rpc("rates_rule_range_off", { p_id: old.id, p_why: "Replaced: " + why }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); } }
+      else { if (z < a) return await mmAlert("To is before From."); name = q(".pbwN").value.trim() || "Blackout: " + lbl; from = a; to = z; yearly = !!q(".pbwY").checked; }
+      const x = await sb.rpc("rates_rule_range_add", { p_name: name, p_from: from, p_to: to, p_yearly: yearly, p_rules: { [k]: 0 }, p_why: why });
+      if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); loadStrategy(); }; });
+  E.querySelectorAll("[data-pbwoff]").forEach(b => b.onclick = async e => { e.preventDefault(); const why = await mmAsk("Take this off? Say why:", { title: "Take it off" }); if (!why || !why.trim()) return;
+    const x = await sb.rpc("rates_rule_range_off", { p_id: +b.dataset.pbwoff, p_why: why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); loadStrategy(); }); }
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
