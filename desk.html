@@ -708,7 +708,10 @@ function need(){ if(!S.me){ toast(EMB?"Your desk name isn't set up yet. Tell Bra
   if(!S.db){ toast("Not connected — changes can't be saved yet"); return false; } return true; }
 function put(coll,id,patch,cur){ if(!need()) return Promise.reject();
   var base=Object.assign({},cur||{},patch,{at:Date.now(),by:S.me});
-  return S.db.doc(coll+"/"+id).set(base).catch(function(e){ toast("Not saved: "+((e&&e.message)||"error")); throw e; }); }
+  /* 2026-12-03 (Chris: 5 s after adding a delivery fee): show the change at once, save behind it; put it back if the save fails */
+  var box=S[coll], had=box&&typeof box==="object"&&Object.prototype.hasOwnProperty.call(box,id), was=had?box[id]:undefined;
+  if(box&&typeof box==="object"){ box[id]=base; schedule(); }
+  return S.db.doc(coll+"/"+id).set(base).catch(function(e){ if(box&&typeof box==="object"&&box[id]===base){ if(had) box[id]=was; else delete box[id]; schedule(); } toast("Not saved: "+((e&&e.message)||"error")); throw e; }); }
 function editJob(j,patch){ var k=sid(j.id); return put("edits",k,patch,S.edits[k]); }
 function subscribe(coll,key,fn){
   S.db.collection(coll).onSnapshot(function(snap){ var m={}; snap.docs.forEach(function(d){ m[d.id]=d.data(); }); S[key]=m;
@@ -717,7 +720,7 @@ function subscribe(coll,key,fn){
 var _t=0, _th=0, _holdAt=0; document.addEventListener("pointerdown",function(){ window.__mmPtr=Date.now(); },true);
 /* 2026-12-03 (Chris: "the hub isnt keeping up with his clicks"): a data redraw waits while a drop-down is open or a tap is in progress, so it never closes the list or swallows the click (max 8 s) */
 function busyUI(){ var a=document.activeElement; if(a&&a.tagName==="SELECT"&&$("view")&&$("view").contains(a)) return true; return Date.now()-(window.__mmPtr||0)<450; }
-function schedule(){ cancelAnimationFrame(_t); clearTimeout(_th); if(busyUI()){ if(!_holdAt) _holdAt=Date.now(); if(Date.now()-_holdAt<8000){ _th=setTimeout(schedule,300); return; } } _holdAt=0; _t=requestAnimationFrame(function(){ var a=performance.now(); derive(); var b=performance.now(); render(); var c=performance.now(); window.__mmDraw={derive:Math.round(b-a),render:Math.round(c-b),tab:S.tab,at:Date.now()}; }); }
+function schedule(){ cancelAnimationFrame(_t); clearTimeout(_th); if(busyUI()){ if(!_holdAt) _holdAt=Date.now(); if(Date.now()-_holdAt<8000){ _th=setTimeout(schedule,300); return; } } _holdAt=0; _t=requestAnimationFrame(function(){ derive(); render(); }); }
 function setSync(ok,t){ $("syncdot").className="dot "+(ok?"on":"off"); $("synctxt").textContent=t; }
 
 /* ================= shell ================= */
@@ -3335,7 +3338,7 @@ document.addEventListener("click",function(ev){ var x=ev.target.closest&&ev.targ
 document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.dataset||t.dataset.tbcpick==null||t.value==="") return; var tid=t.dataset.tbcpick, c=savedCosts()[+t.value]; t.value=""; try{ t.blur(); }catch(e){} if(!c) return;
   var box=$("tbc_"+tid); if(!box) return; var x=savedPick(c.what)||{}; var empty=[].slice.call(box.querySelectorAll(".tbc")).filter(function(r){ return !r.querySelector(".tbc-i").value.trim()&&!r.querySelector(".tbc-p").value.trim(); })[0];
   var html=tbCostRow({what:c.what,desc:x.desc||"",amount:x.price!=null?(+x.price).toFixed(2):(c.price!=null?(+c.price).toFixed(2):"")},false);
-  if(empty) empty.outerHTML=html; else box.insertAdjacentHTML("beforeend",html); tbAuto(tid); },true);
+  if(empty) empty.outerHTML=html; else box.insertAdjacentHTML("beforeend",html); tbAuto(tid,150); },true);
 /* 2026-12-02 (Brandon: "change pre tax total"): a taxed cost edits its price before tax; tax is added back */
 function lnTax(l){ if(l.pre!=null) return {pre:+l.pre,tr:+l.tr||0}; var m=/\$([\d.]+) \+ ([\d.]+)% tax/.exec(l.desc||""); return m?{pre:+m[1],tr:+m[2]/100}:null; }
 /* 2026-12-02 (Brandon: "edit a preexisting items price"): price each in Costs & totals saves itself */
@@ -3347,7 +3350,7 @@ document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.data
   var j=D.byId["bw-"+tid], cur=S.taskbill[tid], base=cur?{}:Object.assign({},taskBillDefaults(j,(((S.feeds["bw-fees"]||{}).tasks)||{})[tid]),{prop:j?j.prop:"",month:j?(j.finished||"").slice(0,7):""});
   put("taskbill",tid,Object.assign(base,{lines:ln}),cur).then(function(){ render(); toast("Price saved"); }); },true);
 /* 2026-12-02 (Brandon): "Zero labor cost" button + ✕ on the labor line = no labor hours on this job */
-document.addEventListener("click",function(ev){ var x=ev.target.closest&&ev.target.closest("[data-tbzero]"); if(!x) return; ev.preventDefault(); ev.stopPropagation(); var tid=x.dataset.tbzero, h=$("tb_h_"+tid); if(!h) return; h.value=0; tbAuto(tid); toast("Labor set to $0"); },true);
+document.addEventListener("click",function(ev){ var x=ev.target.closest&&ev.target.closest("[data-tbzero]"); if(!x) return; ev.preventDefault(); ev.stopPropagation(); var tid=x.dataset.tbzero, h=$("tb_h_"+tid); if(!h) return; h.value=0; tbAuto(tid,150); toast("Labor set to $0"); },true);
 /* 2026-12-02 (Brandon: "add more or minus some in the cost and totals"): - / + on each added cost */
 document.addEventListener("click",function(ev){ var x=ev.target.closest&&ev.target.closest("[data-tbcq]"); if(!x) return; ev.preventDefault(); ev.stopPropagation(); if(!need()) return;
   var v=x.dataset.tbcq.split("|"), tid=v[0], i=+v[1], dl=+v[2], ln=tbCostBase(tid), l=ln[i]; if(!l) return;
@@ -3366,7 +3369,7 @@ document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.targ
   items.sort(function(a,c){ return a.what.localeCompare(c.what); });
   put("paycost","savedcosts",{items:items},cur).then(function(){ toast("Saved to saved costs: "+w); }); });
 document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.target.closest("[data-tbcadd],[data-tbcdel],[data-tbcdlv]"); if(!b) return; ev.preventDefault();
-  if(b.dataset.tbcdlv){ var bx=$("tbc_"+b.dataset.tbcdlv); if(!bx) return; bx.insertAdjacentHTML("beforeend",tbCostRow({what:"Delivery fee",amount:25},false)); tbAuto(b.dataset.tbcdlv); return; }
+  if(b.dataset.tbcdlv){ var bx=$("tbc_"+b.dataset.tbcdlv); if(!bx) return; bx.insertAdjacentHTML("beforeend",tbCostRow({what:"Delivery fee",amount:25},false)); tbAuto(b.dataset.tbcdlv,150); return; }
   if(b.dataset.tbcadd){ var box=$("tbc_"+b.dataset.tbcadd); if(!box) return; box.insertAdjacentHTML("beforeend",tbCostRow({},false)); var r=box.lastElementChild; if(r) r.querySelector(".tbc-i").focus(); return; }
   var row=b.closest(".tbc"); if(row) row.remove(); });
 function taskBillRow(j,f,tb){ var tid=j.id.slice(3), d=tb||taskBillDefaults(j,f), pl=PLANS[planOf(j.prop)]||PLANS.prime;
