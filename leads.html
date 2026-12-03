@@ -124,6 +124,24 @@ dialog{max-width:860px}
 .lleft .sec{margin:12px 0 4px} .ln2{font-size:13.5px;color:var(--ink-2)}
 .ctabs{display:flex;gap:4px;flex-wrap:wrap} .ctabs button{appearance:none;border:1px solid var(--line-2);border-bottom:0;background:var(--ground);border-radius:10px 10px 0 0;padding:7px 12px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:var(--ink-2)}
 .ctabs button.on{background:#fdf6d8;color:var(--ink)}
+/* CRM (2026-12-03): board, stages, quotes, tasks, plans */
+.vsw{display:inline-flex;border:1px solid var(--line-2);border-radius:999px;overflow:hidden} .vsw button{appearance:none;border:0;background:var(--card);padding:6px 13px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:var(--ink-2)}
+.vsw button.on{background:var(--forest);color:#fff}
+.board{display:grid;grid-template-columns:repeat(6,minmax(220px,1fr));gap:10px;overflow-x:auto;padding-bottom:8px}
+.bcol{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;min-height:200px;display:flex;flex-direction:column;gap:7px}
+.bcol.over{outline:2px dashed var(--forest-2);background:var(--moose-soft)}
+.bcol h4{margin:2px 4px 4px;font-size:13.5px;display:flex;justify-content:space-between;gap:6px} .bcol h4 small{color:var(--muted);font-weight:800}
+.bcard{background:var(--ground);border:1px solid var(--line);border-radius:10px;padding:8px 9px;font-size:13px;cursor:grab;text-align:left;font-family:inherit;color:var(--ink);width:100%}
+.bcard:hover{border-color:var(--line-2)} .bcard.due{border-left:4px solid var(--red)} .bcard b{font-size:14px} .bcard small{color:var(--muted);display:block}
+.bcard .bv{font-weight:800;color:var(--moose-ink)}
+.stg{display:flex;gap:4px;flex-wrap:wrap;margin:-4px 0 10px} .stg button{appearance:none;border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:4px 11px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;color:var(--ink-2)}
+.stg button.on{background:var(--forest);border-color:var(--forest);color:#fff} .stg .arr{color:var(--muted);align-self:center}
+.qrow{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;background:var(--card);font-size:13px}
+.trow{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:5px 0} .trow.late .tw{color:var(--red);font-weight:800}
+.pstep{border:1px dashed var(--line-2);border-radius:10px;padding:8px 10px;background:var(--card);font-size:13px}
+.qh{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0;font-size:13.5px}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.gcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);margin:8px 0}
 .cbox{border:1px solid var(--line-2);border-radius:0 10px 10px 10px;padding:10px;background:#fdf6d8;margin-bottom:12px}
 .cbox textarea{min-height:110px;background:#fffbea}
 .cbox .box.draft{margin:0;background:var(--card)}
@@ -170,7 +188,11 @@ const MO = { birthday:"🎂", anniversary:"💍", honeymoon:"💕", wedding:"�
 const CEL = /birthday|anniversar|honeymoon|wedding|bachelor|graduat|reunion|babymoon|retire|engage|propos/i;
 const isCel = l => (l.moments || []).length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || ""));
 const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted", fd_reply:"✉️ We replied (Freshdesk)" };
-const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{}, sort:"next", open:null, ctab:{} };
+const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{}, sort:"next", open:null, ctab:{}, who:localStorage.mm_leads_who || "all", view:localStorage.mm_leads_view || "list" };
+const STG = [["new", "New"], ["talking", "Talking"], ["quote", "Quote sent"], ["thinking", "Thinking it over"], ["booked", "Booked"], ["lost", "Lost"]];
+const STGN = Object.fromEntries(STG);
+const stOf = l => l.stage || ({ new:"new", working:"talking", waiting:"thinking", booked:"booked" }[l.status] || "lost");
+const VH = { quote:"from the newest quote", estimate:"hub's estimate (nights × typical rent)", set:"set by hand" };
 const todayS = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
 const addDays = n => { const d = new Date(todayS() + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
@@ -179,9 +201,12 @@ async function load(){
   const r = await sb.rpc("leads_list", { p_days:90 });
   if(r.error){ $("#app").innerHTML = `<h1>Leads</h1><p class="err">${esc(niceErr(r.error))}</p>`; return; }
   S.d = r.data;
-  const [cl, mc] = await Promise.all([sb.rpc("lead_calls_list", { p_days:30 }), sb.rpc("lead_missed_calls", { p_days:14 })]);
-  S.calls = cl.error ? [] : (cl.data || []); S.missed = mc.error ? [] : (mc.data || []);
-  if(S.d.board && !S.people){ const p = await sb.rpc("lead_people"); S.people = p.data || []; }
+  const [cl, mc, tk, pl, pp] = await Promise.all([sb.rpc("lead_calls_list", { p_days:30 }), sb.rpc("lead_missed_calls", { p_days:14 }), sb.rpc("lead_tasks_list", {}),
+    S.plans ? null : sb.rpc("lead_plans_list"), S.people ? null : sb.rpc("lead_people")]);
+  S.calls = cl.error ? [] : (cl.data || []); S.missed = mc.error ? [] : (mc.data || []); S.tasks = tk.error ? [] : (tk.data || []);
+  if(pl && !pl.error){ S.plans = pl.data.plans || []; S.planEdit = pl.data.can_edit; }
+  if(pp && !pp.error) S.people = pp.data || [];
+
   render();
 }
 const isDue = l => OPEN.has(l.status) && (!l.next_due || l.next_due <= S.d.today);
@@ -201,7 +226,7 @@ function render(){
     booked:["Booked (30 days)", l => l.status === "booked" && recent(l)],
     lost:["Lost / not a guest", l => l.status === "lost" || l.status === "not_lead"]};
   const pass = F[S.show] ? F[S.show][1] : F.open[1];
-  const show = L.filter(l => pass(l) && (!S.src || chOf(l) === S.src) &&
+  const show = L.filter(l => pass(l) && whoOk(l) && (!S.src || chOf(l) === S.src) &&
     (!q || [l.name, l.email, l.phone, l.summary, (l.wants || []).join(" "), (l.homes_asked || []).join(" "), l.owner_name, l.celebration_detail].join(" ").toLowerCase().includes(q)));
   const mineBooked = L.filter(l => l.status === "booked" && recent(l) && l.credit_id === me);
   $("#app").innerHTML = `
@@ -213,6 +238,9 @@ function render(){
       <button data-tab="calls" class="${S.tab === "calls" ? "on" : ""}">📞 Tag my calls${untagged().length ? ` (${untagged().length})` : ""}</button>
       <button data-tab="missed" class="${S.tab === "missed" ? "on" : ""}">☎️ Missed calls${notBack().length ? ` (${notBack().length})` : ""}</button>
       <button data-tab="speed" class="${S.tab === "speed" ? "on" : ""}">⏱ Speed to lead</button>
+      <button data-tab="tasks" class="${S.tab === "tasks" ? "on" : ""}">✅ Tasks${myTasksDue() ? ` (${myTasksDue()})` : ""}</button>
+      <button data-tab="reports" class="${S.tab === "reports" ? "on" : ""}">📊 Reports</button>
+      <button data-tab="plans" class="${S.tab === "plans" ? "on" : ""}">🧭 Follow-up plans</button>
       <button data-tab="board" class="${S.tab === "board" ? "on" : ""}">🏆 Who brought bookings in</button></div>
     <div id="tabbody"></div>`;
   if(S.tab === "moments") return renderMoments();
@@ -220,16 +248,24 @@ function render(){
   if(S.tab === "calls") return renderCalls();
   if(S.tab === "missed") return renderMissed();
   if(S.tab === "speed") return renderSpeed();
+  if(S.tab === "tasks") return renderTasks();
+  if(S.tab === "reports") return renderReports();
+  if(S.tab === "plans") return renderPlans();
   const lbl = F[S.show] ? F[S.show][0] : "All open";
   $("#tabbody").innerHTML = `
-    <div class="tiles">${Object.entries(F).map(([k, [l, f]]) => `<button class="tile${S.show === k ? " on" : ""}" data-show="${k}"><b>${L.filter(f).length}</b><span>${esc(l)}</span></button>`).join("")}
+    <div class="tiles">${S.view === "board" ? boardTiles(L) : Object.entries(F).map(([k, [l, f]]) => `<button class="tile${S.show === k ? " on" : ""}" data-show="${k}"><b>${L.filter(x => f(x) && whoOk(x)).length}</b><span>${esc(l)}</span></button>`).join("")}
       ${mineBooked.length ? `<div class="tile" style="cursor:default"><b>${mineBooked.length}</b><span>Booked by you (30 days) · ${money(mineBooked.reduce((a, l) => a + (+l.booked_total || 0), 0))}</span></div>` : ""}</div>
-    <div class="bar"><input type="search" id="q" placeholder="Search name, email, phone, what they want…" value="${esc(S.q)}" aria-label="Search">
+    <div class="bar"><span class="vsw" role="group" aria-label="View"><button data-view="list" class="${S.view === "list" ? "on" : ""}">☰ List</button><button data-view="board" class="${S.view === "board" ? "on" : ""}">▦ Board</button></span>
+      ${whoSel()}
+      <input type="search" id="q" placeholder="Search name, email, phone, what they want…" value="${esc(S.q)}" aria-label="Search">
       <label>Sort <select class="sortsel" id="sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${S.sort === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
       <div class="chips"><button data-src="" class="${S.src ? "" : "on"}">Every source</button>${Object.entries(L.filter(pass).reduce((m, l) => (m[chOf(l)] = (m[chOf(l)] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<button data-src="${esc(k)}" class="${S.src === k ? "on" : ""}">${CHD[k] ? `<img src="https://www.google.com/s2/favicons?domain=${CHD[k]}&sz=32" alt="" width="13" height="13" style="vertical-align:-2px">` : (CHI[k] || "")} ${esc(k)} ${n}</button>`).join("")}</div></div>
-    <p class="showing">Showing ${show.length} · ${esc(lbl)}${S.show !== "due" || S.src || q ? ` · <button id="clr">back to due today</button>` : ""}</p>
-    ${show.length ? `<div class="rows">${sortLeads(show).map(card).join("")}</div>` : `<div class="empty">${S.show === "due" ? "Nothing due right now. Nice work." : "Nothing here."}</div>`}`;
-  if(S.open && show.find(l => l.id === S.open)) loadBody(S.open);
+    ${S.view === "board" ? "" : `<p class="showing">Showing ${show.length} · ${esc(lbl)}${S.who !== "all" ? " · " + esc(whoLabel()) : ""}${S.show !== "due" || S.src || q ? ` · <button id="clr">back to due today</button>` : ""}</p>`}
+    ${S.view === "board" ? boardHtml(L.filter(l => whoOk(l) && (!S.src || chOf(l) === S.src) && (!q || [l.name, l.email, l.phone, l.summary].join(" ").toLowerCase().includes(q))))
+      : show.length ? `<div class="rows">${sortLeads(show).map(card).join("")}</div>` : `<div class="empty">${S.show === "due" ? "Nothing due right now. Nice work." : "Nothing here."}</div>`}`;
+  if(S.view === "board") wireBoard();
+  if(S.open && S.view !== "board" && show.find(l => l.id === S.open)) loadBody(S.open);
+  if(S.dlgLead && document.getElementById("ldlg") && document.getElementById("ldlg").open) loadBody(S.dlgLead);
 }
 const SORTS = { next:"Who to contact next", arrive:"Arriving soonest", oldest:"Talked to longest ago", recent:"Talked to most recently", newest:"Newest lead", owner:"Assigned to" };
 function sortLeads(a){
@@ -251,7 +287,7 @@ function card(l){
   const talked = (l.talked || []).map(n => n.split(" ")[0]);
   return `<div class="lrow${c ? " cold" : l.status === "booked" ? " hot" : ""}${S.open === l.id ? " open" : ""}" id="lr-${l.id}">
     <button class="lhead" data-id="${l.id}" aria-expanded="${S.open === l.id}">
-      <div class="c1"><div class="top">${chPill(l)}<span class="pill ${l.status}">${esc(SL[l.status])}</span>
+      <div class="c1"><div class="top">${chPill(l)}<span class="pill ${l.status}">${esc(STGN[stOf(l)])}</span>${l.est_value ? `<span class="pill" title="${esc(VH[l.value_how] || "")}">${money(l.est_value)}</span>` : ""}
         ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${isCel(l) ? `<span class="pill cel">${MO[(mo || {}).kind] || "🎉"} ${esc((mo && mo.kind) || "celebrating")}</span>` : ""}
         ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}</div>
         <div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>
@@ -293,6 +329,221 @@ async function renderBoard(){
   $("#lb").innerHTML = `<table class="lb"><thead><tr><th>Who</th><th class="n">Bookings</th><th class="n">Booked $</th><th class="n">Rent</th><th class="n">Working now</th></tr></thead><tbody>
     ${rows.length ? rows.map(x => `<tr><td>${esc(x.who)}</td><td class="n">${x.booked}</td><td class="n">${money(x.booked_value)}</td><td class="n">${money(x.booked_rent)}</td><td class="n">${wk[x.who] || ""}</td></tr>`).join("") : `<tr><td colspan="5" class="muted">No bookings from possible guests in these dates yet.</td></tr>`}
     ${work.filter(x => !rows.find(y => y.who === x.who)).map(x => `<tr><td>${esc(x.who)}</td><td class="n">0</td><td class="n"></td><td class="n"></td><td class="n">${x.working}</td></tr>`).join("")}</tbody></table>`;
+}
+
+/* ---------- CRM: whose, board, tasks, plans, reports, guest page (Brandon 2026-12-03) ---------- */
+function whoOk(l){ return S.who === "all" ? true : S.who === "me" ? l.owner_id === S.d.me : S.who === "nobody" ? !l.owner_id : l.owner_id === S.who; }
+function whoLabel(){ return S.who === "me" ? "Mine" : S.who === "nobody" ? "Nobody's" : S.who === "all" ? "Everyone's" : ((S.people || []).find(p => p.id === S.who) || {}).name || "One person"; }
+function whoSel(){
+  const owners = [...new Map(S.d.leads.filter(l => l.owner_id).map(l => [l.owner_id, l.owner_name])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  return `<label>Whose <select id="whosel"><option value="all"${S.who === "all" ? " selected" : ""}>Everyone's leads</option><option value="me"${S.who === "me" ? " selected" : ""}>My leads</option>
+    <option value="nobody"${S.who === "nobody" ? " selected" : ""}>Nobody's yet</option>${owners.filter(([id]) => id !== S.d.me).map(([id, n]) => `<option value="${id}"${S.who === id ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
+}
+const recentClosed = l => (Date.now() - new Date(l.updated_at || l.first_at)) / 864e5 <= 30;
+function boardLeads(L){ return L.filter(l => ["booked", "lost"].includes(stOf(l)) ? recentClosed(l) : true); }
+function boardTiles(L){
+  const B = boardLeads(L.filter(whoOk)), open = B.filter(l => !["booked", "lost"].includes(stOf(l)));
+  const sum = a => a.reduce((x, l) => x + (+l.est_value || 0), 0);
+  return `<div class="tile" style="cursor:default"><b>${open.length}</b><span>Open leads</span></div><div class="tile" style="cursor:default"><b>${money(sum(open))}</b><span>Open deal value</span></div>
+    <div class="tile" style="cursor:default"><b>${money(sum(B.filter(l => stOf(l) === "quote")))}</b><span>In quotes out now</span></div>
+    <div class="tile" style="cursor:default"><b>${money(B.filter(l => stOf(l) === "booked").reduce((x, l) => x + (+l.booked_total || +l.est_value || 0), 0))}</b><span>Booked (30 days)</span></div>`;
+}
+function boardHtml(L){
+  const B = boardLeads(L);
+  return `<p class="showing">Drag a card to move it. Booked and lost show the last 30 days. Tap a card to open it.${S.who !== "all" ? " · " + esc(whoLabel()) : ""}</p><div class="board">${STG.map(([k, t]) => {
+    const c = sortLeads(B.filter(l => stOf(l) === k)), v = c.reduce((x, l) => x + (+(k === "booked" ? l.booked_total || l.est_value : l.est_value) || 0), 0);
+    return `<div class="bcol" data-col="${k}"><h4>${esc(t)} <small>${c.length}${v ? " · " + money(v) : ""}</small></h4>
+      ${c.map(l => `<button class="bcard${isDue(l) && OPEN.has(l.status) ? " due" : ""}" draggable="true" data-bid="${l.id}"><b>${esc(l.name || l.email || "No name")}</b>
+        <small>${esc(chOf(l))}${l.arrive ? " · " + esc(fmtDs(l.arrive)) + "–" + esc(fmtDs(l.depart)) : ""}</small>
+        <small>${l.est_value ? `<span class="bv">${money(l.est_value)}</span> · ` : ""}${esc(l.owner_name || "Nobody yet")}${l.next_due && OPEN.has(l.status) ? " · next " + esc(fmtDs(l.next_due)) : ""}</small></button>`).join("") || `<small class="muted" style="padding:4px">Nothing here</small>`}</div>`; }).join("")}</div>`;
+}
+function wireBoard(){
+  document.querySelectorAll(".bcard").forEach(c => { c.ondragstart = e => { e.dataTransfer.setData("text/plain", c.dataset.bid); }; c.onclick = () => openDlg(+c.dataset.bid); });
+  document.querySelectorAll(".bcol").forEach(col => {
+    col.ondragover = e => { e.preventDefault(); col.classList.add("over"); };
+    col.ondragleave = () => col.classList.remove("over");
+    col.ondrop = async e => { e.preventDefault(); col.classList.remove("over"); const id = +e.dataTransfer.getData("text/plain"); if(id) await moveStage(id, col.dataset.col); };
+  });
+}
+async function moveStage(id, st){
+  const l = S.d.leads.find(x => x.id === id); if(!l || stOf(l) === st) return;
+  let why = null;
+  if(st === "lost"){ why = await mmAsk("Why didn't they book? (price, dates, found another place, too small…)", { placeholder:"Reason" }); if(!why) return; }
+  if(st === "booked" && !await mmConfirm("Mark as booked? The hub also closes it by itself when the booking shows up in Track.", { yes:"Mark booked" })) return;
+  const r = await sb.rpc("lead_stage_set", { p_id:id, p_stage:st, p_why:why });
+  if(r.error){ await mmAlert(niceErr(r.error)); return; }
+  toast("Moved to " + STGN[st] + " ✓"); await load();
+}
+function openDlg(id){
+  let d = document.getElementById("ldlg");
+  if(!d){ d = document.createElement("dialog"); d.id = "ldlg"; d.style.maxWidth = "1150px"; document.body.appendChild(d);
+    d.addEventListener("close", () => { S.dlgLead = null; }); d.addEventListener("click", e => { if(e.target === d) d.close(); }); }
+  S.dlgLead = id; d.innerHTML = `<div class="dbody"><div id="lb-${id}"><p class="muted">Loading…</p></div></div>`; d.showModal(); loadBody(id);
+}
+const myTasksDue = () => (S.tasks || []).filter(t => !t.done_at && t.who_id === S.d.me && new Date(t.due_at) <= new Date(Date.now() + 864e5)).length;
+function renderTasks(){
+  S.tf = S.tf || "mine";
+  const T = S.tasks || [], now = Date.now();
+  const F = { mine:["Mine to do", t => !t.done_at && t.who_id === S.d.me], late:["Overdue (everyone)", t => !t.done_at && new Date(t.due_at) < now], open:["All open", t => !t.done_at], done:["Done (7 days)", t => !!t.done_at] };
+  const rows = T.filter(F[S.tf][1]).filter(t => S.who === "all" || S.tf === "mine" || (S.who === "me" ? t.who_id === S.d.me : t.who_id === S.who));
+  $("#tabbody").innerHTML = `<p class="muted">Tasks on leads: "call Trevor Thursday 2 pm". The bell reminds whoever it's for 15 minutes before. Add one from inside a lead.</p>
+    <div class="tiles">${Object.entries(F).map(([k, [l, f]]) => `<button class="tile${S.tf === k ? " on" : ""}" data-tf="${k}"><b>${T.filter(f).length}</b><span>${l}</span></button>`).join("")}</div>
+    ${rows.length ? `<table class="lb"><thead><tr><th></th><th>When</th><th>Task</th><th>Lead</th><th>For</th></tr></thead><tbody>${rows.map(t => `<tr${!t.done_at && new Date(t.due_at) < now ? ' style="color:var(--red)"' : ""}>
+      <td><input type="checkbox" data-tdone="${t.id}"${t.done_at ? " checked" : ""} aria-label="Done"></td><td>${esc(fmtDT(t.due_at))}</td><td>${esc(t.what)}${t.done_at ? `<br><small class="muted">done by ${esc(t.done_by || "")} ${esc(fmtDT(t.done_at))}</small>` : ""}</td>
+      <td><button class="btn sm" data-dlg="${t.lead_id}">${esc(t.lead || "Open")}</button></td><td>${esc(t.who || "")}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No tasks here.</div>`}`;
+}
+async function renderReports(){
+  S.rp = S.rp || "30";
+  const t = todayS(), from = S.rp === "year" ? t.slice(0, 4) + "-01-01" : new Date(new Date(t + "T12:00:00") - (+S.rp - 1) * 864e5).toISOString().slice(0, 10);
+  $("#tabbody").innerHTML = `<div class="chips" style="margin:4px 0 10px">${[["30", "Last 30 days"], ["90", "Last 90 days"], ["year", "This year"]].map(([k, l]) => `<button data-rp="${k}" class="${S.rp === k ? "on" : ""}">${l}</button>`).join("")}</div><div id="rpb"><p class="muted">Loading…</p></div>`;
+  const r = await sb.rpc("lead_crm_report", { p_from:from, p_to:t });
+  const el = document.getElementById("rpb"); if(!el) return;
+  if(r.error){ el.innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return; }
+  const x = r.data, T = x.totals || {}, pc = (a, b) => b ? Math.round(100 * a / b) + "%" : "—", Q = x.quotes || {};
+  const days = T.days_to_close == null ? "—" : T.days_to_close < 1 ? "same day" : Math.round(T.days_to_close) + " days";
+  el.innerHTML = `<div class="tiles">
+      <div class="tile" style="cursor:default"><b>${T.leads || 0}</b><span>New leads</span></div>
+      <div class="tile" style="cursor:default"><b>${pc(T.booked, (T.booked || 0) + (T.lost || 0))}</b><span>Win rate (booked ÷ closed)</span></div>
+      <div class="tile" style="cursor:default"><b>${money(T.booked_value)}</b><span>Booked from leads (${T.booked || 0})</span></div>
+      <div class="tile" style="cursor:default"><b>${money(T.open_value)}</b><span>Still open (${T.open || 0})</span></div>
+      <div class="tile" style="cursor:default"><b>${days}</b><span>Typical time to book</span></div>
+      <div class="tile" style="cursor:default"><b>${Q.sent || 0} · ${pc(Q.opened, Q.sent)}</b><span>Quotes sent · opened</span></div></div>
+    <h3 style="margin:10px 0 6px">Pipeline now (every open lead)</h3>
+    <table class="lb"><thead><tr><th>Stage</th><th class="n">Leads</th><th class="n">Deal value</th></tr></thead><tbody>${STG.filter(([k]) => !["booked", "lost"].includes(k)).map(([k, l]) => { const s = (x.stages || {})[k] || {}; return `<tr><td>${esc(l)}</td><td class="n">${s.n || 0}</td><td class="n">${money(s.value)}</td></tr>`; }).join("")}</tbody></table>
+    <div class="rgrid"><div><h3 style="margin:14px 0 6px">Where they came from</h3><table class="lb"><thead><tr><th>Source</th><th class="n">Leads</th><th class="n">Booked</th><th class="n">Booked $</th><th class="n">Lost</th></tr></thead><tbody>
+      ${(x.sources || []).map(s => `<tr><td>${esc(s.channel)}</td><td class="n">${s.leads}</td><td class="n">${s.booked}</td><td class="n">${money(s.booked_value)}</td><td class="n">${s.lost}</td></tr>`).join("")}</tbody></table></div>
+    <div><h3 style="margin:14px 0 6px">By person</h3><table class="lb"><thead><tr><th>Who</th><th class="n">Open</th><th class="n">Open $</th><th class="n">Booked</th><th class="n">Booked $</th><th class="n">Lost</th></tr></thead><tbody>
+      ${(x.people || []).map(s => `<tr><td>${esc(s.who)}</td><td class="n">${s.open}</td><td class="n">${money(s.open_value)}</td><td class="n">${s.booked}</td><td class="n">${money(s.booked_value)}</td><td class="n">${s.lost}</td></tr>`).join("")}</tbody></table></div>
+    <div><h3 style="margin:14px 0 6px">Why we lost them</h3><table class="lb"><thead><tr><th>Reason</th><th class="n">Leads</th></tr></thead><tbody>
+      ${(x.lost_reasons || []).map(s => `<tr><td>${esc(s.why)}</td><td class="n">${s.n}</td></tr>`).join("") || `<tr><td colspan="2" class="muted">None lost in these dates.</td></tr>`}</tbody></table></div>
+    <div><h3 style="margin:14px 0 6px">How booking calls ended (tags)</h3><table class="lb"><thead><tr><th>Outcome</th><th class="n">Calls</th></tr></thead><tbody>
+      ${Object.entries(x.call_outcomes || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(OUT[k] || k)}</td><td class="n">${n}</td></tr>`).join("") || `<tr><td colspan="2" class="muted">No calls tagged yet (Tag my calls tab).</td></tr>`}</tbody></table></div></div>
+    <h3 style="margin:14px 0 6px">By week</h3><table class="lb"><thead><tr><th>Week of</th><th class="n">New leads</th><th class="n">Booked</th></tr></thead><tbody>
+      ${(x.weeks || []).map(w => `<tr><td>${esc(fmtDs(w.week))}</td><td class="n">${w.new}</td><td class="n">${w.booked}</td></tr>`).join("")}</tbody></table>
+    <p class="muted" style="font-size:12.5px">Deal value = the newest quote's main home, else the hub's estimate (nights × typical rent a night that month from our own bookings; stays over 28 nights are left blank until someone sets one). Booked $ = the Track total.</p>`;
+}
+function renderPlans(){
+  const P = S.plans || [];
+  $("#tabbody").innerHTML = `<p class="muted">Each new lead gets a follow-up plan from where it came from. The next step shows on the lead and sets its next follow-up date. Logging a call, sending an email or text moves the plan on by itself. Claude drafts the emails; nothing is ever sent without a person pressing Send.</p>
+    ${S.planEdit ? `<div class="acts"><button class="btn sm primary" data-pedit="">+ New plan</button></div>` : ""}
+    <div class="rgrid">${P.map(p => `<div class="gcard"><b>${esc(p.name)}</b>${S.planEdit ? ` <button class="btn sm ghost" data-pedit="${esc(p.key)}">✎ Edit</button>` : ""}<div class="muted" style="font-size:13px">${esc(p.about || "")}</div>
+      <ol style="margin:8px 0 0 18px;padding:0;font-size:13.5px">${(p.steps || []).map(s => `<li><b>Day ${s.day}</b> · ${esc(PK[s.kind] || s.kind)} · ${esc(s.title)}<br><span class="muted">${esc(s.words || "")}</span></li>`).join("")}</ol>
+      <div class="muted" style="font-size:12px;margin-top:6px">Last change: ${esc(p.by_name || "")} ${esc(fmtDs(p.at))}</div></div>`).join("")}</div>`;
+}
+const PK = { call:"📞 Call", email:"✉️ Email", text:"💬 Text", task:"✅ Task" };
+function editPlan(key){
+  const p = (S.plans || []).find(x => x.key === key) || { key:"", name:"", about:"", steps:[{ day:0, kind:"email", title:"", words:"" }], sort:60 };
+  const d = $("#dlg");
+  const row = (s, i) => `<div class="two" style="grid-template-columns:70px 120px 1fr;gap:6px;display:grid;margin:6px 0" data-srow="${i}">
+    <input type="number" min="0" max="90" value="${esc(s.day)}" aria-label="Day" data-f="day"><select data-f="kind">${Object.entries(PK).map(([k, v]) => `<option value="${k}"${s.kind === k ? " selected" : ""}>${v}</option>`).join("")}</select>
+    <input value="${esc(s.title)}" placeholder="What to do" data-f="title"><input value="${esc(s.words || "")}" placeholder="How (one line)" data-f="words" style="grid-column:1/-1"></div>`;
+  d.innerHTML = `<div class="dbody"><h3>${key ? "Edit plan" : "New follow-up plan"}</h3>
+    <label>Name<input id="pn" value="${esc(p.name)}" maxlength="80"></label><label>What it's for<input id="pa" value="${esc(p.about || "")}" maxlength="300"></label>
+    <div class="sec">Steps (day = days after the lead came in)</div><div id="psteps">${(p.steps || []).map(row).join("")}</div>
+    <div class="acts"><button class="btn sm" id="padd">+ Add a step</button>${key ? `<label class="ck"><input type="checkbox" id="poff"> Turn this plan off</label>` : ""}</div><p class="err" id="ferr"></p></div>
+    <div class="dfoot"><button class="btn" id="fx">Close</button><button class="btn primary" id="fok">Save plan</button></div>`;
+  d.showModal(); d.onclick = null;
+  $("#padd").onclick = () => { const n = document.querySelectorAll("[data-srow]").length; $("#psteps").insertAdjacentHTML("beforeend", row({ day:n ? 3 : 0, kind:"email", title:"", words:"" }, n)); };
+  $("#fx").onclick = () => d.close();
+  $("#fok").onclick = async () => {
+    const steps = [...document.querySelectorAll("[data-srow]")].map(r => { const g = f => r.querySelector(`[data-f="${f}"]`).value; return { day:+g("day") || 0, kind:g("kind"), title:g("title").trim(), words:g("words").trim() }; }).filter(s => s.title).sort((a, b) => a.day - b.day);
+    if(!$("#pn").value.trim() || !steps.length){ $("#ferr").textContent = "A plan needs a name and at least one step."; return; }
+    const r = await sb.rpc("lead_plan_save", { p_key:key || null, p:{ name:$("#pn").value.trim(), about:$("#pa").value.trim(), steps, sort:p.sort, off:!!($("#poff") && $("#poff").checked) } });
+    if(r.error){ $("#ferr").textContent = niceErr(r.error); return; }
+    d.close(); S.plans = null; await load(); S.tab = "plans"; render();
+  };
+}
+async function guestPage(id){
+  const d = $("#dlg");
+  d.innerHTML = `<div class="dbody"><p class="muted">Loading…</p></div>`; d.showModal(); d.onclick = e => { if(e.target === d) d.close(); };
+  const r = await sb.rpc("lead_guest", { p_id:id });
+  if(r.error){ d.innerHTML = `<div class="dbody"><p class="err">${esc(niceErr(r.error))}</p></div>`; return; }
+  const x = r.data, g = x.guest || {}, stays = (g.stays_j || []).slice().reverse();
+  d.innerHTML = `<div class="dbody"><h3>👤 ${esc(x.name || "Guest")}</h3>
+    <div class="facts"><div><small>Email</small>${esc(x.email || "—")}</div><div><small>Phone</small>${esc(x.phone || "—")}</div>
+      <div><small>Stays with us</small>${g.stays || 0}${g.next_in ? ` · next ${esc(fmtDs(g.next_in))}` : ""}</div><div><small>Reviews</small>${g.five ? g.five + " five-star" : "—"}${g.low ? ` · ${g.low} low` : ""}</div></div>
+    ${x.contact_id ? `<a class="btn sm" href="${TRACKC(x.contact_id)}" target="_blank" rel="noopener">Track contact ↗</a>` : `<p class="muted">Not matched to a Track contact yet, so past stays can't be shown.</p>`}
+    ${(x.moments || []).length ? `<div class="sec">Personal dates</div>${x.moments.map(m => `<div>${MO[m.kind] || "⭐"} ${esc(m.kind)}${m.on ? " · " + esc(fmtD(m.on)) : ""} ${esc(m.detail || "")}</div>`).join("")}` : ""}
+    <div class="sec">Leads (${(x.leads || []).length})</div>${(x.leads || []).map(l => `<div class="gcard"><b>${esc(STGN[l.stage] || l.stage)}</b> · ${esc(l.channel || "")} · came in ${esc(fmtDs(l.first_at))}${l.arrive ? ` · for ${esc(fmtDs(l.arrive))}–${esc(fmtDs(l.depart))}` : ""}${l.value ? ` · ${money(l.value)}` : ""} · ${esc(l.owner || "Nobody")}
+      ${l.booked_res ? `<br>✅ <a href="${TRACKR(l.booked_res)}" target="_blank" rel="noopener">res #${esc(l.booked_res)}</a>` : ""}${l.lost_why ? `<br><span class="muted">Lost: ${esc(l.lost_why)}</span>` : ""}<br><span class="muted">${esc(l.summary || "")}</span></div>`).join("")}
+    ${(x.quotes || []).length ? `<div class="sec">Quotes</div>${x.quotes.map(q => `<div>${esc(q.code)} · ${esc(fmtDs(q.at))} by ${esc(q.by || "")} · ${(q.homes || []).map(h => esc(h.code)).join(", ")} · opened ${q.opens}×</div>`).join("")}` : ""}
+    ${stays.length ? `<div class="sec">Past stays</div><table class="lb"><tbody>${stays.slice(0, 15).map(s => `<tr><td>${esc(fmtD(s[0]))}</td><td>${esc(s[1])} nights</td><td>${esc(s[2] || "")}</td><td>${esc(s[3] || "")}</td><td>${s[5] ? `<a href="${TRACKR(s[5])}" target="_blank" rel="noopener">#${esc(s[5])}</a>` : ""}${s[6] ? " (cancelled)" : ""}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${(x.calls || []).length ? `<div class="sec">Calls (${x.calls.length})</div>${x.calls.map(c => `<div class="gcard"><b>${c.dir === "inbound" ? "📞 They called" : "📲 We called"}</b> · ${esc(fmtDT(c.at))} · ${esc(c.agents || "")} · ${Math.round((c.secs || 0) / 60)} min<br><span class="muted">${esc(c.summary || "")}</span></div>`).join("")}` : ""}
+    </div><div class="dfoot"><button class="btn" id="gx">Close</button></div>`;
+  $("#gx").onclick = () => d.close();
+}
+const QL = (code, home) => `https://crew.moosemanagement.com/q.html?c=${encodeURIComponent(code)}${home ? "&h=" + encodeURIComponent(home) : ""}`;
+function quoteText(q){
+  return (q.homes || []).map(h => `${h.name || h.code}${h.beds ? ` (${h.beds} bedrooms, sleeps ${h.sleeps})` : ""}: about ${money(h.total)} all-in for your stay\n${QL(q.code, h.code)}`).join("\n\n")
+    + `\n\nPrices and openings are as of today and can change until you book.`;
+}
+async function makeQuote(l){
+  const d = $("#dlg");
+  d.innerHTML = `<div class="dbody"><h3>💲 Make a quote for ${esc(l.name || "this guest")}</h3>
+    <div class="two" style="display:grid;grid-template-columns:1fr 1fr 110px;gap:8px"><label>Arrive<input type="date" id="qa" value="${esc(l.arrive || "")}"></label><label>Leave<input type="date" id="qd" value="${esc(l.depart || "")}"></label>
+    <label>Guests<input type="number" id="qg" min="1" max="40" value="${esc((+l.adults || 0) + (+l.kids || 0) || "")}"></label></div>
+    <div class="acts"><button class="btn primary" id="qfind">Find open homes</button></div><div id="qlist"></div>
+    <label>Note for us (optional)<input id="qn" maxlength="300"></label><p class="err" id="ferr"></p></div>
+    <div class="dfoot"><button class="btn" id="fx">Close</button><button class="btn primary" id="fok" disabled>Save quote</button></div>`;
+  d.showModal(); d.onclick = null; $("#fx").onclick = () => d.close();
+  let H = [];
+  const find = async () => {
+    $("#qlist").innerHTML = `<p class="muted">Checking our website for open homes…</p>`;
+    const r = await sb.functions.invoke("leads", { body:{ action:"quote_homes", id:l.id, arrive:$("#qa").value, depart:$("#qd").value, adults:+$("#qg").value || 0 } });
+    if(r.error || !r.data || !r.data.ok){ $("#qlist").innerHTML = `<p class="err">${esc((r.data && r.data.error) || (r.error && r.error.message) || "Couldn't check")}</p>`; return; }
+    H = r.data.homes || [];
+    $("#qlist").innerHTML = H.length ? `<p class="muted" style="margin:6px 0">${H.length} homes open that fit (all-in totals from our website, as of now). Tick up to 8; the first one ticked sets the deal value.</p>
+      ${H.map((h, i) => `<label class="qh" style="font-weight:600;margin:0"><input type="checkbox" data-qi="${i}"><span><b>${esc(h.code)}</b> ${esc(h.name)}${h.asked ? ` <span class="pill due">asked about</span>` : ""}<br><small class="muted">${h.beds} bd · sleeps ${h.sleeps}${h.rating ? " · " + h.rating + "★" : ""}${(h.highlights || []).length ? " · " + esc(h.highlights.join(", ")) : ""}</small></span><b>${money(h.total)}</b></label>`).join("")}`
+      : `<p class="muted">No homes open that fit those dates and group.</p>`;
+    $("#fok").disabled = !H.length;
+  };
+  $("#qfind").onclick = find; if(l.arrive && l.depart) find();
+  $("#fok").onclick = async () => {
+    const pick = [...document.querySelectorAll("[data-qi]:checked")].map(c => H[+c.dataset.qi]).slice(0, 8)
+      .map(h => ({ code:h.code, name:h.name, beds:h.beds, sleeps:h.sleeps, total:h.total, url:h.url }));
+    if(!pick.length){ $("#ferr").textContent = "Tick at least one home."; return; }
+    const r = await sb.rpc("lead_quote_add", { p_id:l.id, p:{ arrive:$("#qa").value, depart:$("#qd").value, adults:+$("#qg").value || null, homes:pick, note:$("#qn").value } });
+    if(r.error){ $("#ferr").textContent = niceErr(r.error); return; }
+    const q = { code:r.data.code, homes:pick };
+    d.innerHTML = `<div class="dbody"><h3>✓ Quote ${esc(q.code)} saved</h3><p class="muted">Each home has its own link, so we can see which ones they open. Paste this into your email or text (or use "Insert quote" in the email box).</p>
+      <textarea id="qtext" style="min-height:220px;width:100%">${esc(quoteText(q))}</textarea></div>
+      <div class="dfoot"><button class="btn" id="fx">Close</button><button class="btn primary" id="qcopy">📋 Copy</button></div>`;
+    $("#fx").onclick = () => d.close(); $("#qcopy").onclick = async () => { await navigator.clipboard.writeText($("#qtext").value); toast("Copied ✓"); };
+    S.lastQuote = q; await load();
+  };
+}
+async function addTask(l){
+  const d = $("#dlg"), def = new Date(Date.now() + 36e5); def.setMinutes(0, 0, 0);
+  const loc = new Date(def - def.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  d.innerHTML = `<div class="dbody"><h3>✅ Add a task for ${esc(l.name || "this lead")}</h3><label>What<input id="tw" maxlength="300" placeholder="Call back about the Bear Hollow homes"></label>
+    <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>When<input type="datetime-local" id="tt" value="${loc}"></label>
+    <label>For<select id="tp">${(S.people || []).map(p => `<option value="${p.id}"${p.id === (l.owner_id || S.d.me) ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div><p class="err" id="ferr"></p></div>
+    <div class="dfoot"><button class="btn" id="fx">Close</button><button class="btn primary" id="fok">Add task</button></div>`;
+  d.showModal(); d.onclick = null; $("#fx").onclick = () => d.close();
+  $("#fok").onclick = async () => {
+    if(!$("#tw").value.trim()){ $("#ferr").textContent = "Say what to do."; return; }
+    const r = await sb.rpc("lead_task_add", { p_id:l.id, p_what:$("#tw").value, p_due:new Date($("#tt").value).toISOString(), p_who:$("#tp").value || null });
+    if(r.error){ $("#ferr").textContent = niceErr(r.error); return; }
+    d.close(); toast("Task added ✓"); await load();
+  };
+}
+function crmBlock(l, G){
+  const st = stOf(l), plan = (S.plans || []).find(p => p.key === l.plan_key), step = plan && (plan.steps || [])[l.plan_step || 0];
+  const tasks = (S.tasks || []).filter(t => t.lead_id === l.id), quotes = ((G || {}).quotes || []).filter(q => q.lead_id === l.id);
+  return `<div class="sec">Stage</div><div class="stg">${STG.map(([k, t], i) => `${i ? `<span class="arr">›</span>` : ""}<button data-stage="${k}" class="${st === k ? "on" : ""}">${esc(t)}</button>`).join("")}</div>
+    <div class="sec">Deal value</div><div class="acts" style="align-items:center"><b style="font-size:17px">${l.est_value ? money(l.est_value) : "Not set"}</b><span class="muted" style="font-size:12.5px">${esc(VH[l.value_how] || (l.arrive ? "" : "add their dates for an estimate"))}</span>
+      <button class="btn sm" data-a="setvalue">✎</button>${l.value_how === "set" ? `<button class="btn sm ghost" data-a="autovalue">Use the estimate</button>` : ""}</div>
+    ${OPEN.has(l.status) ? `<div class="sec">Follow-up plan</div>${plan ? `<div class="pstep"><b>${esc(plan.name)}</b> · step ${Math.min((l.plan_step || 0) + 1, plan.steps.length)} of ${plan.steps.length}
+      ${step ? `<div style="margin-top:4px"><b>Next: Day ${step.day} · ${esc(PK[step.kind] || step.kind)} · ${esc(step.title)}</b><br><span class="muted">${esc(step.words || "")}</span></div>
+        <div class="acts">${step.kind === "email" ? `<button class="btn sm primary" data-a="planemail">✨ Draft it</button>` : ""}<button class="btn sm" data-a="stepdone">✓ Done</button><button class="btn sm ghost" data-a="stepskip">Skip</button></div>` : `<div class="muted">Every step done.</div>`}</div>` : `<div class="muted" style="font-size:13px">No plan.</div>`}
+      <div class="acts"><select class="sortsel" id="psel" style="min-height:32px"><option value="">${plan ? "Change plan…" : "Put on a plan…"}</option>${(S.plans || []).map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("")}${plan ? `<option value="__none">Stop the plan</option>` : ""}</select></div>` : ""}
+    <div class="sec">Quotes</div>${quotes.map(q => `<div class="qrow"><b>${esc(q.code)}</b> · ${esc(fmtDs(q.at))} by ${esc(q.by || "")} · ${q.opens ? `<b style="color:var(--moose-ink)">opened ${q.opens}×</b>${q.last_open ? " · last " + esc(fmtDT(q.last_open)) : ""}` : `<span class="muted">not opened yet</span>`}
+      <div>${(q.homes || []).map(h => `${esc(h.code)} ${money(h.total)}${(q.by_home || {})[h.code] ? ` <small style="color:var(--moose-ink)">(${q.by_home[h.code]}×)</small>` : ""}`).join(" · ")}</div>
+      <div class="acts" style="margin:4px 0 0"><button class="btn sm" data-qcopy="${q.id}">📋 Copy links</button><button class="btn sm ghost" data-qoff="${q.id}">Remove</button></div></div>`).join("")}
+    <div class="acts"><button class="btn sm primary" data-a="quote">💲 Make a quote</button></div>
+    <div class="sec">Tasks</div>${tasks.map(t => `<div class="trow${!t.done_at && new Date(t.due_at) < Date.now() ? " late" : ""}"><input type="checkbox" data-tdone="${t.id}"${t.done_at ? " checked" : ""} aria-label="Done">
+      <span><span class="tw">${esc(fmtDT(t.due_at))}</span> · ${esc(t.what)} <span class="muted">(${esc(t.who || "")})</span></span><button class="btn sm ghost" data-toff="${t.id}" style="margin-left:auto">✕</button></div>`).join("")}
+    <div class="acts"><button class="btn sm" data-a="task">+ Add a task</button></div>`;
 }
 
 /* ---------- call outcome tags (Brandon 2026-12-03) ---------- */
@@ -383,9 +634,10 @@ async function openLead(id){
   if(S.open){ const el = document.getElementById("lr-" + id); if(el) el.scrollIntoView({ behavior:"smooth", block:"start" }); }
 }
 async function loadBody(id){
-  const r = await sb.rpc("lead_get", { p_id:id });
+  const [r, g] = await Promise.all([sb.rpc("lead_get", { p_id:id }), sb.rpc("lead_guest", { p_id:id })]);
   const b = document.getElementById("lb-" + id); if(!b) return;
   if(r.error){ b.innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return; }
+  S.guestData = S.guestData || {}; S.guestData[id] = g.error ? null : g.data;
   drawLead(r.data);
 }
 function drawLead(l){
@@ -395,7 +647,8 @@ function drawLead(l){
   const who = (() => { const w = {}; (l.touch_list || []).filter(t => ["call_in","call_out","email_out","fd_reply","text_out"].includes(t.kind) && t.by_name).forEach(t => t.by_name.split(",").map(x => x.trim()).filter(Boolean).forEach(n => { const k = w[n] || (w[n] = { calls:0, emails:0, last:"" }); if(/call/.test(t.kind)) k.calls++; else k.emails++; if(t.at > k.last) k.last = t.at; }));
     return Object.entries(w).sort((a, b) => b[1].last < a[1].last ? -1 : 1); })();
   d.innerHTML = `<div class="tbar">
-      <span class="tname">${esc(l.name || "No name yet")}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>${chPill(l)}
+      <span class="tname">${esc(l.name || "No name yet")}</span><span class="pill ${l.status}">${esc(STGN[stOf(l)])}</span>${chPill(l)}${l.est_value ? `<span class="pill">${money(l.est_value)}</span>` : ""}
+      <button class="btn sm" data-a="guest">👤 Guest page</button>
       <span style="flex:1"></span>
       ${tl ? `<a class="btn sm" href="https://moosemanagement.trackhs.com/crm/leads/#!/leads/${tl.id}" target="_blank" rel="noopener" title="Track lead #${tl.id}: ${esc(tl.status)}${tl.agent ? " · " + esc(tl.agent) : ""}">Track lead · ${esc(tl.status)} ↗</a>` : ""}
       ${l.contact_id ? `<a class="btn sm" href="${TRACKC(l.contact_id)}" target="_blank" rel="noopener">View contact ↗</a>` : ""}
@@ -414,6 +667,7 @@ function drawLead(l){
       <div class="acts"><button class="btn sm" data-a="savefacts">Save details</button>
         ${l.email ? `<a class="btn sm" href="mailto:${esc(l.email)}">✉️ Email</a>` : ""}${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}">📞 Call</a><a class="btn sm" href="sms:${esc(l.phone)}">💬 Text</a>` : ""}
         ${l.reply_ticket ? `<a class="btn sm" href="${FD(l.reply_ticket)}" target="_blank" rel="noopener">Freshdesk ↗</a>` : ""}</div>
+      ${crmBlock(l, (S.guestData || {})[l.id])}
       <div class="sec">Assigned</div>
       <div class="acts" style="align-items:center"><b>${esc(l.owner_name || "Nobody yet")}</b>
         ${OPEN.has(l.status) ? (l.owner_id === me ? `<button class="btn sm" data-a="unclaim">Unassign me</button>` : `<button class="btn sm primary" data-a="claim">🙋 Assign to me</button>`) : ""}
@@ -445,8 +699,21 @@ function drawLead(l){
     try {
       if(b.dataset.ct){ S.ctab[l.id] = b.dataset.ct; drawLead(l); return; }
       if(b.dataset.due){ await set(l.id, { next_due:b.dataset.due }); return; }
+      if(b.dataset.stage){ await moveStage(l.id, b.dataset.stage); return; }
+      if(b.dataset.qcopy){ const q = (((S.guestData || {})[l.id] || {}).quotes || []).find(x => x.id === +b.dataset.qcopy); if(q){ await navigator.clipboard.writeText(quoteText(q)); toast("Copied ✓"); } return; }
+      if(b.dataset.qoff){ if(!await mmConfirm("Take this quote off? Its links keep working.")) return; const r = await sb.rpc("lead_quote_off", { p_q:+b.dataset.qoff }); if(r.error) throw r.error; await load(); return; }
+      if(b.dataset.toff){ if(!await mmConfirm("Take this task off?")) return; const r = await sb.rpc("lead_task_off", { p_task:+b.dataset.toff }); if(r.error) throw r.error; await load(); return; }
       const a = b.dataset.a; if(!a) return;
-      if(a === "close"){ S.open = null; render(); return; }
+      if(a === "close"){ const dl = document.getElementById("ldlg"); if(dl && dl.open && S.dlgLead === l.id){ dl.close(); return; } S.open = null; render(); return; }
+      if(a === "guest") return guestPage(l.id);
+      if(a === "quote") return makeQuote(l);
+      if(a === "task") return addTask(l);
+      if(a === "setvalue"){ const v = await mmAsk("Deal value in dollars (what this stay is worth). Leave blank to use the hub's estimate.", l.value_how === "set" ? String(l.est_value || "") : ""); if(v === null) return;
+        const n = v.trim() === "" ? null : +String(v).replace(/[^0-9.]/g, ""); const r = await sb.rpc("lead_value_set", { p_id:l.id, p_value:n }); if(r.error) throw r.error; toast("Saved ✓"); await load(); return; }
+      if(a === "autovalue"){ const r = await sb.rpc("lead_value_set", { p_id:l.id, p_value:null }); if(r.error) throw r.error; await load(); return; }
+      if(a === "stepdone" || a === "stepskip"){ const r = await sb.rpc("lead_plan_step", { p_id:l.id, p_skip:a === "stepskip" }); if(r.error) throw r.error; toast("Saved ✓"); await load(); return; }
+      if(a === "planemail"){ S.ctab[l.id] = "email"; drawLead(l); const bt = document.querySelector(`#lb-${l.id} [data-a="draft"]`); if(bt) bt.click(); return; }
+      if(a === "insquote"){ const qs = (((S.guestData || {})[l.id] || {}).quotes || []).filter(q => q.lead_id === l.id); if(!qs.length) return err("Make a quote first."); const t = $("#dbody"); t.value = t.value.replace(/\s*$/, "") + "\n\n" + quoteText(qs[0]); readDraft(l); return; }
       if(a === "claim") return await set(l.id, { claim:true });
       if(a === "unclaim") return await set(l.id, { claim:false });
       if(a === "reopen") return await set(l.id, { status:"working" });
@@ -490,6 +757,8 @@ function drawLead(l){
     } catch(x){ err(niceErr(x)); b.disabled = false; }
   };
   const as = $("#assign"); if(as) as.onchange = () => as.value && set(l.id, { claim:true, owner_id:as.value });
+  const ps = document.querySelector(`#lb-${l.id} #psel`); if(ps) ps.onchange = async () => { if(!ps.value) return; const r = await sb.rpc("lead_plan_set", { p_id:l.id, p_key:ps.value === "__none" ? null : ps.value }); if(r.error){ $("#lerr").textContent = niceErr(r.error); return; } toast("Saved ✓"); await load(); };
+  d.querySelectorAll("[data-tdone]").forEach(c => c.onchange = async () => { const r = await sb.rpc("lead_task_done", { p_task:+c.dataset.tdone, p_done:c.checked }); if(r.error){ $("#lerr").textContent = niceErr(r.error); return; } toast("Saved ✓"); await load(); });
   const nd = $("#ndue"); if(nd) nd.onchange = () => set(l.id, { next_due:nd.value }).catch(x => { $("#lerr").textContent = niceErr(x); });
 }
 function readDraft(l){ const x = { to:$("#dto").value.trim(), subject:$("#dsub").value.trim(), body:$("#dbody").value }; S.draft[l.id] = { ...S.draft[l.id], ...x }; return x; }
@@ -502,7 +771,7 @@ function draftBox(l, dr){
     <label>Subject<input id="dsub" value="${esc(dr.subject || "")}"></label>
     <label>Email (edit anything)<textarea id="dbody" style="min-height:260px">${esc(dr.body || "")}</textarea></label>
     <div class="acts">${live ? `<button class="btn primary" data-a="send">📤 Send from hello@</button>` : `<span class="muted" style="align-self:center">Sending from the hub turns on after Brandon OKs it. For now: copy it into your email.</span>`}
-      <button class="btn" data-a="copy">📋 Copy</button><button class="btn" data-a="copied">✓ I sent it myself</button><button class="btn" data-a="draft">✨ Write it again</button><button class="btn ghost" data-a="discard">Discard</button></div></div>`;
+      <button class="btn" data-a="insquote">💲 Insert quote</button><button class="btn" data-a="copy">📋 Copy</button><button class="btn" data-a="copied">✓ I sent it myself</button><button class="btn" data-a="draft">✨ Write it again</button><button class="btn ghost" data-a="discard">Discard</button></div></div>`;
 }
 async function set(id, p){
   const r = await sb.rpc("lead_set", { p_id:id, p });
@@ -554,12 +823,18 @@ function csv(){
 }
 
 document.addEventListener("click", async e => {
-  const t = e.target.closest("button"); if(!t || t.closest("dialog")) return;
+  const t = e.target.closest("button"); if(!t || (t.closest("dialog") && !t.closest("#ldlg"))) return;
+  if(t.closest("#ldlg") && t.closest("[id^=lb-]")) return;        // the lead's own handler runs inside the pop-up
   if(t.dataset.tab){ S.tab = t.dataset.tab; render(); return; }
   if(t.dataset.show){ S.show = S.show === t.dataset.show ? "open" : t.dataset.show; render(); return; }
   if(t.dataset.src != null){ S.src = S.src === t.dataset.src ? "" : t.dataset.src; render(); return; }
   if(t.dataset.bp){ S.bp = t.dataset.bp; renderBoard(); return; }
   if(t.dataset.cf){ S.cf = t.dataset.cf; renderCalls(); return; }
+  if(t.dataset.view){ S.view = t.dataset.view; localStorage.mm_leads_view = S.view; render(); return; }
+  if(t.dataset.tf){ S.tf = t.dataset.tf; renderTasks(); return; }
+  if(t.dataset.rp){ S.rp = t.dataset.rp; renderReports(); return; }
+  if(t.dataset.pedit != null){ editPlan(t.dataset.pedit); return; }
+  if(t.dataset.dlg){ openDlg(+t.dataset.dlg); return; }
   if(t.dataset.mf){ S.mf = S.mf === t.dataset.mf ? "open" : t.dataset.mf; renderMissed(); return; }
   if(t.dataset.sp){ S.sp = t.dataset.sp; renderSpeed(); return; }
   if(t.dataset.ctag){ tagCall(t.dataset.ctag, t.dataset.o); return; }
@@ -571,7 +846,9 @@ document.addEventListener("click", async e => {
   if(t.id === "clr"){ S.show = "due"; S.src = ""; S.q = ""; render(); return; }
 });
 document.addEventListener("change", e => { if(e.target.id === "sort"){ S.sort = e.target.value; render(); }
-  if(e.target.dataset && e.target.dataset.cpick && e.target.value) tagCall(e.target.dataset.cpick, e.target.value); });
+  if(e.target.dataset && e.target.dataset.cpick && e.target.value) tagCall(e.target.dataset.cpick, e.target.value);
+  if(e.target.id === "whosel"){ S.who = e.target.value; localStorage.mm_leads_who = S.who; render(); }
+  if(e.target.dataset && e.target.dataset.tdone && !e.target.closest("[id^=lb-]")){ sb.rpc("lead_task_done", { p_task:+e.target.dataset.tdone, p_done:e.target.checked }).then(r => { if(r.error) mmAlert(niceErr(r.error)); else { toast("Saved ✓"); load(); } }); } });
 document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; render(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
 
 (async function boot(){
