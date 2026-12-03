@@ -1003,6 +1003,7 @@ function jobDetail(j){
     '<div class="log" style="margin-top:10px">'+allNotes(j).map(function(n){ return '<div class="logrow"><div class="logmeta">'+esc(nameFor(n.by))+' · '+esc(new Date(n.at).toLocaleString())+(n.from?' · <span class="muted">from '+esc(n.from)+'</span>':'')+'</div><div class="logtxt">'+esc(n.text)+npShow(n.photos)+'</div></div>'; }).join("")+'</div></div>';
   if(j.src==="desk") h+='<div><button class="btn sm warn" data-act="deljob">Remove this desk job</button></div>';
   if(j.src==="freshdesk") h+=fdDraftBox(j);
+  if(dcCan() && j.prop) h+='<div class="pad"><a class="btn sm" target="_blank" rel="noopener" href="damage_claims.html#new&home='+encodeURIComponent(j.prop)+'&what='+encodeURIComponent((j.title||"").slice(0,200))+((j.bw&&j.bw.t)?'&bw='+encodeURIComponent(j.bw.t):'')+'">🛡 Start a damage claim from this job ↗</a> <span class="note">Opens Damage claims with the home and job filled in.</span></div>';
   if(EMB) h+='<div class="pad"><button class="btn sm ghost" data-act="askpenny">💬 Ask Penny about this job</button> <span class="note">She can see which job you have open.</span></div>';   // 2026-11-03: the old "Ask Claude" box never got answers
   h+='</div>'; return h;
 }
@@ -1463,6 +1464,14 @@ function homeTile(p){ var c=p.code, os=ownerStay(c), occ=os&&os.in<=today(), q=h
     '</div>'; }
 /* Heads-up (Brandon 2026-10-28): big open/recent problems + active projects at this home, from hub_home_alerts (hub_penny_3.sql).
    Same list Penny and the reservation check list use. Loaded once, then the page redraws. */
+/* 2026-12-03: damage claims per 100 guest stays (claim_home_rates) + who can start a claim (Damage claims desk) */
+function claimRate(code){ var sb=window.MM_SB; if(!sb) return "";
+  if(!D._crates){ if(!D._cratesAsk){ D._cratesAsk=1; sb.rpc("claim_home_rates").then(function(r){ D._crates=(r&&r.data)||{homes:{}}; schedule(); }); } return ""; }
+  var h=(D._crates.homes||{})[code]; if(!h) return "";
+  var hi=h.per100>=10, can=D._dcan===true;
+  return '<div class="'+(hi?'warnbox':'infobox')+'" style="margin-bottom:10px">🛡 <b>'+h.per100+' damage claims per 100 guest stays</b> since 2023 ('+h.claims+' of '+h.stays+'; Moose average '+esc(D._crates.avg)+')'+(hi?' · one of our highest: inspect check-outs closely':'')+
+    (can?' · <a href="damage_claims.html?home='+encodeURIComponent(code)+'" target="_blank" rel="noopener">See its claims ↗</a>':'')+'</div>'; }
+function dcCan(){ var sb=window.MM_SB; if(D._dcan===undefined && sb && !D._dcanAsk){ D._dcanAsk=1; sb.rpc("hub_can",{p_desk:"damage_claims"}).then(function(r){ D._dcan=!!(r&&r.data); schedule(); }); } return D._dcan===true; }
 function homeHeads(code){ var sb=window.MM_SB; if(!sb) return "";
   if(!D._heads){ if(!D._headsAsk){ D._headsAsk=1; sb.rpc("hub_home_alerts").then(function(r){ D._heads=(r&&r.data)||[]; schedule(); }); } return ""; }
   var k=String(code).replace(/^(L-|2H-)/i,"").replace(/[^A-Za-z0-9]/g,"").toUpperCase(), L=D._heads.filter(function(a){ return a.key===k; });
@@ -1528,6 +1537,7 @@ function homeDetail(code){
   if(os && os.in<=t) h+='<div class="warnbox"><b>Owner in the home until '+esc(fmtD(os.out))+'.</b></div>';
   else if(os && daysBetween(t,os.in)<=30) h+='<div class="infobox">Owner stay '+esc(fmtD(os.in))+' → '+esc(fmtD(os.out))+'.</div>';
   h+=homeHeads(code);
+  h+=claimRate(code);
   h+=quickView(code,p);
   var pb=paintBlock(code), xh='';
   h+=hoaBlock(code,p);
