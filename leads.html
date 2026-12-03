@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Possible guests</title>
+<link rel="icon" href="moose-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Guest ▸ Possible guests (hub key guest_leads; hub_leads.sql, leads_build.py, Edge Function leads; Brandon 2026-12-03, beta). Access enforced in Supabase (lead_ok()). -->
+<style>
+:root{
+  --moose:#88B535; --moose-soft:#eef5e0; --moose-ink:#2f4710; --forest:#3c5f12; --forest-2:#5b8a1e;
+  --ground:#f5f7f0; --card:#ffffff; --ink:#15201a; --ink-2:#3d4a42; --muted:#6b776f; --line:#e1e7de; --line-2:#cfd8cb;
+  --red:#c8382b; --red-soft:#fbe7e4; --amber:#b5770a; --amber-soft:#fbf0d9; --blue:#2463a0; --blue-soft:#e3edf8; --violet:#6b4bb0; --violet-soft:#eee8f8;
+  --radius:16px; --shadow:0 1px 2px rgba(20,40,25,.06), 0 4px 14px rgba(20,40,25,.06);
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--ground);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); } }
+:root[data-theme="dark"]{
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); }
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground);-webkit-font-smoothing:antialiased;line-height:1.5}
+.wrap{max-width:1200px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:800;letter-spacing:-.01em}
+.muted{color:var(--muted);font-size:13.5px}
+.btn{appearance:none;border:1px solid var(--line-2);background:var(--card);color:var(--ink);border-radius:10px;min-height:38px;padding:0 12px;
+  font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none}
+.btn.primary{background:var(--forest-2);border-color:var(--forest-2);color:#fff} .btn.sm{min-height:32px;padding:0 9px;font-size:12.5px} .btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-2)}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--line);color:var(--ink-2);white-space:nowrap}
+.pill.looking{background:var(--amber-soft);color:var(--amber)} .pill.found{background:var(--moose-soft);color:var(--moose-ink)}
+.pill.shipping{background:var(--blue-soft);color:var(--blue)} .pill.shipped,.pill.picked_up{background:var(--violet-soft);color:var(--violet)}
+.pill.not_found,.pill.closed{background:var(--line);color:var(--muted)} .pill.home{background:var(--forest);color:#fff}
+.head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+.tile b{display:block;font-size:22px;font-weight:800;line-height:1.2} .tile span{font-size:12.5px;color:var(--muted);font-weight:700}
+.tile.on{outline:2px solid var(--forest-2)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 14px}
+.bar input:where(:not([type=checkbox],[type=radio])),.bar select{font:inherit;font-size:14px;border:1px solid var(--line-2);border-radius:10px;padding:6px 9px;background:var(--card);color:var(--ink);min-height:38px}
+.bar input[type=search]{flex:1;min-width:200px}
+.bar label{font-size:13px;font-weight:700;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);display:block;width:100%}
+.card:hover{border-color:var(--line-2)}
+.card .top{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.card .it{font-weight:800;font-size:15px;overflow-wrap:anywhere}
+.card .ln{font-size:13px;color:var(--ink-2);margin-top:4px;overflow-wrap:anywhere}
+.card .ln small{color:var(--muted)}
+.card .last{font-size:12.5px;color:var(--muted);margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .age{margin-left:auto;font-size:12px;color:var(--muted);font-weight:700}
+.empty{padding:22px;color:var(--muted);font-size:14px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+.showing{font-size:13px;color:var(--ink-2);margin:-4px 0 10px} .showing button{font:inherit;font-weight:800;color:var(--forest-2);background:none;border:0;cursor:pointer;padding:0}
+dialog{border:1px solid var(--line);border-radius:16px;padding:0;max-width:720px;width:calc(100% - 24px);background:var(--card);color:var(--ink);max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog .dbody{padding:18px 20px;overflow:auto;max-height:calc(100vh - 100px)}
+dialog h3{margin:0 0 6px;font-size:18px}
+dialog label{display:block;margin:10px 0;font-size:13px;font-weight:800;color:var(--ink-2)}
+dialog label.ck{display:inline-flex;align-items:center;gap:8px;margin:6px 16px 6px 0}
+dialog input:where(:not([type=checkbox],[type=radio])),dialog select,dialog textarea{display:block;width:100%;font:inherit;font-size:16px;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;margin-top:4px;background:var(--card);color:var(--ink)}
+dialog input[type=checkbox]{width:18px;height:18px;flex:none}
+dialog textarea{min-height:64px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px} .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 12px}
+.dfoot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line);background:var(--card);position:sticky;bottom:0;flex-wrap:wrap}
+.err{color:var(--red);font-size:13px;min-height:1em}
+.notes{list-style:none;padding:0;margin:8px 0} .notes li{border-left:3px solid var(--line-2);padding:4px 10px;margin:8px 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.notes li small{display:block;color:var(--muted);font-size:12px;white-space:normal}
+.sec{font-size:13px;font-weight:800;color:var(--ink-2);margin:16px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.toast{position:fixed;bottom:16px;right:16px;background:var(--forest);color:#fff;padding:8px 14px;border-radius:10px;font-weight:800;font-size:13.5px;z-index:9}
+@media (max-width:700px){ .two,.three{grid-template-columns:1fr} }
+body.inhub .wrap{padding-top:10px}
+.pill.new{background:var(--blue-soft);color:var(--blue)} .pill.working{background:var(--amber-soft);color:var(--amber)} .pill.waiting{background:var(--violet-soft);color:var(--violet)}
+.pill.booked{background:var(--moose-soft);color:var(--moose-ink)} .pill.lost,.pill.not_lead{background:var(--line);color:var(--muted)} .pill.src{background:var(--forest);color:#fff}
+.pill.due{background:var(--red-soft);color:var(--red)} .pill.cel{background:#fde9f3;color:#a3236a} .pill.beta{background:var(--amber-soft);color:var(--amber)}
+.card.cold{border-left:4px solid var(--red)} .card.hot{border-left:4px solid var(--moose)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px}
+.tabs button{appearance:none;border:1px solid var(--line-2);background:var(--card);color:var(--ink-2);border-radius:999px;padding:7px 14px;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer}
+.tabs button.on{background:var(--forest);border-color:var(--forest);color:#fff}
+.chips{display:flex;gap:6px;flex-wrap:wrap} .chips button{appearance:none;border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:4px 11px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;color:var(--ink-2)}
+.chips button.on{background:var(--moose-soft);border-color:var(--moose);color:var(--moose-ink)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 14px;margin:8px 0;font-size:13.5px}
+.facts div small{display:block;color:var(--muted);font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
+.box{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;background:var(--ground)}
+.box.draft{background:var(--card);border-color:var(--moose)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.tl{list-style:none;padding:0;margin:6px 0} .tl li{border-left:3px solid var(--line-2);padding:4px 10px;margin:8px 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.tl li.email_out{border-color:var(--forest-2)} .tl li.email_in,.tl li.vrbo_in,.tl li.call_in{border-color:var(--blue)} .tl li.booked{border-color:var(--moose)} .tl li.status,.tl li.claim{border-color:var(--line)}
+.tl li small{display:block;color:var(--muted);font-size:12px;white-space:normal}
+table.lb{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
+table.lb th,table.lb td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left} table.lb th{font-size:12px;color:var(--muted);text-transform:uppercase}
+table.lb td.n{text-align:right;font-variant-numeric:tabular-nums}
+dialog{max-width:860px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">Loading…</p></div>
+<dialog id="dlg"></dialog>
+<script src="confirm.js?v=20261120c"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+/* Guest ▸ Possible guests (hub_leads.sql, leads_build.py, Edge Function `leads`; Brandon 2026-12-03, beta).
+   Everyone who called or emailed about a stay and hasn't booked. Claim it, write a follow-up (Claude drafts, you edit), send from hello@
+   or copy it, log calls/texts. The hub closes leads that book in Track and credits whoever worked it. Access = hub_can('guest_leads'). */
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const fmtDT = d => d ? new Date(d).toLocaleString("en-US", { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
+const fmtD = d => d ? new Date(String(d).slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
+const fmtDs = d => d ? new Date(String(d).slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric" }) : "";
+const errText = e => ((e && (e.message || e.error_description)) || String(e)).replace(/^.*?ERROR:\s*/, "");
+const niceErr = e => { const t = errText(e); return /fetch|network/i.test(t) ? "Couldn't reach the hub. Check your signal and try again." : t; };
+const money = n => n == null ? "" : "$" + Math.round(+n).toLocaleString("en-US");
+const TRACKC = id => `https://moosemanagement.trackhs.com/crm/contacts/view/${encodeURIComponent(id)}/`;
+const TRACKR = id => `https://moosemanagement.trackhs.com/pms/reservations/view/${encodeURIComponent(id)}/`;
+const FD = id => `https://moosemanagement.freshdesk.com/a/tickets/${encodeURIComponent(id)}`;
+if(window.top !== window) document.body.classList.add("inhub");
+
+const SL = { new:"New", working:"Working", waiting:"Waiting on them", booked:"Booked", lost:"Lost", not_lead:"Not a guest" };
+const SRC = { call:"📞 Phone", email:"✉️ Email", vrbo:"Vrbo", manual:"✍️ By hand" };
+const OPEN = new Set(["new", "working", "waiting"]);
+const MO = { birthday:"🎂", anniversary:"💍", honeymoon:"💕", wedding:"💒", bachelor:"🎉", bachelorette:"🎉", bachelor_bachelorette:"🎉", graduation:"🎓", reunion:"👨‍👩‍👧‍👦", babymoon:"👶", retirement:"🌅", other:"⭐" };
+const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted" };
+const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{} };
+const todayS = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
+const addDays = n => { const d = new Date(todayS() + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+
+async function load(){
+  const r = await sb.rpc("leads_list", { p_days:90 });
+  if(r.error){ $("#app").innerHTML = `<h1>Possible guests</h1><p class="err">${esc(niceErr(r.error))}</p>`; return; }
+  S.d = r.data; render();
+}
+const isDue = l => OPEN.has(l.status) && (!l.next_due || l.next_due <= S.d.today);
+const lastAt = l => [l.last_in, l.last_touch && l.last_touch.at, l.first_at].filter(Boolean).sort().pop();
+const cold = l => OPEN.has(l.status) && lastAt(l) && (Date.now() - new Date(lastAt(l))) / 864e5 > 7;
+const recent = l => l.booked_at && (Date.now() - new Date(l.booked_at)) / 864e5 <= 30;
+
+function render(){
+  const L = S.d.leads, me = S.d.me, q = S.q.trim().toLowerCase();
+  const F = {
+    due:["Due today", l => isDue(l) && (!l.owner_id || l.owner_id === me)],
+    new:["Nobody's on it", l => OPEN.has(l.status) && !l.owner_id],
+    mine:["Mine", l => OPEN.has(l.status) && l.owner_id === me],
+    waiting:["Waiting on them", l => l.status === "waiting"],
+    cold:["Gone cold (7+ days)", l => cold(l)],
+    open:["All open", l => OPEN.has(l.status)],
+    booked:["Booked (30 days)", l => l.status === "booked" && recent(l)],
+    lost:["Lost / not a guest", l => l.status === "lost" || l.status === "not_lead"]};
+  const pass = F[S.show] ? F[S.show][1] : F.open[1];
+  const show = L.filter(l => pass(l) && (!S.src || l.src === S.src) &&
+    (!q || [l.name, l.email, l.phone, l.summary, (l.wants || []).join(" "), (l.homes_asked || []).join(" "), l.owner_name, l.celebration_detail].join(" ").toLowerCase().includes(q)));
+  const mineBooked = L.filter(l => l.status === "booked" && recent(l) && l.credit_id === me);
+  $("#app").innerHTML = `
+    <div class="head"><div><h1>Possible guests <span class="pill beta">beta</span></h1>
+      <p class="muted" style="margin:0">People who called or emailed about a stay and haven't booked. Claim one, follow up, and the hub closes it when they book in Track.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="csv">⬇ CSV</button><button class="btn primary" id="add">+ Add someone</button></div></div>
+    <div class="tabs"><button data-tab="follow" class="${S.tab === "follow" ? "on" : ""}">📋 Follow up</button>
+      <button data-tab="moments" class="${S.tab === "moments" ? "on" : ""}">🎂 Personal dates (${S.d.moments.length})</button>
+      <button data-tab="board" class="${S.tab === "board" ? "on" : ""}">🏆 Who brought bookings in</button></div>
+    <div id="tabbody"></div>`;
+  if(S.tab === "moments") return renderMoments();
+  if(S.tab === "board") return renderBoard();
+  const lbl = F[S.show] ? F[S.show][0] : "All open";
+  $("#tabbody").innerHTML = `
+    <div class="tiles">${Object.entries(F).map(([k, [l, f]]) => `<button class="tile${S.show === k ? " on" : ""}" data-show="${k}"><b>${L.filter(f).length}</b><span>${esc(l)}</span></button>`).join("")}
+      ${mineBooked.length ? `<div class="tile" style="cursor:default"><b>${mineBooked.length}</b><span>Booked by you (30 days) · ${money(mineBooked.reduce((a, l) => a + (+l.booked_total || 0), 0))}</span></div>` : ""}</div>
+    <div class="bar"><input type="search" id="q" placeholder="Search name, email, phone, what they want…" value="${esc(S.q)}" aria-label="Search">
+      <div class="chips">${[["", "Every source"], ["call", "📞 Phone"], ["email", "✉️ Email"], ["vrbo", "Vrbo"], ["manual", "✍️ By hand"]].map(([k, l]) => `<button data-src="${k}" class="${S.src === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
+    <p class="showing">Showing ${show.length} · ${esc(lbl)}${S.show !== "due" || S.src || q ? ` · <button id="clr">back to due today</button>` : ""}</p>
+    ${show.length ? `<div class="grid">${show.map(card).join("")}</div>` : `<div class="empty">${S.show === "due" ? "Nothing due right now. Nice work." : "Nothing here."}</div>`}`;
+}
+const group = l => [l.adults ? l.adults + " adult" + (l.adults > 1 ? "s" : "") : "", l.kids ? l.kids + " kid" + (l.kids > 1 ? "s" : "") : "", l.pets ? "🐾 " + l.pets + " pet" + (l.pets > 1 ? "s" : "") : ""].filter(Boolean).join(", ");
+function card(l){
+  const due = isDue(l), c = cold(l), mo = (l.moments || [])[0];
+  return `<button class="card${c ? " cold" : l.status === "booked" ? " hot" : ""}" data-id="${l.id}">
+    <div class="top"><span class="pill src">${esc(SRC[l.src] || l.src)}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>
+      ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${l.celebration_detail || mo ? `<span class="pill cel">${MO[(mo || {}).kind] || "🎉"} ${esc((mo && mo.kind) || "celebrating")}</span>` : ""}
+      ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}<span class="age">${esc(fmtDs(lastAt(l)))}</span></div>
+    <div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>
+    <div class="ln">${l.arrive ? `<b>${esc(fmtDs(l.arrive))} – ${esc(fmtD(l.depart))}</b>` : `<small>No dates yet</small>`}${group(l) ? " · " + esc(group(l)) : ""}</div>
+    ${(l.wants || []).length || (l.homes_asked || []).length ? `<div class="ln"><small>Wants:</small> ${esc([...(l.homes_asked || []), ...(l.wants || [])].slice(0, 4).join(" · "))}</div>` : ""}
+    <div class="last">${l.status === "booked" ? `✅ Booked res #${esc(l.booked_res)} ${money(l.booked_total)} · credit: ${esc(l.credit_name || "booked on their own")}` : esc(l.summary || "")}</div>
+    <div class="ln"><small>${l.owner_name ? "🙋 " + esc(l.owner_name) : "Nobody's on it yet"}${l.sent ? ` · ${l.sent} email${l.sent > 1 ? "s" : ""} sent` : ""}${l.next_due && OPEN.has(l.status) ? ` · next ${esc(fmtDs(l.next_due))}` : ""}</small></div></button>`;
+}
+
+function renderMoments(){
+  const M = S.d.moments;
+  $("#tabbody").innerHTML = `<p class="muted">Birthdays, anniversaries and other big moments guests mentioned on calls and in emails. Use them to make a stay special or send a note.</p>
+    <div class="acts"><button class="btn sm" id="madd">+ Add a date</button></div>
+    ${M.length ? `<div class="grid">${M.map(m => `<div class="card" style="cursor:default"><div class="top"><span class="pill cel">${MO[m.kind] || "⭐"} ${esc(m.kind)}</span>${m.on ? `<span class="pill">${esc(fmtD(m.on))}</span>` : ""}
+      <button class="btn ghost sm" data-moff="${m.id}" style="margin-left:auto">✕</button></div><div class="it">${esc(m.name || "Guest")}</div>
+      <div class="ln">${esc(m.detail || "")}</div><div class="last">${esc(m.src || "")}</div>
+      ${m.lead ? `<p style="margin:6px 0 0"><button class="btn sm" data-id="${m.lead}">Open their lead</button></p>` : m.contact ? `<p style="margin:6px 0 0"><a class="btn sm" href="${TRACKC(m.contact)}" target="_blank" rel="noopener">Track contact ↗</a></p>` : ""}</div>`).join("")}</div>`
+      : `<div class="empty">No personal dates yet. They show up as Penny reads calls and emails.</div>`}`;
+}
+
+async function renderBoard(){
+  const d = new Date(todayS() + "T12:00:00"), m0 = new Date(d.getFullYear(), d.getMonth(), 1), m1 = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+  const ymd = x => x.toISOString().slice(0, 10);
+  S.bp = S.bp || "this";
+  const [from, to] = S.bp === "this" ? [ymd(m0), todayS()] : S.bp === "last" ? [ymd(m1), ymd(new Date(m0 - 864e5))] : [ymd(new Date(d - 90 * 864e5)), todayS()];
+  $("#tabbody").innerHTML = `<p class="muted">Bookings that came from a possible guest someone worked, credited to who claimed it (else the last person who called or emailed them). Track's own "who typed the booking" is kept on each lead too. Groundwork for bonuses: bonus rules aren't set yet.</p>
+    <div class="chips" style="margin:8px 0">${[["this", "This month"], ["last", "Last month"], ["90", "Last 90 days"]].map(([k, l]) => `<button data-bp="${k}" class="${S.bp === k ? "on" : ""}">${l}</button>`).join("")}</div><div id="lb"><p class="muted">Loading…</p></div>`;
+  const r = await sb.rpc("lead_board", { p_from:from, p_to:to });
+  if(r.error){ $("#lb").innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return; }
+  const rows = (r.data || []).filter(x => x.booked != null), work = (r.data || []).filter(x => x.working != null);
+  const wk = Object.fromEntries(work.map(x => [x.who, x.working]));
+  $("#lb").innerHTML = `<table class="lb"><thead><tr><th>Who</th><th class="n">Bookings</th><th class="n">Booked $</th><th class="n">Rent</th><th class="n">Working now</th></tr></thead><tbody>
+    ${rows.length ? rows.map(x => `<tr><td>${esc(x.who)}</td><td class="n">${x.booked}</td><td class="n">${money(x.booked_value)}</td><td class="n">${money(x.booked_rent)}</td><td class="n">${wk[x.who] || ""}</td></tr>`).join("") : `<tr><td colspan="5" class="muted">No bookings from possible guests in these dates yet.</td></tr>`}
+    ${work.filter(x => !rows.find(y => y.who === x.who)).map(x => `<tr><td>${esc(x.who)}</td><td class="n">0</td><td class="n"></td><td class="n"></td><td class="n">${x.working}</td></tr>`).join("")}</tbody></table>`;
+}
+
+/* ---------- one lead ---------- */
+async function openLead(id){
+  const d = $("#dlg"); d.innerHTML = `<div class="dbody"><p class="muted">Loading…</p></div>`; if(!d.open) d.showModal();
+  const r = await sb.rpc("lead_get", { p_id:id });
+  if(r.error){ d.innerHTML = `<div class="dbody"><p class="err">${esc(niceErr(r.error))}</p></div><div class="dfoot"><button class="btn" onclick="this.closest('dialog').close()">Close</button></div>`; return; }
+  drawLead(r.data);
+}
+function drawLead(l){
+  const d = $("#dlg"), me = S.d.me, dr = S.draft[l.id];
+  const trip = (l.data || {}).trip || {}, mom = l.moment_list || [];
+  const canSend = S.d.send === "on" || (S.d.send === "admins" && S.d.board && false) ;
+  d.innerHTML = `<div class="dbody">
+    <div class="top" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="pill src">${esc(SRC[l.src] || l.src)}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>
+      ${l.owner_name ? `<span class="pill">🙋 ${esc(l.owner_name)}</span>` : ""}${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stays</span>` : ""}</div>
+    <h3 style="margin-top:8px">${esc(l.name || "No name yet")}</h3>
+    <div class="acts">
+      ${l.email ? `<a class="btn sm" href="mailto:${esc(l.email)}">✉️ ${esc(l.email)}</a>` : ""}
+      ${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}">📞 ${esc(l.phone)}</a><a class="btn sm" href="sms:${esc(l.phone)}">💬 Text</a>` : ""}
+      ${l.contact_id ? `<a class="btn sm" href="${TRACKC(l.contact_id)}" target="_blank" rel="noopener">Track contact ↗</a>` : ""}
+      ${l.reply_ticket ? `<a class="btn sm" href="${FD(l.reply_ticket)}" target="_blank" rel="noopener">Freshdesk #${esc(l.reply_ticket)} ↗</a>` : ""}
+      ${(l.data || {}).call_id ? `<a class="btn sm" href="hub.html#/guest_desk" target="_top">Call in Guest communication</a>` : ""}</div>
+    <div class="facts">
+      <div><small>Dates</small>${l.arrive ? esc(fmtD(l.arrive)) + " – " + esc(fmtD(l.depart)) : "Not given"}</div>
+      <div><small>Group</small>${esc(group(l) || "Not given")}</div>
+      <div><small>Budget</small>${esc(l.budget || "—")}</div>
+      <div><small>First reached us</small>${esc(fmtD(l.first_at))}</div>
+      ${l.status === "booked" ? `<div><small>Booked</small><a href="${TRACKR(l.booked_res)}" target="_blank" rel="noopener">#${esc(l.booked_res)}</a> ${money(l.booked_total)} · ${esc(l.booked_how || "")}</div>
+        <div><small>Credit</small>${esc(l.credit_name || "Nobody")} <span class="muted">(${esc(l.credit_why || "")})</span>${l.booked_by ? `<br><span class="muted">Typed in Track by ${esc(l.booked_by)}</span>` : ""}</div>` : ""}
+      ${l.status === "lost" || l.status === "not_lead" ? `<div><small>Why</small>${esc(l.lost_why || "")}</div>` : ""}</div>
+    ${(l.homes_asked || []).length || (l.wants || []).length ? `<div class="box"><b>What they want</b><br>${esc([...(l.homes_asked || []), ...(l.wants || [])].join(" · "))}</div>` : ""}
+    ${l.summary ? `<div class="box">${esc(l.summary)}${l.not_booked_reason ? `<br><b>Not booked yet because:</b> ${esc(l.not_booked_reason)}` : ""}</div>` : ""}
+    ${mom.length || l.celebration_detail ? `<div class="box" style="background:#fdf2f8"><b>🎉 Personal</b><br>${esc(l.celebration_detail || "")}${mom.map(m => `<br>${MO[m.kind] || "⭐"} ${esc(m.kind)}${m.on_date ? " · " + esc(fmtD(m.on_date)) : ""} ${esc(m.detail || "")}`).join("")}</div>` : ""}
+    ${OPEN.has(l.status) ? `<div class="acts">
+      ${l.owner_id === me ? `<button class="btn sm" data-a="unclaim">Let it go</button>` : `<button class="btn sm primary" data-a="claim">🙋 I'll take it${l.owner_name ? " (from " + esc(l.owner_name) + ")" : ""}</button>`}
+      <button class="btn sm primary" data-a="draft">✨ Write a follow-up</button>
+      <button class="btn sm" data-a="call">📞 Log a call</button><button class="btn sm" data-a="text">💬 Log a text</button><button class="btn sm" data-a="note">📝 Note</button>
+      <button class="btn sm" data-a="lost">Lost…</button><button class="btn sm" data-a="notlead">Not a guest…</button></div>
+      <div class="acts"><span class="muted" style="align-self:center">Next follow-up:</span>${[["Today", 0], ["Tomorrow", 1], ["2 days", 2], ["4 days", 4], ["1 week", 7]].map(([t, n]) => `<button class="btn sm${l.next_due === addDays(n) ? " primary" : ""}" data-due="${addDays(n)}">${t}</button>`).join("")}
+        <input type="date" id="ndue" value="${esc(l.next_due || "")}" style="font:inherit;border:1px solid var(--line-2);border-radius:10px;padding:4px 8px"></div>`
+    : `<div class="acts"><button class="btn sm" data-a="reopen">Open it again</button></div>`}
+    <div id="drafthere">${dr ? draftBox(l, dr) : ""}</div>
+    <div class="sec">Dates they asked for (fix if wrong)</div>
+    <div class="two"><label>Arrive<input type="date" id="ea" value="${esc(l.arrive || "")}"></label><label>Leave<input type="date" id="ed" value="${esc(l.depart || "")}"></label></div>
+    <div class="two"><label>Email<input id="ee" value="${esc(l.email || "")}"></label><label>Phone<input id="ep" value="${esc(l.phone || "")}"></label></div>
+    <button class="btn sm" data-a="savefacts">Save these</button>
+    <div class="sec">Everything so far</div>
+    <ul class="tl">${(l.touch_list || []).map(t => `<li class="${esc(t.kind)}"><b>${esc(TK[t.kind] || t.kind)}</b>${t.by_name ? " · " + esc(t.by_name) : ""}\n${esc(t.text || "")}<small>${esc(fmtDT(t.at))}${t.fd_ticket ? ` · <a href="${FD(t.fd_ticket)}" target="_blank" rel="noopener">Freshdesk #${t.fd_ticket}</a>` : ""}</small></li>`).join("") || `<li class="muted">Nothing yet.</li>`}</ul>
+    <p class="err" id="lerr"></p></div>
+    <div class="dfoot"><button class="btn" id="lx">Close</button></div>`;
+  $("#lx").onclick = () => { d.close(); load(); };
+  d.onclick = async e => {
+    const b = e.target.closest("button"); if(!b) return;
+    const err = t => { $("#lerr").textContent = t; };
+    try {
+      if(b.dataset.due){ await set(l.id, { next_due:b.dataset.due }); return; }
+      const a = b.dataset.a; if(!a) return;
+      if(a === "claim") return await set(l.id, { claim:true });
+      if(a === "unclaim") return await set(l.id, { claim:false });
+      if(a === "reopen") return await set(l.id, { status:"working" });
+      if(a === "lost" || a === "notlead"){
+        const why = await mmAsk(a === "lost" ? "Why didn't they book? (price, dates, found another place, too small…)" : "Why isn't this a possible guest? (already booked, owner, vendor, spam…)", { placeholder:"Reason" });
+        if(!why) return; return await set(l.id, { status:a === "lost" ? "lost" : "not_lead", why });
+      }
+      if(a === "call" || a === "text" || a === "note"){
+        const t = await mmAsk(a === "call" ? "What happened on the call? (left a voicemail, talked, they'll decide by…)" : a === "text" ? "What did you text them?" : "Note", { multiline:true });
+        if(!t) return;
+        const r = await sb.rpc("lead_note", { p_id:l.id, p_text:t, p_kind:a === "call" ? "call_out" : a === "text" ? "text_out" : "note" });
+        if(r.error) throw r.error; drawLead(r.data); toast("Saved ✓"); return;
+      }
+      if(a === "savefacts"){
+        await set(l.id, { arrive:$("#ea").value, depart:$("#ed").value, email:$("#ee").value, phone:$("#ep").value }); return;
+      }
+      if(a === "draft"){
+        b.disabled = true; b.textContent = "✨ Writing…";
+        const r = await sb.functions.invoke("leads", { body:{ action:"draft", id:l.id } });
+        if(r.error || !r.data || !r.data.ok) throw new Error((r.data && r.data.error) || (r.error && r.error.message) || "Couldn't write it");
+        S.draft[l.id] = { to:r.data.to || l.email || "", subject:r.data.subject, body:r.data.body, why:r.data.why, vrbo:r.data.vrbo, open:r.data.open_count, link:r.data.results_link };
+        drawLead(l); $("#drafthere").scrollIntoView({ behavior:"smooth", block:"start" }); return;
+      }
+      if(a === "copy"){ const x = readDraft(l); await navigator.clipboard.writeText(`Subject: ${x.subject}\n\n${x.body}`); toast("Copied ✓ - paste it into your email"); return; }
+      if(a === "copied"){ const x = readDraft(l); const r = await sb.rpc("lead_note", { p_id:l.id, p_text:`Sent it myself: ${x.subject}\n\n${x.body}`, p_kind:"note" }); if(r.error) throw r.error; delete S.draft[l.id]; drawLead(r.data); toast("Logged ✓"); return; }
+      if(a === "send"){
+        const x = readDraft(l);
+        if(!await mmConfirm(`Send this email to ${x.to} from hello@moosemanagement.com?\n\nSubject: ${x.subject}`, { title:"Send the follow-up?", yes:"Send it" })) return;
+        b.disabled = true; b.textContent = "Sending…";
+        const r = await sb.functions.invoke("leads", { body:{ action:"send", id:l.id, to:x.to, subject:x.subject, body:x.body } });
+        if(r.error || !r.data || !r.data.ok) throw new Error((r.data && r.data.error) || (r.error && r.error.message) || "Couldn't send");
+        delete S.draft[l.id]; toast("Sent ✓ Next follow-up " + (r.data.next_due ? fmtDs(r.data.next_due) : "—")); openLead(l.id); return;
+      }
+      if(a === "discard"){ delete S.draft[l.id]; drawLead(l); return; }
+    } catch(x){ err(niceErr(x)); b.disabled = false; }
+  };
+  const nd = $("#ndue"); if(nd) nd.onchange = () => set(l.id, { next_due:nd.value }).catch(x => { $("#lerr").textContent = niceErr(x); });
+}
+function readDraft(l){ const x = { to:$("#dto").value.trim(), subject:$("#dsub").value.trim(), body:$("#dbody").value }; S.draft[l.id] = { ...S.draft[l.id], ...x }; return x; }
+function draftBox(l, dr){
+  const live = S.d.send === "on" || (S.d.send === "admins" && S.d.board);
+  return `<div class="box draft"><b>✨ Follow-up email</b> <span class="muted">· ${esc(dr.why || "")}</span>
+    ${dr.vrbo ? `<p class="muted" style="margin:4px 0">This goes back through Vrbo's messages, so it has no links or phone numbers (Vrbo removes them).</p>` : ""}
+    ${dr.open != null && l.arrive ? `<p class="muted" style="margin:4px 0">${dr.open} homes fit what they asked for, open on their dates when Claude checked.</p>` : ""}
+    <label>To<input id="dto" value="${esc(dr.to || "")}" placeholder="their email"></label>
+    <label>Subject<input id="dsub" value="${esc(dr.subject || "")}"></label>
+    <label>Email (edit anything)<textarea id="dbody" style="min-height:260px">${esc(dr.body || "")}</textarea></label>
+    <div class="acts">${live ? `<button class="btn primary" data-a="send">📤 Send from hello@</button>` : `<span class="muted" style="align-self:center">Sending from the hub turns on after Brandon OKs it. For now: copy it into your email.</span>`}
+      <button class="btn" data-a="copy">📋 Copy</button><button class="btn" data-a="copied">✓ I sent it myself</button><button class="btn" data-a="draft">✨ Write it again</button><button class="btn ghost" data-a="discard">Discard</button></div></div>`;
+}
+async function set(id, p){
+  const r = await sb.rpc("lead_set", { p_id:id, p });
+  if(r.error){ $("#lerr").textContent = niceErr(r.error); return; }
+  drawLead(r.data); toast("Saved ✓");
+}
+
+function addLead(){
+  const d = $("#dlg");
+  d.innerHTML = `<div class="dbody"><form id="f" onsubmit="return false"><h3>Add a possible guest</h3>
+    <p class="muted" style="margin:0">Someone who reached out another way (a text, in person, a friend of a guest).</p>
+    <label>Name<input name="name" required maxlength="120"></label>
+    <div class="two"><label>Email<input name="email" type="email" maxlength="200"></label><label>Phone<input name="phone" maxlength="40"></label></div>
+    <div class="three"><label>Arrive<input name="arrive" type="date"></label><label>Leave<input name="depart" type="date"></label><label>Adults<input name="adults" type="number" min="1" max="60"></label></div>
+    <label>What they want<textarea name="summary" maxlength="2000" placeholder="e.g. 4 bedrooms near Canyons for a family reunion, hot tub"></textarea></label><p class="err" id="ferr"></p></form></div>
+    <div class="dfoot"><button class="btn" id="fx">Close</button><button class="btn primary" id="fok">Add</button></div>`;
+  d.showModal(); d.onclick = null;
+  $("#fx").onclick = () => d.close();
+  $("#fok").onclick = async () => {
+    const f = $("#f"); if(!f.reportValidity()) return;
+    const p = Object.fromEntries(["name", "email", "phone", "arrive", "depart", "adults", "summary"].map(k => [k, f[k].value.trim()]));
+    const r = await sb.rpc("lead_add", { p });
+    if(r.error){ $("#ferr").textContent = niceErr(r.error); return; }
+    await load(); openLead(r.data);
+  };
+}
+function addMoment(){
+  const d = $("#dlg");
+  d.innerHTML = `<div class="dbody"><form id="f" onsubmit="return false"><h3>Add a personal date</h3>
+    <label>Guest name<input name="name" required maxlength="120"></label>
+    <div class="two"><label>What<select name="kind">${Object.keys(MO).filter(k => !k.includes("_")).map(k => `<option>${k}</option>`).join("")}</select></label><label>Date (if known)<input name="on" type="date"></label></div>
+    <label class="ck"><input type="checkbox" name="yearly"> Every year</label>
+    <label>Details<input name="detail" maxlength="300" placeholder="e.g. 40th birthday, staying at BHV 5534 for it"></label><p class="err" id="ferr"></p></form></div>
+    <div class="dfoot"><button class="btn" id="fx">Close</button><button class="btn primary" id="fok">Add</button></div>`;
+  d.showModal(); d.onclick = null;
+  $("#fx").onclick = () => d.close();
+  $("#fok").onclick = async () => {
+    const f = $("#f"); if(!f.reportValidity()) return;
+    const r = await sb.rpc("lead_moment_add", { p:{ name:f.name.value.trim(), kind:f.kind.value, on:f.on.value, yearly:f.yearly.checked, detail:f.detail.value.trim() } });
+    if(r.error){ $("#ferr").textContent = niceErr(r.error); return; }
+    d.close(); load();
+  };
+}
+function csv(){
+  const cols = ["first_at", "src", "status", "name", "email", "phone", "arrive", "depart", "adults", "kids", "owner_name", "next_due", "sent", "booked_res", "booked_total", "credit_name", "lost_why", "summary"];
+  const q = v => { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const txt = [cols.join(",")].concat(S.d.leads.map(r => cols.map(c => q(r[c])).join(","))).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type:"text/csv" })); a.download = `possible-guests-${todayS()}.csv`; a.click();
+}
+
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button"); if(!t || t.closest("dialog")) return;
+  if(t.dataset.tab){ S.tab = t.dataset.tab; render(); return; }
+  if(t.dataset.show){ S.show = S.show === t.dataset.show ? "open" : t.dataset.show; render(); return; }
+  if(t.dataset.src != null){ S.src = S.src === t.dataset.src ? "" : t.dataset.src; render(); return; }
+  if(t.dataset.bp){ S.bp = t.dataset.bp; renderBoard(); return; }
+  if(t.dataset.moff){ if(!await mmConfirm("Take this date off the list?")) return; const r = await sb.rpc("lead_moment_off", { p_id:+t.dataset.moff }); if(r.error){ toast(niceErr(r.error)); return; } load(); return; }
+  if(t.dataset.id){ openLead(+t.dataset.id); return; }
+  if(t.id === "add"){ addLead(); return; }
+  if(t.id === "madd"){ addMoment(); return; }
+  if(t.id === "csv"){ csv(); return; }
+  if(t.id === "clr"){ S.show = "due"; S.src = ""; S.q = ""; render(); return; }
+});
+document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; render(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
+
+(async function boot(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ $("#app").innerHTML = `<h1>Please sign in</h1><p><a class="btn primary" href="hub.html" target="_top">Go to the Moose Hub</a></p>`; return; }
+  const ok = await sb.rpc("lead_ok");
+  if(ok.error){ $("#app").innerHTML = `<h1>Possible guests</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
+  if(ok.data !== true){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
+  load();
+})();
+window.__leads = { S, render };
+</script>
+</body>
+</html>
