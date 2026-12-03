@@ -142,11 +142,12 @@ const msgOwed = s => !!(s.td && s.td.msgs && s.td.msgs.lastIn && !(s.td.msgs.las
 const copyBtn = (t, s) => t === "pl_form" ? `<button class="btn small" data-uaa="1" style="min-height:28px;padding:0 9px;font-size:12px">📝 Fill the UAA form</button>`
   : t === "wg_form" && !s.steps.find(x => x.key === t).done ? `<button class="btn small" data-copyform="${t}" style="min-height:28px;padding:0 9px;font-size:12px">📋 Copy details</button>` : "";
 // Prospector's UAA form (fs27.formsite.com/2XpG4h/form1, fields read 2026-10-30). Formsite pre-fill is off on Prospector's account,
-// so the hub lists each field in the form's order with a copy button. Agency/contact/times = Moose standard; check with Janae.
+// so the hub lists each field in the form's order with a copy button. Agency/contact/check-in = Moose standard; check with Janae.
+// Check-out 10:30 AM = Kim's office meeting notes (Asana "Meeting Notes for next office meeting 12/3": guests can return parking passes).
 const usDate = d => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}/${d.slice(0, 4)}` : "";
 const uaaFields = s => [["Unit#", (s.unit || "").replace(/^(L-|2H-)?PL\s*/i, "")], ["Owner/Agent Name", "Moose Management"], ["Agency Entity", "Moose Management"],
     ["Agent Phone/Email", "435-714-6544 / hello@moosemanagement.com"], ["Guest 1 full name", s.guest || ""], ["Guest 2 full name", "(from Autohost, if any)"], ["Guest 3 full name", "(from Autohost, if any)"],
-    ["Arrival Date", usDate(s.arrive)], ["Check-In Time", "4:00 PM"], ["Departure Date", usDate(s.depart)], ["Check-Out Time", "10:00 AM"],
+    ["Arrival Date", usDate(s.arrive)], ["Check-In Time", "4:00 PM"], ["Departure Date", usDate(s.depart)], ["Check-Out Time", "10:30 AM"],
     ["Today's Date", usDate(new Date().toISOString().slice(0, 10))], ["Car Make & Model and License Plate #", ""], ["DL# & Issuing State", ""]];
 function uaaPanel(s){
   let m = document.getElementById("ruaa"); if(m) m.remove();
