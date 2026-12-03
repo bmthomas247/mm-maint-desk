@@ -704,6 +704,7 @@ main[class*="v-"] #rd{display:none!important}
 <style id="stEngHeadLook">#stOut>#stEngHead{display:block!important;order:-3;margin:4px 0 10px}#pbEng .pbeng>div:first-child{display:none!important}</style>
 <style id="pbAmSub">.pbamsub{margin:6px 0 12px}.pbamsub h5{margin:6px 0 8px;font-size:14px;font-weight:800;display:flex;align-items:center;gap:6px}</style>
 <style id="pbWhyLook">.pbwhy p{margin:4px 0 0;font-size:14px}</style>
+<style id="pbAmPick">.pbamgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;max-height:420px;overflow:auto}.pbamb{text-align:left;display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;font:inherit}.pbamb:hover{border-color:#3f7d20}.pbamb small{color:var(--muted)}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7849,7 +7850,7 @@ function pbFormWire(root, a, mode, dates, done) { const q = s => root.querySelec
     let from = null, to = null; if (dates) { from = dates[0]; to = dates[1]; } else if (q("#pfAll") && !q("#pfAll").checked) { from = q("#pfF").value || null; to = q("#pfTo").value || null; if (!from || !to) return await mmAlert("Pick the dates, or tick All year."); }
     const p = { name: q("#pfN").value.trim() || pbAutoName(root, mode, dates), kind: mode === "min" ? "min" : K.value, pct: mode === "min" ? null : +q("#pfP").value, min_nights: mode === "min" ? +q("#pfP").value : null,
       day_type: T.value || null, from_day: from, to_day: to, yearly: !!q("#pfY")?.checked, dows: dows.length && dows.length < 7 ? dows : null,
-      booked_min: q("#pfBmin") && q("#pfBmin").value !== "" ? +q("#pfBmin").value : null, booked_max: q("#pfBmax") && q("#pfBmax").value !== "" ? +q("#pfBmax").value : null, homes: hs.length ? hs : null };
+      booked_min: q("#pfBmin") && q("#pfBmin").value !== "" ? +q("#pfBmin").value : null, booked_max: q("#pfBmax") && q("#pfBmax").value !== "" ? +q("#pfBmax").value : null, homes: hs.length ? hs : null, amenity: a.amenity || null };
     if (mode !== "min" && !p.pct) return await mmAlert("Move the slider off 0%.");
     q("#pfS").disabled = true; const ok = await pbSaveWithClash(a, p, why); q("#pfS").disabled = false; if (ok) done(true); }; }
 function pbPop(a) { const mode = a.min_nights != null ? "min" : "price", ov = document.createElement("div"); ov.className = "pbov";
@@ -7958,14 +7959,16 @@ const PB_TYPES = [
   ["rev", "⭐", "Review", "reviews, staff votes", [["reviews", "Reviews", "Raise or lower by % for homes whose reviews beat or trail their comps."], ["staff", "Staff votes", "Raise or lower by % for the homes the team rated high or low in the Home Rater."]]],
   ["guard", "🛡", "Guardrails", "limits, owner minimums", [["@own", "Owner minimum", "The nightly rent never goes under the owner's number (higher in peak season if they ask)."], ["@floor", "Date-range floor", "The lowest a night can go on certain dates (Set floors)."]]]];
 function pbNewHtml() { const cat = ST.pbNewCat, ty = PB_TYPES.find(t => t[0] === ST.pbType);
+  if (!cat && ty && ty[0] === "home") return pbAmenPick();
   if (!cat) { if (!ty) return `<div class="pbtiles sm">${PB_TYPES.map(([k, ic, l, d]) => `<button type="button" class="pbtile" data-pbtype="${k}"><span class="pbbadge">${ic}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>`;
     return `<div class="pbnew"><div class="pbnewh"><b>${ty[1]} ${ty[2]} rules: how they're made</b><button type="button" class="ovbtn" data-pbtype="">← Rule types</button></div>
       <div class="pbhow">${ty[4].map(([k, l, d]) => `<button type="button" class="pbhowc" ${k[0] === "@" ? `data-stadd="${k.slice(1)}"` : `data-pbstart="${k}"`}><b>${l} →</b><small>${d}</small></button>`).join("")}</div></div>`; }
   const mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat };
+  if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen);
   if (cat === "booking") a.day_type = "midweek_after_stay"; if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
   const nm = (ty && (ty[4].find(x => x[0] === cat) || [])[1]) || PB_CAT[cat][3];
   return `<div class="pbnew"><div class="pbnewh"><b>${ty ? ty[1] : pbBadge(cat)} New ${escH(String(nm).toLowerCase())}</b><button type="button" class="ovbtn" data-pbstart="">← Back</button></div><div id="pbNewForm" data-cat="${cat}">${pbFormHtml(a, mode, null)}</div></div>`; }
-document.addEventListener("click", e => { const b = e.target.closest("[data-pbtype]"); if (!b) return; ST.pbType = b.dataset.pbtype || null; ST.pbNewCat = null;
+document.addEventListener("click", e => { const b = e.target.closest("[data-pbtype]"); if (!b) return; ST.pbType = b.dataset.pbtype || null; ST.pbNewCat = null; ST.pbAmen = null;
   const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } });
 function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILTIN.filter(b => pbIsOn(b[0])).length + A.filter(a => !a.paused).length, live = (ST.homes || []).filter(stLive).length;
   try { ST._C = stAdjCalc(); } catch (e) { ST._C = {}; }
@@ -7989,7 +7992,8 @@ function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILT
         rows.sort((x, y) => ifOf(x).localeCompare(ifOf(y)));
         let body = `<div class="pbbuilt">${rows.join("")}</div>`;
         if (k === "home") { const G = { i_pets: "🐾 Pets", i_nopets: "🐾 Pets", i_pool: "🏊 Pool", i_hottub: "🛁 Hot tub" }, grp = {};
-          for (const h of rows) { const id = (h.match(/data-pbiid="([^"]+)"/) || [])[1], g = G[id] || "✨ Other amenity rules"; (grp[g] = grp[g] || []).push(h); }
+          for (const h of rows) { const id = (h.match(/data-pbiid="([^"]+)"/) || [])[1], aid = (h.match(/data-pbinl="([^"]+)"/) || [])[1], am = aid ? (ST.adj2 || []).find(x => String(x.id) === aid)?.amenity : null;
+            const g = G[id] || (am ? (/hot ?tub/i.test(am) ? "🛁 Hot tub" : /pet|dog/i.test(am) ? "🐾 Pets" : /pool/i.test(am) ? "🏊 Pool" : "✨ " + am) : "✨ Other amenity rules"); (grp[g] = grp[g] || []).push(h); }
           body = Object.keys(grp).sort((x, y) => x.replace(/^[^A-Za-z]+/, "").localeCompare(y.replace(/^[^A-Za-z]+/, ""))).map(g => `<div class="pbamsub"><h5>${g} <span class="pbcnt">${grp[g].length}</span></h5><div class="pbbuilt">${grp[g].join("")}</div></div>`).join(""); }
         return `<div class="pbrowsec" data-pbsec="${k}"><h4>${t} <span class="pbcnt">${rows.length}</span> <small>${d}</small></h4>${body}</div>`; }).join("") + `<div class="pbrowsec" data-pbsec="gone">`; })()}${gone.length ? `<details class="pbgone"><summary>Deleted rules (${gone.length})</summary>${gone.map(([k, cat, i, t]) => `<div class="pbgr">${pbBadge(cat)}<span>If ${escH(i())}, then ${escH(t())}</span><button type="button" class="ovbtn" data-pbbback="${k}">↺ Bring it back</button></div>`).join("")}</details>` : ""}
       <div class="pbactive">✅ Automation is on · ${nOn} rule${nOn === 1 ? "" : "s"} on · ${live} homes on our pricing</div></div>
@@ -8017,7 +8021,7 @@ From the next morning re-price no home uses this step. You can switch it back on
     if (await setRm(pbRemoved().filter(x => x !== k), "Brought back " + k + ": " + why.trim())) loadStrategy(); });
   E.querySelectorAll("[data-pbstart]").forEach(b => b.onclick = () => { ST.pbNewCat = b.dataset.pbstart || null; const n = $("pbNew"); if (!n) return; n.innerHTML = pbNewHtml(); pbEngWire();
     E.querySelectorAll(".pbin").forEach(x => x.classList.toggle("on", x.dataset.pbstart === ST.pbNewCat)); if (ST.pbNewCat) n.scrollIntoView({ behavior: "smooth", block: "nearest" }); });
-  const F = $("pbNewForm"); if (F && !F.dataset.w) { F.dataset.w = 1; const cat = F.dataset.cat, mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat };
+  const F = $("pbNewForm"); if (F && !F.dataset.w) { F.dataset.w = 1; const cat = F.dataset.cat, mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat }; if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen);
     pbFormWire(F, a, mode, null, ok => { if (ok) { ST.pbNewCat = null; loadStrategy(); } }); }
   E.querySelectorAll("[data-pbtg]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.pbtg, on = pbIsOn(k), R = PB_BUILTIN.find(x => x[0] === k);
     if (on && !(await mmConfirm(`Switch off "If ${R[2]()}, then ${R[3]()}" for every home?\n\nFrom the next morning re-price no home uses this rule. You can switch it back on any time.`, { title: "Switch this rule off?", yes: "Switch it off" }))) return;
@@ -8601,6 +8605,20 @@ const PB_WHY = {
   i_owner: "Owners can set a lowest price in their contract.",
   i_hold: "A big move might be a data mistake, so a person looks before Track gets it.",
   i_hand: "When a person sets a price, they've looked at that night, so it wins." };
+
+// Amenity rules: pick the amenity first (Track amenities of the homes on our pricing), then the rule with those homes filled in
+function pbAmenPick() { const L = ST.amenList;
+  if (!L) { if (!ST.amenLoading) { ST.amenLoading = 1; sb.rpc("rates_amenity_homes").then(r => { ST.amenLoading = 0; ST.amenList = r.data || []; const n = $("pbNew"); if (n && ST.pbType === "home" && !ST.pbNewCat) { n.innerHTML = pbNewHtml(); pbEngWire(); } }); }
+    return `<div class="pbnew"><div class="pbnewh"><b>🛁 Amenity rules: pick the amenity</b><button type="button" class="ovbtn" data-pbtype="">← Rule types</button></div><p class="small muted">Loading our homes' amenities…</p></div>`; }
+  const q = (ST.amenQ || "").toLowerCase(), F = L.filter(x => !q || x.amenity.toLowerCase().includes(q));
+  return `<div class="pbnew"><div class="pbnewh"><b>🛁 Amenity rules: pick the amenity</b><button type="button" class="ovbtn" data-pbtype="">← Rule types</button></div>
+    <input type="search" id="pbAmenQ" placeholder="🔎 Find an amenity (e.g. hot tub, garage, ski)" value="${escH(ST.amenQ || "")}" autocomplete="off" data-lpignore="true" style="width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px">
+    <div class="pbamgrid">${F.map(x => `<button type="button" class="pbamb" data-pbamen="${escH(x.amenity)}"><b>${escH(x.amenity)}</b><small>${x.n} of our homes</small></button>`).join("") || `<p class="small muted">No amenity matches.</p>`}</div>
+    <p class="small muted">From each home's Track amenities (homes on our pricing). The rule starts with every home that has it; you can take homes out.</p></div>`; }
+document.addEventListener("click", e => { const b = e.target.closest("[data-pbamen]"); if (!b) return; const x = (ST.amenList || []).find(y => y.amenity === b.dataset.pbamen); if (!x) return;
+  ST.pbAmen = { amenity: x.amenity, homes: x.codes, name: x.amenity }; ST.pbNewCat = "other"; const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } });
+document.addEventListener("input", e => { if (e.target.id !== "pbAmenQ") return; ST.amenQ = e.target.value; const g = e.target.parentElement.querySelector(".pbamgrid"); if (!g) return;
+  const q = ST.amenQ.toLowerCase(); g.querySelectorAll("[data-pbamen]").forEach(b => b.style.display = !q || b.dataset.pbamen.toLowerCase().includes(q) ? "" : "none"); });
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
