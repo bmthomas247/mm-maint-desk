@@ -201,6 +201,8 @@ const tagIc = k => MO[k] || (/reunion/.test(k) ? "👨‍👩‍👧‍👦" : /
 function tagsOf(a){ const seen = new Set(); return (a || []).filter(m => !m.off && !seen.has(m.kind) && seen.add(m.kind)); }
 const tagPill = (m, x) => `<span class="pill cel" title="${esc([m.on || m.on_date ? fmtD(m.on || m.on_date) : "", m.detail || ""].filter(Boolean).join(" · "))}">${tagIc(m.kind)} ${esc(m.kind)}${(m.on || m.on_date) ? " · " + esc(fmtDs(m.on || m.on_date)) : ""}${x ? `<button class="tagx" data-moff="${x}" title="Take this tag off">✕</button>` : ""}</span>`;
 const isCel = l => (l.moments || []).length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || ""));
+/* All activity = contact, notes, quotes, bookings; stage changes, assigning and merges go to History (Brandon 2026-12-03) */
+const HISTK = new Set(["status", "claim"]);
 const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted", fd_reply:"✉️ We replied (Freshdesk)" };
 const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{}, sort:"next", open:null, ctab:{}, who:localStorage.mm_leads_who || "all", view:localStorage.mm_leads_view || "list" };
 const STG = [["new", "New"], ["talking", "Talking"], ["quote", "Quote sent"], ["thinking", "Thinking it over"], ["booked", "Booked"], ["lost", "Lost"]];
@@ -708,7 +710,10 @@ function drawLead(l){
            <div class="acts" style="justify-content:flex-end"><button class="btn primary" data-a="savenote">Save ${ct === "note" ? "note" : ct === "call" ? "call" : "text"}</button></div>`}</div>
       ${l.summary ? `<div class="box"><b>${tl ? "Track lead: " : "Summary: "}</b>${esc(l.summary)}${l.not_booked_reason ? `<br><b>Not booked yet because:</b> ${esc(l.not_booked_reason)}` : ""}</div>` : ""}
       <div class="sec">All activity</div>
-      <ul class="tl">${(l.touch_list || []).map(t => `<li class="${esc(t.kind)}"><b>${esc(TK[t.kind] || t.kind)}</b>${t.by_name ? " · " + esc(t.by_name) : ""}\n${esc(t.text || "")}${fullMsg(t)}<small>${esc(fmtDT(t.at))}${t.fd_ticket ? ` · <a href="${FD(t.fd_ticket)}" target="_blank" rel="noopener">Freshdesk #${t.fd_ticket}</a>` : ""}</small></li>`).join("") || `<li class="muted">Nothing yet.</li>`}</ul>
+      <ul class="tl">${(l.touch_list || []).filter(t => !HISTK.has(t.kind)).map(t => `<li class="${esc(t.kind)}"><b>${esc(TK[t.kind] || t.kind)}</b>${t.by_name ? " · " + esc(t.by_name) : ""}\n${esc(t.text || "")}${fullMsg(t)}<small>${esc(fmtDT(t.at))}${t.fd_ticket ? ` · <a href="${FD(t.fd_ticket)}" target="_blank" rel="noopener">Freshdesk #${t.fd_ticket}</a>` : ""}</small></li>`).join("") || `<li class="muted">Nothing yet.</li>`}</ul>
+      ${(l.touch_list || []).some(t => HISTK.has(t.kind)) ? `<details class="fullmsg" style="margin-top:8px"><summary>🕘 History (${(l.touch_list || []).filter(t => HISTK.has(t.kind)).length}: stage changes, who it's assigned to, merges)</summary>
+        <ul class="tl">${(l.touch_list || []).filter(t => HISTK.has(t.kind)).map(t => `<li class="${esc(t.kind)}"><b>${esc(TK[t.kind] || t.kind)}</b>${t.by_name ? " · " + esc(t.by_name) : ""}
+${esc(t.text || "")}<small>${esc(fmtDT(t.at))}</small></li>`).join("")}</ul></details>` : ""}
     </div></div>
     <p class="err" id="lerr"></p>`;
   d.onclick = async e => {
