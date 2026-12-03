@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261203claims">
+<meta name="mm-build" content="20261203reset2step">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -1678,8 +1678,8 @@ function accCard(){
   return `<details class="card acc" id="acccard"><summary><b style="font-size:17px">🔐 Sign-in control</b><span class="muted">${ACC.filter(x => !x.active && !x.removed).length} locked out</span></summary>
     <p class="muted" style="margin:4px 0 8px">Set someone's password, sign them out of every phone and computer, or lock them out until you let them back in. Every change is logged.</p>
     ${ACC.filter(x => !x.removed).map(x => `<div class="ord"><b>${esc(x.name)}${x.active ? "" : ` <span class="pill red">Locked out</span>`}
-        <div class="muted" style="font-weight:600;font-size:13px">2-step ${x.two_step ? "✓" : "not yet"} · signed in on ${x.devices} device${x.devices === 1 ? "" : "s"} · last sign-in ${ago(x.last_sign_in)}${x.last_action ? ` · ${{ sign_out:"signed out", lock:"locked", unlock:"let back in", set_password:"password set", remove:"removed", restore:"put back" }[x.last_action]} ${ago(x.last_action_at)}` : ""}</div></b>
-      ${x.active ? `<button class="btn small" data-acc="pw:${x.id}">Set password</button><button class="btn small" data-acc="out:${x.id}" ${x.devices ? "" : "disabled"}>Sign out everywhere</button>${x.admin ? "" : `<button class="btn small" data-acc="lock:${x.id}" style="color:var(--red)">Lock out</button>`}`
+        <div class="muted" style="font-weight:600;font-size:13px">2-step ${x.two_step ? "✓" : "not yet"} · signed in on ${x.devices} device${x.devices === 1 ? "" : "s"} · last sign-in ${ago(x.last_sign_in)}${x.last_action ? ` · ${{ sign_out:"signed out", lock:"locked", unlock:"let back in", set_password:"password set", reset_2step:"2-step reset", remove:"removed", restore:"put back" }[x.last_action]} ${ago(x.last_action_at)}` : ""}</div></b>
+      ${x.active ? `<button class="btn small" data-acc="pw:${x.id}">Set password</button>${x.two_step ? `<button class="btn small" data-acc="mfa:${x.id}">Reset 2-step</button>` : ""}<button class="btn small" data-acc="out:${x.id}" ${x.devices ? "" : "disabled"}>Sign out everywhere</button>${x.admin ? "" : `<button class="btn small" data-acc="lock:${x.id}" style="color:var(--red)">Lock out</button>`}`
         : `<button class="btn small" data-acc="unlock:${x.id}">Let back in</button><button class="btn small" data-acc="remove:${x.id}" style="color:var(--red)">Remove</button>`}</div>`).join("")}
     ${ACC.some(x => x.removed) ? `<details class="acc2" style="margin-top:10px"><summary><b>Removed</b><span class="muted">${ACC.filter(x => x.removed).length}</span></summary>
       <p class="muted" style="margin:4px 0 6px">Still locked out. Nothing was deleted; their history stays.</p>
@@ -1715,6 +1715,32 @@ function accPw(x, done){
     const r = await sb.rpc("hub_set_password", { p_person:x.id, p_password:pw, p_must_change:mc });
     if(r.error){ $("#accgo").disabled = false; return $("#accmsg").textContent = "Didn't work: " + niceErr(r.error); }
     close(); done(x.name + "'s password is set and they're signed out" + (r.data ? " of " + r.data + " device" + (r.data === 1 ? "" : "s") : "") + "." + (mc ? " They'll pick their own at their next sign-in." : "")); };
+}
+/* Reset someone's 2-step (hub_reset_two_step.sql; Brandon 2026-12-03): same people as Set password. Removes their authenticator setup and
+   signs them out; at their next sign-in the hub shows the 2-step setup screen again. Then shows the steps to pass on. */
+function accMfa(x, done){
+  if(!x) return;
+  const STEPS = `Your Moose Hub 2-step sign-in was reset. Next time you sign in to the hub (crew.moosemanagement.com):
+1. In your authenticator app, delete the old "Moose Hub" line.
+2. Sign in with your email and password (or tap "First time or forgot it? Email me a code").
+3. On the 2-step setup screen, tap "Add to my authenticator app" (or scan the QR code from another screen).
+4. Type the 6-digit code the app shows. It sends itself once all 6 digits are in.`;
+  document.querySelectorAll("#accm").forEach(e => e.remove());
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal on" id="accm"><div class="card" style="max-width:480px;max-height:92vh;overflow:auto">
+    <div style="display:flex;align-items:center;gap:10px"><button class="btn small" id="accback">← Back</button><h2 style="font-size:20px;flex:1;margin:0">Reset ${esc(x.name)}'s 2-step?</h2><button class="btn small" id="accx" aria-label="Close" title="Close" style="border-radius:50%;width:38px;padding:0">✕</button></div>
+    <p>Use this when their codes stop working or they got a new phone. Their authenticator setup is removed and they're signed out everywhere. Their password stays the same. Next time they sign in, the hub walks them through setting up 2-step again.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="accgo">Reset 2-step</button><button class="btn" id="accno">Cancel</button></div>
+    <div id="accsteps" style="display:none;margin-top:12px"><p><b>Done.</b> Send them these steps (or walk them through it):</p><textarea id="accst" rows="8" style="width:100%">${esc(STEPS)}</textarea>
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn small" id="accsc">Copy the steps</button><button class="btn small" id="accdone">Close</button></div></div>
+    <p class="muted" id="accmsg"></p></div></div>`);
+  const close = () => $("#accm").remove();
+  $("#accback").onclick = $("#accx").onclick = $("#accno").onclick = close;
+  $("#accgo").onclick = async () => { $("#accgo").disabled = true; $("#accmsg").textContent = "Resetting…";
+    const r = await sb.rpc("hub_reset_two_step", { p_person:x.id });
+    if(r.error){ $("#accgo").disabled = false; return $("#accmsg").textContent = "Didn't work: " + niceErr(r.error); }
+    $("#accmsg").textContent = ""; $("#accgo").style.display = "none"; $("#accno").style.display = "none"; $("#accsteps").style.display = "block";
+    $("#accsc").onclick = async () => { try{ await navigator.clipboard.writeText($("#accst").value); $("#accmsg").textContent = "Copied."; }catch(e){ $("#accst").select(); } };
+    $("#accdone").onclick = () => { close(); done(x.name + "'s 2-step is reset. They'll set it up again at their next sign-in."); }; };
 }
 function accAsk(act, x, done){
   const T = { out:["Sign " + x.name + " out everywhere?", "Every phone and computer they're signed in on stops working right away. They can sign straight back in.", "Sign out everywhere"],
@@ -2022,10 +2048,10 @@ function settingsView2(v){
       <div id="appsMt"></div><div id="appsGps"></div>
       <div class="appblk"><b>📱 Authenticator (2-step sign-in)</b><p class="muted" style="margin:2px 0 0">Signing in asks for a 6-digit code from a free authenticator app on your phone. Get one here:</p>
       <div class="apps">${AUTH_APPS.map(([n, i, g]) => `<div><b>${n}</b><br><a href="${i}" target="_blank" rel="noopener">iPhone</a><a href="${g}" target="_blank" rel="noopener">Android</a></div>`).join("")}</div>
-      <p class="muted" style="margin:8px 0 0;font-size:13px">New phone? Ask Brandon or Kim to reset your 2-step, then scan the new code when you sign in.</p></div></div>
+      <p class="muted" style="margin:8px 0 0;font-size:13px">New phone, or the codes stopped working? Ask your manager, Brandon or Kim to reset your 2-step, then set it up again when you sign in.</p></div></div>
     ${PWP.length ? `<details class="card acc" id="pwpcard"><summary><b style="font-size:17px">🔑 Team passwords</b><span class="muted">${PWP.length} people</span></summary>
-      <p class="muted" style="margin:4px 0 8px">Set a password for someone on your team. Saving signs them out of every phone and computer. Every change is logged.</p>
-      ${PWP.map(x => `<div class="ord"><b style="flex:1">${esc(x.name)}<div class="muted" style="font-weight:600;font-size:13px">${esc(x.teams || "")}</div></b><button class="btn small" data-pwp="${x.id}">Set password</button></div>`).join("")}</details>` : ""}
+      <p class="muted" style="margin:4px 0 8px">Set a password or reset 2-step for someone on your team. Both sign them out of every phone and computer. Every change is logged.</p>
+      ${PWP.map(x => `<div class="ord"><b style="flex:1">${esc(x.name)}<div class="muted" style="font-weight:600;font-size:13px">${esc(x.teams || "")}</div></b><button class="btn small" data-pwp="${x.id}">Set password</button><button class="btn small" data-pwr="${x.id}">Reset 2-step</button></div>`).join("")}</details>` : ""}
     ${BD.mine ? "" : bdCard()}
     <div id="ntfbox"></div>
     <div id="homenet"></div>
@@ -2090,13 +2116,14 @@ function settingsView2(v){
       if(r.error) return savedTip("Couldn't save: " + niceErr(r.error), true);
       x.month = w.m; x.day = w.d; savedTip(x.name + "'s birthday saved"); }));
     v.querySelectorAll("[data-acc]").forEach(b => b.onclick = () => { const [act, id] = b.dataset.acc.split(":"), x = ACC.find(p => p.id === id);
-      (act === "pw" ? accPw : (p, f) => accAsk(act, p, f))(x, async msg => { ACC = (await sb.rpc("hub_admin_people")).data || []; draw(); const c = $("#acccard"); if(c){ SETOPEN = (c.querySelector("summary b") || {}).textContent; c.open = true; } $("#prefmsg").textContent = msg; }); });
+      (act === "pw" ? accPw : act === "mfa" ? accMfa : (p, f) => accAsk(act, p, f))(x, async msg => { ACC = (await sb.rpc("hub_admin_people")).data || []; draw(); const c = $("#acccard"); if(c){ SETOPEN = (c.querySelector("summary b") || {}).textContent; c.open = true; } $("#prefmsg").textContent = msg; }); });
     $("#ordreset").onclick = () => { ilist = std(ilist); dlist = std(dlist); desksFirst = false; redraw(); };
     $("#intown").onchange = () => { const own = $("#intown").value.split(",").map(x => x.trim().replace(/\s+/g, " ").slice(0, 40)).filter(x => x.length > 1);
       ints = ints.filter(x => INTERESTS.some(([k]) => k === x)).concat([...new Set(own.map(x => x.toLowerCase()))]).slice(0, 20); };
     $("#intown").onblur = () => { $("#intown").onchange(); autoSave(); };
     $("#mypw").onclick = myPwBox;
     v.querySelectorAll("[data-pwp]").forEach(b => b.onclick = () => accPw(PWP.find(p => p.id === b.dataset.pwp), msg => { $("#prefmsg").textContent = msg; }));
+    v.querySelectorAll("[data-pwr]").forEach(b => b.onclick = () => accMfa(PWP.find(p => p.id === b.dataset.pwr), msg => { $("#prefmsg").textContent = msg; }));
     appsCard(); notifyCard($("#ntfbox")); if(window.homeNetCard) homeNetCard($("#homenet")); if(window.signinsCard) signinsCard($("#sinbox")); pennyBriefCard($("#pbrief")); pdCard($("#pdesk")); if(window.bannersCard) bannersCard($("#bnrbox"));   // banners.js: admins + managers only (hub_banner_teams)
     setOneOpen(v);
   };
