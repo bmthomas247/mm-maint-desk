@@ -7866,7 +7866,7 @@ function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILT
       // Brandon 2026-12-03: "lets break down rules" = one section per kind of rule
       const SEC = [["date", "📅 Date-based rules", "by day of the week, week of the year, minimum stays", ["day", "week", "min"]], ["hol", "🎉 Holiday rules", "holidays, big events, Christmas week", ["event"]],
         ["comp", "🏘 Comp set rules", "how we sit against the comps", ["compset"]], ["rev", "⭐ Review rules", "reviews and team votes", ["reviews", "staff"]],
-        ["book", "📈 Booking & home rules", "bookings coming in, gaps, hot tub, pets, pool", ["booking", "home", "other"]], ["owner", "🏠 Owner minimum rules", "the lowest price each owner allows, per home · always wins", []], ["guard", "🛡 Guardrails", "the limits every price has to stay inside, checked last", ["guard"]]];
+        ["book", "📈 Booking rules", "by booking rate and bookings made: weeks filling up, comps filling fast, new bookings, gaps", ["booking"]], ["home", "🛁 Home rules", "about one home: hot tub, pets, pool, snow", ["home", "other"]], ["owner", "🏠 Owner minimum rules", "the lowest price each owner allows, per home · always wins", []], ["guard", "🛡 Guardrails", "the limits every price has to stay inside, checked last", ["guard"]]];
       return SEC.map(([k, t, d, cats]) => { if (k === "owner") return `<div class="pbrowsec" data-pbsec="owner"><h4>${t} <span class="pbcnt" id="pbOwnN">…</span> <small>${d}</small></h4><div id="pbOwn" class="small muted">Loading…</div></div>`;
         const rows = all_.filter(h => cats.includes(catOf(h))); if (!rows.length) return "";
         return `<div class="pbrowsec" data-pbsec="${k}"><h4>${t} <span class="pbcnt">${rows.length}</span> <small>${d}</small></h4><div class="pbbuilt">${rows.join("")}</div></div>`; }).join("") + `<div class="pbrowsec" data-pbsec="gone">`; })()}${gone.length ? `<details class="pbgone"><summary>Deleted rules (${gone.length})</summary>${gone.map(([k, cat, i, t]) => `<div class="pbgr">${pbBadge(cat)}<span>If ${escH(i())}, then ${escH(t())}</span><button type="button" class="ovbtn" data-pbbback="${k}">↺ Bring it back</button></div>`).join("")}</details>` : ""}
@@ -8101,11 +8101,8 @@ function pbNumWire(E) {
 
 // ---- Owner minimum rules (Brandon 2026-12-03: "we need a section that has owner min rules"); from owner_rules (Kolleen's Beyond workbook) ----
 async function pbOwnLoad() { const box = $("pbOwn"); if (!box) return;
-  if (!ST.own) { const [o, c] = await Promise.all([sb.from("owner_rules").select("id,comp_id,min_price,min_price_peak,peak_start,peak_end,min_stay,max_lead_days,note,needs_check,source,captured_at").order("captured_at", { ascending: false }),
-      sb.from("comps").select("id,label_public,set_id").eq("tier", "Ours")]);
-    if (o.error) { box.textContent = "Couldn't load owner minimums: " + niceE(o.error); return; }
-    const nm = Object.fromEntries((c.data || []).map(x => [x.id, x.label_public])), seen = new Set();
-    ST.own = (o.data || []).filter(r => !seen.has(r.comp_id) && seen.add(r.comp_id)).map(r => ({ ...r, home: pbOwnName(r.comp_id, nm[r.comp_id]) })).sort((a, b) => String(a.home).localeCompare(String(b.home))); }
+  if (!ST.own) { const o = await sb.rpc("owner_rules_list"); if (o.error) { box.textContent = "Couldn't load owner minimums: " + niceE(o.error); return; }
+    ST.own = (o.data || []).map(r => ({ ...r, home: srName(r.code) })).sort((a, b) => srSortKey(a.code).localeCompare(srSortKey(b.code), undefined, { numeric: true })); }
   const R = ST.own, n = $("pbOwnN"); if (n) n.textContent = R.length;
   const md = x => x ? new Date("2026-" + x + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
   box.className = ""; box.innerHTML = R.length ? `<div class="pbbuilt">${R.map(r => `<details class="pbrd" data-pbf="info" data-cat="owner" data-on="1"><summary class="pbrule">${pbBadge("home")}<div class="pbif"><small>If</small><b>it's ${escH(r.home)}</b><em>owner's rule</em></div><div class="pbthen"><small>Then</small><b>never under ${pb$(+r.min_price)} a night${r.min_price_peak ? `, ${pb$(+r.min_price_peak)} ${md(r.peak_start)} – ${md(r.peak_end)}` : ""}</b></div><span class="pbcact"><button type="button" class="stsw pbsw on pblock" disabled title="Owner minimums always win"><i></i></button></span><span class="pbchev">▾</span></summary>
