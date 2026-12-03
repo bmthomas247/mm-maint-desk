@@ -3131,7 +3131,7 @@ function tbAuto(tid,wait){ clearTimeout((window.__tbA||(window.__tbA={}))[tid]);
 document.addEventListener("input",function(ev){ var t=ev.target; if(t&&t.type==="number"&&/^tb_[hro]_|tbc-/.test((t.id||"")+" "+(t.className||""))){ window.__tbLast=Date.now(); var m=/^tb_[hro]_(.+)$/.exec(t.id||""); if(m) tbAuto(m[1]); } },true);
 document.addEventListener("change",function(ev){ var t=ev.target; if(!t) return; var m=t.id&&/^tb_([ohr]|to)_(.+)$/.exec(t.id); if(m) return tbAuto(m[2]);
   if(t.classList&&(t.classList.contains("tbc-p")||t.classList.contains("tbc-q")||t.classList.contains("tbc-i")||t.classList.contains("tbc-d"))){ var row=t.closest(".tbc"), box=t.closest("[id^=tbc_]"); if(!row||!box) return;
-    if(row.querySelector(".tbc-i").value.trim()&&row.querySelector(".tbc-p").value.trim()) tbAuto(box.id.slice(4)); } },true);
+    if(row.querySelector(".tbc-p").value.trim()) tbAuto(box.id.slice(4)); } },true);
 /* 2026-12-02 (Brandon): Track item #119 "Delivery Fee" = its own line on the owner statement */
 function ocDlv(){ var it=OC.items.filter(function(x){ return /deliver/i.test(x.name); })[0]; return it?it.id:null; }
 function ocParts(){ var it=OC.items.filter(function(x){ return /part/i.test(x.name)&&/material/i.test(x.name); })[0]; return it?it.id:null; }
@@ -3248,11 +3248,11 @@ function savedPick(it){ var x=savedCosts().filter(function(c){ return (c.what||"
   return {price:pr==null?null:+(pr*(1+(tr||0))).toFixed(2), desc:pr!=null&&x.tax?(tr?'$'+pr.toFixed(2)+' + '+(tr*100).toFixed(1)+'% tax':'$'+pr.toFixed(2)+' before tax'):''}; }
 function tbCostRow(l,locked){ var dis=locked?' disabled':'';
   return '<div class="tbc" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface)">'+
-    '<label class="note" style="display:block;margin:0">Item<input class="tbc-i" list="savedCostList" placeholder="Type a new item, or pick a saved one" value="'+esc(l.what||"")+'"'+dis+' style="width:100%;margin-top:3px"></label>'+
+    '<label class="note" style="display:block;margin:0">Item<input class="tbc-i" placeholder="What it is (optional)" autocomplete="off" value="'+esc(l.what||"")+'"'+dis+' style="width:100%;margin-top:3px"></label>'+
     '<label class="note" style="display:block;margin:0">Description <span class="muted">(optional)</span><input class="tbc-d" placeholder="What it was for" value="'+esc(l.desc||"")+'"'+dis+' style="width:100%;margin-top:3px"></label>'+
     '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="note" style="display:block;margin:0;flex:0 0 70px">Qty<input class="tbc-q" type="number" min="1" step="1" value="'+(+l.qty||1)+'"'+dis+' style="width:100%;margin-top:3px"></label><label class="note" style="display:block;margin:0;flex:0 1 130px">Price each $<input class="tbc-p" type="number" min="0" step="0.01" placeholder="0.00" value="'+(l.amount!=null&&l.amount!==""?esc(l.amount):"")+'"'+dis+' style="width:100%;margin-top:3px"></label>'+
     (locked?'':'<label class="note" style="white-space:nowrap;display:flex;gap:4px;align-items:center;margin:0 0 10px" title="Adds our usual sales tax to this price"><input type="checkbox" class="tbc-t">+ tax</label>'+
-      '<span style="display:flex;gap:2px;margin:0 0 4px auto"><button class="btn sm ghost" data-tbcsave="1" title="Save this item and price to saved costs" aria-label="Save to saved costs">💾</button><button class="btn sm ghost" data-tbcdel="1" title="Remove this cost" aria-label="Remove this cost">✕</button></span>')+'</div></div>'; }
+      '<span style="display:flex;gap:2px;margin:0 0 4px auto"><button class="btn sm" data-tbcsave="1" title="Keeps this item and price in the Pick a saved item list (saving the same name again updates its price)" aria-label="Save for later">💾 Save for later</button><button class="btn sm ghost" data-tbcdel="1" title="Remove this cost" aria-label="Remove this cost">✕</button></span>')+'</div></div>'; }
 function tbCostRows(tid,lines,locked){
   if(locked) return '<div class="note">Can\'t change costs once it\'s sent to Track.</div>';
   return '<datalist id="savedCostList">'+savedCosts().map(function(c){ return '<option value="'+esc(c.what)+'">'+(c.price!=null&&c.price!==""?'$'+(+c.price).toFixed(2)+(c.tax?' + tax':''):'')+'</option>'; }).join("")+'</datalist>'+
@@ -3261,7 +3261,7 @@ function tbCostRows(tid,lines,locked){
       (savedCosts().length?'<select data-tbcpick="'+esc(tid)+'" style="width:auto;max-width:240px"><option value="">＋ Pick a saved item…</option>'+savedCosts().map(function(c,i){ return '<option value="'+i+'">'+esc(c.what)+(c.price!=null&&c.price!==""?' — $'+(+c.price).toFixed(2)+(c.tax?' + tax':''):'')+'</option>'; }).join("")+'</select>':'')+'<button class="btn sm" style="align-self:flex-start;width:auto" data-tbcdlv="'+esc(tid)+'" title="Adds our $25 delivery fee. Press Save or Ready for Track to keep it.">🚚 + $25 delivery fee</button></span>'); }
 function tbCostRead(tid){ var box=$("tbc_"+tid), out=[], bad=false; if(!box) return [];
   [].slice.call(box.querySelectorAll(".tbc")).forEach(function(r){ var w=r.querySelector(".tbc-i").value.trim(), ds=r.querySelector(".tbc-d").value.trim(), p=r.querySelector(".tbc-p").value.trim();
-    if(!w&&!ds&&!p) return; var a=+p.replace(/[$,]/g,""); if(!w||p===""||isNaN(a)){ bad=true; return; }
+    if(!w&&!ds&&!p) return; var a=+p.replace(/[$,]/g,""); if(p===""||isNaN(a)){ bad=true; return; } if(!w){ w=ds||"Other cost"; if(w===ds) ds=""; }
     var tx=r.querySelector(".tbc-t"); if(tx&&tx.checked){ var trr=rcTaxRate()||0; if(trr){ ds=(ds?ds+" · ":"")+"$"+a.toFixed(2)+" + "+(trr*100).toFixed(1)+"% tax"; a=+(a*(1+trr)).toFixed(2); } }
     var qn=Math.max(1,Math.round(+((r.querySelector(".tbc-q")||{}).value)||1)), o={what:w,amount:+(a*qn).toFixed(2),qty:qn,each:a}; if(ds) o.desc=ds; out.push(o); });
   return bad?null:out; }
@@ -3275,6 +3275,12 @@ document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.data
   var box=$("tbc_"+tid); if(!box) return; var x=savedPick(c.what)||{}; var empty=[].slice.call(box.querySelectorAll(".tbc")).filter(function(r){ return !r.querySelector(".tbc-i").value.trim()&&!r.querySelector(".tbc-p").value.trim(); })[0];
   var html=tbCostRow({what:c.what,desc:x.desc||"",amount:x.price!=null?(+x.price).toFixed(2):(c.price!=null?(+c.price).toFixed(2):"")},false);
   if(empty) empty.outerHTML=html; else box.insertAdjacentHTML("beforeend",html); tbAuto(tid); },true);
+/* 2026-12-02 (Brandon: "edit a preexisting items price"): price each in Costs & totals saves itself */
+document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.dataset||t.dataset.tbce==null) return; if(!need()) return;
+  var v=t.dataset.tbce.split("|"), tid=v[0], i=+v[1], ln=tbCostBase(tid), l=ln[i]; if(!l) return; var e=+t.value; if(isNaN(e)||e<0) return toast("Type a price");
+  var q=+l.qty||1; ln[i]=Object.assign({},l,{qty:q,each:+e.toFixed(2),amount:+(e*q).toFixed(2)});
+  var j=D.byId["bw-"+tid], cur=S.taskbill[tid], base=cur?{}:Object.assign({},taskBillDefaults(j,(((S.feeds["bw-fees"]||{}).tasks)||{})[tid]),{prop:j?j.prop:"",month:j?(j.finished||"").slice(0,7):""});
+  put("taskbill",tid,Object.assign(base,{lines:ln}),cur).then(function(){ render(); toast("Price saved"); }); },true);
 /* 2026-12-02 (Brandon): "Zero labor cost" button + ✕ on the labor line = no labor hours on this job */
 document.addEventListener("click",function(ev){ var x=ev.target.closest&&ev.target.closest("[data-tbzero]"); if(!x) return; ev.preventDefault(); ev.stopPropagation(); var tid=x.dataset.tbzero, h=$("tb_h_"+tid); if(!h) return; h.value=0; tbAuto(tid); toast("Labor set to $0"); },true);
 /* 2026-12-02 (Brandon: "add more or minus some in the cost and totals"): - / + on each added cost */
@@ -3307,7 +3313,7 @@ function taskBillRow(j,f,tb){ var tid=j.id.slice(3), d=tb||taskBillDefaults(j,f)
     '<div style="display:flex;gap:8px;padding:8px 0 2px;margin-top:4px;border-top:1px solid var(--line)"><b style="flex:1">Supplies &amp; parts</b><b class="num mono">'+(cz?'$0.00':money2(partT+feeT))+'</b></div><div class="note" style="margin-bottom:2px">Receipts already include their tax. Tick "+ tax" on an added cost to add it.</div>'+
     (parts.length?parts.map(function(p,i){ var on=sk.indexOf(p.id)<0; return '<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line);align-items:center'+(on?'':';opacity:.5')+'"><label style="flex:1;display:flex;gap:6px;align-items:center"><input type="checkbox" data-tbpart="'+esc(tid)+'" value="'+esc(p.id)+'"'+(on?' checked':'')+(locked?' disabled':'')+'> <span><a href="#" data-rcopen="'+esc(String(p.id).split(/[@#]/)[0]+'|'+j.id)+'" title="Open this receipt">'+esc(p.what)+'</a>'+(p.split?' <span class="muted">(this home\'s share)</span>':'')+'</span></label><span class="num mono">'+money2(p.amount)+'</span></div>'; }).join(""):line('<span class="muted">Parts — no receipts linked to this task</span>','$0.00'))+
     ((d.lines||[]).length?(d.lines||[]).map(function(l,i){ var lq=+l.qty||1, qb=function(dl,tx){ return '<button data-tbcq="'+esc(tid)+'|'+i+'|'+dl+'" title="'+(dl>0?'Add one more':'One less')+'" style="border:1px solid var(--line);background:var(--surface);border-radius:6px;width:22px;height:22px;line-height:18px;font-weight:800;cursor:pointer;padding:0">'+tx+'</button>'; };
-      return line(esc(l.what)+(locked?(lq>1?' ×'+lq:''):' <span style="display:inline-flex;gap:4px;align-items:center;margin-left:6px;vertical-align:middle">'+qb(-1,'−')+'<b style="min-width:22px;text-align:center">×'+lq+'</b>'+qb(1,'+')+'</span>')+(l.desc?' <span class="muted">— '+esc(l.desc)+'</span>':''),(cz?'$0.00':money2(l.amount))+(locked?'':' <button data-tbcx="'+esc(tid)+'|'+i+'" title="Remove this cost" aria-label="Remove this cost" style="border:0;background:none;color:#c62828;font-weight:800;font-size:15px;cursor:pointer;padding:0 0 0 8px;line-height:1">✕</button>')); }).join(""):line('<span class="muted">Added costs — none</span>','$0.00'))+
+      return line(esc(l.what)+(locked?(lq>1?' ×'+lq:''):' <span style="display:inline-flex;gap:4px;align-items:center;margin-left:6px;vertical-align:middle">'+qb(-1,'−')+'<b style="min-width:22px;text-align:center">×'+lq+'</b>'+qb(1,'+')+'</span>')+(l.desc?' <span class="muted">— '+esc(l.desc)+'</span>':''),(cz?'$0.00':(locked?money2(l.amount):'<span class="note" style="white-space:nowrap">$<input data-tbce="'+esc(tid)+'|'+i+'" type="number" min="0" step="0.01" value="'+(l.each!=null?+l.each:+(+l.amount/lq).toFixed(2)).toFixed(2)+'" title="Price each — change it and it saves" style="width:78px;padding:2px 6px;min-height:0;height:26px;font-size:13px">'+(lq>1?' each = <b>'+money2(l.amount)+'</b>':'')+'</span>'))+(locked?'':' <button data-tbcx="'+esc(tid)+'|'+i+'" title="Remove this cost" aria-label="Remove this cost" style="border:0;background:none;color:#c62828;font-weight:800;font-size:15px;cursor:pointer;padding:0 0 0 8px;line-height:1">✕</button>')); }).join(""):line('<span class="muted">Added costs — none</span>','$0.00'))+
     (+j.cost?line('<span class="muted">Already on the Breezeway Cost tab</span>',money2(j.cost),'not added again'):'')+
     (d.billTo==="courtesy"?'<div style="display:flex;gap:8px;padding:7px 0 2px;align-items:baseline"><b style="flex:1">Courtesy charge to the owner</b><b class="mono" style="font-size:16px">$1.00</b></div>'+
       '<div class="note">Work worth <s>'+money2(labor+feeT+partT)+'</s> — goes on the statement as a $1.00 labor charge ("Labor — courtesy, no charge") so the owner sees we did it.</div></div>':
@@ -3349,8 +3355,8 @@ function courtesyPanel(m){ var rows=Object.keys(S.taskbill).filter(function(tid)
     (m?'<a class="golink" href="desk.html?only=money&full=courtesy" style="margin-left:auto">Every month</a>':'')+'</div>';
   if(!rows.length) return h+'<div class="empty">No $1 courtesy jobs '+(m?'this month':'yet')+'. Use "Do it for free ($1)" on a task.</div></section>';
   return h+'<div class="appl" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Done</th><th>Home</th><th>Task</th><th>Techs</th><th class="num">Hours</th><th class="num">Labor</th><th class="num">Parts &amp; fees</th><th class="num">Work worth</th><th>Status</th></tr></thead><tbody>'+
-    rows.map(function(r){ var st=tbState(r.tid); return '<tr class="xtr" data-xtask="'+esc(r.tid)+'" style="cursor:pointer"><td class="mono">'+esc(fmtD(r.j.finished))+'</td><td>'+propLink(r.j.prop||r.tb.prop)+'</td><td>'+esc((r.tb.newTitle||r.j.title||""))+'</td><td>'+esc((r.j.crew||[]).join(", "))+'</td><td class="num">'+(+r.tb.hours||0)+'</td><td class="num">'+money2(r.lab)+'</td><td class="num">'+money2(r.par)+'</td><td class="num"><b>'+money2(r.worth)+'</b></td><td>'+(st?'<span class="pill '+st.k+'">'+st.t+'</span>':'')+'</td></tr>'; }).join("")+
-    '</tbody></table></div><div class="pad note">Each one goes on the owner\'s statement as $1.00 so they see we did it. Work worth = the hours × the contract rate + parts and fees we didn\'t charge.</div></section>'; }
+    rows.slice(0,S.ui.czAll?rows.length:3).map(function(r){ var st=tbState(r.tid); return '<tr class="xtr" data-xtask="'+esc(r.tid)+'" style="cursor:pointer"><td class="mono">'+esc(fmtD(r.j.finished))+'</td><td>'+propLink(r.j.prop||r.tb.prop)+'</td><td>'+esc((r.tb.newTitle||r.j.title||""))+'</td><td>'+esc((r.j.crew||[]).join(", "))+'</td><td class="num">'+(+r.tb.hours||0)+'</td><td class="num">'+money2(r.lab)+'</td><td class="num">'+money2(r.par)+'</td><td class="num"><b>'+money2(r.worth)+'</b></td><td>'+(st?'<span class="pill '+st.k+'">'+st.t+'</span>':'')+'</td></tr>'; }).join("")+
+    '</tbody></table></div>'+(rows.length>3?'<div class="pad" style="text-align:center"><button class="btn sm" data-czall="1">'+(S.ui.czAll?'Show fewer':'See all '+rows.length)+'</button></div>':'')+'<div class="pad note">Each one goes on the owner\'s statement as $1.00 so they see we did it. Work worth = the hours × the contract rate + parts and fees we didn\'t charge.</div></section>'; }
 function readyToPush(m){ return Object.keys(S.taskbill).filter(function(tid){ var tb=S.taskbill[tid]; if(!tb||!tb.ready||(tb.billTo!=="owner"&&tb.billTo!=="courtesy"&&tb.billTo!=="tenant")) return false; var q=S.bwq[sid("tbill_"+tid)];
   if(q&&(q.status==="queued"||q.status==="created")) return false; var oc=ocOf(tid); if(oc&&oc.status!=="failed") return false; var j=D.byId["bw-"+tid]; return (tb.month||(j&&(j.finished||"").slice(0,7)))===m; }); }
 function tbillDoc(tid){ var tb=S.taskbill[tid], j=D.byId["bw-"+tid]||{id:"bw-"+tid,prop:tb.prop,title:"",srcUrl:"https://app.breezeway.io/task/"+tid};
@@ -3362,6 +3368,13 @@ function tbillDoc(tid){ var tb=S.taskbill[tid], j=D.byId["bw-"+tid]||{id:"bw-"+t
     lines:[Object.assign({taskId:tid,taskUrl:j.srcUrl,title:j.title,hours:+tb.hours||0,billHours:+tb.hours||0,rate:+tb.rate||0,labor:+((+tb.hours||0)*(+tb.rate||0)).toFixed(2),fees:tb.lines||[]},ownerText(j,tb),laborSupply(tb)?{laborSupply:laborSupply(tb)}:{})],
     parts:taskBillParts(j,tb).map(function(p){ return {what:p.what,amount:p.amount,jobId:j.id}; }),total:+taskBillTotal(j,tb).toFixed(2),status:"queued",by:S.me,at:Date.now()}; }
 
+/* 2026-12-02 (Brandon: "we may have lost a property"): Remove = nothing billed; the task leaves the list (marked Nothing to bill, never deleted) */
+async function rdyRemove(ids){ if(!need()) return; var why=await mmAsk("Take "+ids.length+" task"+(ids.length===1?"":"s")+" off the Track list? Nothing will be billed. Why? (e.g. we no longer manage this home)",{value:"We no longer manage this home"}); if(why==null) return;
+  var sb=window.MM_SB, n=0;
+  for(var k=0;k<ids.length;k++){ var tid=ids[k], oc=ocOf(tid);
+    if(oc&&sb&&(oc.status==="failed"||oc.status==="queued")){ try{ await sb.rpc("owner_charge_cancel",{p_id:oc.id,p_note:why}); }catch(e){} }
+    try{ await put("taskbill",tid,{ready:false,ignored:true,removedWhy:why,removedBy:S.me,removedAt:Date.now()},S.taskbill[tid]); n++; }catch(e){} }
+  if(S.ui.rdySel) ids.forEach(function(x){ delete S.ui.rdySel[x]; }); ocLoad(S.ui.month,true); toast(n+" taken off — nothing billed"); render(); }
 /* ---- Ready for Track (2026-12-02, Brandon): sortable headers, filter chips, search, tick + post ticked / post all, rows open the task pop-up ---- */
 function readyPanel(m){
   ocLoad(m);
@@ -3383,7 +3396,7 @@ function readyPanel(m){
   var sel=S.ui.rdySel||{}, selN=toPush.filter(function(t){ return sel[t]; });
   S.ui.rdyShown=rows.filter(function(r){ return r.wait; }).map(function(r){ return r.tid; });
   var h='<section class="panel" id="rdytrack"><div class="ph"><h3>Ready for Track</h3><span class="ct">'+toPush.length+' ready · '+money2(waitT)+(pushedT?' · '+money2(pushedT)+' sent':'')+'</span>'+
-    '<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+(selN.length?'<button class="btn sm" data-rdypost="1" title="Review, then send only the ticked tasks">Post '+selN.length+' ticked to Track</button>':'')+
+    '<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+(selN.length?'<button class="btn sm" data-rdyrmsel="1" style="color:#c62828" title="Take the ticked tasks off: nothing is billed">Remove '+selN.length+' ticked</button><button class="btn sm" data-rdypost="1" title="Review, then send only the ticked tasks">Post '+selN.length+' ticked to Track</button>':'')+
     (toPush.length?'<button class="btn sm pri" data-act="tbpush" title="Review, then send every ready task to each owner\'s Track statement">Post all '+toPush.length+' to Track</button>':'')+'</span></div>';
   if(!all.length) return h+'<div class="empty">Nothing marked ready this month yet. Open a task under Completed in Breezeway, check its costs and press ✓ Ready for Track.</div></section>';
   var ch=function(k,l){ return '<button class="chip" data-rdyf="'+k+'" aria-pressed="'+(F===k)+'">'+esc(l)+'<span class="n">'+cnt[k]+'</span></button>'; };
@@ -3406,8 +3419,11 @@ function readyPanel(m){
     (rows.length>10?'<div class="pad" style="text-align:center"><button class="btn sm" data-rdymore="1">'+(S.ui.rdyMore?'Show fewer':'See '+(rows.length-10)+' more')+'</button></div>':'')+
     '<div class="pad note">Tap a row (or Edit) to change its title, costs, hours or bill to. Tap a column name to sort. Tick tasks to post just those, or Post all. The hub posts each one to its owner\'s Track statement as one charge — don\'t also add these on Breezeway\'s Cost tab or Export to Partner (that bills the owner twice). A charge that hasn\'t reached Track yet can be cancelled here; one on the statement is changed in Track.</div></section>';
   return h; }
-document.addEventListener("click",function(ev){ var t=ev.target, b=t.closest&&t.closest("[data-rdysort],[data-rdyf],[data-rdypost],[data-rdyedit],[data-rdyjump]"); if(!b) return;
+document.addEventListener("click",function(ev){ var t=ev.target, b=t.closest&&t.closest("[data-rdysort],[data-rdyf],[data-rdypost],[data-rdyedit],[data-rdyjump],[data-rdyrm],[data-rdyrmsel],[data-czall]"); if(!b) return;
   ev.preventDefault(); ev.stopPropagation(); var d=b.dataset;
+  if(d.czall){ S.ui.czAll=!S.ui.czAll; return render(); }
+  if(d.rdyrm||d.rdyrmsel){ var ids=d.rdyrm?[d.rdyrm]:readyToPush(S.ui.month).filter(function(x){ return (S.ui.rdySel||{})[x]; }); if(!ids.length) return;
+    return rdyRemove(ids); }
   if(d.rdyjump){ var e=$("rdytrack"); if(e) e.scrollIntoView({behavior:"smooth"}); return; }
   if(d.rdysort){ var so=S.ui.rdySort||{k:"home",d:1}; S.ui.rdySort={k:d.rdysort,d:so.k===d.rdysort?-so.d:(/labor|parts|fees|total|done/.test(d.rdysort)?-1:1)}; return render(); }
   if(d.rdyf){ S.ui.rdyF=(S.ui.rdyF||"ready")===d.rdyf&&d.rdyf!=="ready"?"ready":d.rdyf; return render(); }
@@ -5857,7 +5873,7 @@ document.addEventListener("click",function(ev){
     var sk=[].slice.call(document.querySelectorAll('[data-tbpart="'+tid+'"]')).filter(function(c){ return !c.checked; }).map(function(c){ return c.value; });
     var tb={onsite:fv("tb_o_"+tid), hours:+fv("tb_h_"+tid)||0, rate:+fv("tb_r_"+tid)||0, billTo:fv("tb_to_"+tid), lines:lines, skipParts:sk, newTitle:fv("tb_t_"+tid), summary:fv("tb_s_"+tid), prop:jj?jj.prop:"", month:jj?(jj.finished||"").slice(0,7):"", ready:d.tbready?true:d.tbunready?false:!!old.ready};
     if(d.tbready){ tb.readyBy=S.me; tb.readyAt=Date.now(); }
-    return put("taskbill",tid,tb,S.taskbill[tid]).then(function(){ var cb=$("tbc_"+tid); if(cb) cb.innerHTML=tbCostRow({},false); if(d.tbfree) S.ui.openTask={}; render(); if(!d.tbready&&!d.tbunready&&!d.tbfree) return toast("Saved ✓"); toast(d.tbready?(tb.billTo==="owner"||tb.billTo==="tenant"?"Ready — post it from Ready to post to Track":tb.billTo==="courtesy"?"Ready — goes to the owner as a $1.00 courtesy charge":"Marked done — nothing to bill the owner"):d.tbunready?"Not ready":"Saved"); }); }
+    return put("taskbill",tid,tb,S.taskbill[tid]).then(function(){ var cb=$("tbc_"+tid); if(cb) cb.innerHTML=tbCostRow({},false); if(d.tbfree||d.tbready) S.ui.openTask={}; render(); if(!d.tbready&&!d.tbunready&&!d.tbfree) return toast("Saved ✓"); toast(d.tbready?(tb.billTo==="owner"||tb.billTo==="tenant"?"Ready — post it from Ready to post to Track":tb.billTo==="courtesy"?"Ready — goes to the owner as a $1.00 courtesy charge":"Marked done — nothing to bill the owner"):d.tbunready?"Not ready":"Saved"); }); }
   if(d.bill){ if(!need()) return; return queueBill(d.bill).then(function(){ toast("Billing for "+d.bill+" queued for Breezeway"); }); }
   if(d.rplan){ if(!need()) return; return mPlan(d.rplan); }
   if(d.rbw){ var rr=Object.assign({id:d.rbw},S.recurring[d.rbw]); if(!need()) return;
