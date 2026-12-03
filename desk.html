@@ -785,7 +785,8 @@ function jobRow(j,cur){
     '<span style="margin-left:auto">'+esc(ago(j.when))+'</span></span>'+thumbs(j,4,false,40)+'</button>';
 }
 /* photos from the Breezeway task (the desk carries small copies; click one for the full photo) */
-function photosFor(j){ if(!j||!D.photos) return []; if(j.src==="breezeway") return D.photos[j.id.slice(3)]||[]; if(j.bw&&j.bw.t) return D.photos[j.bw.t.id.slice(3)]||[]; return []; }
+/* photos read live from Breezeway are kept in window.__rlp so a data refresh doesn't wipe them (Brandon 2026-12-02) */
+function photosFor(j){ if(!j) return []; var L=window.__rlp||{}, P=D.photos||{}, k=j.src==="breezeway"?j.id.slice(3):(j.bw&&j.bw.t?j.bw.t.id.slice(3):""); if(!k) return []; return (P[k]&&P[k].length?P[k]:null)||L[k]||[]; }
 function thumbs(j,n,link,h){ var ps=photosFor(j).slice(0,n||4); if(!ps.length) return "";
   return '<span class="thumbs">'+ps.map(function(p,i){ return '<img src="'+p.t+'" alt="Photo" loading="lazy" style="height:'+(h||44)+'px'+(link?';cursor:zoom-in':'')+'"'+(link?' data-pzoom="'+esc(j.id+"|"+i)+'"':'')+'>'; }).join("")+'</span>'; }
 /* 2026-12-02 (Brandon: "we want to see the before and after photos"): every photo on the task, labeled */
@@ -3807,7 +3808,7 @@ function rLive(j){ var C=window.__rl||(window.__rl={}); if(!j||!j.rk) return und
       var tq=((q.type_requirement||{}).code||""), rv=q.response_value; if(tq==="input"&&rv&&String(rv).trim()) done.push({q:String(q.action||""),a:String(rv)});
       var nt=q.note&&typeof q.note==="object"?q.note.note:q.note; if(nt&&String(nt).trim()) done.push({q:"Note",a:String(nt)}); (q.photos||[]).forEach(function(p){ if(p.photo_key&&p.task_share_visible!==false) ps.push({t:PH+p.photo_key,u:PH+p.photo_key,a:lb(q.action)}); }); }); });
     C[j.id]={summary:String(d.summary||"").trim(),done:done,url:"https://app.breezeway.io/task/report/"+j.rk};
-    if(ps.length){ D.photos=D.photos||{}; if(!(D.photos[tid]||[]).length) D.photos[tid]=ps.slice(0,12); }
+    if(ps.length){ (window.__rlp||(window.__rlp={}))[tid]=ps.slice(0,12); }
     render(); }).catch(function(){ C[j.id]={err:1}; }); return null; }
 function reportBlock(j){ var r=reportOf(j);
   if(!r||!r.summary){ var L=rLive(j);
