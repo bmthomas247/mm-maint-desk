@@ -128,6 +128,8 @@ const SL = { new:"New", working:"Working", waiting:"Waiting on them", booked:"Bo
 const SRC = { call:"📞 Phone", email:"✉️ Email", vrbo:"Vrbo", manual:"✍️ By hand" };
 const OPEN = new Set(["new", "working", "waiting"]);
 const MO = { birthday:"🎂", anniversary:"💍", honeymoon:"💕", wedding:"💒", bachelor:"🎉", bachelorette:"🎉", bachelor_bachelorette:"🎉", graduation:"🎓", reunion:"👨‍👩‍👧‍👦", babymoon:"👶", retirement:"🌅", other:"⭐" };
+const CEL = /birthday|anniversar|honeymoon|wedding|bachelor|graduat|reunion|babymoon|retire|engage|propos/i;
+const isCel = l => (l.moments || []).length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || ""));
 const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted", fd_reply:"✉️ We replied (Freshdesk)" };
 const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{} };
 const todayS = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
@@ -183,7 +185,7 @@ function card(l){
   const due = isDue(l), c = cold(l), mo = (l.moments || [])[0];
   return `<button class="card${c ? " cold" : l.status === "booked" ? " hot" : ""}" data-id="${l.id}">
     <div class="top"><span class="pill src">${esc(SRC[l.src] || l.src)}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>
-      ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${l.celebration_detail || mo ? `<span class="pill cel">${MO[(mo || {}).kind] || "🎉"} ${esc((mo && mo.kind) || "celebrating")}</span>` : ""}
+      ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${isCel(l) ? `<span class="pill cel">${MO[(mo || {}).kind] || "🎉"} ${esc((mo && mo.kind) || "celebrating")}</span>` : ""}
       ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}<span class="age">${esc(fmtDs(lastAt(l)))}</span></div>
     <div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>
     <div class="ln">${l.arrive ? `<b>${esc(fmtDs(l.arrive))} – ${esc(fmtD(l.depart))}</b>` : `<small>No dates yet</small>`}${group(l) ? " · " + esc(group(l)) : ""}</div>
@@ -230,7 +232,6 @@ async function openLead(id){
 function drawLead(l){
   const d = $("#dlg"), me = S.d.me, dr = S.draft[l.id];
   const trip = (l.data || {}).trip || {}, mom = l.moment_list || [];
-  const canSend = S.d.send === "on" || (S.d.send === "admins" && S.d.board && false) ;
   d.innerHTML = `<div class="dbody">
     <div class="top" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="pill src">${esc(SRC[l.src] || l.src)}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>
       ${l.owner_name ? `<span class="pill">🙋 ${esc(l.owner_name)}</span>` : ""}${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stays</span>` : ""}</div>
@@ -253,7 +254,7 @@ function drawLead(l){
       ${l.status === "lost" || l.status === "not_lead" ? `<div><small>Why</small>${esc(l.lost_why || "")}</div>` : ""}</div>
     ${(l.homes_asked || []).length || (l.wants || []).length ? `<div class="box"><b>What they want</b><br>${esc([...(l.homes_asked || []), ...(l.wants || [])].join(" · "))}</div>` : ""}
     ${l.summary ? `<div class="box">${esc(l.summary)}${l.not_booked_reason ? `<br><b>Not booked yet because:</b> ${esc(l.not_booked_reason)}` : ""}</div>` : ""}
-    ${mom.length || l.celebration_detail ? `<div class="box" style="background:#fdf2f8"><b>🎉 Personal</b><br>${esc(l.celebration_detail || "")}${mom.map(m => `<br>${MO[m.kind] || "⭐"} ${esc(m.kind)}${m.on_date ? " · " + esc(fmtD(m.on_date)) : ""} ${esc(m.detail || "")}`).join("")}</div>` : ""}
+    ${mom.length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || "")) ? `<div class="box" style="background:#fdf2f8"><b>🎉 Personal</b><br>${esc(l.celebration_detail || "")}${mom.map(m => `<br>${MO[m.kind] || "⭐"} ${esc(m.kind)}${m.on_date ? " · " + esc(fmtD(m.on_date)) : ""} ${esc(m.detail || "")}`).join("")}</div>` : ""}
     ${OPEN.has(l.status) ? `<div class="acts">
       ${l.owner_id === me ? `<button class="btn sm" data-a="unclaim">Let it go</button>` : `<button class="btn sm primary" data-a="claim">🙋 I'll take it${l.owner_name ? " (from " + esc(l.owner_name) + ")" : ""}</button>`}
       <button class="btn sm primary" data-a="draft">✨ Write a follow-up</button>
