@@ -1141,6 +1141,7 @@ const isCx = s => s.status === "Cancelled" || (s.list && s.list.stage === "cance
 const actBar = s => { const ex = !!(s.list && s.list.extending), cx = isCx(s), by = s.list && s.list.cancelBy;
   return `<div class="ractbar"><button class="btn" data-ext="go">➕ ${ex ? "Extension quote" : "Extend the stay"}</button>${ex && !s.list.extQuote ? "" : ""}
     ${ex ? `<button class="btn small" data-ext="off">Stop extending</button>` : ""}
+    ${s.chan === "owner" ? "" : `<a class="btn" target="_blank" rel="noopener" href="damage_claims.html#new&res=${encodeURIComponent(s.res)}&home=${encodeURIComponent(s.unit || "")}&guest=${encodeURIComponent(s.guest || "")}&damage_on=${encodeURIComponent(s.depart || "")}">🛡 Start a damage claim ↗</a>`}
     <button class="btn" data-cxl="1">✖ ${cx ? `Cancellation: ${by === "us" ? "we're cancelling" : "guest cancelled"} · change` : "Cancel the stay"}</button></div>`; };
 const extBtn = s => `<button class="btn small" data-ext="go" style="min-height:28px;padding:0 9px;font-size:12px">${s.list && s.list.extQuote ? "See the quote" : "Get the price"}</button>`;
 const isHopper = s => /hopper/i.test(s.type || "");
