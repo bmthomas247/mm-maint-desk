@@ -881,7 +881,7 @@ const GOPEN = {};   // res # → open group ("" = none, "*" = all), kept while t
    Track's Agent = who processed it. The sale is kept in the hub (res_sale, hub_res_people.sql): picked here, else Leads credit,
    else nobody when a booking site / our website booked it by itself. Reports ▸ Bookings by person & source adds it all up. */
 async function saleBox(v, s){
-  const el = v.querySelector("#rsale-" + CSS.escape(String(s.res))); if(!el) return;
+  const el = [...v.querySelectorAll(".rsale")].find(x => x.id === "rsale-" + s.res); if(!el) return;
   const r = await sb.rpc("res_sale_get", { p_res:+s.res });
   if(r.error || !r.data){ el.innerHTML = `<span class="muted">Who made the sale</span><span class="muted">${esc((r.error && r.error.message) || "Couldn't load")}</span>`; return; }
   const d = r.data, cur = d.current, sg = d.suggest || {};
