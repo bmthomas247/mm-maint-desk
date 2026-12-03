@@ -179,6 +179,8 @@ async function load(){
   const r = await sb.rpc("leads_list", { p_days:90 });
   if(r.error){ $("#app").innerHTML = `<h1>Leads</h1><p class="err">${esc(niceErr(r.error))}</p>`; return; }
   S.d = r.data;
+  const [cl, mc] = await Promise.all([sb.rpc("lead_calls_list", { p_days:30 }), sb.rpc("lead_missed_calls", { p_days:14 })]);
+  S.calls = cl.error ? [] : (cl.data || []); S.missed = mc.error ? [] : (mc.data || []);
   if(S.d.board && !S.people){ const p = await sb.rpc("lead_people"); S.people = p.data || []; }
   render();
 }
@@ -208,10 +210,16 @@ function render(){
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="csv">⬇ CSV</button><button class="btn primary" id="add">+ Add someone</button></div></div>
     <div class="tabs"><button data-tab="follow" class="${S.tab === "follow" ? "on" : ""}">📋 Follow up</button>
       <button data-tab="moments" class="${S.tab === "moments" ? "on" : ""}">🎂 Personal dates (${S.d.moments.length})</button>
+      <button data-tab="calls" class="${S.tab === "calls" ? "on" : ""}">📞 Tag my calls${untagged().length ? ` (${untagged().length})` : ""}</button>
+      <button data-tab="missed" class="${S.tab === "missed" ? "on" : ""}">☎️ Missed calls${notBack().length ? ` (${notBack().length})` : ""}</button>
+      <button data-tab="speed" class="${S.tab === "speed" ? "on" : ""}">⏱ Speed to lead</button>
       <button data-tab="board" class="${S.tab === "board" ? "on" : ""}">🏆 Who brought bookings in</button></div>
     <div id="tabbody"></div>`;
   if(S.tab === "moments") return renderMoments();
   if(S.tab === "board") return renderBoard();
+  if(S.tab === "calls") return renderCalls();
+  if(S.tab === "missed") return renderMissed();
+  if(S.tab === "speed") return renderSpeed();
   const lbl = F[S.show] ? F[S.show][0] : "All open";
   $("#tabbody").innerHTML = `
     <div class="tiles">${Object.entries(F).map(([k, [l, f]]) => `<button class="tile${S.show === k ? " on" : ""}" data-show="${k}"><b>${L.filter(f).length}</b><span>${esc(l)}</span></button>`).join("")}
@@ -285,6 +293,86 @@ async function renderBoard(){
   $("#lb").innerHTML = `<table class="lb"><thead><tr><th>Who</th><th class="n">Bookings</th><th class="n">Booked $</th><th class="n">Rent</th><th class="n">Working now</th></tr></thead><tbody>
     ${rows.length ? rows.map(x => `<tr><td>${esc(x.who)}</td><td class="n">${x.booked}</td><td class="n">${money(x.booked_value)}</td><td class="n">${money(x.booked_rent)}</td><td class="n">${wk[x.who] || ""}</td></tr>`).join("") : `<tr><td colspan="5" class="muted">No bookings from possible guests in these dates yet.</td></tr>`}
     ${work.filter(x => !rows.find(y => y.who === x.who)).map(x => `<tr><td>${esc(x.who)}</td><td class="n">0</td><td class="n"></td><td class="n"></td><td class="n">${x.working}</td></tr>`).join("")}</tbody></table>`;
+}
+
+/* ---------- call outcome tags (Brandon 2026-12-03) ---------- */
+const OUT = { booked:"✅ Booked", quote_sent:"📨 Sent a quote / links", thinking:"🤔 Thinking it over", no_availability:"🚫 No homes for their dates",
+  too_pricey:"💲 Too pricey", min_stay:"🌙 Minimum stay", pets:"🐾 Pet rules", just_looking:"👀 Just looking / no dates", went_elsewhere:"↪ Went elsewhere",
+  not_booking:"ℹ️ Not a booking call", other:"✎ Other" };
+const untagged = () => (S.calls || []).filter(c => !c.tag && c.mine);
+const notBack = () => (S.missed || []).filter(c => !c.back);
+const tm = t => t ? new Date(t).toLocaleString("en-US", { timeZone:"America/Denver", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
+const mins = m => m == null ? "—" : m < 1 ? "right away" : m < 60 ? Math.round(m) + " min" : m < 600 ? (m / 60).toFixed(1).replace(".0", "") + " hr" : Math.round(m / 60) + " hr";
+function renderCalls(){
+  S.cf = S.cf || "todo";
+  const C = S.calls || [], mine = C.filter(c => c.mine);
+  const F = { todo:["Mine to tag", c => c.mine && !c.tag], mine:["All my calls", c => c.mine], all:["Everyone's", () => true], done:["Tagged", c => !!c.tag] };
+  const rows = C.filter(F[S.cf][1]);
+  const cnt = {}; C.forEach(c => { const o = (c.tag || {}).outcome || c.guess; if(o) cnt[o] = (cnt[o] || 0) + 1; });
+  $("#tabbody").innerHTML = `<p class="muted">Booking calls from the last 30 days (Track Pulse, uploaded daily). Tag how each one ended so we can see why we lose bookings. The hub's guess comes from Penny's call notes; one tap keeps it.</p>
+    <div class="tiles">${Object.entries(F).filter(([k]) => S.d.board || k !== "all").map(([k, [l, f]]) => `<button class="tile${S.cf === k ? " on" : ""}" data-cf="${k}"><b>${C.filter(f).length}</b><span>${l}</span></button>`).join("")}</div>
+    ${Object.keys(cnt).length ? `<p class="showing">How calls ended (tags, else the hub's guess): ${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(OUT[k] || k)} ${n}`).join(" · ")}</p>` : ""}
+    ${rows.length ? `<div class="rows">${rows.map(c => `<div class="lrow"><div class="lhead" style="cursor:default;grid-template-columns:1fr 2fr 1.3fr">
+      <div class="c1"><div class="top"><span class="pill">${c.dir === "inbound" ? "📞 In" : "📲 Out"}</span><span class="pill">${Math.round((c.secs || 0) / 60)} min</span></div>
+        <div class="it">${esc(c.who || "Unknown caller")}</div><div><small>${esc(tm(c.at))} · ${esc(c.agents || "")}</small></div>
+        ${c.lead_id ? `<button class="btn sm" data-id="${c.lead_id}" style="margin-top:4px">Open their lead</button>` : ""}</div>
+      <div class="c2">${esc(c.summary || "No call notes yet.")}${c.not_booked_reason ? `<div style="margin-top:4px"><small>Penny heard:</small> ${esc(c.not_booked_reason)}</div>` : ""}</div>
+      <div class="c3">${c.tag ? `<div><b>${esc(OUT[c.tag.outcome] || c.tag.outcome)}</b></div><div><small>${esc(c.tag.by || "")} · ${esc(tm(c.tag.at))}${c.tag.note ? " · " + esc(c.tag.note) : ""}</small></div>` :
+        c.guess ? `<div><small>Hub's guess:</small> <b>${esc(OUT[c.guess] || c.guess)}</b></div>` : `<div><small>Not tagged yet</small></div>`}
+        ${c.mine || S.d.board ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${!c.tag && c.guess ? `<button class="btn sm primary" data-ctag="${c.call_id}" data-o="${c.guess}">✓ Keep the guess</button>` : ""}
+          <select class="sortsel" data-cpick="${c.call_id}" aria-label="How did it end"><option value="">${c.tag ? "Change…" : "How did it end…"}</option>${Object.entries(OUT).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></div>` : ""}</div>
+      </div></div>`).join("")}</div>` : `<div class="empty">${S.cf === "todo" ? "All your booking calls are tagged. Nice." : "No calls here."}</div>`}`;
+}
+async function tagCall(id, o){
+  let note = null;
+  if(o === "other" || o === "went_elsewhere"){ note = await mmAsk(o === "other" ? "What happened on the call?" : "Where did they go (if you know)?", ""); if(note === null) return; }
+  const r = await sb.rpc("lead_call_tag", { p_call:+id, p_outcome:o, p_note:note });
+  if(r.error){ await mmAlert(niceErr(r.error)); return; }
+  const c = (S.calls || []).find(x => x.call_id === +id); if(c) c.tag = { outcome:o, note, by:"You", at:new Date().toISOString() };
+  render();
+}
+function renderMissed(){
+  S.mf = S.mf || "open";
+  const M = S.missed || [];
+  const F = { open:["Not called back", c => !c.back], back:["Called back", c => !!c.back], all:["All missed (14 days)", () => true] };
+  const rows = M.filter(F[S.mf][1]), b = M.filter(c => c.back).map(c => c.back.office_mins).sort((x, y) => x - y);
+  const med = b.length ? b[Math.floor(b.length / 2)] : null;
+  $("#tabbody").innerHTML = `<p class="muted">Guest calls nobody answered (hung up in the queue or the phone menu) in the last 14 days. Called back = one of us called that number later, or they called again and got someone. Vendor, owner and staff numbers are left out.</p>
+    <div class="tiles">${Object.entries(F).map(([k, [l, f]]) => `<button class="tile${S.mf === k ? " on" : ""}" data-mf="${k}"><b>${M.filter(f).length}</b><span>${l}</span></button>`).join("")}
+      <div class="tile" style="cursor:default"><b>${mins(med)}</b><span>Typical time to call back (office hours)</span></div></div>
+    ${rows.length ? `<table class="lb"><thead><tr><th>When</th><th>Who</th><th>Number</th><th>What happened</th><th>Called back</th></tr></thead><tbody>
+      ${rows.map(c => `<tr><td>${esc(tm(c.at))}</td><td>${esc(c.who || "Unknown")}${c.party ? ` <small class="muted">(${esc(c.party)})</small>` : ""}</td>
+        <td><a href="tel:${esc(c.number)}">${esc(c.number || "")}</a></td><td>${esc(c.how === "System Hangup" ? "Hung up in the phone menu" : "Hung up waiting")} · ${c.secs}s</td>
+        <td>${c.back ? `${esc(tm(c.back.at))} · ${esc(c.back.by || "")} <small class="muted">(${esc(mins(c.back.office_mins))})</small>` : `<b style="color:var(--red)">Not yet</b>`}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="empty">${S.mf === "open" ? "Everyone got a call back." : "Nothing here."}</div>`}`;
+}
+async function renderSpeed(){
+  S.sp = S.sp || "30";
+  const t = todayS(), d = new Date(t + "T12:00:00"), from = new Date(d - (+S.sp - 1) * 864e5).toISOString().slice(0, 10);
+  $("#tabbody").innerHTML = `<p class="muted">How fast we answer a possible guest: from when the call or email came in to our first reply (a call, a Freshdesk reply, or an email or text from the hub). A call someone answered live counts as right away. Times count office hours only (9 am – 6 pm).</p>
+    <div class="chips" style="margin:8px 0">${[["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]].map(([k, l]) => `<button data-sp="${k}" class="${S.sp === k ? "on" : ""}">${l}</button>`).join("")}</div><div id="spb"><p class="muted">Loading…</p></div>`;
+  const r = await sb.rpc("lead_speed", { p_from:from, p_to:t });
+  const el = document.getElementById("spb"); if(!el) return;
+  if(r.error){ el.innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return; }
+  const x = r.data, T = x.totals || {}, pc = (a, b) => b ? Math.round(100 * a / b) + "%" : "—";
+  const nm = x.not_measured ? Object.entries(x.not_measured).map(([k, n]) => `${n} ${k}`).join(", ") : "";
+  const waiting = (x.leads || []).filter(l => !l.reply_at && ["new", "working", "waiting"].includes(l.status));
+  el.innerHTML = `<div class="tiles">
+      <div class="tile" style="cursor:default"><b>${mins(T.median_office)}</b><span>Typical first reply</span></div>
+      <div class="tile" style="cursor:default"><b>${pc(T.in15, T.answered)}</b><span>Answered within 15 min</span></div>
+      <div class="tile" style="cursor:default"><b>${pc(T.in60, T.answered)}</b><span>Within an hour</span></div>
+      <div class="tile" style="cursor:default"><b>${T.answered || 0} of ${T.leads || 0}</b><span>Got a reply we can see</span></div>
+      <div class="tile" style="cursor:default"><b>${T.waiting || 0}</b><span>No reply yet</span></div></div>
+    ${nm ? `<p class="showing">Not counted: ${esc(nm)} inquiries. Those get answered on that site, which the hub can't see yet.</p>` : ""}
+    <h3 style="margin:14px 0 6px">${x.all ? "By person (who replied first)" : "Your replies"}</h3>
+    <table class="lb"><thead><tr><th>Who</th><th class="n">First replies</th><th class="n">Typical time</th><th class="n">Within 15 min</th><th class="n">Within an hour</th></tr></thead><tbody>
+      ${(x.people || []).map(p => `<tr><td>${esc(p.who)}</td><td class="n">${p.answered}</td><td class="n">${mins(p.median_office)}</td><td class="n">${pc(p.in15, p.answered)}</td><td class="n">${pc(p.in60, p.answered)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No replies in these dates.</td></tr>`}</tbody></table>
+    <h3 style="margin:14px 0 6px">By where they came from</h3>
+    <table class="lb"><thead><tr><th>Source</th><th class="n">Leads</th><th class="n">Got a reply</th><th class="n">Typical time</th></tr></thead><tbody>
+      ${(x.channels || []).map(c => `<tr><td>${esc(c.channel)}</td><td class="n">${c.leads}</td><td class="n">${c.answered}</td><td class="n">${mins(c.median_office)}</td></tr>`).join("")}</tbody></table>
+    <h3 style="margin:14px 0 6px">Still waiting on a first reply (${waiting.length})</h3>
+    ${waiting.length ? `<table class="lb"><thead><tr><th>Came in</th><th>Who</th><th>Source</th><th>Assigned</th><th></th></tr></thead><tbody>
+      ${waiting.map(l => `<tr><td>${esc(tm(l.came_in))}</td><td>${esc(l.name || "")}</td><td>${esc(l.channel || "")}</td><td>${esc(l.owner || "Nobody")}</td><td><button class="btn sm" data-id="${l.id}">Open</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">Every lead has a reply.</div>`}`;
 }
 
 /* ---------- one lead ---------- */
@@ -471,6 +559,10 @@ document.addEventListener("click", async e => {
   if(t.dataset.show){ S.show = S.show === t.dataset.show ? "open" : t.dataset.show; render(); return; }
   if(t.dataset.src != null){ S.src = S.src === t.dataset.src ? "" : t.dataset.src; render(); return; }
   if(t.dataset.bp){ S.bp = t.dataset.bp; renderBoard(); return; }
+  if(t.dataset.cf){ S.cf = t.dataset.cf; renderCalls(); return; }
+  if(t.dataset.mf){ S.mf = S.mf === t.dataset.mf ? "open" : t.dataset.mf; renderMissed(); return; }
+  if(t.dataset.sp){ S.sp = t.dataset.sp; renderSpeed(); return; }
+  if(t.dataset.ctag){ tagCall(t.dataset.ctag, t.dataset.o); return; }
   if(t.dataset.moff){ if(!await mmConfirm("Take this date off the list?")) return; const r = await sb.rpc("lead_moment_off", { p_id:+t.dataset.moff }); if(r.error){ toast(niceErr(r.error)); return; } load(); return; }
   if(t.dataset.id){ openLead(+t.dataset.id); return; }
   if(t.id === "add"){ addLead(); return; }
@@ -478,7 +570,8 @@ document.addEventListener("click", async e => {
   if(t.id === "csv"){ csv(); return; }
   if(t.id === "clr"){ S.show = "due"; S.src = ""; S.q = ""; render(); return; }
 });
-document.addEventListener("change", e => { if(e.target.id === "sort"){ S.sort = e.target.value; render(); } });
+document.addEventListener("change", e => { if(e.target.id === "sort"){ S.sort = e.target.value; render(); }
+  if(e.target.dataset && e.target.dataset.cpick && e.target.value) tagCall(e.target.dataset.cpick, e.target.value); });
 document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; render(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
 
 (async function boot(){
