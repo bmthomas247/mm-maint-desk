@@ -143,6 +143,7 @@ body.wide .wrap{max-width:1900px}
 .rep{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 .rep .card{cursor:default} .rep table{width:100%;border-collapse:collapse;font-size:13px} .rep td,.rep th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left} .rep td.n,.rep th.n{text-align:right}
 .cklist{list-style:none;padding:0;margin:6px 0} .cklist li{padding:5px 0;border-bottom:1px solid var(--line);font-size:13.5px} .cklist li label{display:flex;gap:8px;align-items:flex-start;margin:0;font-weight:700;color:var(--ink)} .cklist li.ok label{color:var(--muted);font-weight:600} .cklist small{display:block;margin-left:26px;color:var(--muted);font-size:12px} details.ckbox{border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card)} details.ckbox summary{font-size:14px}
+.aurow{margin-bottom:10px} .sw{position:relative;display:inline-block;width:40px;height:22px;flex:none;margin-top:2px} .sw input{opacity:0;width:0;height:0} .sw span{position:absolute;inset:0;background:var(--line-2);border-radius:999px;cursor:pointer;transition:.15s} .sw span:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s} .sw input:checked+span{background:var(--forest-2)} .sw input:checked+span:before{transform:translateX(18px)}
 .xtra{margin:0 0 12px} details.xf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0} details.xf summary{font-size:14px}
 @media (max-width:700px){ .trow{grid-template-columns:1fr 1fr} }
 </style>
@@ -258,11 +259,12 @@ function render(){
   const appr = all.filter(r => r.approved_amt && (r.approved_on || "").slice(0, 4) === yr);
   const sum = appr.reduce((s, r) => s + Number(r.approved_amt), 0);
   const myOpen = S.tasks.filter(t => !t.done_at && taskWho(t)).length;
-  const V = [["list","☰ List"],["board","▦ Board"],["tasks",`✅ Tasks${myOpen ? " (" + myOpen + ")" : ""}`],["report","📊 Reports"]];
+  const V = [["list","☰ List"],["board","▦ Board"],["tasks",`✅ Tasks${myOpen ? " (" + myOpen + ")" : ""}`],["autos","⚙️ Automations"],["report","📊 Reports"]];
   let body = "";
   if(S.view === "board") body = boardHtml(all.filter(r => (!S.home || r.home === S.home) && qq(r)));
   else if(S.view === "tasks") body = tasksHtml();
   else if(S.view === "report") body = reportHtml(all);
+  else if(S.view === "autos") body = autosHtml();
   else body = extrasHtml() + `<p class="showing">Showing ${show.length} ${show.length === 1 ? "claim" : "claims"} · ${esc(lbl)}${S.show !== "open" || S.home || q ? ` · <button id="clr">show open claims</button>` : ""}</p>
     ${show.length ? `<div class="grid">${show.slice(0, S.limit).map(card).join("")}</div>${show.length > S.limit ? `<p class="more"><button id="morebtn">See ${show.length - S.limit} more</button></p>` : ""}`
       : `<div class="empty">${all.length ? "Nothing matches." : "No claims yet. Tap + Start a claim when a home is damaged."}</div>`}`;
@@ -728,6 +730,120 @@ async function checkSubmitOk(r){
   return await mmConfirm(`Safely denies or cuts claims when something's missing. Still not done on this claim:\n\n• ${miss.join("\n• ")}\n\nMark it Submitted anyway?`, { title:"Before Safely", yes:"Submit anyway", no:"Not yet" });
 }
 
+/* Automations tab (2026-12-03): Pyper builds "When … Only if … Then …" rules; the hub runs them every 10 minutes (claim_auto_run). Bell + Home only, nothing leaves the hub. */
+const AU = { rows:[], runs:[], can:false, teams:[], edit:null, prev:null, loaded:false };
+const AU_STEPS = [["new","Reported"],["draft","Draft in Safely"],["submitted","Submitted to Safely"],["approved","Approved"],["paid","Paid"],["closed","Closed"],["denied","Denied"]];
+const AU_ANCHOR = [["checkout","after check-out"],["created","after the claim was started"],["submitted","after it was submitted"],["approved","after it was approved"],["paid","after the money came in"],["deadline","before Safely's 60-day deadline"]];
+const AU_ACTS = [["bell","🔔 Send a notification"],["task","✅ Add a task"],["followup","📅 Set the next follow-up"],["assign","👤 Assign the claim"],["priority","🔺 Mark it high priority"]];
+const AU_START = [
+  { name:"Safely deadline in 15 days", trig:{ kind:"date", anchor:"deadline", days:15, steps:["new","draft"] }, cond:{}, acts:[{ type:"bell", to:"owner", text:"Only 15 days left to file {home} with Safely" }, { type:"priority" }] },
+  { name:"New claim: get photos + estimate", trig:{ kind:"new" }, cond:{}, acts:[{ type:"task", what:"Photos (close-up + full room) and an estimate for {home}", days:2, to:"owner" }] },
+  { name:"No answer from Safely in 14 days", trig:{ kind:"stuck", step:"submitted", days:14 }, cond:{}, acts:[{ type:"bell", to:"owner", text:"Safely hasn't answered on {home} in 14 days. Reply-All on their thread." }, { type:"followup", days:3, what:"Chase Safely on {home}" }] },
+  { name:"Approved but no money in 21 days", trig:{ kind:"stuck", step:"approved", days:21 }, cond:{}, acts:[{ type:"bell", to:"owner", text:"{home}: approved {amount} but no money yet" }, { type:"task", what:"Ask Safely when {home}'s ACH is coming", days:1, to:"owner" }] },
+  { name:"Money in: pay the owner", trig:{ kind:"step", step:"paid" }, cond:{ money_to:"owner" }, acts:[{ type:"task", what:"Credit the owner {amount} for {home}", days:3, to:"owner" }, { type:"bell", to:"team:office_manager", text:"Owner credit due for {home}" }] },
+  { name:"Big claim: tell the managers", trig:{ kind:"step", step:"submitted" }, cond:{ min_amt:1000 }, acts:[{ type:"bell", to:"team:office_manager", text:"Big claim filed: {home}, {amount}" }] }];
+function auWho(to){ if(!to || to === "owner") return "whoever is working the claim"; if(to === "lead") return "the claims lead (Pyper)";
+  if(/^team:/.test(to)){ const t = AU.teams.find(x => "team:" + x.key === to); return "everyone on " + (t ? t.label : to.slice(5)); }
+  const p = S.people.find(x => x.id === to); return p ? p.name : "someone"; }
+const stepL = k => (AU_STEPS.find(s => s[0] === k) || [k, k])[1];
+function auSay(a){
+  const t = a.trig || {}, c = a.cond || {};
+  const when = t.kind === "step" ? `a claim moves to <b>${esc(stepL(t.step))}</b>` : t.kind === "stuck" ? `a claim sits in <b>${esc(stepL(t.step))}</b> for <b>${t.days} days</b>`
+    : t.kind === "new" ? "a new claim is started"
+    : `it's <b>${t.days} days ${esc((AU_ANCHOR.find(x => x[0] === t.anchor) || ["", t.anchor])[1])}</b>${t.steps && t.steps.length ? ` and the claim is in ${t.steps.map(s => esc(stepL(s))).join(" / ")}` : ""}`;
+  const ifs = [c.money_to ? `the money goes to ${c.money_to === "none" ? "(not set yet)" : esc(MONEY[c.money_to] || c.money_to)}` : "", c.home ? `the home has "${esc(c.home)}"` : "",
+    c.min_amt ? `the amount is at least ${money(c.min_amt)}` : "", c.priority ? "it's high priority" : "", c.checklist_open ? "the Safely checklist isn't done" : ""].filter(Boolean);
+  const then = (a.acts || []).map(x => x.type === "bell" ? `notify ${esc(auWho(x.to))}${x.text ? ` ("${esc(x.text)}")` : ""}`
+    : x.type === "task" ? `add a task "${esc(x.what || "")}" for ${esc(auWho(x.to))}, due in ${x.days || 0} day${x.days == 1 ? "" : "s"}`
+    : x.type === "followup" ? `set the next follow-up in ${x.days || 0} days ("${esc(x.what || "")}")` : x.type === "assign" ? `assign it to ${esc(auWho(x.to))}` : "mark it high priority");
+  return `<b>When</b> ${when}${ifs.length ? `, <b>only if</b> ${ifs.join(" and ")}` : ""}, <b>then</b> ${then.join(", ")}.`;
+}
+async function auLoad(){
+  const [a, b, c] = await Promise.all([sb.from("hub_claim_autos").select("*").eq("off", false).order("id"),
+    sb.from("hub_claim_auto_runs").select("*").order("at", { ascending:false }).limit(300), sb.rpc("claim_auto_people")]);
+  AU.rows = a.data || []; AU.runs = b.data || []; AU.can = !!(c.data && c.data.can); AU.teams = (c.data && c.data.teams) || []; AU.loaded = true;
+}
+function autosHtml(){
+  if(!AU.loaded){ auLoad().then(render); return `<p class="muted">Loading…</p>`; }
+  const runsOf = id => AU.runs.filter(r => r.auto_id === id);
+  const rows = AU.rows.map(a => { const rn = runsOf(a.id);
+    return `<div class="card aurow" style="cursor:default"><div style="display:flex;gap:10px;align-items:flex-start">
+      <label class="sw" title="${a.paused ? "Off" : "On"}"><input type="checkbox" data-aupause="${a.id}"${a.paused ? "" : " checked"}${AU.can ? "" : " disabled"}><span></span></label>
+      <div style="flex:1"><div class="it">${esc(a.name)}${a.paused ? ` <span class="pill">paused</span>` : ""}</div><div class="ln">${auSay(a)}</div>
+        <div class="ln"><small>Ran ${rn.length} time${rn.length === 1 ? "" : "s"}${rn[0] ? " · last " + esc(fmtDT(rn[0].at)) : ""} · made by ${esc(a.by_name || "")}${a.edited_by ? ` · changed by ${esc(a.edited_by)} ${esc(fmtDT(a.edited_at))}` : ""}</small></div></div>
+      ${AU.can ? `<button class="btn sm" type="button" data-auedit="${a.id}">✎ Edit</button><button class="btn sm ghost" type="button" data-auoff="${a.id}" style="color:var(--red)" title="Take it off">✕</button>` : ""}</div></div>`; }).join("");
+  const used = new Set(AU.rows.map(a => a.name));
+  const starts = AU_START.filter(s => !used.has(s.name));
+  const recent = AU.runs.slice(0, 25).map(r => { const a = AU.rows.find(x => x.id === r.auto_id) || { name:"(taken off)" }, c = S.rows.find(x => x.id === r.claim_id) || {};
+    return `<li>${esc(a.name)} → <button class="btn sm ghost" type="button" data-id="${r.claim_id}">${esc(c.home || "")} · ${esc((c.what || "").slice(0, 40))}</button><small>${esc(fmtDT(r.at))} · ${esc((r.did || []).map(x => Object.keys(x)[0]).join(", "))}</small></li>`; }).join("");
+  return `<div class="head" style="margin-top:12px"><div><b style="font-size:16px">⚙️ Automations</b><p class="muted" style="margin:0">Rules that run by themselves every 10 minutes: when a claim moves to a step, sits too long, or a date comes up, the hub sends a notification (bell + Home), adds a task, sets a follow-up or assigns it. Nothing is sent outside the hub.</p></div>
+      ${AU.can ? `<button class="btn primary" type="button" id="aunew">+ New automation</button>` : `<span class="muted">Pyper and the managers can change these.</span>`}</div>
+    ${rows || `<div class="empty">No automations yet.${AU.can ? " Start with one below or build your own." : ""}</div>`}
+    ${AU.can && starts.length ? `<div class="sec">Ready-made automations</div><div class="grid">${starts.map((s, i) => `<div class="card" style="cursor:default"><div class="it">${esc(s.name)}</div><div class="ln">${auSay(s)}</div>
+      <p style="margin:8px 0 0"><button class="btn sm primary" type="button" data-austart="${AU_START.indexOf(s)}">Use this</button> <button class="btn sm" type="button" data-auopenstart="${AU_START.indexOf(s)}">Change it first</button></p></div>`).join("")}</div>` : ""}
+    ${recent ? `<div class="sec">What the automations did lately</div><ul class="notes">${recent}</ul>` : ""}`;
+}
+function auForm(a){
+  a = JSON.parse(JSON.stringify(a || { name:"", trig:{ kind:"stuck", step:"submitted", days:14 }, cond:{}, acts:[{ type:"bell", to:"owner", text:"" }] }));
+  const d = $("#dlg2"), t = a.trig, c = a.cond || {};
+  const whoSel = (v, nm) => `<select ${nm}><option value="owner"${!v || v === "owner" ? " selected" : ""}>Whoever is working the claim</option><option value="lead"${v === "lead" ? " selected" : ""}>The claims lead (Pyper)</option>
+    <optgroup label="A team">${AU.teams.map(x => `<option value="team:${esc(x.key)}"${v === "team:" + x.key ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</optgroup>
+    <optgroup label="A person">${S.people.map(p => `<option value="${esc(p.id)}"${v === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup></select>`;
+  const actRow = (x, i) => `<div class="box" data-act="${i}"><div class="row" style="display:flex;gap:8px;align-items:center"><select data-atype>${AU_ACTS.map(([k, l]) => `<option value="${k}"${x.type === k ? " selected" : ""}>${l}</option>`).join("")}</select>
+      <span style="flex:1"></span><button class="btn sm ghost" type="button" data-adel="${i}">✕</button></div>
+    ${x.type === "bell" ? `<label>To ${whoSel(x.to, "data-ato")}</label><label>Message <span class="muted">(you can use {home} {what} {guest} {amount})</span><input data-atext maxlength="200" value="${esc(x.text || "")}"></label>` : ""}
+    ${x.type === "task" ? `<label>Task<input data-awhat maxlength="200" value="${esc(x.what || "")}"></label><div class="two"><label>For ${whoSel(x.to, "data-ato")}</label><label>Due in (days)<input data-adays type="number" min="0" max="365" value="${esc(x.days ?? 1)}"></label></div>` : ""}
+    ${x.type === "followup" ? `<div class="two"><label>In (days)<input data-adays type="number" min="0" max="365" value="${esc(x.days ?? 3)}"></label><label>What's next<input data-awhat maxlength="160" value="${esc(x.what || "")}"></label></div>` : ""}
+    ${x.type === "assign" ? `<label>To ${whoSel(x.to, "data-ato")}</label>` : ""}</div>`;
+  const draw = () => {
+    d.innerHTML = `<div class="dbody"><h3>${a.id ? "Change automation" : "New automation"}</h3>
+      <label>Name<input id="auname" maxlength="120" value="${esc(a.name)}" placeholder="e.g. No answer from Safely in 14 days"></label>
+      <div class="sec">When</div>
+      <label><select id="aukind"><option value="step"${t.kind === "step" ? " selected" : ""}>A claim moves to a step (pipeline)</option><option value="stuck"${t.kind === "stuck" ? " selected" : ""}>A claim sits in a step for some days</option>
+        <option value="date"${t.kind === "date" ? " selected" : ""}>A date comes up (after check-out, before Safely's deadline…)</option><option value="new"${t.kind === "new" ? " selected" : ""}>A new claim is started</option></select></label>
+      ${t.kind === "step" || t.kind === "stuck" ? `<div class="two"><label>Step<select id="austep">${AU_STEPS.map(([k, l]) => `<option value="${k}"${t.step === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+        ${t.kind === "stuck" ? `<label>For (days)<input id="audays" type="number" min="0" max="365" value="${esc(t.days ?? 7)}"></label>` : ""}</div>` : ""}
+      ${t.kind === "date" ? `<div class="two"><label>Days<input id="audays" type="number" min="0" max="365" value="${esc(t.days ?? 45)}"></label><label>…<select id="auanchor">${AU_ANCHOR.map(([k, l]) => `<option value="${k}"${t.anchor === k ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>
+        <div>Only while the claim is in: ${AU_STEPS.slice(0, 5).map(([k, l]) => `<label class="ck"><input type="checkbox" data-austeps="${k}"${!t.steps || !t.steps.length || t.steps.includes(k) ? " checked" : ""}> ${l}</label>`).join("")}</div>` : ""}
+      <div class="sec">Only if <span class="muted">(leave blank for every claim)</span></div>
+      <div class="three"><label>Money goes to<select id="cmoney"><option value="">Anyone</option><option value="owner"${c.money_to === "owner" ? " selected" : ""}>Owner</option><option value="moose"${c.money_to === "moose" ? " selected" : ""}>Moose</option><option value="split"${c.money_to === "split" ? " selected" : ""}>Split</option><option value="none"${c.money_to === "none" ? " selected" : ""}>Not decided yet</option></select></label>
+        <label>Home has<input id="chome" maxlength="40" value="${esc(c.home || "")}" placeholder="e.g. BHV"></label><label>Amount at least ($)<input id="camt" type="number" min="0" value="${esc(c.min_amt || "")}"></label></div>
+      <label class="ck"><input type="checkbox" id="cpri"${c.priority ? " checked" : ""}> Only high-priority claims</label><label class="ck"><input type="checkbox" id="cck"${c.checklist_open ? " checked" : ""}> Only if the Safely checklist isn't done</label>
+      <div class="sec">Then</div><div id="auacts">${a.acts.map(actRow).join("")}</div>
+      <button class="btn sm" type="button" id="auadd">+ Add another thing to do</button>
+      <div class="box" id="auprev"><b>Reads:</b> ${auSay(a)}<div id="aupv" class="hint" style="margin-top:6px"></div></div><p class="err" id="auerr"></p></div>
+      <div class="dfoot"><button class="btn" type="button" id="aupcheck">👀 Which claims would it act on now?</button><span style="flex:1"></span><button class="btn" type="button" id="aux">Cancel</button><button class="btn primary" type="button" id="auok">${a.id ? "Save" : "Turn it on"}</button></div>`;
+    const read = () => {
+      a.name = $("#auname").value; t.kind = $("#aukind").value;
+      if($("#austep")) t.step = $("#austep").value; if($("#audays")) t.days = +$("#audays").value; if($("#auanchor")) t.anchor = $("#auanchor").value;
+      if(t.kind === "date") t.steps = [...d.querySelectorAll("[data-austeps]")].filter(x => x.checked).map(x => x.dataset.austeps);
+      a.cond = {}; if($("#cmoney").value) a.cond.money_to = $("#cmoney").value; if($("#chome").value.trim()) a.cond.home = $("#chome").value.trim();
+      if(+$("#camt").value > 0) a.cond.min_amt = +$("#camt").value; if($("#cpri").checked) a.cond.priority = "high"; if($("#cck").checked) a.cond.checklist_open = true;
+      a.acts = [...d.querySelectorAll("[data-act]")].map(el => { const x = { type:el.querySelector("[data-atype]").value };
+        const g = s => el.querySelector(s); if(g("[data-ato]")) x.to = g("[data-ato]").value; if(g("[data-atext]")) x.text = g("[data-atext]").value.trim();
+        if(g("[data-awhat]")) x.what = g("[data-awhat]").value.trim(); if(g("[data-adays]")) x.days = +g("[data-adays]").value; return x; });
+    };
+    d.querySelectorAll("#aukind,#austep,#auanchor,[data-atype]").forEach(el => el.onchange = () => { read(); draw(); });
+    d.oninput = () => { read(); $("#auprev").innerHTML = `<b>Reads:</b> ${auSay(a)}<div id="aupv" class="hint" style="margin-top:6px"></div>`; };
+    d.querySelectorAll("[data-adel]").forEach(b => b.onclick = () => { read(); a.acts.splice(+b.dataset.adel, 1); draw(); });
+    $("#auadd").onclick = () => { read(); a.acts.push({ type:"bell", to:"owner", text:"" }); draw(); };
+    $("#aux").onclick = () => d.close();
+    $("#aupcheck").onclick = async () => { read(); const x = await sb.rpc("claim_auto_preview", { p:{ ...a, at:a.at || new Date(Date.now() - 30 * 864e5).toISOString() } });
+      if(x.error){ $("#aupv").textContent = niceErr(x.error); return; } const L = (x.data || []).filter(y => !y.done);
+      $("#aupv").innerHTML = L.length ? `Right now it would act on ${L.length} claim${L.length > 1 ? "s" : ""}: ${L.slice(0, 12).map(y => esc(y.home + " · " + y.what.slice(0, 30))).join("; ")}${L.length > 12 ? "…" : ""}${t.kind === "step" || t.kind === "new" ? " (examples from the last 30 days: once it's on, only moves from now on count)" : ""}` : "Right now it wouldn't act on any claim."; };
+    $("#auok").onclick = async () => {
+      read(); if(!a.name.trim()){ $("#auerr").textContent = "Give it a name."; return; }
+      if(a.acts.some(x => (x.type === "task" && !x.what) || (x.type === "followup" && !x.what))){ $("#auerr").textContent = "Fill in what the task / follow-up says."; return; }
+      $("#auok").disabled = true;
+      const x = await sb.rpc("claim_auto_save", { p_id:a.id || null, p:{ name:a.name, trig:a.trig, cond:a.cond, acts:a.acts } });
+      if(x.error){ $("#auerr").textContent = niceErr(x.error); $("#auok").disabled = false; return; }
+      d.close(); toast(a.id ? "Saved ✓" : "It's on ✓ (runs within 10 minutes)"); await auLoad(); render();
+    };
+  };
+  draw(); d.showModal();
+}
+async function auUseStart(i){ const s = AU_START[i]; const x = await sb.rpc("claim_auto_save", { p_id:null, p:s }); if(x.error){ await mmAlert(niceErr(x.error)); return; } toast("It's on ✓ (runs within 10 minutes)"); await auLoad(); render(); }
+
 /* Round 2 (2026-12-03): possible claims from Breezeway, stays to watch, Safely emails, email drafts (never sent by the hub), home claim rates */
 function extrasHtml(){
   const sg = S.sugg || [], w = S.watch || [], mm = (S.mail || []).filter(m => !m.claim_id && m.kind !== "other");
@@ -814,6 +930,12 @@ document.addEventListener("click", e => {
   if(t.dataset.mattach){ (async () => { const sel = document.querySelector(`[data-mclaim="${t.dataset.mattach}"]`); if(!sel || !sel.value){ await mmAlert("Pick the claim first."); return; }
       const x = await sb.rpc("claim_safely_attach", { p_ticket:+t.dataset.mattach, p_claim:+sel.value }); if(x.error){ await mmAlert(niceErr(x.error)); return; } toast("Put on the claim ✓"); load(); })(); return; }
   if(t.id === "shclosed"){ S.showClosed = !S.showClosed; localStorage.setItem("mm_dc_closed", S.showClosed ? "1" : ""); render(); return; }
+  if(t.id === "aunew"){ auForm(null); return; }
+  if(t.dataset.auedit){ auForm(AU.rows.find(a => a.id === +t.dataset.auedit)); return; }
+  if(t.dataset.austart){ auUseStart(+t.dataset.austart); return; }
+  if(t.dataset.auopenstart){ auForm(AU_START[+t.dataset.auopenstart]); return; }
+  if(t.dataset.auoff){ (async () => { const a = AU.rows.find(x => x.id === +t.dataset.auoff); if(!a || !await mmConfirm(`Take the automation "${a.name}" off? It stops running; what it already did stays.`, { danger:true })) return;
+      const x = await sb.rpc("claim_auto_off", { p_id:a.id }); if(x.error){ await mmAlert(niceErr(x.error)); return; } toast("Taken off ✓"); await auLoad(); render(); })(); return; }
   if(t.dataset.view){ S.view = t.dataset.view; localStorage.setItem("mm_dc_view", S.view); render(); return; }
   if(t.dataset.show){ S.show = S.show === t.dataset.show && t.dataset.show !== "open" ? "open" : t.dataset.show; S.limit = 120; render(); return; }
   if(t.dataset.id){ open(+t.dataset.id); return; }
@@ -827,6 +949,8 @@ document.addEventListener("change", async e => {
   if(e.target.closest("dialog")) return;
   if(e.target.id === "fhome"){ S.home = e.target.value; render(); }
   if(e.target.id === "fwho"){ S.who = e.target.value; localStorage.setItem("mm_dc_who", S.who); render(); }
+  if(e.target.dataset.aupause){ const id = +e.target.dataset.aupause, on = e.target.checked; const x = await sb.rpc("claim_auto_save", { p_id:id, p:{ paused:!on } });
+    if(x.error){ await mmAlert(niceErr(x.error)); e.target.checked = !on; return; } toast(on ? "On ✓" : "Paused ✓"); await auLoad(); render(); return; }
   if(e.target.dataset.tdone){ await taskDone(+e.target.dataset.tdone, e.target.checked); render(); }
 });
 document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; render(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
