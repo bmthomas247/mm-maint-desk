@@ -635,6 +635,9 @@ main[class*="v-"] #rd{display:none!important}
 @media (max-width:700px){.evrow{flex-wrap:wrap}}</style>
 <style id="pbTabsLook">.pbtabs{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}.pbrdb [hidden]{display:none!important}</style>
 <style id="pbThensLook">.pbthens{display:grid;gap:4px}.pbthens b{position:relative;padding-left:14px;font-size:13.5px}.pbthens b:before{content:"";position:absolute;left:2px;top:.55em;width:6px;height:6px;border-radius:50%;background:#2f6b2a}</style>
+<style id="pbItLook">.pbitbox{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px}.pbitc{padding:12px 16px;display:grid;gap:4px;align-content:start}.pbitc small{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.pbitif{background:#f6f3ff}.pbitif small{color:#6d28d9}.pbitthen{background:#eef6ff;border-left:1px solid var(--line)}.pbitthen small{color:#1d4ed8}.pbitc b{font-size:15px}.pbitc span{font-size:12px;color:var(--muted)}
+@media (max-width:700px){.pbitbox{grid-template-columns:1fr}.pbitthen{border-left:0;border-top:1px solid var(--line)}}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -8244,7 +8247,18 @@ function evWire(box) { const L = evList(), C = evClusters(), F = evFeedGroups(),
     for (const e of g.es) { const x = await sb.rpc("rates_event_save", { p_id: null, p: { ref: "me:" + e.id, kind: "event", name: g.title.slice(0, 80), from_day: e.start_date, to_day: e.end_date || e.start_date, priced: !on, off: on, source: e.source }, p_why: why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); }
     await evLoad(true); }); }
 
-function pbTabs(E) { E.querySelectorAll("details.pbrd > .pbrdb").forEach(b => { if (b.dataset.tabs) return; b.dataset.tabs = 1;
+function pbIfThen(b) {   // Brandon 2026-12-03: "if on one side | then on the other side in the drop down, then what it does as a summary underneath"
+  const d = b.closest("details"), sm = d.querySelector(":scope > summary"), ifb = sm.querySelector(".pbif b, .pbsrr"), th = sm.querySelector(".pbthen"), em = sm.querySelector(".pbif em, .pbsrt small.muted");
+  let ifTxt = "", thHtml = "";
+  if (sm.querySelector(".pbsrr")) { const r = sm.querySelector(".pbsrr").innerText.replace(/\s+/g, " ").trim(), m = r.match(/^If\s+(.*?)\s+then\s+(.*)$/i); ifTxt = m ? m[1] : r; thHtml = `<b>${escH(m ? m[2] : "")}</b>`; }
+  else { ifTxt = ifb ? ifb.innerText : ""; thHtml = th ? [...th.children].filter(x => x.tagName !== "SMALL").map(x => x.outerHTML).join("") : ""; }
+  if (!ifTxt && !thHtml) return;
+  const ifs = ifTxt.split(/,\s+(?=and |or )|\s+and\s+(?=it's|the |a |there)/i).filter(Boolean), scope = em ? em.innerText.split(" · ").filter(x => x && !/^now /.test(x)) : [];
+  const box = document.createElement("div"); box.className = "pbitbox"; box.dataset.pbpart = "what";
+  box.innerHTML = `<div class="pbitc pbitif"><small>If</small>${ifs.map(x => `<b>${escH(x)}</b>`).join("")}${scope.map(x => `<span>${escH(x)}</span>`).join("")}</div><div class="pbitc pbitthen"><small>Then</small>${thHtml}</div>`;
+  b.prepend(box);
+  const h = [...b.querySelectorAll(":scope > .pbrdk > b")].find(x => /What it does/.test(x.textContent)); if (h) h.textContent = "📋 In short"; }
+function pbTabs(E) { E.querySelectorAll("details.pbrd > .pbrdb").forEach(b => { if (b.dataset.tabs) return; b.dataset.tabs = 1; pbIfThen(b);
     const parts = { what: [], edit: [], hist: [] };
     [...b.children].forEach(c => { const t = (c.querySelector(":scope > b")?.textContent || "") + (c.className || "");
       const g = /History/.test(t) ? "hist" : (/Edit this rule|pbrdx/.test(t) || c.classList.contains("pbinl")) ? "edit" : "what"; parts[g].push(c); });
