@@ -144,6 +144,13 @@ if(window.top !== window) document.body.classList.add("inhub");
 
 const SL = { new:"New", working:"Working", waiting:"Waiting on them", booked:"Booked", lost:"Lost", not_lead:"Not a guest" };
 const SRC = { call:"📞 Phone", email:"✉️ Email", vrbo:"Vrbo", manual:"✍️ By hand" };
+/* where the lead came from (hub_leads.channel, hub_leads_channel.sql) */
+const CHD = { "Airbnb":"airbnb.com", "Vrbo":"vrbo.com", "Furnished Finder":"furnishedfinder.com", "Zillow":"zillow.com", "Booking.com":"booking.com", "Hopper":"hopper.com",
+  "Whimstay":"whimstay.com", "HomeToGo":"hometogo.com", "Website":"vacationrentalsparkcity.com" };
+const CHI = { "Phone":"📞", "Email":"✉️", "Text":"💬", "By hand":"✍️", "Travel agent":"🧳" };
+const chOf = l => l.channel || SRC[l.src] || l.src;
+const chPill = l => { const c = chOf(l), d = CHD[c];
+  return `<span class="pill src" title="${esc(l.channel_detail || "")}">${d ? `<img src="https://www.google.com/s2/favicons?domain=${d}&sz=32" alt="" width="14" height="14" style="border-radius:3px;background:#fff">` : (CHI[c] || "")} ${esc(c)}</span>`; };
 const OPEN = new Set(["new", "working", "waiting"]);
 const MO = { birthday:"🎂", anniversary:"💍", honeymoon:"💕", wedding:"💒", bachelor:"🎉", bachelorette:"🎉", bachelor_bachelorette:"🎉", graduation:"🎓", reunion:"👨‍👩‍👧‍👦", babymoon:"👶", retirement:"🌅", other:"⭐" };
 const CEL = /birthday|anniversar|honeymoon|wedding|bachelor|graduat|reunion|babymoon|retire|engage|propos/i;
@@ -178,7 +185,7 @@ function render(){
     booked:["Booked (30 days)", l => l.status === "booked" && recent(l)],
     lost:["Lost / not a guest", l => l.status === "lost" || l.status === "not_lead"]};
   const pass = F[S.show] ? F[S.show][1] : F.open[1];
-  const show = L.filter(l => pass(l) && (!S.src || l.src === S.src) &&
+  const show = L.filter(l => pass(l) && (!S.src || chOf(l) === S.src) &&
     (!q || [l.name, l.email, l.phone, l.summary, (l.wants || []).join(" "), (l.homes_asked || []).join(" "), l.owner_name, l.celebration_detail].join(" ").toLowerCase().includes(q)));
   const mineBooked = L.filter(l => l.status === "booked" && recent(l) && l.credit_id === me);
   $("#app").innerHTML = `
@@ -197,7 +204,7 @@ function render(){
       ${mineBooked.length ? `<div class="tile" style="cursor:default"><b>${mineBooked.length}</b><span>Booked by you (30 days) · ${money(mineBooked.reduce((a, l) => a + (+l.booked_total || 0), 0))}</span></div>` : ""}</div>
     <div class="bar"><input type="search" id="q" placeholder="Search name, email, phone, what they want…" value="${esc(S.q)}" aria-label="Search">
       <label>Sort <select class="sortsel" id="sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${S.sort === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
-      <div class="chips">${[["", "Every source"], ["call", "📞 Phone"], ["email", "✉️ Email"], ["vrbo", "Vrbo"], ["manual", "✍️ By hand"]].map(([k, l]) => `<button data-src="${k}" class="${S.src === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
+      <div class="chips"><button data-src="" class="${S.src ? "" : "on"}">Every source</button>${Object.entries(L.filter(pass).reduce((m, l) => (m[chOf(l)] = (m[chOf(l)] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<button data-src="${esc(k)}" class="${S.src === k ? "on" : ""}">${CHD[k] ? `<img src="https://www.google.com/s2/favicons?domain=${CHD[k]}&sz=32" alt="" width="13" height="13" style="vertical-align:-2px">` : (CHI[k] || "")} ${esc(k)} ${n}</button>`).join("")}</div></div>
     <p class="showing">Showing ${show.length} · ${esc(lbl)}${S.show !== "due" || S.src || q ? ` · <button id="clr">back to due today</button>` : ""}</p>
     ${show.length ? `<div class="rows">${sortLeads(show).map(card).join("")}</div>` : `<div class="empty">${S.show === "due" ? "Nothing due right now. Nice work." : "Nothing here."}</div>`}`;
   if(S.open && show.find(l => l.id === S.open)) loadBody(S.open);
@@ -222,7 +229,7 @@ function card(l){
   const talked = (l.talked || []).map(n => n.split(" ")[0]);
   return `<div class="lrow${c ? " cold" : l.status === "booked" ? " hot" : ""}${S.open === l.id ? " open" : ""}" id="lr-${l.id}">
     <button class="lhead" data-id="${l.id}" aria-expanded="${S.open === l.id}">
-      <div class="c1"><div class="top"><span class="pill src">${esc(SRC[l.src] || l.src)}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>
+      <div class="c1"><div class="top">${chPill(l)}<span class="pill ${l.status}">${esc(SL[l.status])}</span>
         ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${isCel(l) ? `<span class="pill cel">${MO[(mo || {}).kind] || "🎉"} ${esc((mo && mo.kind) || "celebrating")}</span>` : ""}
         ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}</div>
         <div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>
@@ -296,6 +303,7 @@ function drawLead(l){
       <div><small>Group</small>${esc(group(l) || "Not given")}</div>
       <div><small>Budget</small>${esc(l.budget || "—")}</div>
       <div><small>First reached us</small>${esc(fmtD(l.first_at))}</div>
+      <div><small>Came in through</small>${esc(chOf(l))}${l.channel_detail ? ` <span class="muted">(${esc(l.channel_detail)})</span>` : ""}</div>
       ${l.status === "booked" ? `<div><small>Booked</small><a href="${TRACKR(l.booked_res)}" target="_blank" rel="noopener">#${esc(l.booked_res)}</a> ${money(l.booked_total)} · ${esc(l.booked_how || "")}</div>
         <div><small>Credit</small>${esc(l.credit_name || "Nobody")} <span class="muted">(${esc(l.credit_why || "")})</span>${l.booked_by ? `<br><span class="muted">Typed in Track by ${esc(l.booked_by)}</span>` : ""}</div>` : ""}
       ${l.status === "lost" || l.status === "not_lead" ? `<div><small>Why</small>${esc(l.lost_why || "")}</div>` : ""}</div>
@@ -421,7 +429,7 @@ function addMoment(){
   };
 }
 function csv(){
-  const cols = ["first_at", "src", "status", "name", "email", "phone", "arrive", "depart", "adults", "kids", "owner_name", "next_due", "sent", "booked_res", "booked_total", "credit_name", "lost_why", "summary"];
+  const cols = ["first_at", "channel", "channel_detail", "status", "name", "email", "phone", "arrive", "depart", "adults", "kids", "owner_name", "next_due", "sent", "booked_res", "booked_total", "credit_name", "lost_why", "summary"];
   const q = v => { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   const txt = [cols.join(",")].concat(S.d.leads.map(r => cols.map(c => q(r[c])).join(","))).join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type:"text/csv" })); a.download = `possible-guests-${todayS()}.csv`; a.click();
