@@ -882,7 +882,10 @@ const GOPEN = {};   // res # → open group ("" = none, "*" = all), kept while t
    else nobody when a booking site / our website booked it by itself. Reports ▸ Bookings by person & source adds it all up. */
 async function saleBox(v, s){
   const el = [...v.querySelectorAll(".rsale")].find(x => x.id === "rsale-" + s.res); if(!el) return;
-  const r = await sb.rpc("res_sale_get", { p_res:+s.res });
+  const [r, tk] = await Promise.all([sb.rpc("res_sale_get", { p_res:+s.res }), sb.rpc("res_sale_track_get", { p_res:+s.res })]);
+  const tt = tk && tk.data, tkLine = !tt ? "" : !tt.current ? `<span class="muted">In Track: sending…</span>` :
+    tt.status === "failed" ? `<span style="color:#b42318">In Track: didn't go through (${esc(tt.error || "")}). The hub tries again in 30 minutes.</span>` :
+    `<span class="muted">In Track: ${tt.tag ? `tag <b>${esc(tt.tag)}</b> ✓` : "no Sale tag ✓"}</span>`;
   if(r.error || !r.data){ el.innerHTML = `<span class="muted">Who made the sale</span><span class="muted">${esc((r.error && r.error.message) || "Couldn't load")}</span>`; return; }
   const d = r.data, cur = d.current, sg = d.suggest || {};
   const shown = cur ? (cur.how === "none" ? "Nobody (booked by themselves)" : cur.name) : (sg.name || (sg.ask ? "Not picked yet" : "Nobody (booked by themselves)"));
@@ -891,7 +894,7 @@ async function saleBox(v, s){
     <span><select data-salepick style="font:inherit;font-size:12.5px;padding:2px 6px;border-radius:8px"><option value="">${cur ? "Change…" : "Pick who…"}</option>
       <option value="none"${sel === "none" ? " selected" : ""}>Nobody, they booked by themselves</option>${d.people.map(p => `<option value="${p.id}"${p.id === sel ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
       ${!cur && sg.name ? `<button type="button" class="btn small" data-saleok style="min-height:26px;padding:0 8px;font-size:12px">✓ ${esc(sg.name.split(" ")[0])} is right</button>` : ""}</span>
-    <span class="muted">Processed by (Track agent): <b>${esc(d.processed || "—")}</b> · typed in by: ${esc(d.entered || "—")}</span>`;
+    <span class="muted">Processed by (Track agent): <b>${esc(d.processed || "—")}</b> · typed in by: ${esc(d.entered || "—")}</span>${cur ? (tkLine || `<span class="muted">In Track: sending within a minute…</span>`) : ""}`;
   const save = async (user, how) => { const x = await sb.rpc("res_sale_set", { p_res:+s.res, p_user:user || null, p_how:how }); if(x.error){ await mmAlert(niceErr(x.error)); return; } saleBox(v, s); };
   const pk = el.querySelector("[data-salepick]");
   if(pk) pk.onchange = e => { e.stopPropagation(); const val = pk.value; if(!val) return; save(val === "none" ? null : val, val === "none" ? "none" : "picked"); };
