@@ -124,7 +124,7 @@ const KINDL = Object.fromEntries(KIND);
 const NK = [["call","📞 Call"],["email","✉️ Email"],["text","💬 Text"],["meeting","🤝 Meeting"],["mail","📮 Mail"],["note","📝 Note"]];
 const NKI = { call:"📞", email:"✉️", text:"💬", meeting:"🤝", mail:"📮", note:"📝", auto:"⚙️" };
 let VIEW = "board"; try { VIEW = localStorage.getItem("mm_ol_view") || "board"; } catch(_){}
-const S = { rows:[], stages:[], st:{}, people:[], pn:{}, me:null, last:{}, homes:[], comms:[], q:"", show:"open", who:"", src:"", sort:{ k:"next", d:1 } };
+const S = { rows:[], stages:[], st:{}, people:[], pn:{}, me:null, last:{}, touch:{}, homes:[], comms:[], q:"", show:"open", who:"", src:"", sort:{ k:"next", d:1 } };
 
 function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 1800); }
 const daysIn = r => Math.max(0, Math.floor((Date.now() - new Date(r.stage_at)) / 864e5));
@@ -132,6 +132,30 @@ const kindOf = r => (S.st[r.stage] || {}).kind || "open";
 const isLate = r => { const s = S.st[r.stage]; return !!(s && s.pace_days && (s.kind === "open" || s.kind === "won") && daysIn(r) > s.pace_days); };
 const isDue = r => !!(r.next_on && r.next_on <= today() && kindOf(r) !== "lost");
 const first = n => String(n || "").split(" ")[0];
+// 2026-12-03 (Jeff): days since anyone last talked with the owner. View hub_owner_lead_touch = newest real contact on each lead
+// (Freshdesk emails both ways, calls, texts, meetings, Slack call log, mailer scans, estimator...). Never contacted = counted
+// from the day the lead was added. Gone quiet = an open lead with no touch for QUIET days.
+const QUIET = 7;
+const touchOf = r => S.touch[r.id];
+const touchDays = r => { const t = touchOf(r); return Math.max(0, Math.floor((Date.now() - new Date(t ? t.touch_at : r.created_at)) / 864e5)); };
+const isQuiet = r => kindOf(r) === "open" && touchDays(r) >= QUIET;
+const TVERB = { email:["We emailed","They wrote"], call:["We called","They called"], text:["We texted","They texted"], meeting:["We met","We met"],
+  mail:["We mailed them","They mailed us"], note:["We followed up","They reached out"] };
+const TAUTO = { "Slack call log":"They called", "Mailer QR scan":"Scanned our mailer", "Revenue Estimator":"Used the estimator",
+  "Website referral form":"Referred to us", "Owner email":"They wrote" };
+function touchTxt(r){
+  const t = touchOf(r);
+  if(!t) return "Never contacted";
+  const them = t.touch_dir === "them";
+  const what = t.touch_kind === "auto" ? (TAUTO[t.touch_by] || "They reached out") : (TVERB[t.touch_kind] || ["We reached out","They reached out"])[them ? 1 : 0];
+  return what + " " + fmtDs(String(t.touch_at).slice(0, 10));
+}
+function touchPill(r){
+  const t = touchOf(r), d = touchDays(r);
+  const cls = d >= QUIET ? "late" : !t ? "due" : d >= 4 ? "due" : "ok";
+  const lbl = !t ? "never contacted" + (d ? " · " + d + " d" : "") : d === 0 ? "today" : d + " d";
+  return `<span class="pill ${cls}" title="Last touch: ${esc(touchTxt(r))}${t && t.touch_by ? " (" + esc(t.touch_by) + ")" : ""}">🕒 ${esc(lbl)}${t && t.touch_dir === "them" ? " · waiting on us" : ""}</span>`;
+}
 
 // The database hands back at most 1,000 rows per read, so read in pages.
 async function allRows(make){
@@ -145,12 +169,14 @@ async function allRows(make){
   return { data: out };
 }
 async function load(){
-  const [l, n] = await Promise.all([
+  const [l, n, tc] = await Promise.all([
     allRows(() => sb.from("hub_owner_leads").select("*").eq("off", false).order("id", { ascending:false })),
-    allRows(() => sb.from("hub_owner_lead_last").select("lead_id,kind,note,by_name,at").order("lead_id"))]);
+    allRows(() => sb.from("hub_owner_lead_last").select("lead_id,kind,note,by_name,at").order("lead_id")),
+    allRows(() => sb.from("hub_owner_lead_touch").select("lead_id,touch_at,touch_kind,touch_dir,touch_by").order("lead_id"))]);
   if(l.error){ $("#app").innerHTML = `<h1>Owner leads</h1><p class="err">${esc(niceErr(l.error))}</p>`; return; }
   S.rows = l.data || [];
   S.last = {}; (n.data || []).forEach(x => { S.last[x.lead_id] = x; });
+  S.touch = {}; (tc.data || []).forEach(x => { S.touch[x.lead_id] = x; });
   render();
   // 2026-12-02 (Kim #90): a bell reminder links #/owner_leads/<id>; the hub passes it here as #<id>, so open that lead once on arrival
   const want = +((location.hash || "").replace(/^#\/?/, "")) || 0;
@@ -163,6 +189,7 @@ const TILES = [
   ["new", "New, not contacted", r => r.stage === "new"],
   ["nobody", "No one has it", r => kindOf(r) === "open" && !r.assigned_to],
   ["late", "Sitting too long", r => kindOf(r) === "open" && isLate(r)],
+  ["quiet", "Gone quiet (7+ days)", isQuiet],
   ["won", "Signed", r => kindOf(r) === "won"],
   ["drip", "Check back later", r => kindOf(r) === "drip"],
   ["lost", "Not a fit", r => kindOf(r) === "lost"],
@@ -184,7 +211,7 @@ function render(){
     <div class="head"><div><h1>Owner leads</h1><p class="muted" style="margin:0">Every owner who might hand us their home, from the first hello to live. Tap a lead to log a call, move it along or set the next follow-up.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="cpbtn">⇣ From ContactPoint</button><button class="btn" id="csv">⬇ CSV</button><button class="btn primary" id="add">+ Add a lead</button></div></div>
     <div class="tiles">${TILES.map(([k, l, f]) => { const n = all.filter(f).length;
-      return `<button class="tile${S.show === k ? " on" : ""}${(k === "due" || k === "late" || k === "nobody") && n ? " warn" : ""}" data-show="${k}"><b>${n}</b><span>${esc(l)}</span></button>`; }).join("")}</div>
+      return `<button class="tile${S.show === k ? " on" : ""}${(k === "due" || k === "late" || k === "nobody" || k === "quiet") && n ? " warn" : ""}" data-show="${k}"><b>${n}</b><span>${esc(l)}</span></button>`; }).join("")}</div>
     <div class="bar"><input type="search" id="q" placeholder="Search name, email, phone, home, note…" value="${esc(S.q)}" aria-label="Search">
       <select id="fwho" aria-label="Who has it">${whoOpts}</select>
       <select id="fsrc" aria-label="Where it came from"><option value="">Every source</option>${SRC.map(([k, l]) => `<option value="${k}"${S.src === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>
@@ -201,7 +228,8 @@ function colsFor(){
 }
 function boardView(show){
   return `<div class="board">${colsFor().map(s => {
-    const rs = show.filter(r => r.stage === s.key).sort((a, b) => (isDue(b) - isDue(a)) || (isLate(b) - isLate(a)) || daysIn(b) - daysIn(a));
+    const rs = show.filter(r => r.stage === s.key).sort(S.show === "quiet" ? (a, b) => touchDays(b) - touchDays(a)
+      : (a, b) => (isDue(b) - isDue(a)) || (isLate(b) - isLate(a)) || daysIn(b) - daysIn(a));
     return `<div class="col" data-stage="${esc(s.key)}"><h3><span>${esc(s.label)}</span><span>${rs.length}</span></h3>
       <p class="ch">${esc(s.help || "")}${s.pace_days ? ` · overdue after ${s.pace_days} ${s.pace_days === 1 ? "day" : "days"}` : ""}</p>
       ${rs.map(card).join("") || `<div class="cempty">Nothing here.</div>`}</div>`; }).join("")}</div>`;
@@ -212,23 +240,25 @@ function card(r){
     <div class="nm">${esc(r.name)}</div>
     ${r.home_code || r.property ? `<div class="ln">${r.home_code ? `<span class="pill home">${esc(r.home_code)}</span> ` : ""}${esc(r.property || r.community || "")}</div>` : ""}
     <div class="row"><span class="pill src">${esc(SRCL[r.source] || r.source)}</span>
-      <span class="pill ${late ? "late" : "ok"}" title="Days in this stage">${d === 0 ? "today" : d + " d"}${late ? " · overdue" : ""}</span>
+      <span class="pill ${late ? "late" : "ok"}" title="Days in this stage">${d === 0 ? "today" : d + " d"} in stage${late ? " · overdue" : ""}</span>
+      ${kindOf(r) !== "lost" ? touchPill(r) : ""}
       ${r.next_on ? `<span class="pill ${due ? "due" : ""}" title="${esc(r.next_what || "Next follow-up")}">${due ? "⏰ " : ""}${r.next_on === today() ? "Today" : fmtDs(r.next_on)}</span>` : ""}
       ${r.est_yearly ? `<span class="pill">${money(r.est_yearly)}/yr</span>` : ""}</div>
-    <div class="ln">${r.assigned_to ? "👤 " + esc(first(S.pn[r.assigned_to] || "")) : `<span style="color:var(--red);font-weight:800">No one has it</span>`}${l ? ` · ${NKI[l.kind] || ""} ${esc(fmtDs((l.at || "").slice(0, 10)))}` : ""}</div></button>`;
+    <div class="ln">${r.assigned_to ? "👤 " + esc(first(S.pn[r.assigned_to] || "")) : `<span style="color:var(--red);font-weight:800">No one has it</span>`} · ${esc(touchTxt(r))}</div></button>`;
 }
 const SORTS = { name:r => (r.name || "").toLowerCase(), stage:r => (S.st[r.stage] || {}).sort || 0, days:r => daysIn(r), next:r => r.next_on || "9999", who:r => (S.pn[r.assigned_to] || "zzz").toLowerCase(),
-  src:r => SRCL[r.source] || r.source, est:r => r.est_yearly || 0, added:r => r.created_at };
+  src:r => SRCL[r.source] || r.source, est:r => r.est_yearly || 0, added:r => r.created_at, touch:r => touchDays(r) };
 function listView(show){
   const { k, d } = S.sort, f = SORTS[k] || SORTS.next;
   const rs = show.slice().sort((a, b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * d; });
   const th = (key, l) => `<th><button data-sort="${key}">${esc(l)}${k === key ? (d > 0 ? " ▲" : " ▼") : ""}</button></th>`;
-  return `<div class="tw"><table class="list"><thead><tr>${th("name","Owner")}<th>Home</th>${th("stage","Stage")}${th("days","In stage")}${th("next","Next follow-up")}${th("who","Who has it")}${th("src","Came from")}${th("est","Est. / yr")}${th("added","Added")}</tr></thead>
+  return `<div class="tw"><table class="list"><thead><tr>${th("name","Owner")}<th>Home</th>${th("stage","Stage")}${th("days","In stage")}${th("touch","Last touch")}${th("next","Next follow-up")}${th("who","Who has it")}${th("src","Came from")}${th("est","Est. / yr")}${th("added","Added")}</tr></thead>
     <tbody>${rs.map(r => { const s = S.st[r.stage] || {}, late = isLate(r), due = isDue(r);
       return `<tr data-id="${r.id}"><td><b>${esc(r.name)}</b>${r.phone || r.email ? `<div class="lbl">${esc([r.phone, r.email].filter(Boolean).join(" · "))}</div>` : ""}</td>
         <td>${r.home_code ? `<span class="pill home">${esc(r.home_code)}</span> ` : ""}${esc(r.property || r.community || "")}</td>
         <td><span class="pill ${s.kind === "won" ? "won" : s.kind === "lost" ? "lost" : s.kind === "drip" ? "drip" : ""}">${esc(s.label || r.stage)}</span></td>
         <td><span class="pill ${late ? "late" : ""}">${daysIn(r)} d</span></td>
+        <td>${touchPill(r)}<div class="lbl">${esc(touchTxt(r))}</div></td>
         <td>${r.next_on ? `<span class="pill ${due ? "due" : ""}">${esc(fmtD(r.next_on))}</span>${r.next_what ? `<div class="lbl">${esc(r.next_what)}</div>` : ""}` : `<span class="lbl">none set</span>`}</td>
         <td>${r.assigned_to ? esc(S.pn[r.assigned_to] || "") : `<span style="color:var(--red);font-weight:800">No one</span>`}</td>
         <td>${esc(SRCL[r.source] || r.source)}${r.source_detail ? `<div class="lbl">${esc(r.source_detail)}</div>` : ""}</td>
@@ -372,10 +402,10 @@ async function notesAndHistory(id){
 
 function csv(){
   const cols = [["created_at","Added"],["name","Owner"],["phone","Phone"],["email","Email"],["mail_addr","Mailing address"],["property","Home"],["home_code","Our code"],
-    ["community","Community"],["beds","Bedrooms"],["kind","Wants"],["source","Came from"],["source_detail","More about where"],["stage","Stage"],["days","Days in stage"],
+    ["community","Community"],["beds","Bedrooms"],["kind","Wants"],["source","Came from"],["source_detail","More about where"],["stage","Stage"],["days","Days in stage"],["touch","Last touch"],["touch_days","Days since last touch"],
     ["assigned_to","Who has it"],["next_on","Next follow-up"],["next_what","What's next"],["est_yearly","Est. rent a year"],["lost_why","Why not a fit"]];
   const q = v => { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const val = (r, c) => c === "days" ? daysIn(r) : c === "created_at" ? (r.created_at || "").slice(0, 10) : c === "stage" ? (S.st[r.stage] || {}).label : c === "assigned_to" ? S.pn[r.assigned_to] || ""
+  const val = (r, c) => c === "days" ? daysIn(r) : c === "touch" ? touchTxt(r) : c === "touch_days" ? touchDays(r) : c === "created_at" ? (r.created_at || "").slice(0, 10) : c === "stage" ? (S.st[r.stage] || {}).label : c === "assigned_to" ? S.pn[r.assigned_to] || ""
     : c === "source" ? SRCL[r.source] : c === "kind" ? KINDL[r.kind] : r[c];
   const txt = [cols.map(c => c[1]).join(",")].concat(filtered().map(r => cols.map(c => q(val(r, c[0]))).join(","))).join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type:"text/csv" }));
