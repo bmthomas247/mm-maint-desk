@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261203reset2step">
+<meta name="mm-build" content="20261203fastboot">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -642,12 +642,18 @@ async function boot(){
   OFFLINE = false;
   if(!session){ if(window.MMOFF && await MMOFF.offlineReady()) OFFLINE = true; else return loginView(); }   // sign-in expired with no signal: open from the saved copy
   if(!OFFLINE && !(await twoStep())) return;
-  if(!OFFLINE && TS.mc === undefined){ try{ TS.mc = !!(await sb.rpc("lock_must_change_pw")).data; }catch(e){ TS.mc = false; } }
+  // 2026-12-03 (Brandon: "trim them"): the start-up reads all go out together (were: password check, then hub_me, then the 6 below)
+  const okP = p => p.then(r => r, () => ({}));
+  const mcP = (!OFFLINE && TS.mc === undefined) ? sb.rpc("lock_must_change_pw").then(r => !!r.data, () => false) : null;
+  const meP = sb.rpc("hub_me").then(r => r, e => ({ error:e }));
+  const sixP = Promise.all([sb.rpc("hub_can_post_news"), sb.rpc("hub_my_desks"), sb.rpc("hub_can", { p_desk:"maint_money" }),
+    sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("hub_my_prefs")].map(okP));
+  if(mcP) TS.mc = await mcP;
   if(!OFFLINE && (TS.mc || TS.weak)) return pwView();
   if(!OFFLINE && pwOfferDue()) return pwOfferView();
   const nx = new URLSearchParams(location.search).get("next");
   if(nx && NEXT_OK.includes(nx)) return location.replace(nx);
-  const me = await sb.rpc("hub_me");
+  const me = await meP;
   if(me.error || !me.data){   // an admin may have signed this device out (hub_admin_access.sql): its session is gone
     if(window.MMOFF && (OFFLINE || await MMOFF.offline())) return offView();   // no signal is not a sign-out: keep the saved copy
     const r = await sb.auth.refreshSession();
@@ -655,9 +661,7 @@ async function boot(){
     return noAccess(me.error ? niceErr(me.error) : ""); }
   ME = me.data;
   // 2026-11-03 (Brandon: "even faster"): these 6 reads don't need each other, so they run at the same time (were one after another, ~0.6 s)
-  const ok = p => p.then(r => r, () => ({}));
-  const [nw, d, mm, mp, mt, pf] = await Promise.all([sb.rpc("hub_can_post_news"), sb.rpc("hub_my_desks"), sb.rpc("hub_can", { p_desk:"maint_money" }),
-    sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("hub_my_prefs")].map(ok));
+  const [nw, d, mm, mp, mt, pf] = await sixP;
   ME.canNews = !!nw.data; DESKS = d.data || []; { const dcb = DESKS.find(x => x.key === "damage_claims"); if(dcb && !/beta/i.test(dcb.label)) dcb.label += " (beta)"; }   /* Brandon 2026-12-03: beta tags */
   const ex = { maint_money: !!mm.data, perf: !!((mp.data || []).length || (mt.data || []).length) };
   addDerived(DESKS, ex);
