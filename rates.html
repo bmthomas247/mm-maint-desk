@@ -697,6 +697,7 @@ main[class*="v-"] #rd{display:none!important}
 .staddbody{grid-template-columns:1fr!important;padding:12px 0 0!important}</style>
 <style id="evClsLook">select.evcls{padding:6px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-weight:700;background:#fff;cursor:pointer}.evrow2.off select.evcls{color:var(--muted)}.evcls.lbl{font-size:12px;color:var(--muted);padding:6px 10px}.evmk{color:#9d174d;font-weight:700}</style>
 <style id="evWhyLook">.evwhy2{font-size:13px;margin:0 0 8px;padding:8px 12px;background:#f7f7f4;border-radius:10px}.evsch{font-size:13px;margin:0 0 10px;padding:8px 12px;background:#eef6ff;border-radius:10px}.evsch ul{margin:4px 0 0 18px}.evsch small{color:var(--muted)}</style>
+<style id="evXLook">.evx{background:#fdf2f8;color:#9d174d;border-radius:999px;padding:1px 8px;font-weight:700;margin-left:4px}.evform input.evP,.evform input.evM{width:80px}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -8248,7 +8249,7 @@ function pbTypeWire(E) { const go = E.querySelector("#pbTypeGo"), q = E.querySel
 // we want to use the apis that pull in events that spike up the area"). rates_events changes the built-in lists; rates_event_spikes() = busy dates
 // from the comps' calendars (Key Data); market_events = Ticketmaster / Eventbrite / our notes (within 12 miles they price automatically).
 const EV_ORIG = { PEAKS: PEAKS.map(x => x.slice()), HOLIDAYS: HOLIDAYS.filter(h => !PEAKS.some(p => p[2] === h[2] && p[0] === h[0])).map(x => x.slice()), KEY_EVENTS: KEY_EVENTS.map(x => x.slice()) };
-const EV_KIND = { big: ["⭐", "Big holiday", "#fff4d6", "#8a5a00"], holiday: ["🎉", "Holiday", "#fdeaf3", "#9d174d"], event: ["🎫", "Event", "#e8f0fe", "#1d4ed8"] };
+const EV_KIND = { school: ["🏫", "School break", "#e0f2fe", "#0369a1"], big: ["⭐", "Big holiday", "#fff4d6", "#8a5a00"], holiday: ["🎉", "Holiday", "#fdeaf3", "#9d174d"], event: ["🎫", "Event", "#e8f0fe", "#1d4ed8"] };
 const EV = { tab: "list", more: 0 };
 function evYr(a, n) { const d = new Date(a + "T12:00:00"); d.setFullYear(d.getFullYear() + n); return d.toISOString().slice(0, 10); }
 function evApply(rows) { const L = { PEAKS: EV_ORIG.PEAKS.map(x => x.slice()), HOLIDAYS: EV_ORIG.HOLIDAYS.map(x => x.slice()), KEY_EVENTS: EV_ORIG.KEY_EVENTS.map(x => x.slice()) };
@@ -8272,21 +8273,21 @@ function evBusy(a, z) { let f = a, t = z; for (let i = 0; i < 5; i++) { const p 
   for (let i = 0; i < 5; i++) { const p = pbAdd(t, 1); if (EV.sp[p] && +EV.sp[p].spike >= 6) t = p; else break; } return f !== a || t !== z ? [f, t] : null; }
 function evList() { const rows = EV.data || [], out = [], byRef = Object.fromEntries(rows.filter(r => r.ref).map(r => [r.ref, r])), t0 = stT0();
   for (const [ln, kind] of [["PEAKS", "big"], ["HOLIDAYS", "holiday"], ["KEY_EVENTS", "event"]]) for (const x of EV_ORIG[ln]) { const ref = `page:${ln}:${x[2]}`, r = byRef[ref];
-    const k = ln === "PEAKS" && !/Christmas|New Year|MLK|Presidents/.test(x[2]) ? "holiday" : kind;
-    if (/^Utah (school|spring|fall)\b/.test(x[2])) continue;   // Brandon 2026-12-03: school breaks only show inside a holiday's drop-down
+    const k = /^Utah (school|spring|fall)\b/.test(x[2]) ? "school" : ln === "PEAKS" && !/Christmas|New Year|MLK|Presidents/.test(x[2]) ? "holiday" : kind;
     const lbl = /^Hanukkah/.test(x[2]) || (/^Opening day/.test(x[2]) && !/Park City|Deer Valley|Woodward/.test(x[2]));   // labels only (Brandon 2026-11-17)
-    out.push({ ref, kind: r?.kind || k, name: x[2], from: r?.from_day || x[0], to: r?.to_day || x[1], priced: lbl ? false : r ? (r.priced && !r.off) : true, label: lbl, built: true, row: r, origFrom: x[0], origTo: x[1] }); }
-  for (const r of rows) if (!r.ref) out.push({ kind: r.kind, name: r.name, from: r.from_day, to: r.to_day, priced: r.priced && !r.off, row: r, yearly: r.yearly });
+    out.push({ ref, kind: r?.kind || k, name: x[2], from: r?.from_day || x[0], to: r?.to_day || x[1], pct: r ? r.pct : (k === "school" ? 3 : null), minN: r?.min_nights ?? null, priced: lbl ? false : r ? (r.priced && !r.off) : true, label: lbl, built: true, row: r, origFrom: x[0], origTo: x[1] }); }
+  for (const r of rows) if (!r.ref) out.push({ kind: r.kind, name: r.name, from: r.from_day, to: r.to_day, pct: r.pct, minN: r.min_nights, priced: r.priced && !r.off, row: r, yearly: r.yearly });
   for (const e of out) if (e.built && /^page:KEY_EVENTS:/.test(e.ref)) { const m = out.find(x => x !== e && x.built && !/^page:KEY_EVENTS:/.test(x.ref) && x.origFrom === e.origFrom && x.origTo === e.origTo && !x.label);
     if (m) { m.twin = e; m.name = e.name; if (!m.row?.kind) m.kind = "event"; e.dup = true; } }
-  return out.filter(e => !e.dup && (e.to >= t0 || e.yearly)).sort((a, b) => a.from.localeCompare(b.from)); }
+  return out.filter(e => !e.dup && (e.to >= t0 || e.yearly) && (e.yearly || e.from <= pbAdd(t0, 365))).sort((a, b) => a.from.localeCompare(b.from)); }
 // "Sat Dec 19 – Sun Jan 3 · marks up 16 nights"
 function evDays(e) { const wd = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" }) + " " + srFd(d, 1);
   const n = Math.round((new Date(e.to + "T12:00:00") - new Date(e.from + "T12:00:00")) / 864e5) + 1;
-  return `${wd(e.from)}${e.to !== e.from ? " – " + wd(e.to) : ""}${e.label ? "" : e.priced ? ` · <b class="evmk">marks up ${n} night${n === 1 ? "" : "s"}</b>` : " · priced as normal nights"}`; }
+  const x = [e.pct ? `${+e.pct > 0 ? "+" : ""}${+e.pct}%` : "", e.minN ? `min ${e.minN} nights` : ""].filter(Boolean).join(" · ");
+  return `${wd(e.from)}${e.to !== e.from ? " – " + wd(e.to) : ""}${e.label ? "" : e.priced ? ` · <b class="evmk">${e.kind === "school" ? "small mark-up" : "marks up"} ${n} night${n === 1 ? "" : "s"}</b>${x ? ` <span class="evx">${x}</span>` : ""}` : " · priced as normal nights"}`; }
 document.addEventListener("click", e => { if (e.target.closest("select.evcls")) e.preventDefault(); }, true);
 document.addEventListener("change", async ev_ => { const sel = ev_.target.closest("select.evcls"); if (!sel) return; const L = evList(), e = L[+sel.dataset.evcls], v = sel.value, was = e.priced ? e.kind : "none";
-  const lab = { big: "a ⭐ Big holiday", holiday: "a 🎉 Holiday", event: "a 🎫 Event", none: "⬜ Normal nights (no mark-up)" }[v];
+  const lab = { big: "a ⭐ Big holiday", holiday: "a 🎉 Holiday", event: "a 🎫 Event", school: "a 🏫 School break", none: "⬜ Normal nights (no mark-up)" }[v];
   const why = await stWhy(`${e.name} (${srFd(e.from)} – ${srFd(e.to)}) becomes ${lab} from the next morning re-price. Why? (saved with the change)`, { title: "Change how it counts" });
   if (!why || !why.trim()) { sel.value = was; return; }
   const on = v !== "none", p = e.built ? { ref: e.ref, name: e.name, kind: on ? v : e.kind, from_day: e.from, to_day: e.to, priced: on, off: !on, source: "Pricing strategy" } : { kind: on ? v : e.kind, priced: on, off: !on };
@@ -8313,18 +8314,20 @@ function evRow(e, i) { const K = EV_KIND[e.kind] || EV_KIND.event, sp = evSpike(
   const nights = []; if (!e.label) for (let d = pbAdd(e.from, -4); d <= pbAdd(e.to, 4) && nights.length < 40; d = pbAdd(d, 1)) nights.push(d);
   return `<details class="evrow2${e.priced ? "" : " off"}"><summary class="evrow"><span class="evk" style="background:${K[2]};color:${K[3]}">${K[0]} ${K[1]}</span>
     <div class="evn"><b>${escH(e.name)}</b><small>${evDays(e)}${e.label ? " · label only, never priced" : ""}${e.yearly ? " · every year" : ""}${edited ? " · dates changed" : ""}${e.built ? "" : " · added by " + escH(e.row?.made_by || "")}</small></div>
-    ${evSpikeTxt(sp)}<span class="pbcact">${e.label ? `<span class="evcls lbl">🏷 Label only</span>` : `<select class="evcls" data-evcls="${i}" title="How these dates count">${[["big", "⭐ Big holiday"], ["holiday", "🎉 Holiday"], ["event", "🎫 Event"], ["none", "⬜ Normal nights"]].map(([k, l]) => `<option value="${k}"${(e.priced ? e.kind : "none") === k ? " selected" : ""}>${l}</option>`).join("")}</select>`}</span><span class="pbchev">▾</span></summary>
+    ${evSpikeTxt(sp)}<span class="pbcact">${e.label ? `<span class="evcls lbl">🏷 Label only</span>` : `<select class="evcls" data-evcls="${i}" title="How these dates count">${[["big", "⭐ Big holiday"], ["holiday", "🎉 Holiday"], ["event", "🎫 Event"], ["school", "🏫 School break"], ["none", "⬜ Normal nights"]].map(([k, l]) => `<option value="${k}"${(e.priced ? e.kind : "none") === k ? " selected" : ""}>${l}</option>`).join("")}</select>`}</span><span class="pbchev">▾</span></summary>
     <div class="evbody">${evWhy(e)}${e.label ? `<p class="small muted">A label only: it never changes prices.</p>` : `
       ${bz ? `<div class="evsug">📈 Comps stay busy ${srFd(bz[0])} – ${srFd(bz[1])} <button type="button" class="ovchipb" data-evwiden="${i}" data-f="${bz[0]}" data-t="${bz[1]}">Use these dates</button></div>` : ""}
       <div class="small muted">How busy the comps are each night (vs normal for that weekday). Tap a night to start or end the dates there.</div>
       <div class="evnights" data-evi="${i}">${nights.map(d => { const x = EV.sp[d], v = x ? Math.round(+x.spike) : null, inr = d >= e.from && d <= e.to;
         return `<button type="button" class="evnt${inr ? " in" : ""}" data-evd="${d}"><small>${new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })}${EV_SCHOOL().some(h => h[0] <= d && d <= h[1]) ? " 🏫" : ""}</small><b>${srFd(d)}</b><span class="${v == null ? "" : v >= 15 ? "hi" : v >= 6 ? "md" : "lo"}">${v == null ? "–" : (v >= 0 ? "+" : "") + v}</span></button>`; }).join("")}</div>
       <div class="evform"><label>From <input type="date" class="evF" value="${e.from}"></label><label>To <input type="date" class="evT" value="${e.to}"></label>
+        <label>Extra % <input type="number" class="evP" step="1" min="-50" max="100" value="${e.pct ?? ""}" placeholder="0" title="On top of everything else (comps already raise holiday prices)"></label>
+        <label>Min nights <input type="number" class="evM" step="1" min="1" max="30" value="${e.minN ?? ""}" placeholder="normal" title="Blank = the normal minimum; a gap between bookings still wins"></label>
         <label>Kind <select class="evK">${Object.entries(EV_KIND).map(([k, v]) => `<option value="${k}"${e.kind === k ? " selected" : ""}>${v[0]} ${v[1]}</option>`).join("")}</select></label>
         ${e.built ? "" : `<label class="pfday"><input type="checkbox" class="evY"${e.yearly ? " checked" : ""}> every year</label>`}
         <label class="evwhy">Why <input class="evW" maxlength="300" placeholder="so the team knows" autocomplete="off" data-lpignore="true"></label>
         <button type="button" class="ovbtn dygo" data-evsave="${i}">Save dates</button></div>
-      <p class="small muted">${e.kind === "big" ? "⭐ Big holiday: priced like Christmas / MLK / Presidents, and the Thu–Sat before / Mon–Wed after rules use these dates." : "Holiday price on every night From – To."}</p>`}</div></details>`; }
+      <p class="small muted">${e.kind === "big" ? "⭐ Big holiday: priced like Christmas / MLK / Presidents, and the Thu–Sat before / Mon–Wed after rules use these dates." : e.kind === "school" ? "🏫 School break: a small mark-up on top of the normal price (comps already raise these nights)." : "Holiday price on every night From – To."} Extra % adds on top of everything (blank = none). Min nights replaces the normal minimum on these nights (a gap between bookings still wins).</p>`}</div></details>`; }
 function evClusters() { const days = Object.keys(EV.sp).sort(), L = evList().filter(e => e.priced), on = d => L.some(e => e.from <= d && d <= e.to), out = []; let cur = null;
   for (const d of days) { const x = EV.sp[d]; if (+x.spike >= 10 && !on(d)) { if (cur && pbAdd(cur.to, 1) === d) { cur.to = d; cur.days.push(x); } else { cur = { from: d, to: d, days: [x] }; out.push(cur); } } else cur = null; }
   for (const c of out) { c.top = c.days.reduce((a, b) => +b.spike > +a.spike ? b : a); c.ev = EV.feed.filter(e => e.start_date <= c.to && (e.end_date || e.start_date) >= c.from); }
@@ -8344,7 +8347,7 @@ function evForm(e) { return `<div class="evform"><label>Name <input id="evN" max
 function evHtml() { const L = evList(), C = evClusters(), F = evFeedGroups(), tab = EV.tab;
   const tiles = [["list", "On our list", L.filter(e => e.priced).length, "holidays & events priced"], ["busy", "Busy dates to look at", C.length, "comps 10+ pts busier, nothing on our list"], ["feed", "Events from the feeds", F.length, "Ticketmaster, Eventbrite, our notes · within 12 mi"]];
   let body = "";
-  if (tab === "list") body = `<div class="pfrow" style="justify-content:space-between"><span class="small muted">Pick how each holiday or event counts: ⭐ Big holiday, 🎉 Holiday and 🎫 Event mark those nights up; ⬜ Normal nights price like any other night. Open a row to change which days count. Busy = how much more booked the comps are than normal for that weekday.</span><button type="button" class="ovbtn dygo" data-evadd="1">＋ Add a holiday or event</button></div>
+  if (tab === "list") body = `<div class="pfrow" style="justify-content:space-between"><span class="small muted">Pick how each holiday or event counts: ⭐ Big holiday, 🎉 Holiday and 🎫 Event mark those nights up, 🏫 School break adds a small mark-up; ⬜ Normal nights price like any other night. Each one can add its own extra % and minimum nights. Showing the next 365 days. Open a row to change which days count. Busy = how much more booked the comps are than normal for that weekday.</span><button type="button" class="ovbtn dygo" data-evadd="1">＋ Add a holiday or event</button></div>
     <div id="evFormBox"></div><div class="evlist">${L.map(evRow).join("")}</div>`;
   else if (tab === "busy") body = `<p class="small muted">Nights where the comps are booked well above normal for that weekday (Key Data calendars, read in the last 10 days) and nothing on our list covers them. Add one to price those nights as an event.</p>
     <div id="evFormBox"></div><div class="evlist">${C.slice(0, 40).map((c, i) => `<div class="evrow"><span class="evk" style="background:#fff4d6;color:#8a5a00">📈 Busy</span><div class="evn"><b>${srFd(c.from, 1)}${c.to !== c.from ? " – " + srFd(c.to, 1) : ""}</b>
@@ -8375,7 +8378,7 @@ function evWire(box) { const L = evList(), C = evClusters(), F = evFeedGroups(),
     if (!F.value || d < F.value || (EV.pickEnd !== w)) { F.value = d; if (T.value < d) T.value = d; EV.pickEnd = w; } else { T.value = d; EV.pickEnd = null; }
     w.querySelectorAll(".evnt").forEach(x => x.classList.toggle("in", x.dataset.evd >= F.value && x.dataset.evd <= T.value)); });
   box.querySelectorAll("[data-evsave]").forEach(b => b.onclick = async () => { const e = L[+b.dataset.evsave], w = b.closest(".evbody"), q = s => w.querySelector(s);
-    const p = { from_day: q(".evF").value, to_day: q(".evT").value, kind: q(".evK").value }, why = q(".evW").value.trim();
+    const p = { from_day: q(".evF").value, to_day: q(".evT").value, kind: q(".evK").value, pct: q(".evP").value.trim(), min_nights: q(".evM").value.trim() }, why = q(".evW").value.trim();
     if (!p.from_day || !p.to_day) return await mmAlert("Pick the dates."); if (p.to_day < p.from_day) return await mmAlert("To is before From."); if (!why && (p.from_day !== e.from || p.to_day !== e.to) && !(await stMgr())) return await mmAlert("Say why you're changing the dates.");
     if (!e.built) p.yearly = !!q(".evY")?.checked;
     await save(e.built ? { ...p, ref: e.ref, name: e.name, priced: true, off: false, source: "Pricing strategy" } : p, why || "Type changed", e.row?.id); });
