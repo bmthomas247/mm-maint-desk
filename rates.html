@@ -613,6 +613,9 @@ main[class*="v-"] #rd{display:none!important}
 .pbedb{border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}.pbul{margin:4px 0 0 18px;padding:0;display:grid;gap:2px}.pbq{font-style:italic;color:#4a5a3f;margin-top:2px}.pbnums{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.pbnums span{background:#f6f8f2;border:1px solid var(--line);border-radius:10px;padding:5px 10px;display:grid}.pbnums small{color:var(--muted);font-size:11px}.pbnums b{font-size:15px}.pbrdb{gap:10px!important}.pbgone{margin-top:8px}.pbgone summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--muted)}.pbgr{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:13px}.pbgr span{flex:1}</style>
 <style id="pbFind">.pbfbar{display:grid;gap:8px}.pbfbar input{padding:9px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;max-width:520px}.pbfchips{display:flex;flex-wrap:wrap;gap:6px}
 .pbalways{font-size:11px;font-weight:700;color:#047857;background:#ecfdf5;border-radius:999px;padding:3px 9px;white-space:nowrap}.pbrowsec.pbempty{display:none}.pbbuilt .pbh5 small{text-transform:none;letter-spacing:0;font-weight:500}</style>
+<style id="pbEditIn">.pbnume{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}.pbnume label{display:grid;gap:3px;background:#f6f8f4;border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:120px}.pbnume input{width:110px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-weight:700}
+.pbnumx{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pbnumx input{flex:1;min-width:220px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit}.pbinl{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:6px;background:#fbfcfa}
+.pbhist2{display:grid;gap:8px;margin-top:6px}.pbhe{display:flex;gap:10px;align-items:flex-start}.pbhi{width:26px;height:26px;border-radius:50%;background:#f1f5f0;display:grid;place-items:center;flex:none;font-size:13px}.pbhe small{display:block;color:var(--muted);font-size:12px}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7856,7 +7859,7 @@ function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILT
 function pbEngWire() { const E = document.querySelector(".pbeng"); if (!E) return;
   const Q = E.querySelector("#pbQ"); if (Q && !Q._w) { Q._w = 1; Q.oninput = () => { ST.pbQ = Q.value; pbApplyFilter(); }; }
   E.querySelectorAll("[data-pbfl]").forEach(b => b.onclick = () => { ST.pbF = b.dataset.pbfl; E.querySelectorAll("[data-pbfl]").forEach(x => x.classList.toggle("on", x === b)); pbApplyFilter(); });
-  pbApplyFilter();
+  pbApplyFilter(); pbNumWire(E);
   const setRm = async (list, why) => { const x = await sb.rpc("rates_rule_set", { p_key: "builtins_removed", p_value: list, p_why: why }); if (x.error) { await mmAlert("Not saved: " + niceE(x.error)); return false; } return true; };
   E.querySelectorAll("[data-pbbdel]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.pbbdel, R = PB_BUILTIN.find(x => x[0] === k), H = PB_HELP[k], eff = PB_PCT[k] ? pbStepEff(k) : ST._C?.tog?.[k];
     if (!(await mmConfirm(`Delete "If ${R[2]()}, then ${R[3]()}"?\n\n${pbHelpTxt(k)}${eff != null && Math.abs(eff) >= 0.5 ? `\n\nRight now it moves prices about ${stUsd(eff)} a night on average, so deleting it moves them back the other way from the next morning re-price.` : ""}\n\nIt turns off for every home and leaves this list. You can bring it back any time.`, { title: "Delete this rule?", yes: "Yes, delete it", danger: true }))) return;
@@ -7962,8 +7965,8 @@ function pbBuiltRow(k, cat, ifT, thenT) { const on = pbIsOn(k), H = PB_HELP[k], 
   const act = `<span class="pbcact"><button type="button" class="stsw pbsw${on ? " on" : ""}" data-pbtg="${k}" title="Built-in rule: switch it ${on ? "off" : "on"} for every home"><i></i></button></span>`;
   return `<details class="pbrd${on ? "" : " off"}" data-pbf="built" data-cat="${cat}" data-on="${on ? 1 : 0}"><summary class="pbrule">${pbBadge(cat)}<div class="pbif"><small>If</small><b>${escH(ifT)}</b><em>every home${eff != null && Math.abs(eff) >= 0.5 ? ` · now ${stUsd(eff)} a night${PB_PCT[k] ? " on those nights" : ""}` : ""}</em></div><div class="pbthen"><small>Then</small><b>${escH(thenT)}</b></div>${act}<span class="pbchev">▾</span></summary>
     <div class="pbrdb"><div class="pbrdk"><b>📋 What it does</b><ul class="pbul">${(H ? H[1]() : []).map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>
-      ${H ? `<div class="pbrdk"><b>🔢 Its numbers</b> <span class="small muted">(change them under "How much each one moves")</span><div class="pbnums">${H[0].map(x => `<span><small>${escH(stLbl(x))}</small><b>${escH(String(srRule(x, "—")))}</b></span>`).join("")}</div></div>` : ""}
-      ${pbWhoRule([k].concat(H ? H[0] : []))}
+      ${H && H[0].length ? pbNumEdit(k, H[0]) : ""}
+      ${pbHistBuilt(k, [k].concat(H ? H[0] : []))}
       <div class="pbrdx"><button type="button" class="pbdelb" data-pbbdel="${k}">🗑 Delete this rule</button><span class="small muted">Turns it off for every home and takes it off this list. You can bring it back from "Deleted rules".</span></div></div></details>`; }
 const pbRemoved = () => { const r = (ST.rules || []).find(x => x.key === "builtins_removed"); return Array.isArray(r?.value) ? r.value : []; };
 
@@ -7984,9 +7987,9 @@ function pbSavedRow(a) { const c = PB_CAT[a.kind] || PB_CAT.other, fd = x => x ?
       ${pbWinTxt(a) ? `<small class="pbwin">⚖️ ${escH(pbWinTxt(a))}</small>` : ""}<small class="muted">${escH(pbEffTxt(a))}</small></div>
     <span class="pbpill ${isMin ? "mn" : +a.pct > 0 ? "up" : "dn"}">${isMin ? a.min_nights + " nights" : pbPct(+a.pct)}</span>${pbAdjAct(a)}<span class="pbchev">▾</span></summary>
     <div class="pbrdb"><div class="pbrdk"><b>📋 What it does</b><ul class="pbul">${pts.map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>
-      <div class="pbrdk"><b>👤 Made by</b> ${escH(a.made_by || "—")} · ${fd(a.made_at)}${a.why ? `<div class="pbq">“${escH(a.why)}”</div>` : ""}</div>
-      ${L.length ? `<div class="pbrdk"><b>🕘 Changes</b><ul class="pbul">${L.slice(0, 6).map(l => `<li><b>${fd(l.at)}</b> · ${escH(l.by_name || "")} ${escH(l.what === "added" ? "made it" : l.what)}${l.why && l.what !== "added" ? `<div class="small muted">${escH(l.why)}</div>` : ""}</li>`).join("")}</ul></div>` : ""}
-      <div class="pbrdx"><button type="button" class="pbedb" data-pbed="${a.id}">✎ Change it</button><button type="button" class="pbdelb" data-pbdel="${a.id}">🗑 Delete this rule</button><span class="small muted">Kept in the history after it's deleted.</span></div></div></details>`; }
+      <div class="pbrdk"><b>✏️ Edit this rule</b><div class="pbinl" data-pbinl="${a.id}"></div></div>
+      ${pbHistOurs(a)}
+      <div class="pbrdx"><button type="button" class="pbdelb" data-pbdel="${a.id}">🗑 Delete this rule</button><span class="small muted">Kept in the history after it's deleted.</span></div></div></details>`; }
 // ---- every other step the morning re-price uses (Brandon 2026-12-03: "are those all the rules we have so far? i feel like there is more") ----
 // [id, category, If, Then, bullets, where it's set]. No switch: built into the pricing (or set per home on Set rates).
 PB_CAT.guard = ["🛡", "#fff7ed", "#c2410c", "Guardrail", "the lowest / highest a price can go"];
@@ -8024,6 +8027,52 @@ function pbApplyFilter() { const E = document.querySelector(".pbeng"); if (!E) r
     const okQ = !q || d.textContent.toLowerCase().includes(q); d.style.display = okF && okQ ? "" : "none"; if (okF && okQ) n++; });
   E.querySelectorAll(".pbrowsec[data-pbsec]").forEach(sec => { const any = [...sec.querySelectorAll(".pbrd[data-pbf]")].some(d => d.style.display !== "none"); sec.classList.toggle("pbempty", !any && (q || f !== "all")); });
   const fn = $("pbFn"); if (fn) fn.textContent = q || f !== "all" ? `${n} of ${t} rules` : `${t} rules`; }
+
+// ---- History in every rule drop-down (Brandon 2026-12-03: "created date, recent edits and other history made by a person, like turned on and off") ----
+const pbFdt = x => x ? new Date(x).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+function pbHistHtml(ev) { if (!ev.length) return "";
+  return `<div class="pbrdk"><b>🕘 History</b><div class="pbhist2">${ev.map(e => `<div class="pbhe"><span class="pbhi">${e.ic}</span><div><b>${escH(e.t)}</b><small>${escH(e.who || "")}${e.who && e.at ? " · " : ""}${pbFdt(e.at)}</small>${e.why ? `<div class="small muted">“${escH(e.why)}”</div>` : ""}</div></div>`).join("")}</div></div>`; }
+const pbNum = v => v == null ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v);
+function pbHistBuilt(k, keys) { const all = (ST.log || []).filter(l => keys.includes(l.key)).sort((a, b) => String(b.at).localeCompare(String(a.at))), ev = [], R = (ST.rules || []).find(r => r.key === k);
+  for (const l of all) { const isSw = l.key === k, o = l.old_value, n = l.new_value;
+    if (l.kind === "decision" && o == null) { ev.push({ ic: "✨", t: `Created${n != null && !/_on$/.test(l.key) ? ` (${stLbl(l.key)} ${pbNum(n)})` : ""}`, who: l.by_name, at: l.at, why: l.quote || l.why }); continue; }
+    if (isSw && (/_on$/.test(k) || PB_PCT[k])) {
+      if (+n === 0 && +o !== 0) { ev.push({ ic: "⏸", t: "Turned off", who: l.by_name, at: l.at, why: l.why }); continue; }
+      if (+o === 0 && +n !== 0) { ev.push({ ic: "▶️", t: PB_PCT[k] ? `Turned on at ${pbNum(n)}%` : "Turned on", who: l.by_name, at: l.at, why: l.why }); continue; } }
+    ev.push({ ic: "✏️", t: `Changed ${stLbl(l.key)} from ${pbNum(o)} to ${pbNum(n)}`, who: l.by_name, at: l.at, why: l.why }); }
+  if (!ev.some(e => e.ic === "✨")) ev.push({ ic: "✨", t: "Created", who: (all.length ? all[all.length - 1].by_name : R?.set_by) || "", at: all.length ? null : R?.set_at, why: R?.quote || "" });
+  return pbHistHtml(ev); }
+function pbHistOurs(a) { const L = (ST.adjLog || []).filter(l => l.adj_id == a.id).sort((x, y) => String(y.at).localeCompare(String(x.at))), ev = [];
+  const nm = id => (ST.adj2 || []).find(x => x.id == id)?.name || "#" + id;
+  const diff = (o, n) => { if (!o || !n) return ""; const out = [];
+    if (o.pct !== n.pct && n.pct != null) out.push(`price ${pbPct(+o.pct)} → ${pbPct(+n.pct)}`); if (o.min_nights !== n.min_nights && n.min_nights != null) out.push(`minimum ${o.min_nights} → ${n.min_nights} nights`);
+    if (o.name !== n.name) out.push(`name → “${n.name}”`); if ((o.from_day || "") !== (n.from_day || "") || (o.to_day || "") !== (n.to_day || "")) out.push(n.from_day ? `dates → ${srFd(n.from_day)} – ${srFd(n.to_day)}` : "dates → all year");
+    if (JSON.stringify(o.dows || []) !== JSON.stringify(n.dows || [])) out.push(`days → ${(n.dows || []).map(d => PB_DN[d]).join(", ") || "every day"}`); if ((o.day_type || "") !== (n.day_type || "")) out.push(`type of day → ${n.day_type ? PB_DTS[n.day_type] : "any day"}`);
+    if (JSON.stringify(o.homes || []) !== JSON.stringify(n.homes || [])) out.push(`homes → ${n.homes ? n.homes.length + " picked" : "every home"}`); return out.join(", "); };
+  for (const l of L) { const w = String(l.what || "");
+    if (w === "added") ev.push({ ic: "✨", t: "Created", who: l.by_name, at: l.at, why: l.why });
+    else if (w === "switched off") ev.push({ ic: "⏸", t: "Turned off", who: l.by_name, at: l.at });
+    else if (w === "switched on") ev.push({ ic: "▶️", t: "Turned on", who: l.by_name, at: l.at });
+    else if (w === "taken off") ev.push({ ic: "🗑", t: "Deleted", who: l.by_name, at: l.at, why: l.why });
+    else if (w.startsWith("wins over")) ev.push({ ic: "⚖️", t: "Set to win over " + w.replace("wins over ", "").split(", ").map(nm).join(", "), who: l.by_name, at: l.at });
+    else if (w.startsWith("used together")) ev.push({ ic: "⚖️", t: "Set to stack with " + nm(w.replace(/\D+/g, "")), who: l.by_name, at: l.at });
+    else ev.push({ ic: "✏️", t: "Edited" + (diff(l.old_row, l.new_row) ? ": " + diff(l.old_row, l.new_row) : ""), who: l.by_name, at: l.at, why: l.why }); }
+  if (!ev.some(e => e.ic === "✨")) ev.push({ ic: "✨", t: "Created", who: a.made_by, at: a.made_at, why: a.why });
+  return pbHistHtml(ev); }
+// ---- edit a rule right in its drop-down (Brandon 2026-12-03: "the drop down should be where we can edit the rule") ----
+function pbNumEdit(k, keys) { return `<div class="pbrdk"><b>✏️ Edit this rule</b><div class="pbnume">${keys.map(x => `<label><small>${escH(stLbl(x))}</small><input type="number" step="any" data-pbnum="${x}" data-orig="${escH(String(srRule(x, "")))}" value="${escH(String(srRule(x, "")))}" autocomplete="off"></label>`).join("")}</div>
+    <div class="pbnumx"><input type="text" class="pbnwhy" placeholder="Why are you changing it? (saved with the change)" autocomplete="off" data-lpignore="true"><button type="button" class="btn primary" data-pbnsave="${k}">Save changes</button></div></div>`; }
+function pbNumWire(E) {
+  E.querySelectorAll("[data-pbnsave]").forEach(b => b.onclick = async e => { e.preventDefault(); const box = b.closest(".pbrdk"), ch = [...box.querySelectorAll("[data-pbnum]")].filter(i => i.value.trim() !== "" && String(+i.value) !== String(+i.dataset.orig));
+    if (!ch.length) return await mmAlert("Change a number first.");
+    if (ch.some(i => isNaN(+i.value))) return await mmAlert("Numbers only, please.");
+    const why = box.querySelector(".pbnwhy").value.trim(); if (!why) return await mmAlert("Say why, so the team knows why it changed.");
+    if (!(await mmConfirm(ch.map(i => `${stLbl(i.dataset.pbnum)}: ${i.dataset.orig} → ${+i.value}`).join("\n") + "\n\nEvery home on our pricing uses the new number from the next morning re-price.", { title: "Save these changes?", yes: "Save" }))) return;
+    b.disabled = true; for (const i of ch) { const x = await sb.rpc("rates_rule_set", { p_key: i.dataset.pbnum, p_value: +i.value, p_why: why }); if (x.error) { b.disabled = false; return await mmAlert("Not saved: " + niceE(x.error)); } }
+    loadStrategy(); });
+  E.querySelectorAll("details.pbrd[data-pbf=ours]").forEach(d => d.addEventListener("toggle", () => { const box = d.querySelector("[data-pbinl]"); if (!d.open || !box || box._w) return; box._w = 1;
+    const a = (ST.adj2 || []).find(x => x.id == box.dataset.pbinl); if (!a) return; const mode = a.min_nights != null ? "min" : "price";
+    box.innerHTML = pbFormHtml(a, mode, null); pbFormWire(box, a, mode, null, ok => { if (ok) loadStrategy(); else { box._w = 0; d.open = false; } }); })); }
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
