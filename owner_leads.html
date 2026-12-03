@@ -340,6 +340,8 @@ const FL = { name:"Name", phone:"Phone", email:"Email", mail_addr:"Mailing addre
 const fv = (k, v) => v == null || v === "" ? "—" : k === "stage" ? ((S.st[v] || {}).label || v) : k === "assigned_to" ? (S.pn[v] || "someone") : k === "source" ? (SRCL[v] || v)
   : k === "kind" ? (KINDL[v] || v) : k === "next_on" ? fmtD(v) : k === "est_yearly" ? money(v) : typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
 // Notes show web links (Freshdesk tickets, WP Admin) as links; everything else stays plain text.
+// 2026-12-03: emails copied from Freshdesk (Edge Function owner-lead-mail) start with 📤 / 📥; shown like other copies, not editable.
+const fdc = x => x.kind === "email" && /^(📤|📥)/u.test(x.note || "");
 function linky(s){ return esc(s).replace(/https:\/\/[^\s<"]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`); }
 async function notesAndHistory(id){
   const [n, h] = await Promise.all([
@@ -351,7 +353,7 @@ async function notesAndHistory(id){
   const cur = all.filter(x => !replaced.has(x.id)).sort((p, q) => new Date(q.orig_at || q.at) - new Date(p.orig_at || p.at));
   const older = x => { const o = []; let e = x; while(e && e.edit_of && byId[e.edit_of]){ e = byId[e.edit_of]; o.push(e); } return o; };
   nl.innerHTML = cur.map(x => { const ol = older(x);
-    return `<li class="${x.kind === "auto" ? "auto" : ""}" data-nid="${x.id}"><span class="ntx">${NKI[x.kind] || ""} ${linky(x.note)}</span><small>${ol.length ? `${esc(ol[ol.length - 1].by_name || "")} · ${esc(fmtDT(x.orig_at || ol[ol.length - 1].at))} · edited by ${esc(x.by_name || "")} ${esc(fmtDT(x.at))}` : `${esc(x.by_name || "")} · ${esc(fmtDT(x.at))}`}${x.kind === "auto" ? "" : ` · <a href="#" data-ned="${x.id}">✎ Edit</a>`}</small>`
+    return `<li class="${x.kind === "auto" || fdc(x) ? "auto" : ""}" data-nid="${x.id}"><span class="ntx">${fdc(x) ? "" : (NKI[x.kind] || "") + " "}${linky(x.note)}</span><small>${ol.length ? `${esc(ol[ol.length - 1].by_name || "")} · ${esc(fmtDT(x.orig_at || ol[ol.length - 1].at))} · edited by ${esc(x.by_name || "")} ${esc(fmtDT(x.at))}` : `${esc(x.by_name || "")} · ${esc(fmtDT(x.at))}`}${x.kind === "auto" || fdc(x) ? "" : ` · <a href="#" data-ned="${x.id}">✎ Edit</a>`}</small>`
       + (ol.length ? `<details style="margin-top:4px"><summary class="muted" style="font-size:12px;cursor:pointer">Earlier text (${ol.length})</summary>${ol.map(e => `<div style="font-size:12.5px;margin:4px 0;color:var(--muted)">${linky(e.note)}<small>${esc(e.by_name || "")} · ${esc(fmtDT(e.at))}</small></div>`).join("")}</details>` : "") + `</li>`; }).join("") || `<li class="muted">No notes yet.</li>`;
   nl.querySelectorAll("[data-ned]").forEach(a => a.onclick = ev => { ev.preventDefault(); const x = byId[+a.dataset.ned], li = a.closest("li"); if(li.querySelector("textarea")) return;
     const box = document.createElement("div"); box.innerHTML = `<textarea maxlength="4000" style="width:100%;min-height:80px;margin-top:6px"></textarea><div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn primary small" data-nsv>Save</button><button type="button" class="btn small" data-ncx>Cancel</button><span class="muted" style="font-size:12px" data-nmsg></span></div>`;
