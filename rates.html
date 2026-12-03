@@ -698,6 +698,7 @@ main[class*="v-"] #rd{display:none!important}
 <style id="evClsLook">select.evcls{padding:6px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-weight:700;background:#fff;cursor:pointer}.evrow2.off select.evcls{color:var(--muted)}.evcls.lbl{font-size:12px;color:var(--muted);padding:6px 10px}.evmk{color:#9d174d;font-weight:700}</style>
 <style id="evWhyLook">.evwhy2{font-size:13px;margin:0 0 8px;padding:8px 12px;background:#f7f7f4;border-radius:10px}.evsch{font-size:13px;margin:0 0 10px;padding:8px 12px;background:#eef6ff;border-radius:10px}.evsch ul{margin:4px 0 0 18px}.evsch small{color:var(--muted)}</style>
 <style id="evXLook">.evx{background:#fdf2f8;color:#9d174d;border-radius:999px;padding:1px 8px;font-weight:700;margin-left:4px}.evform input.evP,.evform input.evM{width:80px}</style>
+<style id="stAddOne">.staddhalf.one{display:grid;gap:10px}.staddhr{border:0;border-top:1px dashed #b7d3a4;margin:6px 0}.pbtiles.sm .pbtile small{display:block;font-size:11px;color:var(--muted);font-weight:400}.pbhow{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.pbhowc{text-align:left;display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;font:inherit}.pbhowc:hover{border-color:#3f7d20}.pbhowc small{color:var(--muted)}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7941,12 +7942,26 @@ const PB_IN = [["compset", "🏷", "#fff1e6", "#d9640b", "Comp set prices", O =>
   ["booking", "📈", "#e7f7ee", "#1f8a4c", "Our bookings", () => "each home's own calendar: gaps, before / after a stay, how full the week is"],
   ["reviews", "⭐", "#fff8e1", "#b7791f", "Reviews & staff votes", () => "guest stars vs the comps, Home Rater votes"],
   ["day", "🗓", "#efe9ff", "#6b46c1", "Days of the week", () => "weekends, midweek, certain days"]];
-function pbNewHtml() { const cat = ST.pbNewCat; if (!cat) return `<button type="button" class="pbaddrule" data-pbstart="pick">Pick what the rule is about →</button>`;
-  const tiles = `<div class="pbtiles sm">${[...PB_KINDS.map(x => x[0]), "min"].map(k => `<button type="button" class="pbtile${k === cat ? " on" : ""}" data-pbstart="${k}">${pbBadge(k)}<b>${PB_CAT[k][3]}</b></button>`).join("")}</div>`;
-  if (cat === "pick") return `<div class="pbnew"><div class="pbnewh"><b>Add a rule: pick what it's about</b><button type="button" class="ovbtn" data-pbstart="">Cancel</button></div>${tiles}</div>`;
+const PB_TYPES = [
+  ["home", "🛁", "Amenity", "hot tub, pets, pool", [["other", "Amenity rule", "Pick the homes (e.g. the ones with a private hot tub) and the dates, then raise or lower their price by %."]]],
+  ["book", "📈", "Booking", "weeks filling, gaps, new bookings", [["booking", "Booking rule", "Raise or lower by % when a home's week is X% booked, or on open nights next to / between stays."]]],
+  ["comp", "🏘", "Comp set", "how we sit against the comps", [["compset", "Comp set rule", "Raise or lower by % for the homes in a comp set or neighborhood, on the dates you pick."]]],
+  ["data", "📊", "Data", "last year, website views", [["other", "Data rule", "Pick the homes and dates, then raise or lower by %. Use it when our own numbers (last year, website views) say a home should move."]]],
+  ["date", "📅", "Date-based", "days of the week, date ranges", [["day", "Day of the week", "Raise or lower by % on the weekdays you tick (e.g. Fri + Sat), all year or for dates you pick."], ["week", "Week or date range", "Raise or lower by % on a stretch of dates (e.g. a slow week in May), once or every year."]]],
+  ["hol", "🎉", "Holiday & Event", "holidays, events, busy dates", [["event", "Holiday price rule", "Raise or lower by % around holidays: on them, the Thu–Sat before or the Mon–Wed after."], ["@ev", "New holiday or event (dates)", "Add the dates of a holiday or event. It then shows on Holiday & Event with its own extra % and minimum nights."]]],
+  ["min", "🌙", "Min Stay", "nights a guest must book", [["min", "Minimum stay rule", "Set how many nights a guest must book on the days, dates and homes you pick."]]],
+  ["rev", "⭐", "Review", "reviews, staff votes", [["reviews", "Reviews", "Raise or lower by % for homes whose reviews beat or trail their comps."], ["staff", "Staff votes", "Raise or lower by % for the homes the team rated high or low in the Home Rater."]]],
+  ["guard", "🛡", "Guardrails", "limits, owner minimums", [["@own", "Owner minimum", "The nightly rent never goes under the owner's number (higher in peak season if they ask)."], ["@floor", "Date-range floor", "The lowest a night can go on certain dates (Set floors)."]]]];
+function pbNewHtml() { const cat = ST.pbNewCat, ty = PB_TYPES.find(t => t[0] === ST.pbType);
+  if (!cat) { if (!ty) return `<div class="pbtiles sm">${PB_TYPES.map(([k, ic, l, d]) => `<button type="button" class="pbtile" data-pbtype="${k}"><span class="pbbadge">${ic}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>`;
+    return `<div class="pbnew"><div class="pbnewh"><b>${ty[1]} ${ty[2]} rules: how they're made</b><button type="button" class="ovbtn" data-pbtype="">← Rule types</button></div>
+      <div class="pbhow">${ty[4].map(([k, l, d]) => `<button type="button" class="pbhowc" ${k[0] === "@" ? `data-stadd="${k.slice(1)}"` : `data-pbstart="${k}"`}><b>${l} →</b><small>${d}</small></button>`).join("")}</div></div>`; }
   const mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat };
   if (cat === "booking") a.day_type = "midweek_after_stay"; if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
-  return `<div class="pbnew"><div class="pbnewh"><b>${pbBadge(cat)} New ${escH(PB_CAT[cat][3].toLowerCase())} rule</b><button type="button" class="ovbtn" data-pbstart="">Cancel</button></div>${tiles}<div id="pbNewForm" data-cat="${cat}">${pbFormHtml(a, mode, null)}</div></div>`; }
+  const nm = (ty && (ty[4].find(x => x[0] === cat) || [])[1]) || PB_CAT[cat][3];
+  return `<div class="pbnew"><div class="pbnewh"><b>${ty ? ty[1] : pbBadge(cat)} New ${escH(String(nm).toLowerCase())}</b><button type="button" class="ovbtn" data-pbstart="">← Back</button></div><div id="pbNewForm" data-cat="${cat}">${pbFormHtml(a, mode, null)}</div></div>`; }
+document.addEventListener("click", e => { const b = e.target.closest("[data-pbtype]"); if (!b) return; ST.pbType = b.dataset.pbtype || null; ST.pbNewCat = null;
+  const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } });
 function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILTIN.filter(b => pbIsOn(b[0])).length + A.filter(a => !a.paused).length, live = (ST.homes || []).filter(stLive).length;
   try { ST._C = stAdjCalc(); } catch (e) { ST._C = {}; }
   const RM = pbRemoved(), rules = PB_BUILTIN.filter(b => !RM.includes(b[0])).map(([k, cat, i, t]) => pbBuiltRow(k, cat, i(), t()));
@@ -8526,7 +8541,7 @@ document.addEventListener("click", async e => { const b = e.target.closest("[dat
       const r = await sb.rpc("owner_rule_add", p); if (r.error) return await mmAlert("Not saved: " + niceE(r.error)); ov.remove(); ST.own = null; loadStrategy(); }; } });
 
 function stAddRuleHtml() { return `<details id="stAddRule" class="staddrule"${ST.arOpen ? " open" : ""}><summary><span class="staddbtn">＋ Add a rule</span></summary>
-  <div class="staddbody"><div class="staddhalf">${pbTypeHtml()}</div><div class="staddhalf"><label class="pfl">🛠 Build manually <small class="muted">pick what it's about, then fill it in</small></label><div id="pbNew">${pbNewHtml()}</div></div></div></details>`; }
+  <div class="staddbody"><div class="staddhalf one">${pbTypeHtml()}<hr class="staddhr"><label class="pfl">🛠 Build manually <small class="muted">pick what it's about, then fill it in</small></label><div id="pbNew">${pbNewHtml()}</div></div></div></details>`; }
 document.addEventListener("toggle", e => { if (e.target.id === "stAddRule") ST.arOpen = e.target.open; }, true);
 
 // admins + managers change rules without typing a reason (Brandon 2026-12-03); the server needs one, so a note is filled in for them
