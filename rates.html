@@ -646,6 +646,18 @@ main[class*="v-"] #rd{display:none!important}
 <style id="stOldEqOff">/* Brandon 2026-12-03: removed, the rules + their drop-downs handle it */.stoldeq,.strng{display:none!important}</style>
 <style id="srBoffLook">#srBoffBox{display:block;margin-top:8px}.srbsteps{margin-top:6px}.srbsteps summary{cursor:pointer;font-weight:700;font-size:13px}</style>
 <style id="scOwnLook">.scd.own{border-color:#dc2626!important;background:#fef2f2!important}.scd.own .scp{color:#b91c1c}.scown{background:#dc2626;color:#fff;border-radius:999px;padding:0 6px;font-size:10px;font-weight:800;margin-left:4px}</style>
+<style id="stTabsLook">.sttabs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 14px}.sttab{display:grid;gap:2px;text-align:left;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer;font:inherit}.sttab b{font-size:15px}.sttab small{color:var(--muted);font-size:12px}.sttab.on{background:#1f4d2b;border-color:#1f4d2b;color:#fff}.sttab.on small{color:#d6e8cf}
+@media (max-width:800px){.sttabs{grid-template-columns:1fr 1fr}}
+/* Rate Rules: price breakdown, engine (no holiday / guardrail / owner sections), calendar, strategies */
+#stOut[data-tab=rate] #evSec,#stOut[data-tab=rate] #pbMin{display:none}
+#stOut[data-tab=rate] #pbEng .pbrowsec[data-pbsec=hol],#stOut[data-tab=rate] #pbEng .pbrowsec[data-pbsec=guard],#stOut[data-tab=rate] #pbEng .pbrowsec[data-pbsec=owner]{display:none}
+#stOut[data-tab=rate] #pbEng .pbrd[data-cat=min]{display:none}
+/* the other three: only their own parts */
+#stOut[data-tab=min]>:not(#stTabs):not(#pbMin):not(#pbEng),#stOut[data-tab=hol]>:not(#stTabs):not(#evSec):not(#pbEng),#stOut[data-tab=guard]>:not(#stTabs):not(#pbEng){display:none}
+#stOut[data-tab=min] #pbEng .pbrowsec[data-pbsec]:not(:has(.pbrd[data-cat=min])),#stOut[data-tab=min] #pbEng .pbrd[data-pbf]:not([data-cat=min]){display:none}
+#stOut[data-tab=hol] #pbEng .pbrowsec:not([data-pbsec=hol]),#stOut[data-tab=guard] #pbEng .pbrowsec:not([data-pbsec=guard]):not([data-pbsec=owner]){display:none}
+#stOut[data-tab=min] #pbEng .pbrowsec:not([data-pbsec]),#stOut[data-tab=min] #pbEng .pbeng>div:first-child{display:none}
+#stOut[data-tab=hol] #pbEng>div>h3,#stOut[data-tab=guard] #pbEng>div>h3,#stOut[data-tab=hol] #pbEng .pbeng>div:first-child,#stOut[data-tab=guard] #pbEng .pbeng>div:first-child{display:none}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7640,7 +7652,8 @@ function stRules(g) { const R = (ST.rules || []).filter(x => ST_RULEG(x.key) ===
 function stDraw() { const out = $("stOut"); if (!out) return; const G = stGroups(), live = (ST.homes || []).filter(stLive);
   const [y, m] = ST.m0.split("-").map(Number), lab = (dy, dm) => new Date(dy, dm - 1, 1, 12).toLocaleDateString("en-US", { month: "short", year: "numeric" });
   const end = new Date(y, m - 1 + ST.months - 1, 1, 12);
-  out.innerHTML = `<div id="pbBuild">${pbCard()}</div><div id="pbEng">${pbEngine()}</div><div id="evSec"></div>
+  out.dataset.tab = ST.tab || (() => { try { return localStorage.getItem("mm_st_tab") || "rate"; } catch (e) { return "rate"; } })();
+  out.innerHTML = `${stTabsHtml()}<div id="pbBuild">${pbCard()}</div><div id="pbEng">${pbEngine()}</div><div id="evSec"></div>
     <div class="pccard"><div class="stbar"><h3 style="margin:0">📅 Strategy calendar</h3><span class="sp"></span>
         <button class="ovbtn" data-stm="-${ST.months}">‹</button><button class="ovbtn" data-stm="t">Today</button><button class="ovbtn" data-stm="${ST.months}">›</button>
         <span class="small muted">${lab(y, m)} – ${end.toLocaleDateString("en-US", { month: "short", year: "numeric" })}</span>
@@ -8390,6 +8403,13 @@ async function srBoffBox() { const box = $("srBoffBox"); if (!box) return; const
   const b = box.querySelector("[data-srboff]"); if (b) b.onclick = async () => { if (!await mmConfirm(`Turn off Beyond's price posting for ${code}? Then the hub sends our prices to Track (about 2 minutes).`, { title: "Turn Beyond off?", yes: "Yes, turn it off" })) return;
     const x = await sb.rpc("rates_beyond_off_ask", { p_code: code }); if (x.error) return await mmAlert(niceE(x.error)); srBoffBox(); setTimeout(() => { if (SR.code === code) loadSetRates(); }, 90000); };
   if (r?.status === "queued" || r?.status === "sending") setTimeout(() => { if ($("srBoffBox")) srBoffBox(); }, 20000); }
+
+const ST_TABS = [["rate", "💲 Rate Rules", "what moves the nightly price"], ["min", "🌙 Min Stay Rules", "how many nights a guest must book"], ["hol", "🎉 Holiday & Event Rules", "holidays, events and busy dates"], ["guard", "🛡 Guardrails", "limits every price stays inside, owner minimums"]];
+function stTabsHtml() { const t = ST.tab || (() => { try { return localStorage.getItem("mm_st_tab") || "rate"; } catch (e) { return "rate"; } })();
+  return `<div id="stTabs" class="sttabs">${ST_TABS.map(([k, l, d]) => `<button type="button" class="sttab${t === k ? " on" : ""}" data-sttab="${k}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>`; }
+document.addEventListener("click", e => { const b = e.target.closest("[data-sttab]"); if (!b) return; const out = $("stOut"); if (!out) return;
+  ST.tab = b.dataset.sttab; try { localStorage.setItem("mm_st_tab", ST.tab); } catch (e2) {} out.dataset.tab = ST.tab;
+  out.querySelectorAll("[data-sttab]").forEach(x => x.classList.toggle("on", x === b)); });
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
