@@ -616,6 +616,7 @@ main[class*="v-"] #rd{display:none!important}
 <style id="pbEditIn">.pbnume{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}.pbnume label{display:grid;gap:3px;background:#f6f8f4;border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:120px}.pbnume input{width:110px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-weight:700}
 .pbnumx{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pbnumx input{flex:1;min-width:220px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit}.pbinl{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:6px;background:#fbfcfa}
 .pbhist2{display:grid;gap:8px;margin-top:6px}.pbhe{display:flex;gap:10px;align-items:flex-start}.pbhi{width:26px;height:26px;border-radius:50%;background:#f1f5f0;display:grid;place-items:center;flex:none;font-size:13px}.pbhe small{display:block;color:var(--muted);font-size:12px}</style>
+<style id="pbLock">.pbsw.pblock{opacity:.45;cursor:not-allowed}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7860,6 +7861,12 @@ function pbEngWire() { const E = document.querySelector(".pbeng"); if (!E) retur
   const Q = E.querySelector("#pbQ"); if (Q && !Q._w) { Q._w = 1; Q.oninput = () => { ST.pbQ = Q.value; pbApplyFilter(); }; }
   E.querySelectorAll("[data-pbfl]").forEach(b => b.onclick = () => { ST.pbF = b.dataset.pbfl; E.querySelectorAll("[data-pbfl]").forEach(x => x.classList.toggle("on", x === b)); pbApplyFilter(); });
   pbApplyFilter(); pbNumWire(E);
+  E.querySelectorAll("[data-pbisw]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.pbisw, on = !!srRule(k, 1), R = PB_INFO.find(x => x[0] === b.dataset.pbiid);
+    if (on && !(await mmConfirm(`Switch off "If ${R[2]}, then ${R[3]}" for every home?
+
+From the next morning re-price no home uses this step. You can switch it back on any time.`, { title: "Switch this rule off?", yes: "Switch it off" }))) return;
+    const why = await mmAsk("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
+    const x = await sb.rpc("rates_rule_set", { p_key: k, p_value: on ? 0 : 1, p_why: why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); loadStrategy(); });
   const setRm = async (list, why) => { const x = await sb.rpc("rates_rule_set", { p_key: "builtins_removed", p_value: list, p_why: why }); if (x.error) { await mmAlert("Not saved: " + niceE(x.error)); return false; } return true; };
   E.querySelectorAll("[data-pbbdel]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.pbbdel, R = PB_BUILTIN.find(x => x[0] === k), H = PB_HELP[k], eff = PB_PCT[k] ? pbStepEff(k) : ST._C?.tog?.[k];
     if (!(await mmConfirm(`Delete "If ${R[2]()}, then ${R[3]()}"?\n\n${pbHelpTxt(k)}${eff != null && Math.abs(eff) >= 0.5 ? `\n\nRight now it moves prices about ${stUsd(eff)} a night on average, so deleting it moves them back the other way from the next morning re-price.` : ""}\n\nIt turns off for every home and leaves this list. You can bring it back any time.`, { title: "Delete this rule?", yes: "Yes, delete it", danger: true }))) return;
@@ -8013,10 +8020,13 @@ const PB_INFO = [
   ["i_owner", "guard", "the owner has a minimum price", "never go under it", () => ["Owner minimums (owner rules) always win.", "Some owners also have a higher minimum for peak season."], "always"],
   ["i_hold", "guard", "a morning change moves prices 25%+ on lots of nights", "hold it for a person to look at", () => ["If 10+ nights (or 10% of them) would move 25% or more, the send to Track waits.", "Brandon, Kim and Jeff get a bell to check it on Set rates."], "always"],
   ["i_hand", "guard", "a person set a night's price by hand", "keep it as they set it", () => ["A price saved on Set rates always wins over every rule.", "The morning re-price still sends it to Track if Track differs."], "always"]];
-function pbInfoRow([id, cat, ifT, thenT, pts, where]) { const p = typeof pts === "function" ? pts() : pts;
-  return `<details class="pbrd" data-pbf="info" data-cat="${cat}" data-on="1"><summary class="pbrule">${pbBadge(cat)}<div class="pbif"><small>If</small><b>${escH(ifT)}</b><em>${where === "home" ? "set per home" : "always on"}</em></div><div class="pbthen"><small>Then</small><b>${escH(thenT)}</b></div><span class="pbalways">${where === "home" ? "per home" : "always on"}</span><span class="pbchev">▾</span></summary>
+const PB_ISW = { i_hol: "rule_hol_on", i_xmas: "rule_xmas_on", i_rev: "rule_rev_on", i_revcount: "rule_revbonus_on", i_learn: "rule_learn_on", i_gap: "rule_gap_on", i_next: "rule_next_on", i_slide: "rule_slide_on", i_snow: "rule_snow_on", i_amen: "rule_amen_on", i_far: "rule_far_on", i_smooth: "rule_smooth_on", i_under: "rule_under_on", i_hold: "rule_hold_on" };   // Brandon 2026-12-03: "make these all sliders"
+function pbInfoRow([id, cat, ifT, thenT, pts, where]) { const p = typeof pts === "function" ? pts() : pts, sk = PB_ISW[id], on = sk ? !!srRule(sk, 1) : true;
+  const sw = sk ? `<span class="pbcact"><button type="button" class="stsw pbsw${on ? " on" : ""}" data-pbisw="${sk}" data-pbiid="${id}" title="Switch it ${on ? "off" : "on"} for every home"><i></i></button></span>`
+    : `<span class="pbcact"><button type="button" class="stsw pbsw on pblock" disabled title="This one can't be switched off: ${id === "i_start" ? "every price starts here" : id === "i_pctl" ? "set per home on Comp sets" : id === "i_owner" ? "owner minimums always win" : "a price a person sets always wins"}"><i></i></button></span>`;
+  return `<details class="pbrd${on ? "" : " off"}" data-pbf="info" data-cat="${cat}" data-on="${on ? 1 : 0}"><summary class="pbrule">${pbBadge(cat)}<div class="pbif"><small>If</small><b>${escH(ifT)}</b><em>${where === "home" ? "every home · numbers set per home" : "every home"}${sk ? "" : " · 🔒 can't be switched off"}</em></div><div class="pbthen"><small>Then</small><b>${escH(thenT)}</b></div>${sw}<span class="pbchev">▾</span></summary>
     <div class="pbrdb"><div class="pbrdk"><b>📋 What it does</b><ul class="pbul">${p.map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>
-      <div class="pbrdk small muted">${where === "home" ? "Each home's own number is set on Set rates ▸ Pricing settings (or Comp sets)." : "Built into the pricing: it can't be switched off here. Ask Claude to change it."}</div></div></details>`; }
+      <div class="pbrdk small muted">${where === "home" ? "Each home's own number is set on Set rates ▸ Pricing settings (or Comp sets)." : (sk ? "Switch it off and every home skips this step from the next morning re-price." : "This one can't be switched off.")}</div>${sk ? pbHistBuilt(sk, [sk]) : ""}</div></details>`; }
 // ---- search + filter over every rule ----
 const PB_FL = [["all", "All"], ["on", "On"], ["off", "Off"], ["day", "📅 Day"], ["week", "🗓 Week"], ["event", "🎉 Holiday"], ["booking", "📈 Booking"], ["compset", "🏘 Comp set"], ["reviews", "⭐ Reviews"], ["home", "🏠 Home"], ["guard", "🛡 Guardrails"]];
 function pbFilterBar() { const f = ST.pbF || "all"; return `<div class="pbfbar"><input type="search" id="pbQ" placeholder="🔍 Search rules (e.g. Sunday, holiday, gap, floor)" value="${escH(ST.pbQ || "")}" autocomplete="off" data-lpignore="true">
