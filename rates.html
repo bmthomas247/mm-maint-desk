@@ -7946,19 +7946,26 @@ function pbBuiltRow(k, cat, ifT, thenT) { const on = srRule(k, 0), H = PB_HELP[k
       <div class="pbrdx"><button type="button" class="pbdelb" data-pbbdel="${k}">🗑 Delete this rule</button><span class="small muted">Turns it off for every home and takes it off this list. You can bring it back from "Deleted built-in rules".</span></div></div></details>`; }
 const pbRemoved = () => { const r = (ST.rules || []).find(x => x.key === "builtins_removed"); return Array.isArray(r?.value) ? r.value : []; };
 
-function pbSavedRow(a) { const c = PB_CAT[a.kind] || PB_CAT.other, fd = x => x ? new Date(x).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-  const L = (ST.adjLog || []).filter(l => l.adj_id == a.id);
+function pbSavedRow(a) { const c = PB_CAT[a.kind] || PB_CAT.other, fd = x => x ? new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+  const L = (ST.adjLog || []).filter(l => l.adj_id == a.id), ef = ST.adjEff?.[a.id], isMin = a.min_nights != null;
+  const pts = [isMin ? `Sets the minimum stay to ${a.min_nights} nights.` : `${+a.pct < 0 ? "Lowers" : "Raises"} the price ${Math.abs(+a.pct)}%.`];
+  pts.push(a.dows?.length ? `Days: ${a.dows.map(d => PB_DN[d]).join(", ")}.` : "Days: every day of the week.");
+  if (a.day_type) pts.push(`Only on ${PB_DTS[a.day_type]}.`);
+  pts.push(a.from_day ? `Dates: ${fd(a.from_day)} to ${fd(a.to_day)}${a.yearly ? ", every year" : ""}.` : "Dates: all year.");
+  if (a.booked_min != null) pts.push(`Only when the home's week is at least ${a.booked_min}% booked.`); if (a.booked_max != null) pts.push(`Only when the home's week is ${a.booked_max}% booked or less.`);
+  pts.push(a.homes ? `Homes: ${a.homes.map(srName).join(", ")}.` : "Homes: every home on our pricing.");
+  pts.push(isMin ? "A gap between two bookings still sets its own minimum." : "It adds on top of the built-in rules. Floors and owner minimums still win.");
+  if (pbWinTxt(a)) pts.push(pbWinTxt(a).replace(/^./, x => x.toUpperCase()) + ".");
+  if (a.paused) pts.push("Switched off right now, so it isn't changing anything.");
+  else if (!isMin) pts.push(ef && ef.nights ? `Right now it moves ${ef.nights} night${ef.nights > 1 ? "s" : ""} on ${ef.homes} home${ef.homes > 1 ? "s" : ""} by about ${(+ef.avg >= 0 ? "+" : "−")}$${Math.abs(Math.round(+ef.avg))} a night.` : "It starts changing prices at the next morning re-price.");
   return `<details class="pbrd${a.paused ? " off" : ""}"><summary class="pbsr">${pbBadge(a.kind)}<div class="pbsrt"><b>${escH(a.name)}</b> <span class="pbsrk">${escH(c[3])}</span>
       <div class="pbsrr"><small>If</small> ${escH(pbIf(a))} <small>then</small> <b>${escH(pbThen(a))}</b></div>
       ${pbWinTxt(a) ? `<small class="pbwin">⚖️ ${escH(pbWinTxt(a))}</small>` : ""}<small class="muted">${escH(pbEffTxt(a))}</small></div>
-    <span class="pbpill ${a.min_nights != null ? "mn" : +a.pct > 0 ? "up" : "dn"}">${a.min_nights != null ? a.min_nights + " nights" : pbPct(+a.pct)}</span>${pbAdjAct(a)}<span class="pbchev">▾</span></summary>
-    <div class="pbrdb"><div class="pbrdk"><b>What it does</b> ${escH(pbThen(a))} on ${escH(pbWhen(a))}${a.min_nights == null ? ". It stacks on the built-in rules before the guardrails (floors, owner minimums, never too far under the comps)." : ". A gap between bookings still sets its own minimum."}</div>
-      ${a.why ? `<div class="pbrdk"><b>Why</b> “${escH(a.why)}”</div>` : ""}
-      <div class="pbrdk"><b>Made by</b> ${escH(a.made_by || "—")} · ${fd(a.made_at)}${a.edited_by ? ` · <b>last changed by</b> ${escH(a.edited_by)} · ${fd(a.edited_at)}` : ""}</div>
-      ${a.homes ? `<div class="pbrdk"><b>Homes</b> ${a.homes.map(h => escH(srName(h))).join(", ")}</div>` : ""}
-      ${L.length ? `<div class="pbrdk"><b>History</b><ul>${L.slice(0, 6).map(l => `<li>${fd(l.at)} · ${escH(l.by_name || "")} ${escH(l.what)}${l.why ? ` · “${escH(l.why)}”` : ""}</li>`).join("")}</ul></div>` : ""}
+    <span class="pbpill ${isMin ? "mn" : +a.pct > 0 ? "up" : "dn"}">${isMin ? a.min_nights + " nights" : pbPct(+a.pct)}</span>${pbAdjAct(a)}<span class="pbchev">▾</span></summary>
+    <div class="pbrdb"><div class="pbrdk"><b>📋 What it does</b><ul class="pbul">${pts.map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>
+      <div class="pbrdk"><b>👤 Made by</b> ${escH(a.made_by || "—")} · ${fd(a.made_at)}${a.why ? `<div class="pbq">“${escH(a.why)}”</div>` : ""}</div>
+      ${L.length ? `<div class="pbrdk"><b>🕘 Changes</b><ul class="pbul">${L.slice(0, 6).map(l => `<li><b>${fd(l.at)}</b> · ${escH(l.by_name || "")} ${escH(l.what === "added" ? "made it" : l.what)}${l.why && l.what !== "added" ? `<div class="small muted">${escH(l.why)}</div>` : ""}</li>`).join("")}</ul></div>` : ""}
       <div class="pbrdx"><button type="button" class="pbedb" data-pbed="${a.id}">✎ Change it</button><button type="button" class="pbdelb" data-pbdel="${a.id}">🗑 Delete this rule</button><span class="small muted">Kept in the history after it's deleted.</span></div></div></details>`; }
-
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
   out.querySelectorAll("[data-stn]").forEach(b => b.onclick = () => { ST.months = +b.dataset.stn; stDraw(); });
