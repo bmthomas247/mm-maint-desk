@@ -269,7 +269,7 @@ function render(){
     <div class="head"><div><h1>Damage claims</h1><p class="muted" style="margin:0">Every guest damage claim from report to money in: who's on it, what's next, and where it is with Safely. Tap a claim to work it.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="how">❔ How to file with Safely</button><a class="btn" href="https://portal.safely.com/" target="_blank" rel="noopener">Safely portal ↗</a><button class="btn" id="csv">⬇ CSV</button><button class="btn primary" id="add">+ Start a claim</button></div></div>
     <div class="views">${V.map(([k, l]) => `<button class="vb${S.view === k ? " on" : ""}" data-view="${k}">${esc(l)}</button>`).join("")}
-      <select id="fwho" aria-label="Whose claims"><option value="all"${S.who === "all" ? " selected" : ""}>Everyone's claims</option><option value="me"${S.who === "me" ? " selected" : ""}>My claims</option><option value="none"${S.who === "none" ? " selected" : ""}>Nobody's</option>${S.people.map(p => `<option value="${esc(p.id)}"${S.who === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
+      ${S.view === "board" ? `<button class="vb${S.showClosed ? " on" : ""}" type="button" id="shclosed" title="Show or hide the Closed and Denied columns (last 30 days)">🗂 Closed${S.showClosed ? " ✓" : ""}</button>` : ""}<select id="fwho" aria-label="Whose claims"><option value="all"${S.who === "all" ? " selected" : ""}>Everyone's claims</option><option value="me"${S.who === "me" ? " selected" : ""}>My claims</option><option value="none"${S.who === "none" ? " selected" : ""}>Nobody's</option>${S.people.map(p => `<option value="${esc(p.id)}"${S.who === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
     ${S.view === "list" ? `<div class="tiles">${tiles.map(([k, l, n, w]) => `<button class="tile${S.show === k ? " on" : ""}${w && n ? " warn" : ""}" data-show="${k}"><b>${n}</b><span>${esc(l)}</span></button>`).join("")}</div>
     <p class="money">Approved by Safely in ${yr}: <b>${money(sum)}</b> on ${appr.length} claim${appr.length === 1 ? "" : "s"} (from the approved amounts we have on file).</p>` : ""}
     ${S.view === "list" || S.view === "board" ? `<div class="bar"><input type="search" id="q" placeholder="Search what, home, res #, guest, Safely claim #, who, note…" value="${esc(S.q)}" aria-label="Search">
@@ -304,6 +304,7 @@ function card(r){
    (mouse or finger: hold a card a moment on a phone/tablet, then drag). Closed / denied show the last 30 days. */
 const COLS = [["new","Reported","#b5770a"],["draft","Draft in Safely","#2463a0"],["submitted","Submitted to Safely","#2463a0"],["approved","Approved – waiting on money","#6b4bb0"],
   ["paid","Paid – money in","#5b8a1e"],["closed","Closed (30 days)","#6b776f"],["denied","Denied / not filing (30 days)","#c8382b"]];
+S.showClosed = localStorage.getItem("mm_dc_closed") === "1";
 S.fold = new Set(JSON.parse(localStorage.getItem("mm_dc_fold") || "[]"));
 const ini = n => String(n || "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 function boardCard(r){
@@ -322,11 +323,12 @@ function boardCard(r){
     <div class="pi">${ic("📷", nf, "Photos & papers")}${ic("📝", nn, "Notes")}${ic("✅", nt, "Open tasks")}${ic("📨", nm, "Safely emails")}${r.claim_no ? `<span class="bi" title="Safely claim #">#${esc(r.claim_no)}</span>` : ""}${r.priority === "high" ? `<span class="bi hi">High</span>` : ""}</div></div>`;
 }
 function boardHtml(list){
-  const cut = addDays(today(), -30), up = r => (r.updated_at || "").slice(0, 10);
-  const inCol = (r, k) => k === "closed" ? r.status === "closed" && (r.closed_on || up(r)) >= cut
+  const cut = addDays(today(), -30), up = r => (r.created_at || "").slice(0, 10);
+  const inCol = (r, k) => k === "closed" ? r.status === "closed" && (r.closed_on || r.paid_on || up(r)) >= cut
     : k === "denied" ? (r.status === "denied" || r.status === "not_filed") && (r.denied_on || r.closed_on || up(r)) >= cut : r.status === k;
   const nd = r => r.next_due || "9999";
-  return `<p class="showing">Drag a claim to its next step (on a phone or tablet: hold it a moment, then drag). Tap a claim to open it. ‹ folds a column.</p><div class="board">${COLS.map(([k, l, c]) => {
+  const cols = COLS.filter(([k]) => S.showClosed || (k !== "closed" && k !== "denied"));
+  return `<p class="showing">Drag a claim to its next step (on a phone or tablet: hold it a moment, then drag). Tap a claim to open it. ‹ folds a column.${S.showClosed ? " Drag a closed claim back to an open step to reopen it." : ""}</p><div class="board">${cols.map(([k, l, c]) => {
     const rs = list.filter(r => inCol(r, k)).sort((a, b) => (isDue(b) - isDue(a)) || (nd(a) < nd(b) ? -1 : nd(a) > nd(b) ? 1 : 0));
     const amt = rs.reduce((s, r) => s + Number((r.paid_amt != null ? r.paid_amt : r.approved_amt != null ? r.approved_amt : r.asked_amt) || 0), 0);
     if(S.fold.has(k)) return `<div class="col folded" data-col="${k}" style="--c:${c}"><button class="cf" type="button" data-fold="${k}" title="Open this column">›</button><span class="vt"><i></i>${esc(l)} · ${rs.length}</span></div>`;
@@ -731,6 +733,7 @@ document.addEventListener("click", e => {
       const x = await sb.rpc("claim_suggest_skip", { p_task:+t.dataset.sgskip, p_why:why.trim() }); if(x.error){ await mmAlert(niceErr(x.error)); return; } toast("Noted ✓"); await loadExtras(); render(); })(); return; }
   if(t.dataset.mattach){ (async () => { const sel = document.querySelector(`[data-mclaim="${t.dataset.mattach}"]`); if(!sel || !sel.value){ await mmAlert("Pick the claim first."); return; }
       const x = await sb.rpc("claim_safely_attach", { p_ticket:+t.dataset.mattach, p_claim:+sel.value }); if(x.error){ await mmAlert(niceErr(x.error)); return; } toast("Put on the claim ✓"); load(); })(); return; }
+  if(t.id === "shclosed"){ S.showClosed = !S.showClosed; localStorage.setItem("mm_dc_closed", S.showClosed ? "1" : ""); render(); return; }
   if(t.dataset.view){ S.view = t.dataset.view; localStorage.setItem("mm_dc_view", S.view); render(); return; }
   if(t.dataset.show){ S.show = S.show === t.dataset.show && t.dataset.show !== "open" ? "open" : t.dataset.show; S.limit = 120; render(); return; }
   if(t.dataset.id){ open(+t.dataset.id); return; }
