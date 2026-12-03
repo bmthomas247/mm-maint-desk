@@ -216,15 +216,17 @@ function render(){
   const all = S.rows.filter(whoPass), q = S.q.trim().toLowerCase();
   const cnt = f => all.filter(f).length;
   const soon = r => { const d = late(r); return d != null && d <= 14; };
-  const ownerOwed = r => r.money_to && r.money_to !== "moose" && (r.status === "approved" || r.status === "paid" || (r.status === "closed" && r.paid_on)) && !r.owner_paid && (r.paid_on || r.approved_on || "") >= addDays(today(), -180);
-  const tiles = [["open","Open",cnt(r => OPEN.has(r.status))],["due","Follow up today",cnt(isDue), true],["nobody","Nobody on it",cnt(r => OPEN.has(r.status) && !r.owner_id), true],
-    ["new","Reported - not filed yet",cnt(r => r.status === "new")],
-    ["safely","In Safely",cnt(r => r.status === "draft" || r.status === "submitted")],["approved","Approved - waiting on money",cnt(r => r.status === "approved")],
-    ["soon","File soon (14 days)",cnt(soon), true],["owner","Owner not paid yet",cnt(ownerOwed), true],
-    ["closed","Closed",cnt(r => r.status === "closed" || r.status === "not_filed")],["denied","Denied",cnt(r => r.status === "denied")],["all","All",all.length]];
-  const pass = r => S.show === "all" || (S.show === "open" ? OPEN.has(r.status) : S.show === "safely" ? (r.status === "draft" || r.status === "submitted")
-    : S.show === "due" ? isDue(r) : S.show === "nobody" ? (OPEN.has(r.status) && !r.owner_id)
-    : S.show === "soon" ? soon(r) : S.show === "owner" ? ownerOwed(r) : S.show === "closed" ? (r.status === "closed" || r.status === "not_filed") : r.status === S.show);
+  // owner share not ticked paid, same rule as the bell (claim_tips): approved amount on file, approved/paid/closed in the last 400 days
+  const ownerOwed = r => (r.money_to === "owner" || r.money_to === "split") && !r.owner_paid && r.approved_amt != null && ["approved","paid","closed"].includes(r.status)
+    && (r.paid_on || r.approved_on || r.closed_on || today()) >= addDays(today(), -400);
+  const CLOSED = r => ["closed","denied","not_filed"].includes(r.status);
+  // Brandon 2026-12-03: fewer tiles, Closed last (closed + denied + not filing)
+  const tiles = [["open","Open",cnt(r => OPEN.has(r.status))],["due","Follow up today",cnt(isDue), true],["soon","File soon (14 days)",cnt(soon), true],
+    ["safely","Waiting on Safely",cnt(r => ["draft","submitted","approved"].includes(r.status))],["owner","Owner not paid yet",cnt(ownerOwed), true],
+    ["closed","Closed",cnt(CLOSED)]];
+  const pass = r => S.show === "all" || (S.show === "open" ? OPEN.has(r.status) : S.show === "safely" ? ["draft","submitted","approved"].includes(r.status)
+    : S.show === "due" ? isDue(r) : S.show === "closed" ? CLOSED(r)
+    : S.show === "soon" ? soon(r) : S.show === "owner" ? ownerOwed(r) : r.status === S.show);
   const qq = r => !q || [r.what, r.home, r.res, r.guest, r.claim_no, r.owner_ticket, r.owner_name, r.next_what, (S.last[r.id] || {}).note].join(" ").toLowerCase().includes(q);
   const show = all.filter(r => pass(r) && (!S.home || r.home === S.home) && qq(r));
   const nd = r => r.next_due || "9999";
