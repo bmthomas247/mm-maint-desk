@@ -142,6 +142,7 @@ body.wide .wrap{max-width:1900px}
 .trow{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end;margin-top:6px} .trow label{margin:0}
 .rep{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 .rep .card{cursor:default} .rep table{width:100%;border-collapse:collapse;font-size:13px} .rep td,.rep th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left} .rep td.n,.rep th.n{text-align:right}
+.cklist{list-style:none;padding:0;margin:6px 0} .cklist li{padding:5px 0;border-bottom:1px solid var(--line);font-size:13.5px} .cklist li label{display:flex;gap:8px;align-items:flex-start;margin:0;font-weight:700;color:var(--ink)} .cklist li.ok label{color:var(--muted);font-weight:600} .cklist small{display:block;margin-left:26px;color:var(--muted);font-size:12px} details.ckbox{border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card)} details.ckbox summary{font-size:14px}
 .xtra{margin:0 0 12px} details.xf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0} details.xf summary{font-size:14px}
 @media (max-width:700px){ .trow{grid-template-columns:1fr 1fr} }
 </style>
@@ -320,7 +321,7 @@ function boardCard(r){
     <div class="pr"><span>Value:</span><span>${val != null ? esc(money(val)) : "—"}${r.money_to ? ` · ${esc(MONEY[r.money_to])}` : ""}</span></div>
     ${OPEN.has(r.status) && r.next_due ? `<div class="pr"><span>Next:</span><span class="${isDue(r) ? "dred" : ""}">${esc(fmtD(r.next_due).replace(/, \d{4}$/, ""))}${r.next_what ? " · " + esc(r.next_what) : ""}</span></div>` : ""}
     ${d != null && d <= 14 ? `<div class="pr"><span></span><span class="dred">${d < 0 ? "Past Safely's 60 days" : "File within " + d + " days"}</span></div>` : ""}
-    <div class="pi">${ic("📷", nf, "Photos & papers")}${ic("📝", nn, "Notes")}${ic("✅", nt, "Open tasks")}${ic("📨", nm, "Safely emails")}${r.claim_no ? `<span class="bi" title="Safely claim #">#${esc(r.claim_no)}</span>` : ""}${r.priority === "high" ? `<span class="bi hi">High</span>` : ""}${r.status === "paid" ? `<span class="bi ${r.repair_done || r.owner_paid ? "" : "hi"}" title="Repair done / owner paid">${r.repair_done ? "🔧✓" : "🔧✗"} ${r.owner_paid ? "💵✓" : "💵✗"}</span>` : ""}</div></div>`;
+    <div class="pi">${ic("📷", nf, "Photos & papers")}${ic("📝", nn, "Notes")}${ic("✅", nt, "Open tasks")}${ic("📨", nm, "Safely emails")}${r.status === "new" || r.status === "draft" ? (() => { const [a, b] = checkCount(r); return `<span class="bi ${a < b ? "hi" : ""}" title="Safely filing checklist">☑ ${a}/${b}</span>`; })() : ""}${r.claim_no ? `<span class="bi" title="Safely claim #">#${esc(r.claim_no)}</span>` : ""}${r.priority === "high" ? `<span class="bi hi">High</span>` : ""}${r.status === "paid" ? `<span class="bi ${r.repair_done || r.owner_paid ? "" : "hi"}" title="Repair done / owner paid">${r.repair_done ? "🔧✓" : "🔧✗"} ${r.owner_paid ? "💵✓" : "💵✗"}</span>` : ""}</div></div>`;
 }
 function boardHtml(list){
   const cut = addDays(today(), -30), up = r => (r.created_at || "").slice(0, 10);
@@ -344,6 +345,7 @@ async function moveClaim(id, st){
     st = /not\s*fil/i.test(ans) ? "not_filed" : "denied"; if(st === r.status) return;
     const y = await sb.from("hub_claim_notes").insert({ claim_id:id, note:ans.trim(), kind:"safely" }); if(y.error){ await mmAlert(niceErr(y.error)); return; }
   } else if(st === "closed" && !await mmConfirm(`Close "${r.what}"?`)) return;
+  else if(st === "submitted" && ["new","draft"].includes(r.status) && !await checkSubmitOk(r)) return;
   const old = r.status; r.status = st; render();   // move it right away, put it back if the save fails
   const x = await sb.from("hub_claims").update({ status:st }).eq("id", id);
   if(x.error){ r.status = old; render(); await mmAlert("Couldn't move it: " + niceErr(x.error)); return; }
@@ -455,6 +457,7 @@ function open(id, pre){
         <label>What's next<input name="next_what" maxlength="160" value="${esc(r.next_what || "")}" placeholder="e.g. Call the guest about the estimate"></label></div>
       <div class="chips" id="ndchips">${[["Today",0],["Tomorrow",1],["+3 days",3],["+1 week",7],["+2 weeks",14],["None",null]].map(([l, n]) => `<button type="button" data-nd="${n == null ? "" : n}">${l}</button>`).join("")}</div>
       ${id ? `<div class="sec" style="margin-top:10px">Still needed</div><ul class="need">${needList(r).map(([ok, t]) => `<li class="${ok ? "ok" : "no"}">${ok ? "✅" : "⬜"} ${esc(t)}</li>`).join("")}</ul>` : ""}</div>
+    ${id ? `<div id="ckw">${checkHtml(r)}</div>` : ""}
     <div class="resrow"><label>Reservation #<input name="res" maxlength="20" inputmode="numeric" value="${esc(r.res || "")}" placeholder="e.g. 321447"></label>
       <button class="btn" type="button" id="look">Look it up</button>${r.res ? `<a class="btn" href="${TRACK(r.res)}" target="_blank" rel="noopener">Track ↗</a>` : ""}</div>
     <p class="hint" id="reshint">${id ? "" : "Type the reservation #, then Look it up: the home, guest and check-out fill in from Track."}</p>
@@ -523,6 +526,10 @@ function open(id, pre){
     $("#reshint").textContent = `${v.home || ""} · ${v.guest || ""} · ${fmtD(v.arrive)} – ${fmtD(v.depart)}${v.type ? " · " + v.type : ""}${v.earlier ? ` · ⚠ ${v.earlier} claim${v.earlier > 1 ? "s" : ""} already on this reservation` : ""}`;
   };
   $("#fx").onclick = () => d.close();
+  if(id) $("#ckw").onchange = async e => { const c = e.target.closest("[data-ck]"); if(!c) return; c.disabled = true;
+    const x = await sb.rpc("claim_check", { p_claim:id, p_key:c.dataset.ck, p_on:c.checked });
+    if(x.error){ await mmAlert(niceErr(x.error)); c.checked = !c.checked; c.disabled = false; return; }
+    r.checklist = x.data; const open_ = $("#ckw details").open; $("#ckw").innerHTML = checkHtml(r); $("#ckw details").open = open_; };
   if(id){ $("#dsafe").onclick = () => draft(r, "safely"); $("#down").onclick = () => draft(r, "owner"); }
   $("#fok").onclick = async () => {
     if(!f.reportValidity()) return;
@@ -537,6 +544,7 @@ function open(id, pre){
     if(!id || f.next_what.value.trim() !== (r.next_what || "")) p.next_what = f.next_what.value.trim() || null;
     ["draft_on","submitted_on","approved_on","paid_on","denied_on","closed_on"].forEach(k => { p[k] = f[k].value || null; });
     const note = f.note.value.trim();
+    if(p.status === "submitted" && ["new","draft"].includes(r.status) && !await checkSubmitOk(r)) return;
     $("#fok").disabled = true;
     try {
       const x = id ? await sb.from("hub_claims").update(p).eq("id", id).select().single() : await sb.from("hub_claims").insert(p).select().single();
@@ -611,8 +619,8 @@ async function files(id){
 }
 const FL = { what:"What", home:"Home", res:"Res #", guest:"Guest", status:"Status", damage_on:"Check-out", claim_no:"Safely claim #", asked_amt:"Asked", approved_amt:"Approved",
   money_to:"Money to", owner_paid:"Owner paid", owner_ticket:"Owner ticket", draft_on:"Draft", submitted_on:"Submitted", approved_on:"Approved on", paid_on:"Paid on", denied_on:"Denied on", closed_on:"Closed on", off:"Removed",
-  owner_name:"Who's working it", repair_done:"Repair done", repair_ref:"Repair task / invoice", next_due:"Next follow-up", next_what:"What's next", paid_amt:"Money in", priority:"Priority" };
-const fv = (k, v) => v == null || v === "" ? "—" : k === "status" ? (SL[v] || v) : k === "money_to" ? (MONEY[v] || v) : typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
+  owner_name:"Who's working it", checklist:"Safely checklist", repair_done:"Repair done", repair_ref:"Repair task / invoice", next_due:"Next follow-up", next_what:"What's next", paid_amt:"Money in", priority:"Priority" };
+const fv = (k, v) => v == null || v === "" ? "—" : k === "status" ? (SL[v] || v) : k === "money_to" ? (MONEY[v] || v) : typeof v === "boolean" ? (v ? "yes" : "no") : typeof v === "object" ? Object.keys(v).length + " ticked" : String(v);
 const linky = t => esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.length > 60 ? u.slice(0, 57) + "…" : u}</a>`);
 async function notesAndHistory(id){
   const [n, h] = await Promise.all([
@@ -650,6 +658,52 @@ function csv(){
   const txt = [cols.join(",")].concat(S.rows.map(r => cols.map(c => q(c === "status" ? SL[r.status] : r[c])).join(","))).join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type:"text/csv" }));
   a.download = `damage-claims-${today()}.csv`; a.click();
+}
+
+/* Safely filing checklist (2026-12-03), built from all 94 claims we filed with Safely and Safely's emails back.
+   need: true = must be done before Submitted; "if" = only when it applies. auto = the hub can tell by itself. */
+const CHECK = [
+  ["res", "Tied to a reservation: res #, guest, check-out date", "Safely needs the stay; claims with no stay got parked", true, r => !!(r.res && r.guest && r.damage_on)],
+  ["found", "Date found and how (housekeeping, guest message, owner)", "Safely asked \"when was it found\" (PW 9Q)", true],
+  ["days60", "Filing within 60 days of check-out", "Safely's rule; old batches went in at 57-60 days", true, r => { const d = late(r); return d == null ? null : d >= 0; }],
+  ["cover", "Covered stay: not an owner stay or excluded stay, not a car (car = driver's insurance)", "RJ 915 garage door withdrawn: vehicle damage", true],
+  ["photos", "Photos: close-up AND full view of the room, taken after check-in", "PW 13F: asked for the full loft; SW 3053 withdrawn: photos dated before the stay", true, r => (S.kinds[r.id] || {}).photo ? null : false],
+  ["story", "What happened in plain words: guest damage, not wear and tear, not a break-in", "MFL 45-301 denied as wear and tear until we explained", true],
+  ["cost", "Cost proof: estimate, invoice, receipt or matching replacement link; only the damaged part; total = claim amount", "BHR 2207: receipt for 2 chairs, 1 broken = half paid", true, r => { const k = S.kinds[r.id] || {}; return k.estimate || k.receipt ? null : false; }],
+  ["vendor", "Vendor name + direct phone; repair or replace (letter from the vendor if replacing)", "RJ 915: Safely couldn't reach the vendor; PW 13F vendor letter helped", true],
+  ["money", "Money plan: our money (we pay the vendor) or owner credit; owner told", "Safely pays us; the owner has to get it or the repair has to happen", true, r => r.money_to ? null : false],
+  ["before", "Before photo from housekeeping / the last clean", "MFL 45-301: before photos turned a denial into $350", "if"],
+  ["model", "Model #, tag or size (appliances, furniture, rugs, linens)", "Asked on PL 933, TK 8, PL 603; BHV 5667 tag photos got $2,966", "if"],
+  ["video", "Video if it's \"not working\" or a camera saw it; the guest's own message", "MFL 21-301 coffee maker needed a video; PW 9Q asked for door camera video", "if"],
+  ["police", "Missing / stolen item: police report", "Safely's rule for missing items (RJ 13285)", "if"]];
+const AFTER = [
+  ["after_thread", "Claim # saved; any reply goes Reply-All on Safely's thread for this claim", r => !!r.claim_no],
+  ["after_asks", "Answered every \"please provide\" within a few days, and told the vendor Safely may call"],
+  ["after_partial", "Partly approved? Compare with Safely's estimate and send a supplemental (new estimate, more photos)"],
+  ["after_denied", "Denied? Ask for the reason, send before photos / more proof, ask for a review"]];
+function checkState(r, it){
+  const ck = (r.checklist || {})[it[0]];
+  if(ck) return { on:true, by:ck.by, at:ck.at };
+  const a = it[4] && it[4](r);
+  if(a === true) return { on:true, auto:true };
+  return { on:false, autoNo:a === false };
+}
+function checkCount(r){ const req = CHECK.filter(it => it[3] === true); return [req.filter(it => checkState(r, it).on).length, req.length]; }
+function checkMissing(r){ return CHECK.filter(it => it[3] === true && !checkState(r, it).on).map(it => it[1].split(":")[0]); }
+function checkHtml(r){
+  const [n, of] = checkCount(r);
+  const row = (it, after) => { const s = after ? (((r.checklist || {})[it[0]]) ? { on:true, by:r.checklist[it[0]].by, at:r.checklist[it[0]].at } : (it[2] && it[2](r) ? { on:true, auto:true } : { on:false })) : checkState(r, it);
+    return `<li class="${s.on ? "ok" : "no"}"><label><input type="checkbox" data-ck="${it[0]}"${s.on ? " checked" : ""}${s.auto ? " disabled" : ""}> ${esc(it[1])}${!after && it[3] === "if" ? ` <span class="muted">(if it applies)</span>` : ""}</label>
+      <small>${s.auto ? "✓ the hub sees this" : s.on ? `${esc(s.by || "")} · ${esc(fmtDT(s.at))}` : s.autoNo ? "Not on the claim yet" : ""}${!after && it[2] ? ` · <span class="muted">${esc(it[2])}</span>` : ""}</small></li>`; };
+  return `<details class="fold ckbox"${OPEN.has(r.status) && SG.indexOf(r.status) <= SG.indexOf("submitted") ? " open" : ""}><summary>🛡 Safely filing checklist · ${n} of ${of} must-haves done</summary>
+    <ul class="cklist">${CHECK.map(it => row(it, false)).join("")}</ul>
+    <div class="sec">After filing</div><ul class="cklist">${AFTER.map(it => row(it, true)).join("")}</ul>
+    <p class="hint">From the 94 claims we've filed with Safely: what they asked for, cut or denied when something was missing.</p></details>`;
+}
+async function checkSubmitOk(r){
+  const miss = checkMissing(r);
+  if(!miss.length) return true;
+  return await mmConfirm(`Safely denies or cuts claims when something's missing. Still not done on this claim:\n\n• ${miss.join("\n• ")}\n\nMark it Submitted anyway?`, { title:"Before Safely", yes:"Submit anyway", no:"Not yet" });
 }
 
 /* Round 2 (2026-12-03): possible claims from Breezeway, stays to watch, Safely emails, email drafts (never sent by the hub), home claim rates */
