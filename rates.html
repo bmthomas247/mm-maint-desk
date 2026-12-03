@@ -625,6 +625,8 @@ main[class*="v-"] #rd{display:none!important}
 .stg{font-size:11px;padding:1px 5px}.stgs{gap:4px;margin-top:4px}.stmon h4{font-size:16px;margin-bottom:8px}
 @media (min-width:1500px){.stc{min-height:96px}}
 @media (max-width:700px){.stmonths{grid-template-columns:1fr}.stc{min-height:62px;padding:3px 4px}.stc b{font-size:12px}}</style>
+<style id="pbTypeLook">.pbtype{border:1px dashed #9bbd86;border-radius:14px;padding:12px;margin-bottom:12px;background:#f8fbf5;display:grid;gap:8px}.pbtype textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;resize:vertical}
+.pbtyr{display:grid;gap:8px}.pbtyc{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}.pbtyc>div{flex:1}.pbtyq{background:#fff8e6;border-radius:12px;padding:8px 12px}.pbtyq.cant{background:#fdecec}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7858,7 +7860,7 @@ function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILT
     return `<div class="pbup"><div><b>${escH(srName(p.code))}</b><small>${N.length} night${N.length === 1 ? "" : "s"} · ${new Date(p.sent_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</small></div>${ov.length ? `<s>${pb$(Math.round(ob))}</s>` : "<span></span>"}<b class="pbnew2">${pb$(Math.round(nv))}</b>${ov.length ? `<span class="${nv >= ob ? "pbup2" : "pbdn2"}">${nv >= ob ? "▲" : "▼"} ${pb$(Math.abs(Math.round(nv - ob)))}</span>` : "<span></span>"}</div>`; }).join("");
   // Brandon 2026-12-03: each part is its own full-width row, top to bottom (no side-by-side columns with arrows)
   return `<div class="pccard pbeng"><div><h3 style="margin:0">⚙️ Pricing automation engine</h3><div class="small muted">The comp set sets the base, these rules adjust it every morning, and prices go to Track. Hand changes on Set rates come after and win.</div></div>
-    <div class="pbrowsec"><h4>➕ Add a rule <small>start from what the engine reads, or pick a category</small></h4>
+    <div class="pbrowsec"><h4>➕ Add a rule <small>type it in your own words, or start from what the engine reads</small></h4>${pbTypeHtml()}
       <div class="pbinrow">${PB_IN.map(([k, ic, bg, fg, t, d]) => `<button type="button" class="pbin${ST.pbNewCat === k ? " on" : ""}" data-pbstart="${k}"><span class="pbbadge big" style="background:${bg};color:${fg}">${ic}</span><div><b>${t}</b><small>${escH(d(O))}</small></div><i class="pbgo">＋</i></button>`).join("")}</div>
       <div id="pbNew">${pbNewHtml()}</div></div>
     <div class="pbrowsec pbfsec"><h4>🔎 Find a rule <small>search or filter every rule below</small></h4>${pbFilterBar()}</div>
@@ -7875,7 +7877,7 @@ function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILT
 function pbEngWire() { const E = document.querySelector(".pbeng"); if (!E) return;
   const Q = E.querySelector("#pbQ"); if (Q && !Q._w) { Q._w = 1; Q.oninput = () => { ST.pbQ = Q.value; pbApplyFilter(); }; }
   E.querySelectorAll("[data-pbfl]").forEach(b => b.onclick = () => { ST.pbF = b.dataset.pbfl; E.querySelectorAll("[data-pbfl]").forEach(x => x.classList.toggle("on", x === b)); pbApplyFilter(); });
-  pbApplyFilter(); pbNumWire(E); pbOwnLoad();
+  pbApplyFilter(); pbNumWire(E); pbOwnLoad(); pbTypeWire(E);
   E.querySelectorAll("[data-pbisw]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.pbisw, on = !!srRule(k, 1), R = PB_INFO.find(x => x[0] === b.dataset.pbiid);
     if (on && !(await mmConfirm(`Switch off "If ${R[2]}, then ${R[3]}" for every home?
 
@@ -8111,6 +8113,33 @@ async function pbOwnLoad() { const box = $("pbOwn"); if (!box) return;
         <div class="pbrdk small muted">Source: ${escH(r.source || "—")} · saved ${new Date(r.captured_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</div></div></details>`).join("")}</div>` : `<p class="small muted">No owner minimums saved.</p>`;
   pbApplyFilter(); }
 function pbOwnName(cid, lbl) { const h = (ST.homes || []).find(x => x.comp_id === cid); if (h) return srName(h.code); return (lbl || cid || "").replace(/\s*\(.*$/, ""); }
+
+// ---- Type a rule (Brandon 2026-12-03: "type out a rule and the system read our rule ... and suggest a certain build") ----
+function pbTypeHtml() { return `<div class="pbtype"><label class="pfl">✍️ Type a rule in your own words</label>
+    <textarea id="pbTypeQ" rows="2" placeholder="e.g. Drop Prospector studios 10% on Mon–Wed in January, and make it a 2-night minimum" autocomplete="off" data-lpignore="true">${escH(ST.pbTypeQ || "")}</textarea>
+    <div class="pfrow"><button type="button" class="ovbtn dygo" id="pbTypeGo">✨ Build it for me</button><span class="small muted">Claude reads it and fills in the rule. Nothing is saved until you check it and press Save.</span></div>
+    <div id="pbTypeOut">${ST.pbTypeRes ? pbTypeRes(ST.pbTypeRes) : ""}</div></div>`; }
+function pbTypeRes(r) { if (r.err) return `<p class="small" style="color:#b91c1c">Couldn't read it: ${escH(r.err)}</p>`;
+  return `<div class="pbtyr"><p><b>What I understood:</b> ${escH(r.understood || "")}</p>
+    ${(r.rules || []).map((x, i) => `<div class="pbtyc">${pbBadge(x.mode === "min" ? "min" : x.kind)}<div><b>${escH(x.name)}</b><div class="small">${escH(x.plain)}</div></div><button type="button" class="ovbtn dygo" data-pbtyuse="${i}">Check & save →</button></div>`).join("") || `<p class="small muted">No rule I could build from that.</p>`}
+    ${(r.questions || []).length ? `<div class="pbtyq"><b>❓ Check these</b><ul class="pbul">${r.questions.map(q => `<li>${escH(q)}</li>`).join("")}</ul></div>` : ""}
+    ${(r.cant || []).length ? `<div class="pbtyq cant"><b>🚫 The engine can't do this part</b><ul class="pbul">${r.cant.map(q => `<li>${escH(q)}</li>`).join("")}</ul></div>` : ""}</div>`; }
+function pbTypeWire(E) { const go = E.querySelector("#pbTypeGo"), q = E.querySelector("#pbTypeQ"); if (!go || !q) return;
+  q.oninput = () => { ST.pbTypeQ = q.value; };
+  const useWire = () => E.querySelectorAll("[data-pbtyuse]").forEach(b => b.onclick = () => { const x = ST.pbTypeRes.rules[+b.dataset.pbtyuse]; if (!x) return;
+    const a = { name: x.name, kind: x.mode === "min" ? "min" : x.kind, pct: x.pct, min_nights: x.min_nights, dows: x.dows, day_type: x.day_type || null, from_day: x.from_day, to_day: x.to_day, yearly: x.yearly, booked_min: x.booked_min, booked_max: x.booked_max, homes: x.homes && x.homes.length ? x.homes : null };
+    const mode = x.mode === "min" ? "min" : "price", ov = document.createElement("div"); ov.className = "pbov";
+    ov.innerHTML = `<div class="pbdlg"><h3>Check this rule, then save</h3><p class="small muted">${escH(x.plain)}</p>${pbFormHtml(a, mode, null)}<div class="pfrow" style="justify-content:flex-end"><button type="button" class="ovbtn" id="pbTyX">Cancel</button></div></div>`;
+    document.body.appendChild(ov); ov.onclick = e => { if (e.target === ov) ov.remove(); }; ov.querySelector("#pbTyX").onclick = () => ov.remove();
+    const w = ov.querySelector("#pfW"); if (w) w.value = x.why || ST.pbTypeQ || "";
+    pbFormWire(ov, {}, mode, null, ok => { ov.remove(); if (ok) loadStrategy(); }); });
+  useWire();
+  go.onclick = async () => { const t = q.value.trim(); if (t.length < 4) return await mmAlert("Type the rule first."); go.disabled = true; go.textContent = "Reading it…";
+    const homes = (ST.homes || []).filter(stLive).map(h => ({ code: h.code, name: srName(h.code), nb: ST.hh?.[h.code]?.neighborhood || "", community: ST.hh?.[h.code]?.community || "" }));
+    const holidays = PEAKS.filter(p => p[1] >= stT0()).slice(0, 30).map(([a, b, n]) => ({ name: n, from: a, to: b }));
+    const r = await sb.functions.invoke("rule-suggest", { body: { text: t, today: stT0(), kinds: PB_KINDS.map(k => [k[0], k[1]]), day_types: PB_DT, homes, holidays } });
+    go.disabled = false; go.textContent = "✨ Build it for me";
+    ST.pbTypeRes = r.error || !r.data?.ok ? { err: r.data?.error || niceE(r.error) } : r.data; E.querySelector("#pbTypeOut").innerHTML = pbTypeRes(ST.pbTypeRes); useWire(); }; }
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
