@@ -606,6 +606,9 @@ main[class*="v-"] #rd{display:none!important}
 .pbinrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:10px}.pbinrow .pbin{margin:0}
 .pbbuilt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.pbupgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 12px}
 #pbNewForm .pbform{max-width:900px}@media (max-width:1100px){.pbinrow{grid-template-columns:repeat(2,minmax(0,1fr))}.pbbuilt{grid-template-columns:1fr}}</style>
+<style id="pbDrop">.pbbuilt{grid-template-columns:1fr!important}.pbrd{background:#fff;border:1px solid var(--line);border-radius:14px;margin:6px 0}.pbrd>summary{list-style:none;cursor:pointer;margin:0;border:0;background:transparent}.pbrd>summary::-webkit-details-marker{display:none}
+.pbrd.off>summary{opacity:.55}.pbrd .pbrule{grid-template-columns:34px 1fr 1fr auto 20px}.pbchev{color:var(--muted);font-size:13px;transition:transform .15s}.pbrd[open] .pbchev{transform:rotate(180deg)}.pbrd[open]{box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.pbrdb{border-top:1px dashed var(--line);padding:10px 14px 12px 58px;font-size:13px;display:grid;gap:6px}.pbrdk b{margin-right:4px}.pbrdk ul{margin:4px 0 0 18px;padding:0}.pbrd .pbsr{background:transparent;border:0;margin:0}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7760,6 +7763,7 @@ async function pbLoadNight() { if (!ST.pbCode) return; const k = ST.pbDay || pbA
   const r = await sb.rpc("rates_adj_night", { p_code: ST.pbCode, p_night: k }); if (ST.pbKey !== key) return; ST.pbP = r.error ? null : (r.data || null);
   const b = $("pbBuild"); if (b) { b.innerHTML = pbCard(); pbWire(); } }
 function pbWire() { const out = $("stOut"); if (!out) return; const B = $("pbBuild");
+  if (!out._pbsum) { out._pbsum = 1; out.addEventListener("click", e => { if (e.target.closest("summary") && e.target.closest("button")) e.preventDefault(); }, true); }
   const re = () => { if (B) { B.innerHTML = pbCard(); pbWire(); } };
   if (B) { const h = B.querySelector("#pbHome"), d = B.querySelector("#pbDay");
     if (h) h.onchange = () => { ST.pbCode = h.value; ST.pbP = undefined; re(); pbLoadNight(); };
@@ -7819,11 +7823,6 @@ const PB_IN = [["compset", "🏷", "#fff1e6", "#d9640b", "Comp set prices", O =>
   ["booking", "📈", "#e7f7ee", "#1f8a4c", "Our bookings", () => "each home's own calendar: gaps, before / after a stay, how full the week is"],
   ["reviews", "⭐", "#fff8e1", "#b7791f", "Reviews & staff votes", () => "guest stars vs the comps, Home Rater votes"],
   ["day", "🗓", "#efe9ff", "#6b46c1", "Days of the week", () => "weekends, midweek, certain days"]];
-function pbSavedRow(a) { const c = PB_CAT[a.kind] || PB_CAT.other, by = a.edited_by || a.made_by, at = String(a.edited_at || a.made_at || "").slice(0, 10);
-  return `<div class="pbsr${a.paused ? " off" : ""}">${pbBadge(a.kind)}<div class="pbsrt"><b>${escH(a.name)}</b> <span class="pbsrk">${escH(c[3])}</span>
-      <div class="pbsrr"><small>If</small> ${escH(pbIf(a))} <small>then</small> <b>${escH(pbThen(a))}</b></div>
-      ${pbWinTxt(a) ? `<small class="pbwin">⚖️ ${escH(pbWinTxt(a))}</small>` : ""}<small class="muted">${escH(pbEffTxt(a))}${by ? ` · added by ${escH(by)}${at ? " " + srFd(at) : ""}` : ""}${a.why ? ` · “${escH(a.why)}”` : ""}</small></div>
-    <span class="pbpill ${a.min_nights != null ? "mn" : +a.pct > 0 ? "up" : "dn"}">${a.min_nights != null ? a.min_nights + " nights" : pbPct(+a.pct)}</span>${pbAdjAct(a)}</div>`; }
 function pbNewHtml() { const cat = ST.pbNewCat; if (!cat) return `<button type="button" class="pbaddrule" data-pbstart="pick">＋ Add a rule</button>`;
   const tiles = `<div class="pbtiles sm">${[...PB_KINDS.map(x => x[0]), "min"].map(k => `<button type="button" class="pbtile${k === cat ? " on" : ""}" data-pbstart="${k}">${pbBadge(k)}<b>${PB_CAT[k][3]}</b></button>`).join("")}</div>`;
   if (cat === "pick") return `<div class="pbnew"><div class="pbnewh"><b>Add a rule: pick what it's about</b><button type="button" class="ovbtn" data-pbstart="">Cancel</button></div>${tiles}</div>`;
@@ -7831,7 +7830,8 @@ function pbNewHtml() { const cat = ST.pbNewCat; if (!cat) return `<button type="
   if (cat === "booking") a.day_type = "midweek_after_stay"; if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
   return `<div class="pbnew"><div class="pbnewh"><b>${pbBadge(cat)} New ${escH(PB_CAT[cat][3].toLowerCase())} rule</b><button type="button" class="ovbtn" data-pbstart="">Cancel</button></div>${tiles}<div id="pbNewForm" data-cat="${cat}">${pbFormHtml(a, mode, null)}</div></div>`; }
 function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILTIN.filter(b => srRule(b[0], 0)).length + A.filter(a => !a.paused).length, live = (ST.homes || []).filter(stLive).length;
-  const rules = PB_BUILTIN.map(([k, cat, i, t]) => pbRuleRow(cat, i(), t(), srRule(k, 0), `<span class="pbcact"><button type="button" class="stsw pbsw${srRule(k, 0) ? " on" : ""}" data-pbtg="${k}" title="Built-in rule: switch it ${srRule(k, 0) ? "off" : "on"} for every home"><i></i></button></span>`, "built-in · every home"));
+  try { ST._C = stAdjCalc(); } catch (e) { ST._C = {}; }
+  const rules = PB_BUILTIN.map(([k, cat, i, t]) => pbBuiltRow(k, cat, i(), t()));
   const ups = (ST.pushes || []).map(p => { const N = (p.nights || []).filter(n => n.rate != null), B = p.before || {}, ov = N.filter(n => B[n.date]?.rate != null);
     const ob = ov.reduce((s, n) => s + +B[n.date].rate, 0) / (ov.length || 1), nv = (ov.length ? ov : N).reduce((s, n) => s + +n.rate, 0) / ((ov.length ? ov : N).length || 1);
     return `<div class="pbup"><div><b>${escH(srName(p.code))}</b><small>${N.length} night${N.length === 1 ? "" : "s"} · ${new Date(p.sent_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</small></div>${ov.length ? `<s>${pb$(Math.round(ob))}</s>` : "<span></span>"}<b class="pbnew2">${pb$(Math.round(nv))}</b>${ov.length ? `<span class="${nv >= ob ? "pbup2" : "pbdn2"}">${nv >= ob ? "▲" : "▼"} ${pb$(Math.abs(Math.round(nv - ob)))}</span>` : "<span></span>"}</div>`; }).join("");
@@ -7893,6 +7893,37 @@ async function pbSaveWithClash(a, p, why) { const C = pbClashes(p, a.id || null)
   return true; }
 function pbWinTxt(a) { const nm = id => (ST.adj2 || []).find(x => x.id == id)?.name, w = (a.wins_over || []).map(nm).filter(Boolean), l = (ST.adj2 || []).filter(x => (x.wins_over || []).includes(a.id)).map(x => x.name);
   return [w.length ? "wins over " + w.join(", ") : "", l.length ? "skipped where " + l.join(", ") + " applies" : ""].filter(Boolean).join(" · "); }
+
+// ---- rule drop-downs (Brandon 2026-12-03: "a full bar across ... drop down and tell us who made the rules and what they do") ----
+const PB_HELP = {
+  dayrule_on: [["day_sun_pct", "day_midweek_pct", "day_prehol_pct", "day_posthol_pct"], () => `Each night is priced against the comps' average for that night. Thursday–Saturday sit at the average, Sunday ${srRule("day_sun_pct", 15)}% under, Monday–Wednesday ${srRule("day_midweek_pct", 10)}% under. Around the big holidays (Christmas / New Year, MLK, Presidents) the Thu–Sat before one go ${srRule("day_prehol_pct", 10)}% under and the Mon–Wed after one ${srRule("day_posthol_pct", 20)}% under. Holiday nights themselves keep their holiday price.`],
+  fill_on: [["fill_t1", "fill_t2", "fill_t3", "fill_cap_over_comps", "fill_group_share"], () => `Looks at each home's own Sunday–Saturday week. When guests have booked 25% / 50% / 75% of it, the open nights that week go up +${srRule("fill_t1", 5)}% / +${srRule("fill_t2", 10)}% / +${srRule("fill_t3", 15)}%. Our other homes in the same comp set count at half. It never takes a night more than ${srRule("fill_cap_over_comps", 25)}% over the comps' average.`],
+  pickup_on: [["pickup_up", "pickup_pts", "pickup_days"], () => `Compares the comps' booked share for each week now with about 2 weeks ago (Key Data calendars). When a week jumps ${srRule("pickup_pts", 15)}+ points, our open nights that week go up ${srRule("pickup_up", 3)}% (double at twice the jump), for weeks within the next ${srRule("pickup_days", 90)} days.`],
+  views_on: [["views_down", "views_hi", "views_min_days"], () => `Reads each home's website views (our Google Analytics, last 28 days). A home getting ${srRule("views_hi", 1.5)}× our homes' middle number of views but no booking for its usual quiet stretch drops ${srRule("views_down", 3)}%. Few views is a listing problem (photos, ranking), not a price one, so it doesn't change price.`],
+  hol_glide_on: [["hol_glide_from", "hol_rate_cut_from", "hol_rate_normal_days", "hol_min_less_days", "hol_min_normal_days", "hol_core_min"], () => `Only when a big holiday (Christmas / New Year, MLK, Presidents) still has no guest booking at a home. From ${srRule("hol_rate_cut_from", 30)} days out its price steps down a little each day toward a normal ski-season night, reaching it ${srRule("hol_rate_normal_days", 14)} days out. The minimum stay gets a night shorter ${srRule("hol_min_less_days", 45)} days out and back to normal ${srRule("hol_min_normal_days", 30)} days out (Dec 24, 25, 26 and 31 keep ${srRule("hol_core_min", 3)} nights). A price someone set by hand eases the same way from their own price.`],
+  staff_on: [["staff_pct_per_z", "staff_cap", "staff_games_k"], () => `The team's Home Rater votes (which of two homes guests would pick) give each home a score. A home rated above the others moves up, below moves down: ${srRule("staff_pct_per_z", 4)}% per point of score, counting more as votes add up, never more than ±${srRule("staff_cap", 5)}%.`],
+  size_cap_on: [["size_cap_under_pct", "size_cap_beyond"], () => `A home is never priced above the middle price of our bigger homes (more bedrooms) in the same community on the same night. It stays ${srRule("size_cap_under_pct", 5)}% under them. Only homes on our pricing count${srRule("size_cap_beyond", 0) ? " (Beyond homes count too)" : ""}.`],
+  floor_bed_on: [["floor_per_bed", "floor_one_bed", "floor_star_pct"], () => `The lowest a night can go: $${srRule("floor_per_bed", 25)} for each real bed ($${srRule("floor_one_bed", 35)} for a home with one bed), plus ${srRule("floor_star_pct", 10)}% for each hotel star of the neighborhood (Set floors). Date-range floors, a home's own floor and owner minimums can set it instead.`] };
+function pbWhoRule(keys) { const R = Object.fromEntries((ST.rules || []).map(r => [r.key, r])), L = (ST.log || []).filter(l => keys.includes(l.key) && l.kind === "change"), main = R[keys[0]];
+  const made = (ST.rules || []).filter(r => keys.includes(r.key)).sort((a, b) => String(a.set_at || "").localeCompare(String(b.set_at || "")))[0] || main;
+  const fd = x => x ? new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+  return `<div class="pbrdk"><b>Made by</b> ${escH(made?.set_by || "—")}${made?.set_at ? " · " + fd(made.set_at) : ""}${made?.quote ? ` · <i>“${escH(made.quote)}”</i>` : ""}</div>` +
+    (L.length ? `<div class="pbrdk"><b>Changes</b><ul>${L.slice(0, 5).map(l => `<li>${escH(l.by_name || "")} · ${fd(l.at)}: ${escH(stLbl(l.key))} ${escH(String(l.old_value ?? "–"))} → ${escH(String(l.new_value ?? "–"))}${l.why ? ` · “${escH(l.why)}”` : ""}</li>`).join("")}</ul></div>` : `<div class="pbrdk"><b>Changes</b> none since it was made</div>`); }
+function pbBuiltRow(k, cat, ifT, thenT) { const on = srRule(k, 0), H = PB_HELP[k], C = ST._C || {}, eff = C.tog?.[k];
+  const act = `<span class="pbcact"><button type="button" class="stsw pbsw${on ? " on" : ""}" data-pbtg="${k}" title="Built-in rule: switch it ${on ? "off" : "on"} for every home"><i></i></button></span>`;
+  return `<details class="pbrd${on ? "" : " off"}"><summary class="pbrule">${pbBadge(cat)}<div class="pbif"><small>If</small><b>${escH(ifT)}</b><em>built-in · every home${eff != null && Math.abs(eff) >= 0.5 ? ` · now ${stUsd(eff)} a night` : ""}</em></div><div class="pbthen"><small>Then</small><b>${escH(thenT)}</b></div>${act}<span class="pbchev">▾</span></summary>
+    <div class="pbrdb"><div class="pbrdk"><b>What it does</b> ${H ? escH(H[1]()) : ""}</div>${H ? `<div class="pbrdk"><b>Its numbers</b> ${H[0].map(x => `${escH(stLbl(x))}: <b>${escH(String(srRule(x, "—")))}</b>`).join(" · ")} <span class="small muted">(change them under "How much each one moves" below)</span></div>` + pbWhoRule([k].concat(H[0])) : pbWhoRule([k])}</div></details>`; }
+function pbSavedRow(a) { const c = PB_CAT[a.kind] || PB_CAT.other, fd = x => x ? new Date(x).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  const L = (ST.adjLog || []).filter(l => l.adj_id == a.id);
+  return `<details class="pbrd${a.paused ? " off" : ""}"><summary class="pbsr">${pbBadge(a.kind)}<div class="pbsrt"><b>${escH(a.name)}</b> <span class="pbsrk">${escH(c[3])}</span>
+      <div class="pbsrr"><small>If</small> ${escH(pbIf(a))} <small>then</small> <b>${escH(pbThen(a))}</b></div>
+      ${pbWinTxt(a) ? `<small class="pbwin">⚖️ ${escH(pbWinTxt(a))}</small>` : ""}<small class="muted">${escH(pbEffTxt(a))}</small></div>
+    <span class="pbpill ${a.min_nights != null ? "mn" : +a.pct > 0 ? "up" : "dn"}">${a.min_nights != null ? a.min_nights + " nights" : pbPct(+a.pct)}</span>${pbAdjAct(a)}<span class="pbchev">▾</span></summary>
+    <div class="pbrdb"><div class="pbrdk"><b>What it does</b> ${escH(pbThen(a))} on ${escH(pbWhen(a))}${a.min_nights == null ? ". It stacks on the built-in rules before the guardrails (floors, owner minimums, never too far under the comps)." : ". A gap between bookings still sets its own minimum."}</div>
+      ${a.why ? `<div class="pbrdk"><b>Why</b> “${escH(a.why)}”</div>` : ""}
+      <div class="pbrdk"><b>Made by</b> ${escH(a.made_by || "—")} · ${fd(a.made_at)}${a.edited_by ? ` · <b>last changed by</b> ${escH(a.edited_by)} · ${fd(a.edited_at)}` : ""}</div>
+      ${a.homes ? `<div class="pbrdk"><b>Homes</b> ${a.homes.map(h => escH(srName(h))).join(", ")}</div>` : ""}
+      ${L.length ? `<div class="pbrdk"><b>History</b><ul>${L.slice(0, 6).map(l => `<li>${fd(l.at)} · ${escH(l.by_name || "")} ${escH(l.what)}${l.why ? ` · “${escH(l.why)}”` : ""}</li>`).join("")}</ul></div>` : ""}</div></details>`; }
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
