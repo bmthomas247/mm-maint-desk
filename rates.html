@@ -1985,7 +1985,7 @@ async function srPromoLoad() { const box = document.getElementById("srPromos"); 
     
     ${old.length ? `<details class="small" style="margin-top:12px"><summary>Earlier (${old.length})</summary>${old.map(row).join("")}</details>` : ""}`;
   box.querySelectorAll("[data-pfed]").forEach(el => el.onclick = e => { if (e.target.closest("button,a,code")) return; srPromoEdit(+el.dataset.pfed); });
-  box.querySelectorAll("[data-pfstop]").forEach(b => b.onclick = async () => { const x = SR.promos.find(y => y.id === +b.dataset.pfstop); const why = await mmAsk(`Stop "${x.name}" now? Its codes switch off in Track within a minute. Why?`, { title: "Stop this promotion" }); if (!why) return;
+  box.querySelectorAll("[data-pfstop]").forEach(b => b.onclick = async () => { const x = SR.promos.find(y => y.id === +b.dataset.pfstop); const why = await stWhy(`Stop "${x.name}" now? Its codes switch off in Track within a minute. Why?`, { title: "Stop this promotion" }); if (!why) return;
     const r = await sb.rpc("promo_stop", { p_id: x.id, p_why: why }); if (r.error) return await mmAlert(niceE(r.error)); srPromoLoad(); });
   box.querySelectorAll("[data-pfsoc]").forEach(b => b.onclick = () => srPromoSocial(+b.dataset.pfsoc)); }
 
@@ -6591,7 +6591,7 @@ function fwWireDetail() {
       await fwLoad(); fwAll(); fwAmts(id);
     };
     const off = g(".fwpoff"); if (off) off.onclick = async () => {
-      const why = await mmAsk("Why take this part off? (kept in the log)"); if (why == null) return;
+      const why = await stWhy("Why take this part off? (kept in the log)"); if (why == null) return;
       const r = await sb.rpc("rates_fee_part_off", { p_id: pid, p_why: why });
       if (r.error) return mmAlert("Not saved: " + niceE(r.error));
       await fwLoad(); fwAll(); fwAmts(id);
@@ -7629,12 +7629,12 @@ function stAdjWire() { const box = document.querySelector(".stadj"); if (!box) r
     if (!$("stOk").checked) return await mmAlert("Tick the box first: the numbers are an estimate, and the change applies to every home on our pricing.");
     const val = k => { const r = ST_ADJ.find(x => x[0] === k); return r ? Math.round(ST.adj[k] / (r[10] || 1) * 1000) / 1000 : ST.adj[k]; };
     const what = C.changed.map(k => `${stLbl(k)}: ${ST_TOG.some(x => x[0] === k) ? (ST.adj[k] ? "on" : "off") : ST.adj[k]}`).join("\n");
-    const why = await mmAsk(`Why are you changing these?\n${what}`, { multiline: true, placeholder: "Say why (saved with the change, shown under Who changed what)" }); if (!why || !why.trim()) return;
+    const why = await stWhy(`Why are you changing these?\n${what}`, { multiline: true, placeholder: "Say why (saved with the change, shown under Who changed what)" }); if (!why || !why.trim()) return;
     const bad = []; for (const k of C.changed) { const r = await sb.rpc("rates_rule_set", { p_key: k, p_value: val(k), p_why: why.trim() }); if (r.error) bad.push(`${stLbl(k)}: ${niceE(r.error)}`); }
     if (bad.length) await mmAlert("Not all saved: " + bad.join("; ")); else await mmAlert("Saved ✓ The next morning re-price uses the new rules.");
     ST.adj = {}; loadStrategy(); };
   box.querySelectorAll("[data-undo]").forEach(b => b.onclick = async () => { const x = (ST.log || []).find(l => String(l.id) === b.dataset.undo); if (!x) return;
-    const why = await mmAsk(`Put "${stLbl(x.key)}" back to ${String(x.old_value)}? Every home on our pricing uses it from the next morning re-price. Why?`, { multiline: true, placeholder: "Say why" }); if (!why || !why.trim()) return;
+    const why = await stWhy(`Put "${stLbl(x.key)}" back to ${String(x.old_value)}? Every home on our pricing uses it from the next morning re-price. Why?`, { multiline: true, placeholder: "Say why" }); if (!why || !why.trim()) return;
     const r = await sb.rpc("rates_rule_set", { p_key: x.key, p_value: x.old_value, p_why: "Put back: " + why.trim() }); if (r.error) return await mmAlert("Not saved: " + niceE(r.error));
     ST.adj = {}; loadStrategy(); }); }
 // Date-range adjustments (Brandon 2026-12-02, like Set floors' date-range floors): for nights inside a range these values replace the
@@ -7669,19 +7669,19 @@ function stRngWire() { const box = document.querySelector(".strng"); if (!box) r
     if (!F.name.trim()) return await mmAlert("Give the range a name."); if (!F.from || !F.to) return await mmAlert("Pick From and To.");
     if (!ks.length) return await mmAlert("Tick at least one adjustment that's different in this range.");
     const rules = Object.fromEntries(ks.map(k => { const i = stRkInfo(k); return [k, i.tog ? (+F.on[k] ? 1 : 0) : Math.round(+F.on[k] / i.sc * 1000) / 1000]; }));
-    const why = await mmAsk(`Add "${F.name}" (${F.from} to ${F.to}${F.yearly ? ", every year" : ""}): ${Object.entries(rules).map(([k, v]) => stRkSay(k, v)).join(", ")}. Every home on our pricing uses it from the next morning re-price. Why?`, { multiline: true, placeholder: "Say why" });
+    const why = await stWhy(`Add "${F.name}" (${F.from} to ${F.to}${F.yearly ? ", every year" : ""}): ${Object.entries(rules).map(([k, v]) => stRkSay(k, v)).join(", ")}. Every home on our pricing uses it from the next morning re-price. Why?`, { multiline: true, placeholder: "Say why" });
     if (!why || !why.trim()) return;
     const r = await sb.rpc("rates_rule_range_add", { p_name: F.name.trim(), p_from: F.from, p_to: F.to, p_yearly: F.yearly, p_rules: rules, p_why: why.trim() });
     if (r.error) return await mmAlert("Not saved: " + niceE(r.error));
     ST.rngF = null; for (const k of ks) delete (ST.adj || {})[k]; loadStrategy(); };
   box.querySelectorAll("[data-rngoff]").forEach(b => b.onclick = async () => { const x = (ST.ranges || []).find(r => String(r.id) === b.dataset.rngoff);
-    const why = await mmAsk(`Take "${x?.name}" off? Those nights go back to the standard values from the next morning re-price. Why?`, { placeholder: "Say why" }); if (why == null) return;
+    const why = await stWhy(`Take "${x?.name}" off? Those nights go back to the standard values from the next morning re-price. Why?`, { placeholder: "Say why" }); if (why == null) return;
     const r = await sb.rpc("rates_rule_range_off", { p_id: +b.dataset.rngoff, p_why: why.trim() || "Taken off" }); if (r.error) return await mmAlert("Not changed: " + niceE(r.error)); loadStrategy(); }); }
 function stDetWire() { const box = document.querySelector(".stadj"); if (!box) return;
   box.querySelectorAll("[data-ste]").forEach(b => b.onclick = () => { const e = document.getElementById("ste-" + b.dataset.ste); e.style.display = e.style.display === "none" ? "block" : "none"; });
   box.querySelectorAll("[data-sts]").forEach(b => b.onclick = async () => {
     const bx = document.getElementById("ste-" + b.dataset.sts), raw = bx.querySelector("[data-mmv]").value.trim(), why = bx.querySelector("[data-mmw]").value.trim(), msg = bx.querySelector("[data-mmmsg]");
-    if (!why) { msg.textContent = "Say why you're changing it."; return; }
+    if (!why && !(await stMgr())) { msg.textContent = "Say why you're changing it."; return; }
     let val; try { val = JSON.parse(raw); } catch (e) { val = raw; }
     if (!await mmConfirm(`Change "${stLbl(b.dataset.sts)}" to ${raw}? Every home on our pricing uses it from the next morning re-price.`)) return;
     b.disabled = true; msg.textContent = "Saving…";
@@ -7837,7 +7837,7 @@ function pbFormWire(root, a, mode, dates, done) { const q = s => root.querySelec
   root.querySelectorAll("[data-pfnb]").forEach(b => b.onclick = () => { const nb = b.dataset.pfnb, all = [...root.querySelectorAll("[data-pfh]")];
     if (!nb) all.forEach(x => x.checked = false); else { const hs = all.filter(x => ST.hh?.[x.dataset.pfh]?.neighborhood === nb), on = !hs.every(x => x.checked); hs.forEach(x => x.checked = on); } hcount(); });
   if (q("#pfX")) q("#pfX").onclick = () => done(false);
-  q("#pfS").onclick = async () => { const why = q("#pfW").value.trim(); if (!why) return await mmAlert("Say why, so the team knows why it's here.");
+  q("#pfS").onclick = async () => { const why = q("#pfW").value.trim(); if (!why && !(await stMgr())) return await mmAlert("Say why, so the team knows why it's here.");
     const dows = [...root.querySelectorAll("[data-pfd]:checked")].map(x => +x.dataset.pfd), hs = [...root.querySelectorAll("[data-pfh]:checked")].map(x => x.dataset.pfh);
     let from = null, to = null; if (dates) { from = dates[0]; to = dates[1]; } else if (q("#pfAll") && !q("#pfAll").checked) { from = q("#pfF").value || null; to = q("#pfTo").value || null; if (!from || !to) return await mmAlert("Pick the dates, or tick All year."); }
     const p = { name: q("#pfN").value.trim() || pbAutoName(root, mode, dates), kind: mode === "min" ? "min" : K.value, pct: mode === "min" ? null : +q("#pfP").value, min_nights: mode === "min" ? +q("#pfP").value : null,
@@ -7897,7 +7897,7 @@ function pbWire() { const out = $("stOut"); if (!out) return; const B = $("pbBui
     pbFormWire(ov, a, "price", null, ok => { ov.remove(); if (ok) loadStrategy(); }); });
   out.querySelectorAll("[data-pbrule]").forEach(b => b.onclick = async () => { const k = b.dataset.pbrule, r = ST_ADJ.find(x => x[0] === k), sc = r?.[10] || 1;
     const s = await mmAsk(`New value for "${r ? r[1] : k}" (${r ? r[2] : ""}):`, { value: String(stAdjV(k)), title: "Change a rule" }); if (s == null || s.trim() === "" || isNaN(+s)) return;
-    const why = await mmAsk("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
+    const why = await stWhy("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
     const x = await sb.rpc("rates_rule_set", { p_key: k, p_value: +s / sc, p_why: why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); loadStrategy(); });
   pbSideWire(); }
 
@@ -7977,17 +7977,17 @@ function pbEngWire() { const E = document.getElementById("stOut") || document.qu
     if (on && !(await mmConfirm(`Switch off "If ${R[2]}, then ${typeof R[3] === "function" ? R[3]() : R[3]}" for every home?
 
 From the next morning re-price no home uses this step. You can switch it back on any time.`, { title: "Switch this rule off?", yes: "Switch it off" }))) return;
-    const why = await mmAsk("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
+    const why = await stWhy("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
     const x = await sb.rpc("rates_rule_set", { p_key: k, p_value: on ? 0 : 1, p_why: why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); loadStrategy(); });
   const setRm = async (list, why) => { const x = await sb.rpc("rates_rule_set", { p_key: "builtins_removed", p_value: list, p_why: why }); if (x.error) { await mmAlert("Not saved: " + niceE(x.error)); return false; } return true; };
   E.querySelectorAll("[data-pbbdel]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.pbbdel, R = PB_BUILTIN.find(x => x[0] === k), H = PB_HELP[k], eff = PB_PCT[k] ? pbStepEff(k) : ST._C?.tog?.[k];
     if (!(await mmConfirm(`Delete "If ${R[2]()}, then ${R[3]()}"?\n\n${pbHelpTxt(k)}${eff != null && Math.abs(eff) >= 0.5 ? `\n\nRight now it moves prices about ${stUsd(eff)} a night on average, so deleting it moves them back the other way from the next morning re-price.` : ""}\n\nIt turns off for every home and leaves this list. You can bring it back any time.`, { title: "Delete this rule?", yes: "Yes, delete it", danger: true }))) return;
-    const why = await mmAsk("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
+    const why = await stWhy("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
     if (pbIsOn(k) || srRule(k, 0)) { const x = await sb.rpc("rates_rule_set", { p_key: k, p_value: 0, p_why: "Deleted on Pricing strategy: " + why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); }
     if (await setRm([...new Set(pbRemoved().concat(k))], "Deleted " + k + ": " + why.trim())) loadStrategy(); });
   E.querySelectorAll("[data-pbbback]").forEach(b => b.onclick = async () => { const k = b.dataset.pbbback; let val = 1;
     if (PB_PCT[k]) { const last = (ST.log || []).find(l => l.key === k && +l.old_value > 0)?.old_value, s2 = await mmAsk("How many % under the comps?", { value: String(last || 10), title: "Bring it back" }); if (s2 == null || isNaN(+s2) || +s2 <= 0) return; val = +s2; }
-    const why = await mmAsk("Bring it back and switch it on for every home? Say why:", { title: "Bring a rule back" }); if (!why || !why.trim()) return;
+    const why = await stWhy("Bring it back and switch it on for every home? Say why:", { title: "Bring a rule back" }); if (!why || !why.trim()) return;
     const x = await sb.rpc("rates_rule_set", { p_key: k, p_value: val, p_why: "Brought back: " + why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error));
     if (await setRm(pbRemoved().filter(x => x !== k), "Brought back " + k + ": " + why.trim())) loadStrategy(); });
   E.querySelectorAll("[data-pbstart]").forEach(b => b.onclick = () => { ST.pbNewCat = b.dataset.pbstart || null; const n = $("pbNew"); if (!n) return; n.innerHTML = pbNewHtml(); pbEngWire();
@@ -7998,7 +7998,7 @@ From the next morning re-price no home uses this step. You can switch it back on
     if (on && !(await mmConfirm(`Switch off "If ${R[2]()}, then ${R[3]()}" for every home?\n\nFrom the next morning re-price no home uses this rule. You can switch it back on any time.`, { title: "Switch this rule off?", yes: "Switch it off" }))) return;
     let val = on ? 0 : 1;
     if (PB_PCT[k] && !on) { const last = (ST.log || []).find(l => l.key === k && +l.old_value > 0)?.old_value, s2 = await mmAsk("How many % under the comps?", { value: String(last || 10), title: "Switch it on" }); if (s2 == null || isNaN(+s2) || +s2 <= 0) return; val = +s2; }
-    const why = await mmAsk("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
+    const why = await stWhy("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
     const x = await sb.rpc("rates_rule_set", { p_key: k, p_value: val, p_why: why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error));
     if (PB_PCT[k] && val > 0 && !srRule("dayrule_on", 1)) await sb.rpc("rates_rule_set", { p_key: "dayrule_on", p_value: 1, p_why: "Switched on with " + k + ": " + why.trim() });
     loadStrategy(); }); }
@@ -8196,7 +8196,7 @@ function pbNumWire(E) {
   E.querySelectorAll("[data-pbnsave]").forEach(b => b.onclick = async e => { e.preventDefault(); const box = b.closest(".pbrdk"), ch = [...box.querySelectorAll("[data-pbnum]")].filter(i => i.value.trim() !== "" && String(+i.value) !== String(+i.dataset.orig));
     if (!ch.length) return await mmAlert("Change a number first.");
     if (ch.some(i => isNaN(+i.value))) return await mmAlert("Numbers only, please.");
-    const why = box.querySelector(".pbnwhy").value.trim(); if (!why) return await mmAlert("Say why, so the team knows why it changed.");
+    const why = box.querySelector(".pbnwhy").value.trim(); if (!why && !(await stMgr())) return await mmAlert("Say why, so the team knows why it changed.");
     if (!(await mmConfirm(ch.map(i => `${stLbl(i.dataset.pbnum)}: ${i.dataset.orig} → ${+i.value}`).join("\n") + "\n\nEvery home on our pricing uses the new number from the next morning re-price.", { title: "Save these changes?", yes: "Save" }))) return;
     b.disabled = true; for (const i of ch) { const x = await sb.rpc("rates_rule_set", { p_key: i.dataset.pbnum, p_value: +i.value, p_why: why }); if (x.error) { b.disabled = false; return await mmAlert("Not saved: " + niceE(x.error)); } }
     loadStrategy(); });
@@ -8277,7 +8277,9 @@ function evList() { const rows = EV.data || [], out = [], byRef = Object.fromEnt
     const lbl = /^Hanukkah/.test(x[2]) || (/^Opening day/.test(x[2]) && !/Park City|Deer Valley|Woodward/.test(x[2]));   // labels only (Brandon 2026-11-17)
     out.push({ ref, kind: r?.kind || k, name: x[2], from: r?.from_day || x[0], to: r?.to_day || x[1], priced: lbl ? false : r ? (r.priced && !r.off) : true, label: lbl, built: true, row: r, origFrom: x[0], origTo: x[1] }); }
   for (const r of rows) if (!r.ref) out.push({ kind: r.kind, name: r.name, from: r.from_day, to: r.to_day, priced: r.priced && !r.off, row: r, yearly: r.yearly });
-  return out.filter(e => e.to >= t0 || e.yearly).sort((a, b) => a.from.localeCompare(b.from)); }
+  for (const e of out) if (e.built && /^page:KEY_EVENTS:/.test(e.ref)) { const m = out.find(x => x !== e && x.built && !/^page:KEY_EVENTS:/.test(x.ref) && x.origFrom === e.origFrom && x.origTo === e.origTo && !x.label);
+    if (m) { m.twin = e; m.name = e.name; if (!m.row?.kind) m.kind = "event"; e.dup = true; } }
+  return out.filter(e => !e.dup && (e.to >= t0 || e.yearly)).sort((a, b) => a.from.localeCompare(b.from)); }
 // "Sat Dec 19 – Sun Jan 3 · marks up 16 nights"
 function evDays(e) { const wd = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" }) + " " + srFd(d, 1);
   const n = Math.round((new Date(e.to + "T12:00:00") - new Date(e.from + "T12:00:00")) / 864e5) + 1;
@@ -8285,10 +8287,10 @@ function evDays(e) { const wd = d => new Date(d + "T12:00:00").toLocaleDateStrin
 document.addEventListener("click", e => { if (e.target.closest("select.evcls")) e.preventDefault(); }, true);
 document.addEventListener("change", async ev_ => { const sel = ev_.target.closest("select.evcls"); if (!sel) return; const L = evList(), e = L[+sel.dataset.evcls], v = sel.value, was = e.priced ? e.kind : "none";
   const lab = { big: "a ⭐ Big holiday", holiday: "a 🎉 Holiday", event: "a 🎫 Event", none: "⬜ Normal nights (no mark-up)" }[v];
-  const why = await mmAsk(`${e.name} (${srFd(e.from)} – ${srFd(e.to)}) becomes ${lab} from the next morning re-price. Why? (saved with the change)`, { title: "Change how it counts" });
+  const why = await stWhy(`${e.name} (${srFd(e.from)} – ${srFd(e.to)}) becomes ${lab} from the next morning re-price. Why? (saved with the change)`, { title: "Change how it counts" });
   if (!why || !why.trim()) { sel.value = was; return; }
   const on = v !== "none", p = e.built ? { ref: e.ref, name: e.name, kind: on ? v : e.kind, from_day: e.from, to_day: e.to, priced: on, off: !on, source: "Pricing strategy" } : { kind: on ? v : e.kind, priced: on, off: !on };
-  const x = await sb.rpc("rates_event_save", { p_id: e.row?.id || null, p, p_why: why.trim() }); if (x.error) { sel.value = was; return await mmAlert("Not saved: " + niceE(x.error)); } evLoad(true); });
+  const x = await evSaveRpc({ p_id: e.row?.id || null, p, p_why: why.trim() }); if (x.error) { sel.value = was; return await mmAlert("Not saved: " + niceE(x.error)); } evLoad(true); });
 
 // Brandon 2026-12-03: "what makes you think this is a holiday" + school breaks inside the drop-down (information for which days to mark up)
 const EV_SRC = { PEAKS: "our peak list (Brandon, 2026-10-08): nights we price toward the higher comps", hol: "US / Utah holiday calendar",
@@ -8300,6 +8302,11 @@ function evWhy(e) { const ln = (e.ref || "").split(":")[1], ke = ln === "KEY_EVE
   const sp = evSpike(e.from, e.to), busy = sp && sp.avg != null ? ` Comps are ${Math.round(sp.avg) >= 0 ? "+" : ""}${Math.round(sp.avg)} pts busier than normal on these nights on average (Key Data calendars).` : "";
   const a = pbAdd(e.from, -10), z = pbAdd(e.to, 10), sch = EV_SCHOOL().filter(h => h[0] <= z && h[1] >= a);
   return `<div class="evwhy2"><b>Why it's a holiday:</b> ${src}.${busy}</div>${sch.length ? `<div class="evsch"><b>🏫 Utah school breaks nearby</b> <small>(information only, they don't mark prices up; USBE district calendar 2026-27)</small><ul>${sch.map(h => `<li>${srFd(h[0], 1)}${h[1] !== h[0] ? " – " + srFd(h[1], 1) : ""}: ${escH(h[2].replace(/^Utah /, ""))}</li>`).join("")}</ul></div>` : ""}`; }
+
+// a row that stands for a peak + a key event on the same dates saves to both, so they never disagree
+async function evSaveRpc(args) { const x = await sb.rpc("rates_event_save", args); if (x.error || !args.p?.ref) return x;
+  const e = evList().find(z => z.ref === args.p.ref), t = e?.twin; if (!t) return x;
+  await sb.rpc("rates_event_save", { p_id: t.row?.id || null, p: { ...args.p, ref: t.ref, name: t.name }, p_why: args.p_why }); return x; }
 
 function evRow(e, i) { const K = EV_KIND[e.kind] || EV_KIND.event, sp = evSpike(e.from, e.to), bz = e.priced ? evBusy(e.from, e.to) : null, edited = e.row && e.built && (e.row.from_day !== e.origFrom || e.row.to_day !== e.origTo);
   // Brandon 2026-12-03: each holiday / event drops down to change the dates it affects
@@ -8351,10 +8358,10 @@ function evHtml() { const L = evList(), C = evClusters(), F = evFeedGroups(), ta
   return `<details class="pccard evcard" open><summary class="pbaccs"><h3 style="margin:0">🎉 Holidays & events</h3><span class="small muted">make holidays, move their dates around what's really busy, and pick which events count</span><span class="pbchev">▾</span></summary>
     <div class="evtiles">${tiles.map(([k, t, n, d]) => `<button type="button" class="evtile${tab === k ? " on" : ""}" data-evtab="${k}"><b>${n}</b><span>${t}</span><small>${d}</small></button>`).join("")}</div>${body}</details>`; }
 function evWire(box) { const L = evList(), C = evClusters(), F = evFeedGroups(), re = () => { box.innerHTML = evHtml(); evWire(box); };
-  const save = async (p, why, id) => { const x = await sb.rpc("rates_event_save", { p_id: id || null, p, p_why: why }); if (x.error) { await mmAlert("Not saved: " + niceE(x.error)); return false; } await evLoad(true); return true; };
+  const save = async (p, why, id) => { const x = await evSaveRpc({ p_id: id || null, p, p_why: why }); if (x.error) { await mmAlert("Not saved: " + niceE(x.error)); return false; } await evLoad(true); return true; };
   const form = (e, onSave) => { const f = box.querySelector("#evFormBox"); f.innerHTML = evForm(e); f.scrollIntoView({ block: "nearest" }); f.querySelector("#evX").onclick = () => { f.innerHTML = ""; };
     f.querySelector("#evS").onclick = async () => { const q = s => f.querySelector(s), p = { name: q("#evN").value.trim(), from_day: q("#evF").value, to_day: q("#evT").value, kind: q("#evK").value, yearly: !!q("#evY")?.checked }, why = q("#evW").value.trim();
-      if (!p.name || !p.from_day || !p.to_day) return await mmAlert("Fill in the name and dates."); if (p.to_day < p.from_day) return await mmAlert("To is before From."); if (!why) return await mmAlert("Say why.");
+      if (!p.name || !p.from_day || !p.to_day) return await mmAlert("Fill in the name and dates."); if (p.to_day < p.from_day) return await mmAlert("To is before From."); if (!why && !(await stMgr())) return await mmAlert("Say why.");
       await onSave(p, why); }; };
   box.querySelectorAll("[data-evtab]").forEach(b => b.onclick = () => { EV.tab = b.dataset.evtab; re(); });
   box.querySelector("[data-evmore]")?.addEventListener("click", () => { EV.more += 30; re(); });
@@ -8362,24 +8369,24 @@ function evWire(box) { const L = evList(), C = evClusters(), F = evFeedGroups(),
   box.querySelectorAll("[data-eved]").forEach(b => b.onclick = () => { const e = L[+b.dataset.eved];
     form(e, (p, why) => e.built ? save({ ...p, ref: e.ref, name: e.name, priced: true, off: false, source: "Pricing strategy" }, why, e.row?.id) : save(p, why, e.row.id)); });
   box.querySelectorAll("[data-evwiden]").forEach(b => b.onclick = async () => { const e = L[+b.dataset.evwiden], f = b.dataset.f, t = b.dataset.t;
-    const why = await mmAsk(`Change ${e.name} to ${srFd(f, 1)} – ${srFd(t, 1)}? Say why:`, { value: "Comps are busy those nights", title: "Use these dates" }); if (!why || !why.trim()) return;
+    const why = await stWhy(`Change ${e.name} to ${srFd(f, 1)} – ${srFd(t, 1)}? Say why:`, { value: "Comps are busy those nights", title: "Use these dates" }); if (!why || !why.trim()) return;
     await save(e.built ? { ref: e.ref, name: e.name, kind: e.kind, from_day: f, to_day: t, priced: true, off: false, source: "Pricing strategy" } : { from_day: f, to_day: t, kind: e.kind }, why.trim(), e.row?.id); });
   box.querySelectorAll("[data-evnt],.evnt").forEach(b => b.onclick = e2 => { const d = b.dataset.evd, w = b.closest(".evbody"), F = w.querySelector(".evF"), T = w.querySelector(".evT");
     if (!F.value || d < F.value || (EV.pickEnd !== w)) { F.value = d; if (T.value < d) T.value = d; EV.pickEnd = w; } else { T.value = d; EV.pickEnd = null; }
     w.querySelectorAll(".evnt").forEach(x => x.classList.toggle("in", x.dataset.evd >= F.value && x.dataset.evd <= T.value)); });
   box.querySelectorAll("[data-evsave]").forEach(b => b.onclick = async () => { const e = L[+b.dataset.evsave], w = b.closest(".evbody"), q = s => w.querySelector(s);
     const p = { from_day: q(".evF").value, to_day: q(".evT").value, kind: q(".evK").value }, why = q(".evW").value.trim();
-    if (!p.from_day || !p.to_day) return await mmAlert("Pick the dates."); if (p.to_day < p.from_day) return await mmAlert("To is before From."); if (!why) return await mmAlert("Say why.");
+    if (!p.from_day || !p.to_day) return await mmAlert("Pick the dates."); if (p.to_day < p.from_day) return await mmAlert("To is before From."); if (!why && (p.from_day !== e.from || p.to_day !== e.to) && !(await stMgr())) return await mmAlert("Say why you're changing the dates.");
     if (!e.built) p.yearly = !!q(".evY")?.checked;
-    await save(e.built ? { ...p, ref: e.ref, name: e.name, priced: true, off: false, source: "Pricing strategy" } : p, why, e.row?.id); });
+    await save(e.built ? { ...p, ref: e.ref, name: e.name, priced: true, off: false, source: "Pricing strategy" } : p, why || "Type changed", e.row?.id); });
   box.querySelectorAll("[data-evsw]").forEach(b => b.onclick = async ev_ => { ev_.preventDefault(); ev_.stopPropagation(); const e = L[+b.dataset.evsw], on = e.priced;
     if (on && !(await mmConfirm(`Switch off ${e.name}? Those nights (${srFd(e.from)} – ${srFd(e.to)}) price like normal nights from the next morning re-price.`, { title: "Switch it off?", yes: "Switch it off" }))) return;
-    const why = await mmAsk("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
+    const why = await stWhy("Why? (saved with the change)", { title: "Say why" }); if (!why || !why.trim()) return;
     await save(e.built ? { ref: e.ref, name: e.name, kind: e.kind, from_day: e.from, to_day: e.to, priced: !on, off: on, source: "Pricing strategy" } : { kind: e.kind, priced: !on, off: on }, why.trim(), e.row?.id); });
   box.querySelectorAll("[data-evbusy]").forEach(b => b.onclick = () => { const c = C[+b.dataset.evbusy]; form({ kind: "event", name: c.ev[0]?.title?.slice(0, 80) || "Busy dates", from: c.from, to: c.to, why: `Comps ${c.top.booked}% booked vs ${c.top.normal}% normal` }, (p, why) => save({ ...p, spike: c.top, source: "Busy dates (Key Data calendars)" }, why)); });
   box.querySelectorAll("[data-evfadd]").forEach(b => b.onclick = () => { EV.tab = "list"; re(); const g = F[+b.dataset.evfadd]; form({ kind: "event", name: g.title.slice(0, 80), from: g.from, to: g.to, why: "From the event feeds" }, (p, why) => save({ ...p, source: (g.src || "feed") + (g.url ? " " + g.url : "") }, why)); });
   box.querySelectorAll("[data-evfsw]").forEach(b => b.onclick = async () => { const g = F[+b.dataset.evfsw], on = g.on;
-    const why = await mmAsk(on ? `Switch off "${g.title}"? Its nights stop pricing as an event. Say why:` : `Switch "${g.title}" back on? Say why:`, { title: on ? "Switch it off?" : "Switch it on?" }); if (!why || !why.trim()) return;
+    const why = await stWhy(on ? `Switch off "${g.title}"? Its nights stop pricing as an event. Say why:` : `Switch "${g.title}" back on? Say why:`, { title: on ? "Switch it off?" : "Switch it on?" }); if (!why || !why.trim()) return;
     for (const e of g.es) { const x = await sb.rpc("rates_event_save", { p_id: null, p: { ref: "me:" + e.id, kind: "event", name: g.title.slice(0, 80), from_day: e.start_date, to_day: e.end_date || e.start_date, priced: !on, off: on, source: e.source }, p_why: why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); }
     await evLoad(true); }); }
 
@@ -8454,7 +8461,7 @@ function pbWhenWire(E) {
     f.querySelector("[data-pbwx]").onclick = () => { f.innerHTML = ""; };
     f.querySelector("[data-pbws]").onclick = async () => { const k = w.dataset.pbwk, kind = f.querySelector("[data-pbws]").dataset.pbws, q = s => f.querySelector(s);
       let a = q(".pbwF").value, z = q(".pbwT").value; const why = q(".pbwW").value.trim(), lbl = stLbl(k);
-      if (!a || !z) return await mmAlert("Pick the dates."); if (!why) return await mmAlert("Say why.");
+      if (!a || !z) return await mmAlert("Pick the dates."); if (!why && !(await stMgr())) return await mmAlert("Say why.");
       let name, from, to, yearly;
       if (kind === "win") { if (z < a) return await mmAlert("To is before From.");
         from = pbAdd(z, 1); to = pbAdd(a, -1); while (to < from) to = (+to.slice(0, 4) + 1) + to.slice(4);
@@ -8464,7 +8471,7 @@ function pbWhenWire(E) {
       else { if (z < a) return await mmAlert("To is before From."); name = q(".pbwN").value.trim() || "Blackout: " + lbl; from = a; to = z; yearly = !!q(".pbwY").checked; }
       const x = await sb.rpc("rates_rule_range_add", { p_name: name, p_from: from, p_to: to, p_yearly: yearly, p_rules: { [k]: 0 }, p_why: why });
       if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); loadStrategy(); }; });
-  E.querySelectorAll("[data-pbwoff]").forEach(b => b.onclick = async e => { e.preventDefault(); const why = await mmAsk("Take this off? Say why:", { title: "Take it off" }); if (!why || !why.trim()) return;
+  E.querySelectorAll("[data-pbwoff]").forEach(b => b.onclick = async e => { e.preventDefault(); const why = await stWhy("Take this off? Say why:", { title: "Take it off" }); if (!why || !why.trim()) return;
     const x = await sb.rpc("rates_rule_range_off", { p_id: +b.dataset.pbwoff, p_why: why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); loadStrategy(); }); }
 
 // Brandon 2026-12-03: "we want the hub to automatically turn off the beyond aspect or ... a link to beyond with instructions"
@@ -8519,6 +8526,13 @@ function stAddRuleHtml() { return `<details id="stAddRule" class="staddrule"${ST
   <div class="staddbody"><div class="staddhalf">${pbTypeHtml()}</div><div class="staddhalf"><label class="pfl">🛠 Build manually <small class="muted">pick what it's about, then fill it in</small></label><div id="pbNew">${pbNewHtml()}</div></div></div></details>`; }
 document.addEventListener("toggle", e => { if (e.target.id === "stAddRule") ST.arOpen = e.target.open; }, true);
 
+// admins + managers change rules without typing a reason (Brandon 2026-12-03); the server needs one, so a note is filled in for them
+let ST_MGR = null;
+async function stMgr() { if (ST_MGR == null) { try { const [a, m] = await Promise.all([sb.rpc("hub_is_admin"), sb.rpc("hub_is_manager")]); ST_MGR = !!(a.data || m.data); } catch (e) { ST_MGR = false; } } return ST_MGR; }
+async function stWhy(msg, o) { if (await stMgr()) { const t = String(msg).replace(/\s*(Say why[\s\S]*|Why\?[\s\S]*)$/i, "").trim();
+    if (t && !(await mmConfirm(t, { title: o?.title || "Are you sure?", yes: "Yes" }))) return null; return "No reason given (admin/manager)"; } return mmAsk(msg, o); }
+(() => { const R = sb.rpc.bind(sb); sb.rpc = async (fn, args, o) => { if (args && Object.prototype.hasOwnProperty.call(args, "p_why") && !String(args.p_why || "").trim() && await stMgr()) args = { ...args, p_why: "No reason given (admin/manager)" }; return R(fn, args, o); }; })();
+
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
   out.querySelectorAll("[data-stn]").forEach(b => b.onclick = () => { ST.months = +b.dataset.stn; stDraw(); });
@@ -8558,7 +8572,7 @@ function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-ste]").forEach(b => b.onclick = () => { const e = document.getElementById("ste-" + b.dataset.ste); e.style.display = e.style.display === "none" ? "block" : "none"; });
   out.querySelectorAll("[data-sts]").forEach(b => b.onclick = async () => {
     const box = document.getElementById("ste-" + b.dataset.sts), raw = box.querySelector("[data-mmv]").value.trim(), why = box.querySelector("[data-mmw]").value.trim(), msg = box.querySelector("[data-mmmsg]");
-    if (!why) { msg.textContent = "Say why you're changing it."; return; }
+    if (!why && !(await stMgr())) { msg.textContent = "Say why you're changing it."; return; }
     let val; try { val = JSON.parse(raw); } catch (e) { val = raw; }
     if (!await mmConfirm(`Change "${(ST.rules.find(x => x.key === b.dataset.sts) || {}).label}" to ${raw}? Every home on our pricing uses it from the next morning re-price.`)) return;
     b.disabled = true; msg.textContent = "Saving…";
@@ -8596,7 +8610,7 @@ function mmDraw() {
   document.querySelectorAll("[data-mme]").forEach(b => b.onclick = () => { const e = document.getElementById("mme-" + b.dataset.mme); e.style.display = e.style.display === "none" ? "block" : "none"; });
   document.querySelectorAll("[data-mms]").forEach(b => b.onclick = async () => {
     const box = document.getElementById("mme-" + b.dataset.mms), raw = box.querySelector("[data-mmv]").value.trim(), why = box.querySelector("[data-mmw]").value.trim(), msg = box.querySelector("[data-mmmsg]");
-    if (!why) { msg.textContent = "Say why you're changing it."; return; }
+    if (!why && !(await stMgr())) { msg.textContent = "Say why you're changing it."; return; }
     let val; try { val = JSON.parse(raw); } catch (e) { val = raw; }
     b.disabled = true; msg.textContent = "Saving…";
     const r = await sb.rpc("rates_rule_set", { p_key: b.dataset.mms, p_value: val, p_why: why });
