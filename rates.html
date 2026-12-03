@@ -675,6 +675,15 @@ main[class*="v-"] #rd{display:none!important}
 .csrules>div{padding:0 16px 14px;display:grid;gap:10px}.csrl{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;border:1px solid var(--line);border-radius:12px;padding:12px 14px}.csrl small{display:block;color:#1d4ed8;font-size:11px}.csrl em{display:block;font-style:normal;color:var(--muted);font-size:12px}.csrthen{border-left:2px solid var(--line);padding-left:14px}.csrl ul{grid-column:1/-1;margin:4px 0 0 18px;font-size:13px}
 #pbEng .pbrowsec[data-pbsec=comp]{display:none!important}</style>
 <style id="pbNoIn">#pbEng .pbinrow{display:none!important}</style>
+<style id="stSecTabs">.sttabs{grid-template-columns:repeat(8,1fr)!important;gap:8px!important}.sttab{padding:10px 12px!important}.sttab b{font-size:14px!important}.sttab small{font-size:11px!important}@media (max-width:1400px){.sttabs{grid-template-columns:repeat(4,1fr)!important}}@media (max-width:700px){.sttabs{grid-template-columns:1fr 1fr!important}}
+#stOut[data-tab=home] #pbEng .pbrowsec[data-pbsec]:not([data-pbsec=home]){display:none!important}
+#stOut[data-tab=home]>:not(#stTabs):not(#pbEng):not(#pbBuild):not(#stAdd){display:none}
+#stOut[data-tab=book] #pbEng .pbrowsec[data-pbsec]:not([data-pbsec=book]){display:none!important}
+#stOut[data-tab=book]>:not(#stTabs):not(#pbEng):not(#pbBuild):not(#stAdd){display:none}
+#stOut[data-tab=data] #pbEng .pbrowsec[data-pbsec]:not([data-pbsec=data]){display:none!important}
+#stOut[data-tab=data]>:not(#stTabs):not(#pbEng):not(#pbBuild):not(#stAdd){display:none}
+#stOut[data-tab=date] #pbEng .pbrowsec[data-pbsec]:not([data-pbsec=date]){display:none!important}
+#stOut[data-tab=date] #evSec,#stOut[data-tab=date] #pbMin,#stOut[data-tab=date] #pbEng .pbrd[data-cat=min]{display:none}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7675,7 +7684,7 @@ function stRules(g) { const R = (ST.rules || []).filter(x => ST_RULEG(x.key) ===
 function stDraw() { const out = $("stOut"); if (!out) return; const G = stGroups(), live = (ST.homes || []).filter(stLive);
   const [y, m] = ST.m0.split("-").map(Number), lab = (dy, dm) => new Date(dy, dm - 1, 1, 12).toLocaleDateString("en-US", { month: "short", year: "numeric" });
   const end = new Date(y, m - 1 + ST.months - 1, 1, 12);
-  out.dataset.tab = ST.tab || (() => { try { return localStorage.getItem("mm_st_tab") || "rate"; } catch (e) { return "rate"; } })();
+  out.dataset.tab = stTab0();
   out.innerHTML = `<div id="pbBuild">${pbCard()}</div>${stTabsHtml()}<div id="stAdd">${stAddBar()}</div><div id="pbEng">${pbEngine()}</div><div id="evSec"></div>
     <div class="pccard"><div class="stbar"><h3 style="margin:0">📅 Strategy calendar</h3><span class="sp"></span>
         <button class="ovbtn" data-stm="-${ST.months}">‹</button><button class="ovbtn" data-stm="t">Today</button><button class="ovbtn" data-stm="${ST.months}">›</button>
@@ -8436,9 +8445,10 @@ async function srBoffBox() { const box = $("srBoffBox"); if (!box) return; const
     const x = await sb.rpc("rates_beyond_off_ask", { p_code: code }); if (x.error) return await mmAlert(niceE(x.error)); srBoffBox(); setTimeout(() => { if (SR.code === code) loadSetRates(); }, 90000); };
   if (r?.status === "queued" || r?.status === "sending") setTimeout(() => { if ($("srBoffBox")) srBoffBox(); }, 20000); }
 
-const ST_TABS = [["rate", "💲 Rate Rules", "what moves the nightly price"], ["min", "🌙 Min Stay Rules", "how many nights a guest must book"], ["hol", "🎉 Holiday & Event Rules", "holidays, events and busy dates"], ["rev", "⭐ Review Rules", "reviews and staff votes vs the comps"], ["guard", "🛡 Guardrails", "limits every price stays inside, owner minimums"]];
+const ST_TABS = [["home", "🛁 Amenity", "hot tub, pets, pool"], ["book", "📈 Booking", "weeks filling, gaps, new bookings"], ["data", "📊 Data", "last year, website views"], ["date", "📅 Date-based", "days of the week, calendar, strategies"], ["guard", "🛡 Guardrails", "limits, owner minimums"], ["hol", "🎉 Holiday & Event", "holidays, events, busy dates"], ["min", "🌙 Min Stay", "nights a guest must book"], ["rev", "⭐ Review", "reviews, staff votes"]];
+const stTab0 = () => { let t = ST.tab; if (!t) { try { t = localStorage.getItem("mm_st_tab"); } catch (e) {} } return ST_TABS.some(x => x[0] === t) ? t : "date"; };
 function stTabsHtml() { const t = ST.tab || (() => { try { return localStorage.getItem("mm_st_tab") || "rate"; } catch (e) { return "rate"; } })();
-  return `<div id="stTabs" class="sttabs">${ST_TABS.map(([k, l, d]) => `<button type="button" class="sttab${t === k ? " on" : ""}" data-sttab="${k}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>`; }
+  ST.tab = stTab0(); return `<div id="stTabs" class="sttabs">${ST_TABS.map(([k, l, d]) => `<button type="button" class="sttab${t === k ? " on" : ""}" data-sttab="${k}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>`; }
 document.addEventListener("click", e => { const b = e.target.closest("[data-sttab]"); if (!b) return; const out = $("stOut"); if (!out) return;
   ST.tab = b.dataset.sttab; try { localStorage.setItem("mm_st_tab", ST.tab); } catch (e2) {} out.dataset.tab = ST.tab;
   out.querySelectorAll("[data-sttab]").forEach(x => x.classList.toggle("on", x === b)); });
