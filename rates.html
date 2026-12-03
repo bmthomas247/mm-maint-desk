@@ -8613,10 +8613,11 @@ const PB_WHY = {
 
 // Amenity rules: pick the amenity first (Track amenities of the homes on our pricing), then the rule with those homes filled in
 // amenities that come in kinds: one tile, then pick the kind (or both)
-const PB_AMG = { "Garage Parking": [["Private garage", "Private Garage Parking"], ["Common garage", "Common Garage Parking"]] };
+const PB_AMG = { "Garage Parking": [["Private garage", "Private Garage Parking"], ["Common garage", "Common Garage Parking"]], "Hot Tub ": [["Private hot tub", "Private Hot Tub"], ["Shared hot tub", "Hot Tub", "Private Hot Tub"]] };
 function pbAmenGroups(L) { const out = L.slice();
-  for (const [g, parts] of Object.entries(PB_AMG)) { const rows = parts.map(([l, a]) => [l, out.find(x => x.amenity === a)]).filter(x => x[1]); if (!rows.length) continue;
-    for (const [, r] of rows) out.splice(out.indexOf(r), 1);
+  for (const [g0, parts] of Object.entries(PB_AMG)) { const g = g0.trim(), src = L.slice(); let rows = parts.map(([l, a, minus]) => { const r = src.find(x => x.amenity === a); if (!r) return null;
+      const m = minus ? (src.find(x => x.amenity === minus)?.codes || []) : []; return [l, { amenity: minus ? l : r.amenity, codes: r.codes.filter(c => !m.includes(c)), _src: r }]; }).filter(Boolean); if (!rows.length) continue;
+    for (const [, r] of rows) { const i = out.indexOf(r._src); if (i >= 0) out.splice(i, 1); }
     const all = [...new Set(rows.flatMap(([, r]) => r.codes))].sort();
     out.push({ amenity: g, n: all.length, codes: all, kinds: rows.map(([l, r]) => ({ label: l, amenity: r.amenity, codes: r.codes })) }); }
   return out.sort((a, b) => a.amenity.localeCompare(b.amenity)); }
@@ -8662,7 +8663,7 @@ document.addEventListener("change", e => { const t = e.target; if (!t.closest("#
 document.addEventListener("click", e => { const b = e.target.closest("[data-pbamk],[data-pbamg]"); if (!b) return; const re_ = () => { const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } };
   if (b.dataset.pbamg !== undefined && !b.dataset.pbamk) { ST.amenGroup = null; return re_(); }
   const g = (ST.amenList || []).find(x => x.amenity === ST.amenGroup); if (!g) return; const k = b.dataset.pbamk, kk = g.kinds.find(x => x.amenity === k);
-  ST.pbAmen = k === "*" ? { amenity: g.amenity + " (private or common)", homes: g.codes, name: g.amenity } : { amenity: kk.amenity, homes: kk.codes, name: kk.label + " parking" };
+  ST.pbAmen = k === "*" ? { amenity: g.amenity + " (any kind)", homes: g.codes, name: g.amenity } : { amenity: kk.amenity, homes: kk.codes, name: /garage/i.test(g.amenity) ? kk.label + " parking" : kk.label };
   ST.amenGroup = null; ST.pbNewCat = "other"; re_(); });
 
 function stWire() { const out = $("stOut");
