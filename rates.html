@@ -639,6 +639,7 @@ main[class*="v-"] #rd{display:none!important}
 .pbitif{background:#f6f3ff}.pbitif small{color:#6d28d9}.pbitthen{background:#eef6ff;border-left:1px solid var(--line)}.pbitthen small{color:#1d4ed8}.pbitc b{font-size:15px}.pbitc span{font-size:12px;color:var(--muted)}
 @media (max-width:700px){.pbitbox{grid-template-columns:1fr}.pbitthen{border-left:0;border-top:1px solid var(--line)}}</style>
 <style id="pbHaccLook">.pbhacc{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0}.pbhacc>summary{cursor:pointer;font-weight:700}.pbhacc>.pbrdk{margin-top:8px}</style>
+<style id="pbWhenLook">.pbwh{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}.pbwrun{background:#ecfdf5;color:#047857;border-radius:999px;padding:4px 12px;font-weight:700;font-size:13px}.pbwrg{background:#f3e8ff;color:#6d28d9;border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:600}.pbwbh{display:block;margin-top:4px}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -8007,7 +8008,7 @@ function pbBuiltRow(k, cat, ifT, thenT) { const on = pbIsOn(k), H = PB_HELP[k], 
   const act = `<span class="pbcact"><button type="button" class="stsw pbsw${on ? " on" : ""}" data-pbtg="${k}" title="Built-in rule: switch it ${on ? "off" : "on"} for every home"><i></i></button></span>`;
   return `<details class="pbrd${on ? "" : " off"}" data-pbf="built" data-cat="${cat}" data-on="${on ? 1 : 0}"><summary class="pbrule">${pbBadge(cat)}<div class="pbif"><small>If</small><b>${escH(ifT)}</b><em>every home${eff != null && Math.abs(eff) >= 0.5 ? ` · now ${stUsd(eff)} a night${PB_PCT[k] ? " on those nights" : ""}` : ""}</em></div><div class="pbthen"><small>Then</small>${pbThens(thenT)}</div>${act}<span class="pbchev">▾</span></summary>
     <div class="pbrdb"><div class="pbrdk"><b>📋 What it does</b><ul class="pbul">${(H ? H[1]() : []).map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>
-      ${H && H[0].length ? pbNumEdit(k, H[0]) : ""}
+      ${pbWhen(k, H ? H[0] : [])}${H && H[0].length ? pbNumEdit(k, H[0]) : ""}
       ${pbHistBuilt(k, [k].concat(H ? H[0] : []))}
       <div class="pbrdx"><button type="button" class="pbdelb" data-pbbdel="${k}">🗑 Delete this rule</button><span class="small muted">Turns it off for every home and takes it off this list. You can bring it back from "Deleted rules".</span></div></div></details>`; }
 const pbRemoved = () => { const r = (ST.rules || []).find(x => x.key === "builtins_removed"); return Array.isArray(r?.value) ? r.value : []; };
@@ -8029,7 +8030,7 @@ function pbSavedRow(a) { const c = PB_CAT[a.kind] || PB_CAT.other, fd = x => x ?
       ${pbWinTxt(a) ? `<small class="pbwin">⚖️ ${escH(pbWinTxt(a))}</small>` : ""}<small class="muted">${escH(pbEffTxt(a))}</small></div>
     <span class="pbpill ${isMin ? "mn" : +a.pct > 0 ? "up" : "dn"}">${isMin ? a.min_nights + " nights" : pbPct(+a.pct)}</span>${pbAdjAct(a)}<span class="pbchev">▾</span></summary>
     <div class="pbrdb"><div class="pbrdk"><b>📋 What it does</b><ul class="pbul">${pts.map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>
-      <div class="pbrdk"><b>✏️ Edit this rule</b><div class="pbinl" data-pbinl="${a.id}"></div></div>
+      ${pbWhenOurs(a)}<div class="pbrdk"><b>✏️ Edit this rule</b><div class="pbinl" data-pbinl="${a.id}"></div></div>
       ${pbHistOurs(a)}
       <div class="pbrdx"><button type="button" class="pbdelb" data-pbdel="${a.id}">🗑 Delete this rule</button><span class="small muted">Kept in the history after it's deleted.</span></div></div></details>`; }
 // ---- every other step the morning re-price uses (Brandon 2026-12-03: "are those all the rules we have so far? i feel like there is more") ----
@@ -8063,7 +8064,7 @@ function pbInfoRow([id, cat, ifT, thenT, pts, where]) { const p = typeof pts ===
     : `<span class="pbcact"><button type="button" class="stsw pbsw on pblock" disabled title="This one can't be switched off: ${id === "i_start" ? "every price starts here" : id === "i_pctl" ? "set per home on Comp sets" : id === "i_owner" ? "owner minimums always win" : "a price a person sets always wins"}"><i></i></button></span>`;
   return `<details class="pbrd${on ? "" : " off"}" data-pbf="info" data-cat="${cat}" data-on="${on ? 1 : 0}"><summary class="pbrule">${pbBadge(cat)}<div class="pbif"><small>If</small><b>${escH(ifT)}</b><em>${where === "home" ? "every home · numbers set per home" : "every home"}${sk ? "" : " · 🔒 can't be switched off"}</em></div><div class="pbthen"><small>Then</small>${pbThens(thenT)}</div>${sw}<span class="pbchev">▾</span></summary>
     <div class="pbrdb"><div class="pbrdk"><b>📋 What it does</b><ul class="pbul">${p.map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>
-      <div class="pbrdk small muted">${where === "home" ? "Each home's own number is set on Set rates ▸ Pricing settings (or Comp sets)." : (sk ? "Switch it off and every home skips this step from the next morning re-price." : "This one can't be switched off.")}</div>${sk ? pbHistBuilt(sk, [sk]) : ""}</div></details>`; }
+      <div class="pbrdk small muted">${where === "home" ? "Each home's own number is set on Set rates ▸ Pricing settings (or Comp sets)." : (sk ? "Switch it off and every home skips this step from the next morning re-price." : "This one can't be switched off.")}</div>${sk ? pbWhen(sk, []) + pbHistBuilt(sk, [sk]) : ""}</div></details>`; }
 // ---- search + filter over every rule ----
 const PB_FL = [["all", "All"], ["on", "On"], ["off", "Off"], ["day", "📅 Day"], ["week", "🗓 Week"], ["event", "🎉 Holiday"], ["booking", "📈 Booking"], ["compset", "🏘 Comp set"], ["reviews", "⭐ Reviews"], ["home", "🛁 Amenity"], ["guard", "🛡 Guardrails"]];
 function pbFilterBar() { const f = ST.pbF || "all"; return `<div class="pbfbar"><input type="search" id="pbQ" placeholder="🔍 Search rules (e.g. Sunday, holiday, gap, floor)" value="${escH(ST.pbQ || "")}" autocomplete="off" data-lpignore="true">
@@ -8274,6 +8275,36 @@ function pbTabs(E) { E.querySelectorAll("details.pbrd > .pbrdb").forEach(b => { 
     if (dx && hd) hd.after(dx); }); }
 
 function pbThens(t) { const L = String(t || "").split(" | ").filter(Boolean); return L.length < 2 ? `<b>${escH(L[0] || "")}</b>` : `<div class="pbthens">${L.map(x => `<b>${escH(x)}</b>`).join("")}</div>`; }   // Brandon 2026-12-03: one line per "then"
+
+// ---- When a rule runs + its blackouts (Brandon 2026-12-03: "show the selected date range and any blackouts for the rule") ----
+const PB_BLACK = {   // nights a built-in rule never touches, besides booked nights and nights a person set by hand
+  day_sun_pct: "hol", day_midweek_pct: "hol", day_prehol_pct: "nohol", day_posthol_pct: "nohol",
+  fill_on: ["Nights already booked (it only raises the open nights left in the week)"], pickup_on: ["More than 90 days out"], views_on: ["Homes with under 14 days of website data"],
+  rule_slide_on: "holslide", rule_gap_on: ["Gaps longer than the gap limit set per home", "1-night gaps"], rule_next_on: ["Friday and Saturday get half the drop"],
+  rule_snow_on: ["More than 7 days out (the forecast only reaches a week)"], rule_far_on: ["Nights under 180 days out"], rule_smooth_on: "hol",
+  rule_hol_on: ["Inside 7 days the holiday price eases back to the comps' middle", "Hanukkah and other resorts' opening days (labels only)"],
+  rule_xmas_on: ["Dec 24 itself is never raised"], rule_hottub_on: ["Mar 31 – Dec 15 (summer)", "Homes with a private hot tub"], rule_pets_on: ["Oct – May"], rule_pool_on: ["Oct – May", "Homes without a pool"],
+  rule_under_on: ["Homes set to sit below the comps' middle on purpose", "Nights in a % discount strategy"], size_cap_on: ["Homes with no bigger home of ours in the same community"],
+  rule_learn_on: ["Never more than −20% / +25%"], rule_rev_on: ["Homes with fewer than 5 reviews"], rule_revbonus_on: ["Dropped when the home's reviews trail its comps"] };
+const PB_RUNS = () => ({ day_sun_pct: "Every Sunday night, all year", day_midweek_pct: "Every Mon, Tue and Wed night, all year", day_prehol_pct: "Thu – Sat before Christmas / New Year, MLK and Presidents", day_posthol_pct: "Mon – Wed after Christmas / New Year, MLK and Presidents",
+  rule_hottub_on: "Dec 15 – Mar 31, every year", rule_pets_on: "Jun 1 – Sep 30, every year", rule_pool_on: "Jun 1 – Sep 30, every year", rule_snow_on: "The next 7 nights", rule_far_on: "180+ days out",
+  rule_slide_on: `From ${srRule("slide_from_days", 21)} days out`, pickup_on: `Up to ${srRule("pickup_days", 90)} days out`, rule_xmas_on: "Dec 24 – Jan 1, every year", rule_hol_on: "Holiday and priced event nights (see Holidays & events)" });
+function pbHolNames(n) { const t0 = stT0(); return (typeof PEAKS !== "undefined" ? PEAKS : []).concat(typeof HOLIDAYS !== "undefined" ? HOLIDAYS : []).filter(([a, z]) => z >= t0)
+    .filter((x, i, A) => A.findIndex(y => y[2] === x[2] && y[0] === x[0]) === i).sort((a, b) => a[0].localeCompare(b[0])).slice(0, n).map(([a, z, nm]) => `${nm} (${srFd(a)}${z !== a ? " – " + srFd(z) : ""})`); }
+function pbWhen(k, keys) { const kk = [k].concat(keys || []), rg = (ST.ranges || []).filter(r => !r.off && Object.keys(r.rules || {}).some(x => kk.includes(x)));
+  let bl = PB_BLACK[k]; const hol = pbHolNames(8);
+  if (bl === "hol") bl = ["Holiday and priced event nights, which keep their holiday price: " + hol.join(", ") + (hol.length ? "…" : "")];
+  else if (bl === "holslide") bl = ["Holiday nights with no booking yet (they use the holiday glide instead)"];
+  else if (bl === "nohol") bl = ["Every other night of the year"];
+  bl = (bl || []).concat(["Nights already booked", "Nights a person set by hand on Set rates"]);
+  return `<div class="pbrdk pbwhen"><b>📅 When it runs</b><div class="pbwh"><span class="pbwrun">${escH(PB_RUNS()[k] || "Every night, all year")}</span>
+      ${rg.map(r => `<span class="pbwrg">🎚 ${srFd(r.from_day, 1)} – ${srFd(r.to_day, 1)}${r.yearly ? ", every year" : ""}: ${escH(Object.entries(r.rules).filter(([x]) => kk.includes(x)).map(([x, v]) => stLbl(x) + " " + v).join(", "))}${r.name ? " (" + escH(r.name) + ")" : ""}</span>`).join("")}</div>
+    <b class="pbwbh">⛔ Blackouts (it doesn't run on)</b><ul class="pbul">${bl.map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>`; }
+function pbWhenOurs(a) { const fd = x => srFd(x, 1), losers = (ST.adj2 || []).filter(x => (x.wins_over || []).map(Number).includes(+a.id));
+  const bl = [...losers.map(x => `Nights where “${x.name}” also applies (it wins)`), a.day_type ? `Any night that isn't ${PB_DTS[a.day_type]}` : null, a.dows?.length ? `Days other than ${a.dows.map(d => PB_DN[d]).join(", ")}` : null,
+    a.booked_min != null ? `Weeks under ${a.booked_min}% booked` : null, a.booked_max != null ? `Weeks over ${a.booked_max}% booked` : null, a.homes ? "Homes not picked" : null, "Nights already booked", "Nights a person set by hand on Set rates"].filter(Boolean);
+  return `<div class="pbrdk pbwhen"><b>📅 When it runs</b><div class="pbwh"><span class="pbwrun">${a.from_day ? `${fd(a.from_day)} – ${fd(a.to_day)}${a.yearly ? ", every year" : ""}` : "All year"}</span></div>
+    <b class="pbwbh">⛔ Blackouts (it doesn't run on)</b><ul class="pbul">${bl.map(x => `<li>${escH(x)}</li>`).join("")}</ul></div>`; }
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
