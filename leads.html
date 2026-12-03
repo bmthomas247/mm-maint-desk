@@ -145,6 +145,8 @@ dialog{max-width:860px}
 .fullmsg{display:block;margin:6px 0 2px;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:8px;font-size:13.5px;white-space:pre-wrap;color:var(--ink)}
 .fullmsg .fl,.fullmsg summary{display:block;font-size:11.5px;font-weight:800;color:var(--muted);letter-spacing:.02em;cursor:pointer;white-space:normal}
 .fullmsg[open] summary{margin-bottom:6px}
+.tagrow{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px} .tagx{border:0;background:none;padding:0 0 0 6px;cursor:pointer;color:inherit;font-weight:800}
+.tagadd select,.tagadd input{min-height:32px} .tagadd input[type=date]{width:140px} .tagadd #tgt{flex:1;min-width:120px}
 .rcards{display:grid;grid-template-columns:1fr 1fr;gap:10px} @media (max-width:700px){.rcards{grid-template-columns:1fr}}
 .rcard{display:flex;gap:10px;border:1px solid var(--line-2);border-radius:12px;padding:12px;background:var(--card)} .rcard.off{opacity:.6}
 .rcard .rci{font-size:24px;line-height:1} .rchead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 6px}
@@ -192,6 +194,12 @@ const chPill = l => { const c = chOf(l), d = CHD[c];
 const OPEN = new Set(["new", "working", "waiting"]);
 const MO = { birthday:"🎂", anniversary:"💍", honeymoon:"💕", wedding:"💒", bachelor:"🎉", bachelorette:"🎉", bachelor_bachelorette:"🎉", graduation:"🎓", reunion:"👨‍👩‍👧‍👦", babymoon:"👶", retirement:"🌅", other:"⭐" };
 const CEL = /birthday|anniversar|honeymoon|wedding|bachelor|graduat|reunion|babymoon|retire|engage|propos/i;
+/* Personal dates = tags on the lead (Brandon 2026-12-03: "personal dates are just tags that go into the leads ... tailor the
+   advertising and show that we care about their upcoming stay"). One tag per kind; the reply writer reads them. */
+const TAGS = ["birthday", "anniversary", "honeymoon", "wedding", "bachelor", "bachelorette", "graduation", "family reunion", "babymoon", "retirement", "girls trip", "guys trip", "ski trip", "work trip", "other"];
+const tagIc = k => MO[k] || (/reunion/.test(k) ? "👨‍👩‍👧‍👦" : /girls|guys/.test(k) ? "👯" : /ski/.test(k) ? "⛷️" : /work/.test(k) ? "💼" : "⭐");
+function tagsOf(a){ const seen = new Set(); return (a || []).filter(m => !m.off && !seen.has(m.kind) && seen.add(m.kind)); }
+const tagPill = (m, x) => `<span class="pill cel" title="${esc([m.on || m.on_date ? fmtD(m.on || m.on_date) : "", m.detail || ""].filter(Boolean).join(" · "))}">${tagIc(m.kind)} ${esc(m.kind)}${(m.on || m.on_date) ? " · " + esc(fmtDs(m.on || m.on_date)) : ""}${x ? `<button class="tagx" data-moff="${x}" title="Take this tag off">✕</button>` : ""}</span>`;
 const isCel = l => (l.moments || []).length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || ""));
 const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted", fd_reply:"✉️ We replied (Freshdesk)" };
 const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{}, sort:"next", open:null, ctab:{}, who:localStorage.mm_leads_who || "all", view:localStorage.mm_leads_view || "list" };
@@ -239,7 +247,6 @@ function render(){
       <p class="muted" style="margin:0">People who called or emailed about a stay and haven't booked. Each lead is assigned to whoever talked with them. Tap a lead to open it; the hub closes it when they book in Track.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;width:100%"><button class="btn primary" id="add">+ Add someone</button><button class="btn" id="csv">⬇ CSV</button></div></div>
     <div class="tabs"><button data-tab="follow" class="${S.tab === "follow" ? "on" : ""}">📋 Follow up</button>
-      <button data-tab="moments" class="${S.tab === "moments" ? "on" : ""}">🎂 Personal dates (${S.d.moments.length})</button>
       <button data-tab="calls" class="${S.tab === "calls" ? "on" : ""}">📞 Tag my calls${untagged().length ? ` (${untagged().length})` : ""}</button>
       <button data-tab="missed" class="${S.tab === "missed" ? "on" : ""}">☎️ Missed calls${notBack().length ? ` (${notBack().length})` : ""}</button>
       <button data-tab="speed" class="${S.tab === "speed" ? "on" : ""}">⏱ Speed to lead</button>
@@ -248,7 +255,7 @@ function render(){
       <button data-tab="plans" class="${S.tab === "plans" ? "on" : ""}">🧭 Follow-up plans</button>
       <button data-tab="board" class="${S.tab === "board" ? "on" : ""}">🏆 Who brought bookings in</button></div>
     <div id="tabbody"></div>`;
-  if(S.tab === "moments") return renderMoments();
+  if(S.tab === "moments"){ S.tab = "follow"; }
   if(S.tab === "board") return renderBoard();
   if(S.tab === "calls") return renderCalls();
   if(S.tab === "missed") return renderMissed();
@@ -293,7 +300,7 @@ function card(l){
   return `<div class="lrow${c ? " cold" : l.status === "booked" ? " hot" : ""}${S.open === l.id ? " open" : ""}" id="lr-${l.id}">
     <button class="lhead" data-id="${l.id}" aria-expanded="${S.open === l.id}">
       <div class="c1"><div class="top">${chPill(l)}<span class="pill ${l.status}">${esc(STGN[stOf(l)])}</span>${l.est_value ? `<span class="pill" title="${esc(VH[l.value_how] || "")}">${money(l.est_value)}</span>` : ""}${l.trust && TRUSTC[l.trust.level] ? `<span class="pill ${l.trust.level === "warn" ? "due" : "working"}" title="${esc((l.trust.flags || []).join(" · "))}">${TRUSTC[l.trust.level]}</span>` : ""}
-        ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${isCel(l) ? `<span class="pill cel">${MO[(mo || {}).kind] || "🎉"} ${esc((mo && mo.kind) || "celebrating")}</span>` : ""}
+        ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${tagsOf(l.moments).length ? tagsOf(l.moments).map(m => tagPill(m)).join("") : isCel(l) ? `<span class="pill cel">🎉 celebrating</span>` : ""}
         ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}</div>
         <div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>${l.phone ? `<div style="font-weight:700">📞 ${esc(l.phone)}</div>` : ""}
         <div>${l.arrive ? `<b>${esc(fmtDs(l.arrive))} – ${esc(fmtD(l.depart))}</b>` : `<small>No dates yet</small>`}${group(l) ? "<br>" + esc(group(l)) : ""}</div></div>
@@ -684,7 +691,12 @@ function drawLead(l){
       <div class="sec">Came in through</div><div class="ln2">${esc(chOf(l))}${l.channel_detail ? ` <span class="muted">(${esc(l.channel_detail)})</span>` : ""} · <span class="muted">first reached us ${esc(fmtD(l.first_at))}</span></div>
       ${(l.homes_asked || []).length || (l.wants || []).length ? `<div class="sec">What they want</div><div class="ln2">${esc([...(l.homes_asked || []), ...(l.wants || [])].join(" · "))}</div>` : ""}
       ${l.budget ? `<div class="sec">Budget</div><div class="ln2">${esc(l.budget)}</div>` : ""}
-      ${mom.length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || "")) ? `<div class="box" style="background:#fdf2f8"><b>🎉 Personal</b><br>${esc(l.celebration_detail || "")}${mom.map(m => `<br>${MO[m.kind] || "⭐"} ${esc(m.kind)}${m.on_date ? " · " + esc(fmtD(m.on_date)) : ""} ${esc(m.detail || "")}`).join("")}</div>` : ""}
+      <div class="sec">🏷 Tags <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(used in replies and advertising)</span></div>
+      <div class="tagrow">${tagsOf(mom).map(m => tagPill(m, m.id)).join("") || `<span class="muted">No tags yet.</span>`}</div>
+      ${tagsOf(mom).some(m => m.detail) ? `<div class="ln2 muted" style="font-size:12.5px">${tagsOf(mom).filter(m => m.detail).map(m => esc(m.kind + ": " + m.detail)).join("<br>")}</div>` : ""}
+      ${l.celebration_detail && !tagsOf(mom).length ? `<div class="ln2 muted" style="font-size:12.5px">${esc(l.celebration_detail)}</div>` : ""}
+      <div class="acts tagadd"><select id="tgk"><option value="">+ Add a tag…</option>${TAGS.filter(k => !tagsOf(mom).some(m => m.kind === k)).map(k => `<option>${k}</option>`).join("")}</select>
+        <input type="date" id="tgd" title="Date (if known)"><input id="tgt" maxlength="300" placeholder="Details (optional)"><button class="btn sm" data-a="tagadd">Add</button></div>
       ${l.status === "booked" ? `<div class="box" style="background:var(--moose-soft)"><b>✅ Booked</b> ${l.booked_res ? `<a href="${TRACKR(l.booked_res)}" target="_blank" rel="noopener">res #${esc(l.booked_res)}</a> ${money(l.booked_total)} · ${esc(l.booked_how || "")}` : ""}<br>Credit: ${esc(l.credit_name || "Nobody")} <span class="muted">(${esc(l.credit_why || "")})</span>${l.booked_by ? `<br><span class="muted">Typed in Track by ${esc(l.booked_by)}</span>` : ""}</div>` : ""}
       ${l.status === "lost" || l.status === "not_lead" ? `<div class="box"><b>Why:</b> ${esc(l.lost_why || "")}</div>` : ""}
     </div>
@@ -712,6 +724,9 @@ function drawLead(l){
       const a = b.dataset.a; if(!a) return;
       if(a === "close"){ const dl = document.getElementById("ldlg"); if(dl && dl.open && S.dlgLead === l.id){ dl.close(); return; } S.open = null; render(); return; }
       if(a === "guest") return guestPage(l.id);
+      if(a === "tagadd"){ const k = document.getElementById("tgk").value; if(!k){ toast("Pick a tag first"); return; }
+        const r = await sb.rpc("lead_moment_add", { p:{ lead_id:l.id, contact_id:l.contact_id || "", name:l.name || "", kind:k, on:document.getElementById("tgd").value, detail:document.getElementById("tgt").value.trim() } });
+        if(r.error){ toast(niceErr(r.error)); return; } toast("Tag added"); return load(); }
       if(a === "quote") return makeQuote(l);
       if(a === "task") return addTask(l);
       if(a === "setvalue"){ const v = await mmAsk("Deal value in dollars (what this stay is worth). Leave blank to use the hub's estimate.", l.value_how === "set" ? String(l.est_value || "") : ""); if(v === null) return;
@@ -899,7 +914,7 @@ document.addEventListener("click", async e => {
   if(t.dataset.mf){ S.mf = S.mf === t.dataset.mf ? "open" : t.dataset.mf; renderMissed(); return; }
   if(t.dataset.sp){ S.sp = t.dataset.sp; renderSpeed(); return; }
   if(t.dataset.ctag){ tagCall(t.dataset.ctag, t.dataset.o); return; }
-  if(t.dataset.moff){ if(!await mmConfirm("Take this date off the list?")) return; const r = await sb.rpc("lead_moment_off", { p_id:+t.dataset.moff }); if(r.error){ toast(niceErr(r.error)); return; } load(); return; }
+  if(t.dataset.moff){ e.stopPropagation(); if(!await mmConfirm("Take this tag off?")) return; const r = await sb.rpc("lead_moment_off", { p_id:+t.dataset.moff }); if(r.error){ toast(niceErr(r.error)); return; } load(); return; }
   if(t.dataset.id){ openLead(+t.dataset.id); return; }
   if(t.id === "add"){ addLead(); return; }
   if(t.id === "madd"){ addMoment(); return; }
