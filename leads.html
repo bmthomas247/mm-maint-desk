@@ -227,7 +227,8 @@ function render(){
     cold:["Gone cold (7+ days)", l => cold(l)],
     open:["All open", l => OPEN.has(l.status)],
     booked:["Booked (30 days)", l => l.status === "booked" && recent(l)],
-    lost:["Lost / not a guest", l => l.status === "lost" || l.status === "not_lead"]};
+    lost:["Lost / not a guest", l => l.status === "lost" || l.status === "not_lead"],
+    trust:["⚠️ Check who sent it", l => OPEN.has(l.status) && l.trust && l.trust.level !== "ok"]};
   const pass = F[S.show] ? F[S.show][1] : F.open[1];
   const show = L.filter(l => pass(l) && whoOk(l) && (!S.src || chOf(l) === S.src) &&
     (!q || [l.name, l.email, l.phone, l.summary, (l.wants || []).join(" "), (l.homes_asked || []).join(" "), l.owner_name, l.celebration_detail].join(" ").toLowerCase().includes(q)));
@@ -290,7 +291,7 @@ function card(l){
   const talked = (l.talked || []).map(n => n.split(" ")[0]);
   return `<div class="lrow${c ? " cold" : l.status === "booked" ? " hot" : ""}${S.open === l.id ? " open" : ""}" id="lr-${l.id}">
     <button class="lhead" data-id="${l.id}" aria-expanded="${S.open === l.id}">
-      <div class="c1"><div class="top">${chPill(l)}<span class="pill ${l.status}">${esc(STGN[stOf(l)])}</span>${l.est_value ? `<span class="pill" title="${esc(VH[l.value_how] || "")}">${money(l.est_value)}</span>` : ""}
+      <div class="c1"><div class="top">${chPill(l)}<span class="pill ${l.status}">${esc(STGN[stOf(l)])}</span>${l.est_value ? `<span class="pill" title="${esc(VH[l.value_how] || "")}">${money(l.est_value)}</span>` : ""}${l.trust && TRUSTC[l.trust.level] ? `<span class="pill ${l.trust.level === "warn" ? "due" : "working"}" title="${esc((l.trust.flags || []).join(" · "))}">${TRUSTC[l.trust.level]}</span>` : ""}
         ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${isCel(l) ? `<span class="pill cel">${MO[(mo || {}).kind] || "🎉"} ${esc((mo && mo.kind) || "celebrating")}</span>` : ""}
         ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}</div>
         <div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>${l.phone ? `<div style="font-weight:700">📞 ${esc(l.phone)}</div>` : ""}
@@ -671,6 +672,7 @@ function drawLead(l){
       <div class="acts"><button class="btn sm" data-a="savefacts">Save details</button>
         ${l.email ? `<a class="btn sm" href="mailto:${esc(l.email)}">✉️ Email</a>` : ""}${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}">📞 Call</a><a class="btn sm" href="sms:${esc(l.phone)}">💬 Text</a>` : ""}
         ${l.reply_ticket ? `<a class="btn sm" href="${FD(l.reply_ticket)}" target="_blank" rel="noopener">Freshdesk ↗</a>` : ""}</div>
+      ${trustBox(l.trust || (S.d.leads.find(x => x.id === l.id) || {}).trust)}
       ${crmBlock(l, (S.guestData || {})[l.id])}
       <div class="sec">Assigned</div>
       <div class="acts" style="align-items:center"><b>${esc(l.owner_name || "Nobody yet")}</b>
@@ -687,9 +689,9 @@ function drawLead(l){
       ${l.status === "lost" || l.status === "not_lead" ? `<div class="box"><b>Why:</b> ${esc(l.lost_why || "")}</div>` : ""}
     </div>
     <div class="lright">
-      <div class="ctabs">${[["note", "📝 Internal note"], ["email", "✉️ Email"], ["call", "📞 Log a call"], ["text", "💬 Log a text"]].map(([k, t]) => `<button data-ct="${k}" class="${ct === k ? "on" : ""}">${t}</button>`).join("")}</div>
+      <div class="ctabs">${[["note", "📝 Internal note"], ["email", "↩️ Reply"], ["call", "📞 Log a call"], ["text", "💬 Log a text"]].map(([k, t]) => `<button data-ct="${k}" class="${ct === k ? "on" : ""}">${t}</button>`).join("")}</div>
       <div class="cbox">${ct === "email"
-        ? (dr ? draftBox(l, dr) : `<p class="muted" style="margin:0 0 8px">Claude writes a follow-up from the call, emails and homes open on their dates. Nothing goes out until you press Send.</p><button class="btn primary" data-a="draft">✨ Write a follow-up</button> <button class="btn" data-a="blank">Write my own</button>`)
+        ? routeLine(l) + (dr ? draftBox(l, dr) : `<p class="muted" style="margin:0 0 8px">Claude writes the reply from the call, emails and homes open on their dates, in the right style for where it goes. Nothing goes out until you press Send.</p><button class="btn primary" data-a="draft">✨ Write a reply</button> <button class="btn" data-a="blank">Write my own</button>`)
         : `<textarea id="cnote" placeholder="${ct === "call" ? "What happened on the call? (voicemail, talked, they'll decide by…)" : ct === "text" ? "What did you text them?" : "Note only our team sees"}"></textarea>
            <div class="acts" style="justify-content:flex-end"><button class="btn primary" data-a="savenote">Save ${ct === "note" ? "note" : ct === "call" ? "call" : "text"}</button></div>`}</div>
       ${l.summary ? `<div class="box"><b>${tl ? "Track lead: " : "Summary: "}</b>${esc(l.summary)}${l.not_booked_reason ? `<br><b>Not booked yet because:</b> ${esc(l.not_booked_reason)}` : ""}</div>` : ""}
@@ -732,7 +734,7 @@ function drawLead(l){
         const r = await sb.rpc("lead_note", { p_id:l.id, p_text:t, p_kind:k === "call" ? "call_out" : k === "text" ? "text_out" : "note" });
         if(r.error) throw r.error; toast("Saved ✓"); await load(); return;
       }
-      if(a === "blank"){ S.draft[l.id] = { to:l.email || "", subject:"", body:"", why:"your own email" }; drawLead(l); return; }
+      if(a === "blank"){ const rt = routeOf(l); S.draft[l.id] = { to:rt.to || l.email || "", subject:rt.mode === "sms" ? "Text from Moose Management" : "", body:"", why:"your own reply" }; drawLead(l); return; }
       if(a === "won"){
         if(!await mmConfirm("Mark as booked? The hub also closes it by itself when the booking shows up in Track.", { yes:"Mark booked" })) return;
         return await set(l.id, { status:"booked" });
@@ -744,14 +746,14 @@ function drawLead(l){
         b.disabled = true; b.textContent = "✨ Writing…";
         const r = await sb.functions.invoke("leads", { body:{ action:"draft", id:l.id } });
         if(r.error || !r.data || !r.data.ok) throw new Error((r.data && r.data.error) || (r.error && r.error.message) || "Couldn't write it");
-        S.draft[l.id] = { to:r.data.to || l.email || "", subject:r.data.subject, body:r.data.body, why:r.data.why, vrbo:r.data.vrbo, open:r.data.open_count, link:r.data.results_link };
+        S.draft[l.id] = { to:r.data.to || "", subject:r.data.subject, body:r.data.body, why:r.data.why, vrbo:r.data.vrbo, open:r.data.open_count, link:r.data.results_link };
         S.ctab[l.id] = "email"; drawLead(l); return;
       }
       if(a === "copy"){ const x = readDraft(l); await navigator.clipboard.writeText(`Subject: ${x.subject}\n\n${x.body}`); toast("Copied ✓ - paste it into your email"); return; }
       if(a === "copied"){ const x = readDraft(l); const r = await sb.rpc("lead_note", { p_id:l.id, p_text:`Sent it myself: ${x.subject}\n\n${x.body}`, p_kind:"note" }); if(r.error) throw r.error; delete S.draft[l.id]; drawLead(r.data); toast("Logged ✓"); return; }
       if(a === "send"){
         const x = readDraft(l);
-        if(!await mmConfirm(`Send this email to ${x.to} from hello@moosemanagement.com?\n\nSubject: ${x.subject}`, { title:"Send the follow-up?", yes:"Send it" })) return;
+        if(!await mmConfirm(`Send this through ${routeOf(l).to === x.to ? routeOf(l).via : "email"} to ${x.to}?\n\nSubject: ${x.subject}`, { title:"Send the reply?", yes:"Send it" })) return;
         b.disabled = true; b.textContent = "Sending…";
         const r = await sb.functions.invoke("leads", { body:{ action:"send", id:l.id, to:x.to, subject:x.subject, body:x.body } });
         if(r.error || !r.data || !r.data.ok) throw new Error((r.data && r.data.error) || (r.error && r.error.message) || "Couldn't send");
@@ -772,6 +774,28 @@ function fullMsg(t){
   return b.length > 900 ? `<details class="fullmsg"><summary>${lbl}: ${esc(b.slice(0, 140).replace(/\s+/g, " "))}… (tap to read it all)</summary><div>${esc(b)}</div></details>`
     : `<div class="fullmsg"><span class="fl">${lbl}</span><div>${esc(b)}</div></div>`;
 }
+/* where a reply goes (same rules as the leads function's routeOf) */
+function routeOf(l){
+  const em = String(l.email || "").toLowerCase(), dom = em.split("@")[1] || "", ph = String(l.phone || "").replace(/\D/g, "");
+  if(dom.endsWith("leads.furnishedfinder.com")) return { mode:"ff", via:"Furnished Finder messages", to:em, icon:"furnishedfinder.com" };
+  if(dom === "messages.homeaway.com") return { mode:"vrbo", via:"Vrbo messages", to:em, icon:"vrbo.com" };
+  if(dom === "convo.zillow.com") return { mode:"zillow", via:"Zillow messages", to:em, icon:"zillow.com" };
+  if(dom === "textbetter.com") return { mode:"sms", via:"a text message", to:em };
+  if(dom.endsWith("airbnb.com")) return { mode:"airbnb", via:"Airbnb", to:"" };
+  if(em && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return { mode:"email", via:"their email", to:em };
+  const us = ph.length === 11 && ph[0] === "1" ? ph : ph.length === 10 ? "1" + ph : "";
+  if(us) return { mode:"sms", via:"a text message", to:us + "@textbetter.com" };
+  return { mode:"none", via:"", to:"" };
+}
+function routeLine(l){
+  const r = routeOf(l);
+  if(r.mode === "airbnb") return `<div class="box" style="background:var(--amber-soft)"><b>Airbnb guest:</b> Airbnb's emails can't take replies, so answer in Airbnb (or Track's inbox). Write it here, copy it, then paste it there. <a href="https://www.airbnb.com/hosting/messages" target="_blank" rel="noopener">Open Airbnb messages ↗</a></div>`;
+  if(r.mode === "none") return `<div class="box" style="background:var(--amber-soft)">No email or phone for them yet, so a reply can't go anywhere. Add one in the details on the left.</div>`;
+  return `<div class="box" style="background:var(--moose-soft)">Your reply goes to <b>${esc(r.via)}</b>${r.mode === "email" ? ` (${esc(r.to)})` : ""}. ${({ ff:"Furnished Finder passes it to them in its messages.", vrbo:"Vrbo passes it to them in its messages. No links or phone numbers (Vrbo removes them).", zillow:"Zillow passes it to them in its messages.", sms:"Sent as a text through TextBetter (" + esc(r.to.split("@")[0]) + "). Keep it short.", email:"Sent from hello@ through Freshdesk." })[r.mode] || ""}</div>`;
+}
+const TRUSTC = { ok:"", check:"⚠️ Check who this is", warn:"🚩 Red flags" };
+function trustBox(t){ if(!t || !(t.flags || []).length) return "";
+  return `<div class="box" style="background:${t.level === "warn" ? "var(--red-soft)" : t.level === "check" ? "var(--amber-soft)" : "var(--moose-soft)"}"><b>Who sent this</b>${(t.flags || []).map(f => `<div style="margin-top:3px">${esc(f)}</div>`).join("")}</div>`; }
 function readDraft(l){ const x = { to:$("#dto").value.trim(), subject:$("#dsub").value.trim(), body:$("#dbody").value }; S.draft[l.id] = { ...S.draft[l.id], ...x }; return x; }
 function draftBox(l, dr){
   const live = S.d.send === "on" || (S.d.send === "admins" && S.d.board);
@@ -781,7 +805,8 @@ function draftBox(l, dr){
     <label>To<input id="dto" value="${esc(dr.to || "")}" placeholder="their email"></label>
     <label>Subject<input id="dsub" value="${esc(dr.subject || "")}"></label>
     <label>Email (edit anything)<textarea id="dbody" style="min-height:260px">${esc(dr.body || "")}</textarea></label>
-    <div class="acts">${live ? `<button class="btn primary" data-a="send">📤 Send from hello@</button>` : `<span class="muted" style="align-self:center">Sending from the hub turns on after Brandon OKs it. For now: copy it into your email.</span>`}
+    ${routeOf(l).mode === "sms" ? `<p class="muted" style="margin:2px 0" id="smsn">${(dr.body || "").length} characters (texts over 300 may split)</p>` : ""}
+    <div class="acts">${routeOf(l).mode === "airbnb" || routeOf(l).mode === "none" ? "" : live ? `<button class="btn primary" data-a="send">📤 Send through ${esc(routeOf(l).via)}</button>` : `<span class="muted" style="align-self:center">Sending from the hub turns on after Brandon OKs it. For now: copy it.</span>`}
       <button class="btn" data-a="insquote">💲 Insert quote</button><button class="btn" data-a="copy">📋 Copy</button><button class="btn" data-a="copied">✓ I sent it myself</button><button class="btn" data-a="draft">✨ Write it again</button><button class="btn ghost" data-a="discard">Discard</button></div></div>`;
 }
 async function set(id, p){
