@@ -644,6 +644,7 @@ main[class*="v-"] #rd{display:none!important}
 <style id="evDropLook">.evrow2{border:1px solid var(--line);border-radius:14px;background:var(--card)}.evrow2.off{opacity:.55}.evrow2>summary.evrow{list-style:none;cursor:pointer;border:0;background:none}.evrow2>summary::-webkit-details-marker{display:none}.evrow2[open]>summary .pbchev{transform:rotate(180deg)}
 .evbody{padding:4px 14px 14px;display:grid;gap:8px}.evnights{display:flex;flex-wrap:wrap;gap:4px}.evnt{display:grid;gap:1px;min-width:62px;padding:5px 6px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;cursor:pointer;text-align:center}.evnt small{font-size:10px;color:var(--muted)}.evnt b{font-size:12px}.evnt span{font-size:11px;font-weight:700;border-radius:999px}.evnt span.hi{color:#b91c1c}.evnt span.md{color:#8a5a00}.evnt span.lo{color:#047857}.evnt.in{background:#fff4c2;border-color:#e0a800}</style>
 <style id="stOldEqOff">/* Brandon 2026-12-03: removed, the rules + their drop-downs handle it */.stoldeq,.strng{display:none!important}</style>
+<style id="srBoffLook">#srBoffBox{display:block;margin-top:8px}.srbsteps{margin-top:6px}.srbsteps summary{cursor:pointer;font-weight:700;font-size:13px}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -1598,7 +1599,7 @@ async function loadSetRates() {
     allRows(() => sb.from("rates_set_nights").select("*", { count: "exact" }).eq("code", SR.code).gte("night", addD(today, -1)).order("id")),
     allRows(() => sb.from("rates_set_track").select("*", { count: "exact" }).eq("code", SR.code).order("night")),
     sb.from("rates_set_pushes").select("id,status,nights,error,requested_by,requested_at,sent_at,cancelled_by").eq("code", SR.code).order("id", { ascending: false }).limit(12),
-    h.comp_id ? sb.from("latest_beyond").select("start_date,price,min_stay,enabled,captured_at,base_price,min_price").eq("comp_id", h.comp_id).limit(1) : Promise.resolve({ data: [] }),
+    h.comp_id ? sb.from("latest_beyond").select("start_date,price,min_stay,enabled,captured_at,base_price,min_price,beyond_id").eq("comp_id", h.comp_id).limit(1) : Promise.resolve({ data: [] }),
     comp ? srGrpNightly(comp.set_id) : Promise.resolve({ data: [] })]);
   B2.then(r => { const ids = [...new Set((r[4].data || []).filter(n => n.tier !== "Ours" && n.tier !== "Secondary").map(n => n.comp_id))]; P.air = ids.length ? _g(sb.from("nightly_snapshots").select("comp_id,start_date,rates,avail,captured_at").eq("channel", "Airbnb").like("source", "AirROI%").in("comp_id", ids).order("captured_at", { ascending: false }).limit(ids.length * 4)) : null; });
   // Home review (2026-11-08): our pricing engine's suggestion, Home Rater, guest reviews, booking-site listings. All read with the person's sign-in.
@@ -2291,8 +2292,12 @@ function srPkWire() { srNbWire(); const pop = $("srPkPop"), btn = $("srPkBtn"), 
   ai.onfocus = apaint; ai.oninput = apaint;
   ai.onkeydown = e => { if (e.key === "Escape") { ap.hidden = true; ai.blur(); } if (e.key === "Enter") ap.querySelector("[data-pka]")?.click(); };
   ap.onclick = async e => { const b = e.target.closest("[data-pka]"); if (!b) return; const c = b.dataset.pka; ap.hidden = true; ai.value = "";
-    if (!await mmConfirm(`Add ${srName(c)} to Moose pricing? It starts as suggestions only: nothing is sent to Track until Beyond is marked off and sending is turned on for it.`)) return;
-    const r = await sb.rpc("rates_set_home", { p_code: c, p_on: true }); if (r.error) return await mmAlert(niceE(r.error)); SR.multi = []; SR.code = c; loadSetRates(); }; }
+    if (!await mmConfirm(`Add ${srName(c)} to Moose pricing?
+
+The hub turns off Beyond's price posting for it (through Beyond), then sends our prices to Track, usually within 2 minutes. If Beyond can't be turned off, the page shows the steps to do it by hand.`, { title: "Add to Moose pricing?", yes: "Yes, add it" })) return;
+    const r = await sb.rpc("rates_set_home", { p_code: c, p_on: true }); if (r.error) return await mmAlert(niceE(r.error));
+    const q = await sb.rpc("rates_beyond_off_ask", { p_code: c }); if (q.error) await mmAlert("Added, but the Beyond switch-off couldn't be queued: " + niceE(q.error));
+    SR.multi = []; SR.code = c; loadSetRates(); setTimeout(() => { if (SR.code === c) loadSetRates(); }, 90000); }; }
 // Reviews vs comps, from this morning's re-price (auto_summary.rev_comp: our Key Data rating vs the group's Primary comps)
 function srRevComp() { const S = SR.homes?.find(x => x.code === SR.code)?.auto_summary || {}, c = S.rev_comp; if (!c || c.ours_adj == null) return null;
   return { pct: +c.pct || 0, below: (+c.ours_n || 0) >= srRule("rev_rel_min_reviews", 5) && +c.ours_adj < +c.comps_mid,
@@ -2526,7 +2531,8 @@ function srDraw() {
   html += srGoalBox(SR.dyn || SR.dynSaved || {}, h);   // Pricing strategy at the top of the page (Brandon 2026-11-25)
   html += `<div class="ovnote" style="background:${live ? "var(--greenbg,#e6f5ea)" : "var(--amberbg)"}">${live ? "✅ <b>Sending to Track is ON.</b>" : "⏸ <b>Sending to Track is OFF until go-live</b> (Brandon: Monday or Tuesday). You can set and save rates now; sends wait in the queue."}
      ${h.beyond_off ? ` · Beyond marked <b>off</b> for ${escH(h.code)} by ${escH(h.beyond_off_by || "")}${h.beyond_off_at ? " on " + new Date(h.beyond_off_at).toLocaleDateString() : ""}.` :
-       ` · <b>Beyond is still on for ${escH(h.code)}</b>${SR.beyond?.enabled ? " (Beyond listing enabled as of " + new Date(SR.beyond.captured_at).toLocaleDateString() + ")" : ""}: it writes the same Track rate, so turn it off in Beyond (or ask Kolleen) before sending.`}
+       ` · <b>Beyond is still on for ${escH(h.code)}</b>${SR.beyond?.enabled ? " (Beyond listing enabled as of " + new Date(SR.beyond.captured_at).toLocaleDateString() + ")" : ""}: it writes the same Track rate, so it has to be off before we send.
+        <span id="srBoffBox" data-code="${escH(h.code)}" data-bid="${escH(SR.beyond?.beyond_id || "")}"></span>`}
      <label style="display:inline-flex;gap:6px;align-items:center;margin-left:8px"><input type="checkbox" id="srBoff"${h.beyond_off ? " checked" : ""} style="width:auto;min-height:0"> Beyond is off for this home</label></div>`;
   // Jump-to bar removed (Brandon 2026-11-30)
   const days = []; for (let k = SR.from; k <= SR.to && days.length < 541; k = addD(k, 1)) days.push(k);
@@ -3406,6 +3412,7 @@ function srWire(R) {
   on("srPick", "onclick", srCal);
   document.querySelectorAll("[data-srmore]").forEach(b => b.onclick = () => { const w = b.closest(".wrap"), y = w?.scrollTop; SR.to = addD(SR.to, +b.dataset.srmore); srDraw(); const w2 = document.querySelector("#srBody .wrap"); if (w2 && y != null) w2.scrollTop = y; });
   document.querySelectorAll("[data-srd]").forEach(b => b.onclick = () => { const t = iso(new Date(new Date().setHours(12, 0, 0, 0))); SR.from = t; SR.to = addD(t, +b.dataset.srd - 1); srDraw(); });
+  srBoffBox();
   on("srBoff", "onchange", async e => { const v = e.target.checked;
     if (v && !await mmConfirm(`Confirm Beyond Pricing is turned OFF for ${srName(SR.code)} (in Beyond, or Kolleen did it)? If it's still on, Beyond will write over our rates in Track.`)) { e.target.checked = false; return; }
     const r = await sb.rpc("rates_set_home", { p_code: SR.code, p_beyond_off: v }); if (r.error) { await mmAlert(niceE(r.error)); e.target.checked = !v; return; } loadSetRates(); });
@@ -8364,6 +8371,18 @@ function pbWhenWire(E) {
       if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); loadStrategy(); }; });
   E.querySelectorAll("[data-pbwoff]").forEach(b => b.onclick = async e => { e.preventDefault(); const why = await mmAsk("Take this off? Say why:", { title: "Take it off" }); if (!why || !why.trim()) return;
     const x = await sb.rpc("rates_rule_range_off", { p_id: +b.dataset.pbwoff, p_why: why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error)); loadStrategy(); }); }
+
+// Brandon 2026-12-03: "we want the hub to automatically turn off the beyond aspect or ... a link to beyond with instructions"
+async function srBoffBox() { const box = $("srBoffBox"); if (!box) return; const code = box.dataset.code, bid = box.dataset.bid;
+  const q = await sb.from("rates_beyond_off").select("id,status,error,requested_at,requested_by").eq("code", code).order("id", { ascending: false }).limit(1); const r = q.data?.[0];
+  const link = bid ? `https://v2.beyondpricing.com/dashboard/pricing/${encodeURIComponent(bid)}` : "https://v2.beyondpricing.com/dashboard";
+  const steps = `<details class="srbsteps"${r?.status === "failed" ? " open" : ""}><summary>Do it in Beyond by hand</summary><ol class="pbul"><li><a href="${link}" target="_blank" rel="noopener">Open ${escH(code)} in Beyond ↗</a> (sign in as hello@)</li><li>Price posting ▸ <b>Turn dynamic pricing off</b></li><li>Reason: <b>Other</b>, type "Testing software", save. (Start pricing undoes it.)</li><li>Back here, tick <b>Beyond is off for this home</b>.</li></ol></details>`;
+  box.innerHTML = (r?.status === "queued" || r?.status === "sending" ? `<span class="evsp md">⏳ The hub is turning Beyond off… (asked by ${escH(r.requested_by || "")})</span>` :
+    r?.status === "failed" ? `<span class="evsp hi">Couldn't turn Beyond off: ${escH(r.error || "")}</span> <button type="button" class="ovbtn dygo" data-srboff="1">🤖 Try again</button>` :
+    `<button type="button" class="ovbtn dygo" data-srboff="1">🤖 Turn Beyond off for me</button>`) + steps;
+  const b = box.querySelector("[data-srboff]"); if (b) b.onclick = async () => { if (!await mmConfirm(`Turn off Beyond's price posting for ${code}? Then the hub sends our prices to Track (about 2 minutes).`, { title: "Turn Beyond off?", yes: "Yes, turn it off" })) return;
+    const x = await sb.rpc("rates_beyond_off_ask", { p_code: code }); if (x.error) return await mmAlert(niceE(x.error)); srBoffBox(); setTimeout(() => { if (SR.code === code) loadSetRates(); }, 90000); };
+  if (r?.status === "queued" || r?.status === "sending") setTimeout(() => { if ($("srBoffBox")) srBoffBox(); }, 20000); }
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
