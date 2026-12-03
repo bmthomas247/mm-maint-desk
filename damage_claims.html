@@ -125,12 +125,14 @@ body.inhub .wrap{padding-top:10px}
 .trow{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end;margin-top:6px} .trow label{margin:0}
 .rep{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 .rep .card{cursor:default} .rep table{width:100%;border-collapse:collapse;font-size:13px} .rep td,.rep th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left} .rep td.n,.rep th.n{text-align:right}
+.xtra{margin:0 0 12px} details.xf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0} details.xf summary{font-size:14px}
 @media (max-width:700px){ .trow{grid-template-columns:1fr 1fr} }
 </style>
 </head>
 <body>
 <div class="wrap" id="app"><p class="muted">Loading…</p></div>
 <dialog id="dlg"></dialog>
+<dialog id="dlg2"></dialog>
 <datalist id="dl-home"></datalist>
 <script src="confirm.js?v=20261120c"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -206,6 +208,7 @@ async function load(){
   S.nfiles = {}; S.kinds = {}; (f.data || []).forEach(x => { S.nfiles[x.claim_id] = (S.nfiles[x.claim_id] || 0) + 1; (S.kinds[x.claim_id] = S.kinds[x.claim_id] || {})[x.kind] = 1; });
   S.tasks = t.data || [];
   S.people = p.data || []; S.hid = (S.people.find(x => x.me) || {}).id || null;
+  try { await loadExtras(); } catch(_){}
   render();
 }
 
@@ -239,7 +242,7 @@ function render(){
   if(S.view === "board") body = boardHtml(all.filter(r => (!S.home || r.home === S.home) && qq(r)));
   else if(S.view === "tasks") body = tasksHtml();
   else if(S.view === "report") body = reportHtml(all);
-  else body = `<p class="showing">Showing ${show.length} ${show.length === 1 ? "claim" : "claims"} · ${esc(lbl)}${S.show !== "open" || S.home || q ? ` · <button id="clr">show open claims</button>` : ""}</p>
+  else body = extrasHtml() + `<p class="showing">Showing ${show.length} ${show.length === 1 ? "claim" : "claims"} · ${esc(lbl)}${S.show !== "open" || S.home || q ? ` · <button id="clr">show open claims</button>` : ""}</p>
     ${show.length ? `<div class="grid">${show.slice(0, S.limit).map(card).join("")}</div>${show.length > S.limit ? `<p class="more"><button id="morebtn">See ${show.length - S.limit} more</button></p>` : ""}`
       : `<div class="empty">${all.length ? "Nothing matches." : "No claims yet. Tap + Start a claim when a home is damaged."}</div>`}`;
   $("#app").innerHTML = `
@@ -350,15 +353,17 @@ function reportHtml(all){
 }
 
 const SG = STATUS.map(s => s[0]);
-function open(id){
+function open(id, pre){
   const r = id ? S.rows.find(x => x.id === id) : { what:"", home:"", res:"", guest:"", status:"new", damage_on:"", claim_no:"", safely_res:"", asked_amt:null, approved_amt:null, money_to:null, owner_paid:false, owner_ticket:"",
-    owner_id:(S.people.find(x => x.lead) || {}).id || S.hid, next_due:addDays(today(), 2), next_what:"Get photos + an estimate", paid_amt:null, priority:"normal" };
+    owner_id:(S.people.find(x => x.lead) || {}).id || S.hid, next_due:addDays(today(), 2), next_what:"Get photos + an estimate", paid_amt:null, priority:"normal", ...(pre || {}) };
   const d = $("#dlg");
   const fb = fileBy(r), dl = late(r);
   const same = id ? S.rows.filter(x => x.id !== id && x.home && x.home === r.home) : [];
   const sameG = id && r.guest ? S.rows.filter(x => x.id !== id && x.guest && x.guest.toLowerCase() === r.guest.toLowerCase()) : [];
   d.innerHTML = `<div class="dbody"><form id="f" onsubmit="return false">
     <h3>${id ? "Damage claim" : "Start a damage claim"}</h3>
+    ${r.home ? rateLine(r.home) : ""}
+    ${id ? `<div class="acts"><button class="btn sm" type="button" id="dsafe">✉ Draft email to Safely</button><button class="btn sm" type="button" id="down">✉ Draft note to the owner</button>${(S.mail || []).filter(m => m.claim_id === id).map(m => `<a class="btn sm ghost" href="${FD(m.ticket)}" target="_blank" rel="noopener">📨 Safely ${esc(m.kind === "ack" ? "got it" : m.kind)}${m.amount ? " $" + esc(m.amount) : ""} · ${esc(fmtD((m.at || "").slice(0, 10)))}</a>`).join("")}</div>` : ""}
     ${r.asana_url ? `<p class="muted" style="margin:0">Copied from Asana's Safely Claims on Nov 30, 2026 (status read from the Asana section). <a href="${esc(r.asana_url)}" target="_blank" rel="noopener">Open in Asana ↗</a></p>` : ""}
     ${dl != null ? `<div class="box${dl <= 14 ? " warn" : ""}">${dl < 0 ? `⚠ This is ${-dl} days past Safely's 60 days (file by ${esc(fmtD(fb))}). Save a draft in Safely anyway and explain the delay.` : `File with Safely by <b>${esc(fmtD(fb))}</b> (${dl} days left) - 60 days after check-out. A saved draft in Safely holds the date.`}</div>` : ""}
     <div class="steps" id="steps">${STATUS.map(([k, l]) => `<button type="button" data-st="${k}" class="${k === r.status ? "on" : ""}">${esc(SL[k])}</button>`).join("")}</div>
@@ -392,7 +397,7 @@ function open(id){
       <p class="hint">Moving the claim to a step fills in today's date by itself; change it here if it happened another day.</p></details>
     ${id ? `<div class="sec">Log what you did</div><div class="acts" id="acts">${Object.entries(KIND).filter(([k]) => k !== "other").map(([k, [ic, l]]) => `<button type="button" class="btn sm${k === "note" ? " primary" : ""}" data-kind="${k}">${ic} ${esc(l)}</button>`).join("")}</div>` : ""}
     <input type="hidden" name="nkind" value="note">
-    <label id="nlbl">${id ? "Add a note" : "Note (what happened, who's getting an estimate)"}<textarea name="note" maxlength="6000" placeholder="e.g. Sent Cirilo to look at the door and give an estimate"></textarea></label>
+    <label id="nlbl">${id ? "Add a note" : "Note (what happened, who's getting an estimate)"}<textarea name="note" maxlength="6000" placeholder="e.g. Sent Cirilo to look at the door and give an estimate">${esc(r._note || "")}</textarea></label>
     <p class="err" id="ferr"></p></form>
     ${id ? `<div class="sec">Photos &amp; papers</div><div class="files" id="fl"><p class="muted">Loading…</p></div>
       <p style="margin:4px 0"><input type="file" id="up" multiple accept="image/*,application/pdf,.heic" hidden>
@@ -435,6 +440,7 @@ function open(id){
     $("#reshint").textContent = `${v.home || ""} · ${v.guest || ""} · ${fmtD(v.arrive)} – ${fmtD(v.depart)}${v.type ? " · " + v.type : ""}${v.earlier ? ` · ⚠ ${v.earlier} claim${v.earlier > 1 ? "s" : ""} already on this reservation` : ""}`;
   };
   $("#fx").onclick = () => d.close();
+  if(id){ $("#dsafe").onclick = () => draft(r, "safely"); $("#down").onclick = () => draft(r, "owner"); }
   $("#fok").onclick = async () => {
     if(!f.reportValidity()) return;
     const num = v => v === "" ? null : Number(v);
@@ -563,8 +569,91 @@ function csv(){
   a.download = `damage-claims-${today()}.csv`; a.click();
 }
 
+/* Round 2 (2026-12-03): possible claims from Breezeway, stays to watch, Safely emails, email drafts (never sent by the hub), home claim rates */
+function extrasHtml(){
+  const sg = S.sugg || [], w = S.watch || [], mm = (S.mail || []).filter(m => !m.claim_id && m.kind !== "other");
+  const fold = (key, title, n, inner, open) => `<details class="fold xf"${open ? " open" : ""} data-xf="${key}"><summary>${title} <span class="pill ${n ? "soon" : ""}">${n}</span></summary>${inner}</details>`;
+  const sgH = sg.length ? `<ul class="notes">${sg.map(s => `<li><b>${esc(s.home)}</b> · ${esc(s.name)} <span class="muted">(${esc(s.dept)}, made ${esc(fmtD(s.created))}, ${esc(s.status || "")})</span>
+      ${s.descr ? `\n<span class="muted">${esc(s.descr)}</span>` : ""}<small>Guest checked out ${esc(fmtD(s.depart))} · Res #${esc(s.res)} · ${esc(s.rtype || "")} · <a href="${esc(s.link)}" target="_blank" rel="noopener">Breezeway ↗</a></small>
+      <span style="display:flex;gap:6px;margin-top:6px"><button class="btn sm primary" type="button" data-sgstart="${s.task}">+ Start a claim</button><button class="btn sm" type="button" data-sgskip="${s.task}">Not a claim</button></span></li>`).join("")}</ul>`
+    : `<p class="muted">Nothing right now. The hub looks at Breezeway tasks with words like broken, stain, burn, missing made within 7 days after a guest checked out, at homes with no claim yet.</p>`;
+  const wH = w.length ? `<ul class="notes">${w.map(x => `<li><b>${esc(x.home)}</b> · ${esc(fmtD(x.arrive))} – ${esc(fmtD(x.depart))} · ${esc(x.rtype || "")}<small>${esc(x.why)} · Res #${esc(x.res)} · <a href="${TRACK(x.res)}" target="_blank" rel="noopener">Track ↗</a></small></li>`).join("")}</ul>
+      <p class="hint">Do a careful check-out inspection with photos at these stays, and make sure the stay is covered by Safely.</p>`
+    : `<p class="muted">No stays to watch in the next 14 days.</p>`;
+  const mH = mm.length ? `<ul class="notes">${mm.map(m => `<li>${esc(m.subject)}<small>${esc(m.kind)}${m.amount ? " $" + esc(m.amount) : ""} · ${esc(fmtDT(m.at))} · <a href="${FD(m.ticket)}" target="_blank" rel="noopener">Freshdesk #${m.ticket} ↗</a></small>
+      <span style="display:flex;gap:6px;margin-top:6px"><select data-mclaim="${m.ticket}" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:4px"><option value="">Put it on which claim…</option>${S.rows.filter(r => OPEN.has(r.status) || r.status === "closed").slice(0, 300).map(r => `<option value="${r.id}">${esc(r.home || "")} · ${esc(r.what.slice(0, 50))}${r.claim_no ? " · #" + esc(r.claim_no) : ""}</option>`).join("")}</select>
+      <button class="btn sm" type="button" data-mattach="${m.ticket}">Attach</button></span></li>`).join("")}</ul>` : "";
+  return `<div class="xtra">${fold("sugg", "🔎 Possible claims from Breezeway", sg.length, sgH, sg.length > 0)}${fold("watch", "👀 Stays to watch (next 14 days)", w.length, wH, false)}
+    ${mm.length ? fold("mail", "📨 Safely emails the hub couldn't match", mm.length, mH, true) : ""}</div>`;
+}
+async function loadExtras(){
+  const [a, b, c, d] = await Promise.all([sb.rpc("claim_suggestions", { p_days:21 }), sb.rpc("claim_watch", { p_days:14 }),
+    sb.from("hub_claim_safely_mail").select("*").order("at", { ascending:false }).limit(1000), sb.rpc("claim_home_rates")]);
+  S.sugg = a.data || []; S.watch = b.data || []; S.mail = c.data || []; S.rates = d.data || { homes:{} };
+}
+function rateLine(home){
+  const h = ((S.rates || {}).homes || {})[home]; if(!h) return "";
+  const avg = (S.rates || {}).avg, hi = h.per100 >= 10;
+  return `<div class="box${hi ? " warn" : ""}">${esc(home)}: <b>${h.per100}</b> claims per 100 guest stays since 2023 (${h.claims} of ${h.stays}; Moose average ${avg})${h.amt ? ` · ${money(h.amt)} approved` : ""}.${hi ? " One of our highest - inspect check-outs here closely." : ""}</div>`;
+}
+/* Email drafts: the hub writes them, a person sends them (Copy or Open in my email). Nothing is sent by the hub. */
+async function ownerOf(home){
+  if(!S.owners){ const x = await sb.from("desk_docs").select("data").eq("collection", "feeds").eq("id", "owners").maybeSingle(); S.owners = ((x.data || {}).data || {}).homes || {}; }
+  const o = (S.owners[home] || [])[0]; if(!o) return null;
+  const p = (o.people || [])[0] || {};
+  return { name:o.fullName || (o.name || "").split("|").pop().replace(/\(.*\)/, "").trim(), first:p.first || (o.fullName || "").split(" ")[0] || "", email:o.email || p.email || "" };
+}
+async function draft(r, kind){
+  const mails = (S.mail || []).filter(m => m.claim_id === r.id).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
+  const dl = r.damage_on ? fmtD(r.damage_on) : "", amt = r.approved_amt != null ? money(r.approved_amt) : "";
+  let to = "", subj = "", body = "", note = "";
+  if(kind === "safely"){
+    to = (mails.find(m => m.reply_to) || {}).reply_to || "claims@claims.safely.com";
+    note = mails.find(m => m.reply_to) ? "Goes to the reply address on Safely's last email for this claim, so it lands on the claim." : "Safely's claims inbox. Answers about an open claim go to the address on Safely's email for it.";
+    subj = `${r.claim_no ? "Safely Claim " + r.claim_no + " - " : "New claim - "}Vacation Rentals Park City LLC dba Moose Management${dl ? " - DOL: " + dl : ""}`;
+    const facts = [r.claim_no ? `Claim #: ${r.claim_no}` : "", `Property: ${r.home || ""}`, r.res ? `Reservation #: ${r.res}` : "", r.safely_res ? `Safely reservation ID: ${r.safely_res}` : "",
+      r.guest ? `Guest: ${r.guest}` : "", dl ? `Date of loss / check-out: ${dl}` : "", `What was damaged: ${r.what}`, r.asked_amt != null ? `Amount: ${money(r.asked_amt)}` : ""].filter(Boolean).join("\n");
+    const ask = r.status === "approved" ? `We received the approval${amt ? " for " + amt : ""}. Could you confirm when the ACH payment will be sent?`
+      : r.status === "submitted" ? "Could you let us know where this claim stands, and whether you need anything else from us?"
+      : "We're filing this claim and attaching photos and the estimate / invoice. Please let us know if you need anything else.";
+    body = `Hello Safely Claims Team,\n\n${ask}\n\n${facts}\n\nThank you,\nMoose Management\n435-714-6544 · hello@moosemanagement.com`;
+  } else {
+    const o = await ownerOf(r.home);
+    to = o && o.email || ""; note = o ? `Owner on file for ${r.home} (Track): ${o.name}.` : `No owner email on file for ${r.home || "this home"} - fill it in.`;
+    subj = `${r.home || "Your home"}: damage from a guest stay${dl ? " (" + dl + ")" : ""}`;
+    const st = r.status === "paid" || r.status === "closed" ? `Our insurance partner, Safely, approved the claim${amt ? " for " + amt : ""}, and your share is being credited to your owner statement.`
+      : r.status === "approved" ? `Our insurance partner, Safely, approved the claim${amt ? " for " + amt : ""}. Once the payment comes in, your share will be credited to your owner statement.`
+      : "We've documented it with photos and filed a claim with our damage insurance partner, Safely. We'll let you know as soon as they decide.";
+    body = `Hi ${o && o.first || "there"},\n\nWe wanted to let you know that after a recent guest stay${dl ? " (check-out " + dl + ")" : ""} at ${r.home || "your home"}, we found: ${r.what}.\n\n${st}\n\nIf you have any questions, just reply to this email or call us at 435-714-6544.\n\nThank you,\nMoose Management`;
+  }
+  const d2 = $("#dlg2");
+  d2.innerHTML = `<div class="dbody"><h3>${kind === "safely" ? "✉ Email to Safely" : "✉ Note to the owner"}</h3>
+    <p class="hint">The hub only writes this. Read it over, change anything, then Copy it or open it in your email to send. Nothing goes out by itself.</p>
+    <label>To<input id="dto" value="${esc(to)}"></label><p class="hint">${esc(note)}</p>
+    <label>Subject<input id="dsub" value="${esc(subj)}"></label>
+    <label>Message<textarea id="dbody" style="min-height:240px">${esc(body)}</textarea></label>
+    ${kind === "safely" ? `<p class="hint">Attach the photos and the estimate / invoice from the claim when you send it.</p>` : ""}</div>
+    <div class="dfoot"><button class="btn" type="button" id="dlog">✓ I sent it - log it</button><span style="flex:1"></span>
+      <button class="btn" type="button" id="dcopy">📋 Copy</button><a class="btn primary" id="dmail" href="#">Open in my email</a><button class="btn" type="button" id="dx">Close</button></div>`;
+  d2.showModal();
+  const link = () => `mailto:${encodeURIComponent($("#dto").value.trim())}?subject=${encodeURIComponent($("#dsub").value)}&body=${encodeURIComponent($("#dbody").value)}`;
+  $("#dmail").onclick = e => { e.preventDefault(); location.href = link(); };
+  $("#dcopy").onclick = async () => { await navigator.clipboard.writeText(`To: ${$("#dto").value}\nSubject: ${$("#dsub").value}\n\n${$("#dbody").value}`); toast("Copied ✓"); };
+  $("#dx").onclick = () => d2.close();
+  $("#dlog").onclick = async () => {
+    const y = await sb.from("hub_claim_notes").insert({ claim_id:r.id, kind:kind === "safely" ? "safely" : "owner", note:`Emailed ${kind === "safely" ? "Safely" : "the owner"} (${$("#dto").value.trim()}): ${$("#dsub").value}` });
+    if(y.error){ await mmAlert(niceErr(y.error)); return; }
+    toast("Logged ✓"); d2.close(); notesAndHistory(r.id);
+  };
+}
+
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if(!t || t.closest("dialog")) return;
+  if(t.dataset.sgstart){ const s = (S.sugg || []).find(x => x.task === +t.dataset.sgstart); if(s) open(null, { home:s.home, res:s.res, damage_on:s.depart, what:s.name.slice(0, 240), _note:`From Breezeway task: ${s.name} ${s.link}` }); return; }
+  if(t.dataset.sgskip){ (async () => { const why = await mmAsk("Why isn't this a claim?", { placeholder:"e.g. Normal wear, owner's item, already fixed for free" }); if(!why || !why.trim()) return;
+      const x = await sb.rpc("claim_suggest_skip", { p_task:+t.dataset.sgskip, p_why:why.trim() }); if(x.error){ await mmAlert(niceErr(x.error)); return; } toast("Noted ✓"); await loadExtras(); render(); })(); return; }
+  if(t.dataset.mattach){ (async () => { const sel = document.querySelector(`[data-mclaim="${t.dataset.mattach}"]`); if(!sel || !sel.value){ await mmAlert("Pick the claim first."); return; }
+      const x = await sb.rpc("claim_safely_attach", { p_ticket:+t.dataset.mattach, p_claim:+sel.value }); if(x.error){ await mmAlert(niceErr(x.error)); return; } toast("Put on the claim ✓"); load(); })(); return; }
   if(t.dataset.view){ S.view = t.dataset.view; localStorage.setItem("mm_dc_view", S.view); render(); return; }
   if(t.dataset.show){ S.show = S.show === t.dataset.show && t.dataset.show !== "open" ? "open" : t.dataset.show; S.limit = 120; render(); return; }
   if(t.dataset.id){ open(+t.dataset.id); return; }
@@ -590,8 +679,13 @@ document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.targe
   if(ok.error){ $("#app").innerHTML = `<h1>Damage claims</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
   if(ok.data !== true){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
   try { const h = await sb.from("hub_homes").select("code").eq("active", true).limit(2000); S.homes = (h.data || []).map(x => x.code).filter(Boolean); } catch(_){}
+  { const hq = new URLSearchParams(location.search).get("home"); if(hq){ S.home = hq.toUpperCase(); S.show = "all"; S.who = "all"; S.view = "list"; } }
   await load();
   const m = (location.hash || "").match(/c=(\d+)/); if(m) open(+m[1]);
+  else if(/^#new/.test(location.hash || "")){ const q = new URLSearchParams((location.hash || "").slice(4).replace(/^[&?]/, ""));
+    const pre = {}; ["res","home","what","guest","damage_on"].forEach(k => { if(q.get(k)) pre[k] = q.get(k); }); if(q.get("bw")) pre._note = "From Breezeway task " + q.get("bw");
+    if(pre.res && !pre.home){ const x = await sb.rpc("claim_res", { p_res:pre.res }); if(x.data){ pre.home = x.data.home; pre.guest = pre.guest || x.data.guest; pre.damage_on = pre.damage_on || x.data.depart; } }
+    open(null, pre); }
 })();
 window.__dc = { S, render };
 </script>
