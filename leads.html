@@ -128,7 +128,7 @@ const SL = { new:"New", working:"Working", waiting:"Waiting on them", booked:"Bo
 const SRC = { call:"📞 Phone", email:"✉️ Email", vrbo:"Vrbo", manual:"✍️ By hand" };
 const OPEN = new Set(["new", "working", "waiting"]);
 const MO = { birthday:"🎂", anniversary:"💍", honeymoon:"💕", wedding:"💒", bachelor:"🎉", bachelorette:"🎉", bachelor_bachelorette:"🎉", graduation:"🎓", reunion:"👨‍👩‍👧‍👦", babymoon:"👶", retirement:"🌅", other:"⭐" };
-const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted" };
+const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted", fd_reply:"✉️ We replied (Freshdesk)" };
 const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{} };
 const todayS = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
 const addDays = n => { const d = new Date(todayS() + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -189,6 +189,7 @@ function card(l){
     <div class="ln">${l.arrive ? `<b>${esc(fmtDs(l.arrive))} – ${esc(fmtD(l.depart))}</b>` : `<small>No dates yet</small>`}${group(l) ? " · " + esc(group(l)) : ""}</div>
     ${(l.wants || []).length || (l.homes_asked || []).length ? `<div class="ln"><small>Wants:</small> ${esc([...(l.homes_asked || []), ...(l.wants || [])].slice(0, 4).join(" · "))}</div>` : ""}
     <div class="last">${l.status === "booked" ? `✅ Booked res #${esc(l.booked_res)} ${money(l.booked_total)} · credit: ${esc(l.credit_name || "booked on their own")}` : esc(l.summary || "")}</div>
+    ${(l.talked || []).length ? `<div class="ln"><small>Talked with:</small> ${esc(l.talked.map(n => n.split(" ")[0]).join(", "))}</div>` : ""}
     <div class="ln"><small>${l.owner_name ? "🙋 " + esc(l.owner_name) : "Nobody's on it yet"}${l.sent ? ` · ${l.sent} email${l.sent > 1 ? "s" : ""} sent` : ""}${l.next_due && OPEN.has(l.status) ? ` · next ${esc(fmtDs(l.next_due))}` : ""}</small></div></button>`;
 }
 
@@ -240,6 +241,8 @@ function drawLead(l){
       ${l.contact_id ? `<a class="btn sm" href="${TRACKC(l.contact_id)}" target="_blank" rel="noopener">Track contact ↗</a>` : ""}
       ${l.reply_ticket ? `<a class="btn sm" href="${FD(l.reply_ticket)}" target="_blank" rel="noopener">Freshdesk #${esc(l.reply_ticket)} ↗</a>` : ""}
       ${(l.data || {}).call_id ? `<a class="btn sm" href="hub.html#/guest_desk" target="_top">Call in Guest communication</a>` : ""}</div>
+    ${(() => { const w = {}; (l.touch_list || []).filter(t => ["call_in","call_out","email_out","fd_reply","text_out"].includes(t.kind) && t.by_name).forEach(t => t.by_name.split(",").map(x => x.trim()).filter(Boolean).forEach(n => { const k = w[n] || (w[n] = { calls:0, emails:0, last:"" }); if(/call/.test(t.kind)) k.calls++; else k.emails++; if(t.at > k.last) k.last = t.at; }));
+      const e = Object.entries(w); return e.length ? `<div class="box"><b>Who on our team talked to them</b><br>${e.sort((a, b) => b[1].last < a[1].last ? -1 : 1).map(([n, k]) => `${esc(n)}: ${[k.calls ? k.calls + " call" + (k.calls > 1 ? "s" : "") : "", k.emails ? k.emails + " email" + (k.emails > 1 ? "s" : "") : ""].filter(Boolean).join(", ")} <span class="muted">(last ${esc(fmtDs(k.last))})</span>`).join("<br>")}</div>` : ""; })()}
     <div class="facts">
       <div><small>Dates</small>${l.arrive ? esc(fmtD(l.arrive)) + " – " + esc(fmtD(l.depart)) : "Not given"}</div>
       <div><small>Group</small>${esc(group(l) || "Not given")}</div>
