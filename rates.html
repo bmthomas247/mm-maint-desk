@@ -645,6 +645,7 @@ main[class*="v-"] #rd{display:none!important}
 .evbody{padding:4px 14px 14px;display:grid;gap:8px}.evnights{display:flex;flex-wrap:wrap;gap:4px}.evnt{display:grid;gap:1px;min-width:62px;padding:5px 6px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;cursor:pointer;text-align:center}.evnt small{font-size:10px;color:var(--muted)}.evnt b{font-size:12px}.evnt span{font-size:11px;font-weight:700;border-radius:999px}.evnt span.hi{color:#b91c1c}.evnt span.md{color:#8a5a00}.evnt span.lo{color:#047857}.evnt.in{background:#fff4c2;border-color:#e0a800}</style>
 <style id="stOldEqOff">/* Brandon 2026-12-03: removed, the rules + their drop-downs handle it */.stoldeq,.strng{display:none!important}</style>
 <style id="srBoffLook">#srBoffBox{display:block;margin-top:8px}.srbsteps{margin-top:6px}.srbsteps summary{cursor:pointer;font-weight:700;font-size:13px}</style>
+<style id="scOwnLook">.scd.own{border-color:#dc2626!important;background:#fef2f2!important}.scd.own .scp{color:#b91c1c}.scown{background:#dc2626;color:#fff;border-radius:999px;padding:0 6px;font-size:10px;font-weight:800;margin-left:4px}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -3119,6 +3120,11 @@ function srCalVals(r) {   // what the page shows for this night right now (typed
   const ri = document.querySelector(`[data-srr="${r.k}"]`), mi = document.querySelector(`[data-srm="${r.k}"]`), v = srVal(r.k);
   return { rate: ri && ri.value !== "" ? +ri.value : v.rate, min: mi && mi.value !== "" ? +mi.value : v.min, edited: !!SR.edits[r.k], saved: !!v.saved, set: !!v.set, booked: v.booked };
 }
+// the owner's minimum nightly rent for a night (owner_rules: a peak window that can wrap the year end, else the normal minimum)
+function srOwnMin(k) { const o = SR.owner; if (!o) return null; const md = String(k).slice(5), a = o.peak_start, z = o.peak_end;
+  if (o.min_price_peak != null && a && z && (a <= z ? md >= a && md <= z : md >= a || md <= z)) return +o.min_price_peak;
+  return o.min_price != null && +o.min_price > 0 ? +o.min_price : null; }
+
 function srCalDraw() {
   const box = $("srCalView"), R = SR.calR || []; if (!box || !R.length) return;
   const by = {}; R.forEach(r => by[r.k] = r);
@@ -3135,8 +3141,9 @@ function srCalDraw() {
     const v = srCalVals(r), ca = SR.compAll?.[k]?.v, mid = v.rate != null && !v.booked ? srGuestMid(v.rate) : null, g = mid != null && ca ? (mid / ca - 1) * 100 : null;
     const st = v.booked ? "bk" : v.edited ? "ed" : v.saved ? "sv" : v.set ? "sv" : "tr", tag = { bk: "Booked", ed: "Not saved", sv: "Suggested", tr: "Track now" }[st];
     const hol = pk(k), tip = [hol, v.booked ? `${srBkLbl(v.booked)} · rent ${v.rate != null ? fmt(v.rate) : "—"}/night` : "", r.s ? `Engine ${fmt(r.s.price)}` : "", r.c ? `Comps' daily rate ${fmt(r.c.adr)} (${r.c.n} open)` : "", ca ? `Comps all-in ${fmt(ca)}` : "", g != null ? `Ours vs comps ${(g > 0 ? "+" : "") + Math.round(g)}%` : ""].filter(Boolean).join("\n");
-    cells += `<div class="scd ${st}${sel.has(k) ? " ssel" : ""}${hol ? " hol" : ""}" data-sck="${k}">
-      <div class="sct"><span class="scn">${d}</span>${v.min ? `<span class="scm">${v.min}🌙</span>` : ""}</div>
+    const om = srOwnMin(k), omHit = om != null && v.rate != null && !v.booked && +v.rate <= om + 0.5;   // Brandon 2026-12-03: red when the owner minimum sets the price
+    cells += `<div class="scd ${st}${sel.has(k) ? " ssel" : ""}${hol ? " hol" : ""}${omHit ? " own" : ""}" data-sck="${k}"${omHit ? ` title="At the owner's minimum ($${Math.round(om)}): our rules wanted it lower"` : ""}>
+      <div class="sct"><span class="scn">${d}</span>${omHit ? `<span class="scown">Owner min</span>` : ""}${v.min ? `<span class="scm">${v.min}🌙</span>` : ""}</div>
       <div class="scp">${v.rate != null ? fmt(v.rate) : "—"}</div>
       <div class="scb"><span class="sctag">${tag}</span>${(() => { const bt = srCalBeat(r, v); return bt ? `<span class="scbt ${bt.g >= 0 ? "up" : "dn"}" title="Our booked rent vs the comps' daily rate">${bt.g >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(bt.g))}%</span>` : ""; })()}</div>
       ${hol ? (() => { const L = hol.split(" · "); return `<div class="sch">${escH(L[0])}${L.length > 1 ? ` <span class="schn">+${L.length - 1}</span>` : ""}</div>`; })() : ""}</div>`;   // comp numbers live in the hover box (Brandon 2026-11-30)
