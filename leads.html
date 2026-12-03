@@ -114,6 +114,20 @@ dialog{max-width:860px}
 .lbody .acts input[type=date]{display:inline-block;width:auto;margin:0}
 .lbody textarea{min-height:64px;resize:vertical}
 .lbody .box{margin:8px 0}
+.tbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-4px 0 12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.tbar .tname{font-weight:800;font-size:17px;margin-right:4px}
+.btn.win{background:#4caf50;border-color:#4caf50;color:#fff} .btn.lose{background:var(--red);border-color:var(--red);color:#fff}
+.lgrid{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:18px}
+.lleft{background:var(--ground);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.lleft .facts input{font:inherit;font-size:14px;width:100%;border:1px solid var(--line-2);border-radius:8px;padding:5px 7px;background:var(--card);color:var(--ink);margin-top:2px}
+.lleft .acts input[type=date]{font:inherit;font-size:14px;border:1px solid var(--line-2);border-radius:8px;padding:4px 7px}
+.lleft .sec{margin:12px 0 4px} .ln2{font-size:13.5px;color:var(--ink-2)}
+.ctabs{display:flex;gap:4px;flex-wrap:wrap} .ctabs button{appearance:none;border:1px solid var(--line-2);border-bottom:0;background:var(--ground);border-radius:10px 10px 0 0;padding:7px 12px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:var(--ink-2)}
+.ctabs button.on{background:#fdf6d8;color:var(--ink)}
+.cbox{border:1px solid var(--line-2);border-radius:0 10px 10px 10px;padding:10px;background:#fdf6d8;margin-bottom:12px}
+.cbox textarea{min-height:110px;background:#fffbea}
+.cbox .box.draft{margin:0;background:var(--card)}
+@media (max-width:900px){ .lgrid{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
@@ -156,7 +170,7 @@ const MO = { birthday:"🎂", anniversary:"💍", honeymoon:"💕", wedding:"�
 const CEL = /birthday|anniversar|honeymoon|wedding|bachelor|graduat|reunion|babymoon|retire|engage|propos/i;
 const isCel = l => (l.moments || []).length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || ""));
 const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted", fd_reply:"✉️ We replied (Freshdesk)" };
-const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{}, sort:"next", open:null };
+const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{}, sort:"next", open:null, ctab:{} };
 const todayS = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
 const addDays = n => { const d = new Date(todayS() + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
@@ -289,49 +303,59 @@ async function loadBody(id){
 function drawLead(l){
   const d = document.getElementById("lb-" + l.id), me = S.d.me, dr = S.draft[l.id]; if(!d) return;
   const trip = (l.data || {}).trip || {}, mom = l.moment_list || [];
-  d.innerHTML = `<div>
-    <div class="acts">
-      ${l.email ? `<a class="btn sm" href="mailto:${esc(l.email)}">✉️ ${esc(l.email)}</a>` : ""}
-      ${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}">📞 ${esc(l.phone)}</a><a class="btn sm" href="sms:${esc(l.phone)}">💬 Text</a>` : ""}
-      ${l.contact_id ? `<a class="btn sm" href="${TRACKC(l.contact_id)}" target="_blank" rel="noopener">Track contact ↗</a>` : ""}
-      ${l.reply_ticket ? `<a class="btn sm" href="${FD(l.reply_ticket)}" target="_blank" rel="noopener">Freshdesk #${esc(l.reply_ticket)} ↗</a>` : ""}
-      ${(l.data || {}).call_id ? `<a class="btn sm" href="hub.html#/guest_desk" target="_top">Call in Guest communication</a>` : ""}</div>
-    ${(() => { const w = {}; (l.touch_list || []).filter(t => ["call_in","call_out","email_out","fd_reply","text_out"].includes(t.kind) && t.by_name).forEach(t => t.by_name.split(",").map(x => x.trim()).filter(Boolean).forEach(n => { const k = w[n] || (w[n] = { calls:0, emails:0, last:"" }); if(/call/.test(t.kind)) k.calls++; else k.emails++; if(t.at > k.last) k.last = t.at; }));
-      const e = Object.entries(w); return e.length ? `<div class="box"><b>Who on our team talked to them</b><br>${e.sort((a, b) => b[1].last < a[1].last ? -1 : 1).map(([n, k]) => `${esc(n)}: ${[k.calls ? k.calls + " call" + (k.calls > 1 ? "s" : "") : "", k.emails ? k.emails + " email" + (k.emails > 1 ? "s" : "") : ""].filter(Boolean).join(", ")} <span class="muted">(last ${esc(fmtDs(k.last))})</span>`).join("<br>")}</div>` : ""; })()}
-    <div class="facts">
-      <div><small>Dates</small>${l.arrive ? esc(fmtD(l.arrive)) + " – " + esc(fmtD(l.depart)) : "Not given"}</div>
-      <div><small>Group</small>${esc(group(l) || "Not given")}</div>
-      <div><small>Budget</small>${esc(l.budget || "—")}</div>
-      <div><small>First reached us</small>${esc(fmtD(l.first_at))}</div>
-      <div><small>Came in through</small>${esc(chOf(l))}${l.channel_detail ? ` <span class="muted">(${esc(l.channel_detail)})</span>` : ""}</div>
-      ${l.status === "booked" ? `<div><small>Booked</small><a href="${TRACKR(l.booked_res)}" target="_blank" rel="noopener">#${esc(l.booked_res)}</a> ${money(l.booked_total)} · ${esc(l.booked_how || "")}</div>
-        <div><small>Credit</small>${esc(l.credit_name || "Nobody")} <span class="muted">(${esc(l.credit_why || "")})</span>${l.booked_by ? `<br><span class="muted">Typed in Track by ${esc(l.booked_by)}</span>` : ""}</div>` : ""}
-      ${l.status === "lost" || l.status === "not_lead" ? `<div><small>Why</small>${esc(l.lost_why || "")}</div>` : ""}</div>
-    ${(l.homes_asked || []).length || (l.wants || []).length ? `<div class="box"><b>What they want</b><br>${esc([...(l.homes_asked || []), ...(l.wants || [])].join(" · "))}</div>` : ""}
-    ${l.summary ? `<div class="box">${esc(l.summary)}${l.not_booked_reason ? `<br><b>Not booked yet because:</b> ${esc(l.not_booked_reason)}` : ""}</div>` : ""}
-    ${mom.length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || "")) ? `<div class="box" style="background:#fdf2f8"><b>🎉 Personal</b><br>${esc(l.celebration_detail || "")}${mom.map(m => `<br>${MO[m.kind] || "⭐"} ${esc(m.kind)}${m.on_date ? " · " + esc(fmtD(m.on_date)) : ""} ${esc(m.detail || "")}`).join("")}</div>` : ""}
-    ${OPEN.has(l.status) ? `<div class="acts">
-      ${l.owner_id === me ? `<button class="btn sm" data-a="unclaim">Unassign me</button>` : `<button class="btn sm primary" data-a="claim">🙋 Assign to me${l.owner_name ? " (from " + esc(l.owner_name) + ")" : ""}</button>`}
-      ${S.d.board ? `<select class="sortsel" id="assign" style="min-height:32px"><option value="">Assign to…</option>${(S.people || []).map(p => `<option value="${p.id}"${p.id === l.owner_id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}
-      <button class="btn sm primary" data-a="draft">✨ Write a follow-up</button>
-      <button class="btn sm" data-a="call">📞 Log a call</button><button class="btn sm" data-a="text">💬 Log a text</button><button class="btn sm" data-a="note">📝 Note</button>
-      <button class="btn sm" data-a="lost">Lost…</button><button class="btn sm" data-a="notlead">Not a guest…</button></div>
-      <div class="acts"><span class="muted" style="align-self:center">Next follow-up:</span>${[["Today", 0], ["Tomorrow", 1], ["2 days", 2], ["4 days", 4], ["1 week", 7]].map(([t, n]) => `<button class="btn sm${l.next_due === addDays(n) ? " primary" : ""}" data-due="${addDays(n)}">${t}</button>`).join("")}
-        <input type="date" id="ndue" value="${esc(l.next_due || "")}" style="font:inherit;border:1px solid var(--line-2);border-radius:10px;padding:4px 8px"></div>`
-    : `<div class="acts"><button class="btn sm" data-a="reopen">Open it again</button></div>`}
-    <div id="drafthere">${dr ? draftBox(l, dr) : ""}</div>
-    <div class="sec">Dates they asked for (fix if wrong)</div>
-    <div class="two"><label>Arrive<input type="date" id="ea" value="${esc(l.arrive || "")}"></label><label>Leave<input type="date" id="ed" value="${esc(l.depart || "")}"></label></div>
-    <div class="two"><label>Email<input id="ee" value="${esc(l.email || "")}"></label><label>Phone<input id="ep" value="${esc(l.phone || "")}"></label></div>
-    <button class="btn sm" data-a="savefacts">Save these</button>
-    <div class="sec">Everything so far</div>
-    <ul class="tl">${(l.touch_list || []).map(t => `<li class="${esc(t.kind)}"><b>${esc(TK[t.kind] || t.kind)}</b>${t.by_name ? " · " + esc(t.by_name) : ""}\n${esc(t.text || "")}<small>${esc(fmtDT(t.at))}${t.fd_ticket ? ` · <a href="${FD(t.fd_ticket)}" target="_blank" rel="noopener">Freshdesk #${t.fd_ticket}</a>` : ""}</small></li>`).join("") || `<li class="muted">Nothing yet.</li>`}</ul>
-    <p class="err" id="lerr"></p>
-    <div class="acts"><button class="btn sm" data-a="close">Close ▴</button></div></div>`;
+  const tl = (l.data || {}).track_lead, ct = S.ctab[l.id] || "note";
+  const who = (() => { const w = {}; (l.touch_list || []).filter(t => ["call_in","call_out","email_out","fd_reply","text_out"].includes(t.kind) && t.by_name).forEach(t => t.by_name.split(",").map(x => x.trim()).filter(Boolean).forEach(n => { const k = w[n] || (w[n] = { calls:0, emails:0, last:"" }); if(/call/.test(t.kind)) k.calls++; else k.emails++; if(t.at > k.last) k.last = t.at; }));
+    return Object.entries(w).sort((a, b) => b[1].last < a[1].last ? -1 : 1); })();
+  d.innerHTML = `<div class="tbar">
+      <span class="tname">${esc(l.name || "No name yet")}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>${chPill(l)}
+      <span style="flex:1"></span>
+      ${tl ? `<a class="btn sm" href="https://moosemanagement.trackhs.com/crm/leads/#!/leads/${tl.id}" target="_blank" rel="noopener" title="Track lead #${tl.id}: ${esc(tl.status)}${tl.agent ? " · " + esc(tl.agent) : ""}">Track lead · ${esc(tl.status)} ↗</a>` : ""}
+      ${l.contact_id ? `<a class="btn sm" href="${TRACKC(l.contact_id)}" target="_blank" rel="noopener">View contact ↗</a>` : ""}
+      ${OPEN.has(l.status) ? `<button class="btn sm win" data-a="won">✓ Booked</button><button class="btn sm lose" data-a="lost">✕ Lost</button><button class="btn sm" data-a="notlead">Not a guest</button>` : `<button class="btn sm" data-a="reopen">Open it again</button>`}
+      <button class="btn sm" data-a="close">Close ▴</button></div>
+    <div class="lgrid">
+    <div class="lleft">
+      <div class="facts" style="grid-template-columns:1fr 1fr">
+        <div><small>Arrive</small><input type="date" id="ea" value="${esc(l.arrive || "")}"></div>
+        <div><small>Leave</small><input type="date" id="ed" value="${esc(l.depart || "")}"></div>
+        <div><small>Nights</small>${l.arrive && l.depart ? Math.round((new Date(l.depart) - new Date(l.arrive)) / 864e5) : "—"}</div>
+        <div><small>Group</small>${esc(group(l) || "Not given")}</div>
+        <div><small>Email</small><input id="ee" value="${esc(l.email || "")}" placeholder="their email"></div>
+        <div><small>Phone</small><input id="ep" value="${esc(l.phone || "")}" placeholder="their phone"></div>
+      </div>
+      <div class="acts"><button class="btn sm" data-a="savefacts">Save details</button>
+        ${l.email ? `<a class="btn sm" href="mailto:${esc(l.email)}">✉️ Email</a>` : ""}${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}">📞 Call</a><a class="btn sm" href="sms:${esc(l.phone)}">💬 Text</a>` : ""}
+        ${l.reply_ticket ? `<a class="btn sm" href="${FD(l.reply_ticket)}" target="_blank" rel="noopener">Freshdesk ↗</a>` : ""}</div>
+      <div class="sec">Assigned</div>
+      <div class="acts" style="align-items:center"><b>${esc(l.owner_name || "Nobody yet")}</b>
+        ${OPEN.has(l.status) ? (l.owner_id === me ? `<button class="btn sm" data-a="unclaim">Unassign me</button>` : `<button class="btn sm primary" data-a="claim">🙋 Assign to me</button>`) : ""}
+        ${S.d.board && OPEN.has(l.status) ? `<select class="sortsel" id="assign" style="min-height:32px"><option value="">Assign to…</option>${(S.people || []).map(p => `<option value="${p.id}"${p.id === l.owner_id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}</div>
+      ${OPEN.has(l.status) ? `<div class="sec">Follow up</div><div class="acts" style="align-items:center">
+        <input type="date" id="ndue" value="${esc(l.next_due || "")}">${[["Today", 0], ["+1D", 1], ["+2D", 2], ["+4D", 4], ["+1W", 7]].map(([t, n]) => `<button class="btn sm${l.next_due === addDays(n) ? " primary" : ""}" data-due="${addDays(n)}">${t}</button>`).join("")}</div>` : ""}
+      ${who.length ? `<div class="sec">Who talked with them</div><div class="ln2">${who.map(([n, k]) => `<div>${esc(n)} <span class="muted">· ${[k.calls ? k.calls + " call" + (k.calls > 1 ? "s" : "") : "", k.emails ? k.emails + " email" + (k.emails > 1 ? "s" : "") : ""].filter(Boolean).join(", ")} · last ${esc(fmtDs(k.last))}</span></div>`).join("")}</div>` : ""}
+      <div class="sec">Came in through</div><div class="ln2">${esc(chOf(l))}${l.channel_detail ? ` <span class="muted">(${esc(l.channel_detail)})</span>` : ""} · <span class="muted">first reached us ${esc(fmtD(l.first_at))}</span></div>
+      ${(l.homes_asked || []).length || (l.wants || []).length ? `<div class="sec">What they want</div><div class="ln2">${esc([...(l.homes_asked || []), ...(l.wants || [])].join(" · "))}</div>` : ""}
+      ${l.budget ? `<div class="sec">Budget</div><div class="ln2">${esc(l.budget)}</div>` : ""}
+      ${mom.length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || "")) ? `<div class="box" style="background:#fdf2f8"><b>🎉 Personal</b><br>${esc(l.celebration_detail || "")}${mom.map(m => `<br>${MO[m.kind] || "⭐"} ${esc(m.kind)}${m.on_date ? " · " + esc(fmtD(m.on_date)) : ""} ${esc(m.detail || "")}`).join("")}</div>` : ""}
+      ${l.status === "booked" ? `<div class="box" style="background:var(--moose-soft)"><b>✅ Booked</b> ${l.booked_res ? `<a href="${TRACKR(l.booked_res)}" target="_blank" rel="noopener">res #${esc(l.booked_res)}</a> ${money(l.booked_total)} · ${esc(l.booked_how || "")}` : ""}<br>Credit: ${esc(l.credit_name || "Nobody")} <span class="muted">(${esc(l.credit_why || "")})</span>${l.booked_by ? `<br><span class="muted">Typed in Track by ${esc(l.booked_by)}</span>` : ""}</div>` : ""}
+      ${l.status === "lost" || l.status === "not_lead" ? `<div class="box"><b>Why:</b> ${esc(l.lost_why || "")}</div>` : ""}
+    </div>
+    <div class="lright">
+      <div class="ctabs">${[["note", "📝 Internal note"], ["email", "✉️ Email"], ["call", "📞 Log a call"], ["text", "💬 Log a text"]].map(([k, t]) => `<button data-ct="${k}" class="${ct === k ? "on" : ""}">${t}</button>`).join("")}</div>
+      <div class="cbox">${ct === "email"
+        ? (dr ? draftBox(l, dr) : `<p class="muted" style="margin:0 0 8px">Claude writes a follow-up from the call, emails and homes open on their dates. Nothing goes out until you press Send.</p><button class="btn primary" data-a="draft">✨ Write a follow-up</button> <button class="btn" data-a="blank">Write my own</button>`)
+        : `<textarea id="cnote" placeholder="${ct === "call" ? "What happened on the call? (voicemail, talked, they'll decide by…)" : ct === "text" ? "What did you text them?" : "Note only our team sees"}"></textarea>
+           <div class="acts" style="justify-content:flex-end"><button class="btn primary" data-a="savenote">Save ${ct === "note" ? "note" : ct === "call" ? "call" : "text"}</button></div>`}</div>
+      ${l.summary ? `<div class="box"><b>${tl ? "Track lead: " : "Summary: "}</b>${esc(l.summary)}${l.not_booked_reason ? `<br><b>Not booked yet because:</b> ${esc(l.not_booked_reason)}` : ""}</div>` : ""}
+      <div class="sec">All activity</div>
+      <ul class="tl">${(l.touch_list || []).map(t => `<li class="${esc(t.kind)}"><b>${esc(TK[t.kind] || t.kind)}</b>${t.by_name ? " · " + esc(t.by_name) : ""}\n${esc(t.text || "")}<small>${esc(fmtDT(t.at))}${t.fd_ticket ? ` · <a href="${FD(t.fd_ticket)}" target="_blank" rel="noopener">Freshdesk #${t.fd_ticket}</a>` : ""}</small></li>`).join("") || `<li class="muted">Nothing yet.</li>`}</ul>
+    </div></div>
+    <p class="err" id="lerr"></p>`;
   d.onclick = async e => {
     const b = e.target.closest("button"); if(!b) return;
     const err = t => { $("#lerr").textContent = t; };
     try {
+      if(b.dataset.ct){ S.ctab[l.id] = b.dataset.ct; drawLead(l); return; }
       if(b.dataset.due){ await set(l.id, { next_due:b.dataset.due }); return; }
       const a = b.dataset.a; if(!a) return;
       if(a === "close"){ S.open = null; render(); return; }
@@ -342,11 +366,17 @@ function drawLead(l){
         const why = await mmAsk(a === "lost" ? "Why didn't they book? (price, dates, found another place, too small…)" : "Why isn't this a guest lead? (already booked, owner, vendor, spam…)", { placeholder:"Reason" });
         if(!why) return; return await set(l.id, { status:a === "lost" ? "lost" : "not_lead", why });
       }
-      if(a === "call" || a === "text" || a === "note"){
-        const t = await mmAsk(a === "call" ? "What happened on the call? (left a voicemail, talked, they'll decide by…)" : a === "text" ? "What did you text them?" : "Note", { multiline:true });
-        if(!t) return;
-        const r = await sb.rpc("lead_note", { p_id:l.id, p_text:t, p_kind:a === "call" ? "call_out" : a === "text" ? "text_out" : "note" });
-        if(r.error) throw r.error; drawLead(r.data); toast("Saved ✓"); return;
+      if(b.dataset.ct){ S.ctab[l.id] = b.dataset.ct; drawLead(l); return; }
+      if(a === "savenote"){
+        const t = ($("#cnote").value || "").trim(); if(!t) return err("Type something first.");
+        const k = S.ctab[l.id] || "note";
+        const r = await sb.rpc("lead_note", { p_id:l.id, p_text:t, p_kind:k === "call" ? "call_out" : k === "text" ? "text_out" : "note" });
+        if(r.error) throw r.error; toast("Saved ✓"); await load(); return;
+      }
+      if(a === "blank"){ S.draft[l.id] = { to:l.email || "", subject:"", body:"", why:"your own email" }; drawLead(l); return; }
+      if(a === "won"){
+        if(!await mmConfirm("Mark as booked? The hub also closes it by itself when the booking shows up in Track.", { yes:"Mark booked" })) return;
+        return await set(l.id, { status:"booked" });
       }
       if(a === "savefacts"){
         await set(l.id, { arrive:$("#ea").value, depart:$("#ed").value, email:$("#ee").value, phone:$("#ep").value }); return;
@@ -356,7 +386,7 @@ function drawLead(l){
         const r = await sb.functions.invoke("leads", { body:{ action:"draft", id:l.id } });
         if(r.error || !r.data || !r.data.ok) throw new Error((r.data && r.data.error) || (r.error && r.error.message) || "Couldn't write it");
         S.draft[l.id] = { to:r.data.to || l.email || "", subject:r.data.subject, body:r.data.body, why:r.data.why, vrbo:r.data.vrbo, open:r.data.open_count, link:r.data.results_link };
-        drawLead(l); $("#drafthere").scrollIntoView({ behavior:"smooth", block:"start" }); return;
+        S.ctab[l.id] = "email"; drawLead(l); return;
       }
       if(a === "copy"){ const x = readDraft(l); await navigator.clipboard.writeText(`Subject: ${x.subject}\n\n${x.body}`); toast("Copied ✓ - paste it into your email"); return; }
       if(a === "copied"){ const x = readDraft(l); const r = await sb.rpc("lead_note", { p_id:l.id, p_text:`Sent it myself: ${x.subject}\n\n${x.body}`, p_kind:"note" }); if(r.error) throw r.error; delete S.draft[l.id]; drawLead(r.data); toast("Logged ✓"); return; }
