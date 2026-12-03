@@ -115,8 +115,25 @@ const STEP_LINK = {};
 const openFor = (key, s) => { const k = STEP_LINK[key]; if(!k) return "";
   return `<a class="btn small" style="min-height:28px;padding:0 9px;font-size:12px" href="${esc(LINKS[k].replace("{res}", encodeURIComponent(s.res)))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${LINK_NAME[k]} ↗</a>`; };
 // Office Received (Brandon 2026-11-06): Track's API can't change a campaign, so this opens the stay in Track to set it by hand
-const CAMP_HOW = "In Track: on the reservation, change Campaign to Office Received and save. The hub ticks this step on its next check (about 30 minutes).";
-const campBtn = s => `<a class="btn small primary" style="min-height:28px;padding:0 9px;font-size:12px" href="${esc(LINKS.track.replace("{res}", encodeURIComponent(s.res)))}" target="_blank" rel="noopener" title="${esc(CAMP_HOW)}" onclick="event.stopPropagation()">Set Office Received in Track ↗</a>`;
+/* Office Received + where the booking came from (Brandon 2026-12-03): Track campaigns "Office Received - Airbnb" ... "- Lease"
+   (#28-#39, made by the hub 2026-12-03). The plain "Office Received" (#12) still counts on stays booked before Dec 4. */
+const CAMP_FROM = "2026-12-04";
+function campPick(s){
+  const ty = s.type || "";
+  if(["owner", "oguest"].includes(s.chan)) return null;                       // owner stays / owner guests: plain Office Received is fine
+  if(s.chan === "abnb" || /airbnb/i.test(ty)) return "Airbnb";
+  if(/vrbo|homeaway/i.test(ty)) return "Vrbo";
+  if(/hopper/i.test(ty)) return "Hopper";
+  if(/savvy|bnbfinder/i.test(ty)) return "Savvy";
+  if(/whimstay/i.test(ty)) return "Whimstay";
+  if(/lease|3month/i.test(ty)) return "Lease";
+  if(typeof RG !== "undefined" && RG.map[String(s.res)]) return "Return Guest";
+  if(/website/i.test(ty)) return "Website";
+  return "Phone / Email";
+}
+const campName = s => campPick(s) ? "Office Received - " + campPick(s) : "Office Received";
+const CAMP_HOW = s => `In Track: on the reservation, change Campaign to "${campName(s)}" and save.${campPick(s) && !/airbnb|vrbo|hopper|savvy|whimstay|lease/i.test(campPick(s)) ? " If they found us another way, pick the one that fits: Website, Return Guest, Phone / Email, Referral, Google Ads or Furnished Finder." : ""} The hub ticks this step on its next check (about 30 minutes).`;
+const campBtn = s => `<a class="btn small primary" style="min-height:28px;padding:0 9px;font-size:12px" href="${esc(LINKS.track.replace("{res}", encodeURIComponent(s.res)))}" target="_blank" rel="noopener" title="${esc(CAMP_HOW(s))}" onclick="event.stopPropagation()">Set campaign: ${esc(campName(s))} ↗</a>`;
 // "CC Holder" (Brandon 2026-11-06): card holder isn't the guest -> credit card authorization is a hold. Staff turn it on; it clears by
 // itself once Track shows the Credit Card Authorization / Secondary Guest document signed (td.docs, completed).
 // Waiting on (Brandon 2026-11-06: "put the check list on hold for certain reasons"): set reasons + "Other reason" typed by the person.
@@ -298,7 +315,9 @@ function okHolds(s){ const ok = h => !NO_OK.has(h) && ovr(s, h);
   s.blockers = s.blockers.filter(h => !ok(h)); s.waiting = (s.waiting || []).filter(h => !ok(h)); }
 function autoOk(s, a){
   switch(a){
-    case "campaign": return /^office received$/i.test(s.campaign || "");
+    case "campaign": { const c = s.campaign || ""; if(!/^office received/i.test(c)) return false;
+      if((s.bookedAt || "") < CAMP_FROM || !campPick(s)) return true;          // older stays + owner stays: plain Office Received still counts
+      return /^office received\s*-\s*\S/i.test(c); }
     case "agent": return !!s.agent;
     case "guarantee": return /10\/40\/50/.test(s.guarantee || "");
     case "agreement_sent": return ["sent","viewed","received"].includes(s.agreement);
@@ -887,7 +906,7 @@ async function card(v, res){
         <span>${occ.adults || 0} adults${occ.children ? ", " + occ.children + " kids" : ""}${occ.pets ? `, <b>${occ.pets} pet${occ.pets > 1 ? "s" : ""}</b>` : ""}</span>
         ${s.vip ? `<span class="pill blue">VIP</span>` : ""}${s.dnr ? `<span class="pill red">Do not rent</span>` : ""}${s.list && s.list.asana ? `<a href="${esc(s.list.asana)}" target="_blank" rel="noopener" class="muted">Asana checklist (ends Nov 9)</a>` : ""}</div>
       <div id="rx_rg"></div>
-      <div class="rmoney"><span class="muted">From Track</span><span>Campaign: <b>${esc(s.campaign || "—")}</b></span><span>Res agent: <b>${esc(s.agent || "—")}</b></span>
+      <div class="rmoney"><span class="muted">From Track</span><span>Campaign: <b>${esc(s.campaign || "—")}</b>${(s.bookedAt || "") >= CAMP_FROM && campPick(s) && /^office received\s*-/i.test(s.campaign || "") && s.campaign.toLowerCase() !== campName(s).toLowerCase() ? ` <span class="pill amber" title="The hub expected ${esc(campName(s))} from the booking type. Fine if you know better (e.g. a referral).">hub expected: ${esc(campPick(s))}</span>` : ""}</span><span>Res agent: <b>${esc(s.agent || "—")}</b></span>
         <span>Guarantee: <b>${esc(s.guarantee || "—")}</b></span><span>Agreement: <b>${esc(s.agreement || "—")}</b></span>
         ${B.money ? `<span>Rent ${money(s.rent)}</span><span>Fees ${money(s.fees)}</span><span>Taxes ${money(s.taxes)}</span><span>Total <b>${money(s.total)}</b></span>` : ""}
         <span>Paid <b>${money(s.paid)}</b></span>${s.status === "Cancelled" ? `<span title="On a cancelled stay Track's reservation balance is the old quote minus payments and never clears. The real number is on the folio.">Balance <b>see folio</b> <a class="muted" href="https://moosemanagement.trackhs.com/pms/reservations/view/${encodeURIComponent(s.res)}/" target="_blank" rel="noopener">open in Track ↗</a></span>` : `<span>Balance <b>${money(s.balance)}</b></span>`}${chargeBtn(s)}</div>
