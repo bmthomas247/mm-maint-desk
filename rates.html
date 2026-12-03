@@ -666,6 +666,11 @@ main[class*="v-"] #rd{display:none!important}
 #stOut[data-tab=min]>#pbBuild,#stOut[data-tab=hol]>#pbBuild,#stOut[data-tab=guard]>#pbBuild,#stOut[data-tab]>#stAdd{display:block!important}
 #stOut[data-tab=hol]>#pbBuild{order:-3}
 #stOut.stsearch #pbEng .pbrowsec[data-pbsec]:not(.pbempty){display:block!important}#stOut.stsearch #pbEng .pbrd[data-pbf]:not([style*="none"]){display:block!important}</style>
+<style id="stRevTab">.sttabs{grid-template-columns:repeat(5,1fr)!important}@media (max-width:1000px){.sttabs{grid-template-columns:1fr 1fr!important}}
+#stOut[data-tab=rate] #pbEng .pbrowsec[data-pbsec=rev]{display:none}
+#stOut[data-tab=rev]>:not(#stTabs):not(#pbEng):not(#pbBuild):not(#stAdd){display:none}
+#stOut[data-tab=rev] #pbEng .pbrowsec:not([data-pbsec=rev]),#stOut[data-tab=rev] #pbEng>div>h3,#stOut[data-tab=rev] #pbEng .pbeng>div:first-child{display:none}
+#stOut[data-tab=rev] .stadd>[data-st=rev]{display:flex}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -8418,7 +8423,7 @@ async function srBoffBox() { const box = $("srBoffBox"); if (!box) return; const
     const x = await sb.rpc("rates_beyond_off_ask", { p_code: code }); if (x.error) return await mmAlert(niceE(x.error)); srBoffBox(); setTimeout(() => { if (SR.code === code) loadSetRates(); }, 90000); };
   if (r?.status === "queued" || r?.status === "sending") setTimeout(() => { if ($("srBoffBox")) srBoffBox(); }, 20000); }
 
-const ST_TABS = [["rate", "💲 Rate Rules", "what moves the nightly price"], ["min", "🌙 Min Stay Rules", "how many nights a guest must book"], ["hol", "🎉 Holiday & Event Rules", "holidays, events and busy dates"], ["guard", "🛡 Guardrails", "limits every price stays inside, owner minimums"]];
+const ST_TABS = [["rate", "💲 Rate Rules", "what moves the nightly price"], ["min", "🌙 Min Stay Rules", "how many nights a guest must book"], ["hol", "🎉 Holiday & Event Rules", "holidays, events and busy dates"], ["rev", "⭐ Review Rules", "reviews and staff votes vs the comps"], ["guard", "🛡 Guardrails", "limits every price stays inside, owner minimums"]];
 function stTabsHtml() { const t = ST.tab || (() => { try { return localStorage.getItem("mm_st_tab") || "rate"; } catch (e) { return "rate"; } })();
   return `<div id="stTabs" class="sttabs">${ST_TABS.map(([k, l, d]) => `<button type="button" class="sttab${t === k ? " on" : ""}" data-sttab="${k}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>`; }
 document.addEventListener("click", e => { const b = e.target.closest("[data-sttab]"); if (!b) return; const out = $("stOut"); if (!out) return;
@@ -8429,13 +8434,14 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-stta
 function stAddBar() { return `<div class="stadd">
   <span data-st="min"><button type="button" class="ovbtn dygo" data-stadd="min">＋ Add a minimum stay rule</button><span class="small muted">e.g. 3 nights over Presidents' weekend at Bear Hollow</span></span>
   <span data-st="hol"><button type="button" class="ovbtn dygo" data-stadd="hol">＋ Add a holiday price rule</button><button type="button" class="ovbtn" data-stadd="ev">＋ Add a holiday or event (dates)</button></span>
+  <span data-st="rev"><button type="button" class="ovbtn dygo" data-stadd="rev">＋ Add a review rule</button><span class="small muted">e.g. homes with 4.9★+ reviews +5%</span></span>
   <span data-st="guard"><button type="button" class="ovbtn dygo" data-stadd="own">＋ Add an owner minimum</button><button type="button" class="ovbtn" data-stadd="floor">＋ Add a date-range floor</button></span></div>`; }
 function stAddPop(title, inner) { const ov = document.createElement("div"); ov.className = "pbov";
   ov.innerHTML = `<div class="pbdlg"><h3>${title}</h3>${inner}<div class="pfrow" style="justify-content:flex-end"><button type="button" class="ovbtn" data-stx>Cancel</button></div></div>`;
   document.body.appendChild(ov); ov.onclick = e => { if (e.target === ov || e.target.closest("[data-stx]")) ov.remove(); }; return ov; }
 document.addEventListener("click", async e => { const b = e.target.closest("[data-stadd]"); if (!b) return; const k = b.dataset.stadd;
-  if (k === "min" || k === "hol") { const mode = k === "min" ? "min" : "price", a = k === "min" ? {} : { kind: "event" };
-    const ov = stAddPop(k === "min" ? "🌙 New minimum stay rule" : "🎉 New holiday price rule", pbFormHtml(a, mode, null));
+  if (k === "min" || k === "hol" || k === "rev") { const mode = k === "min" ? "min" : "price", a = k === "min" ? {} : { kind: k === "rev" ? "reviews" : "event" };
+    const ov = stAddPop(k === "min" ? "🌙 New minimum stay rule" : k === "rev" ? "⭐ New review rule" : "🎉 New holiday price rule", pbFormHtml(a, mode, null));
     pbFormWire(ov, {}, mode, null, ok => { ov.remove(); if (ok) loadStrategy(); }); return; }
   if (k === "ev") { const x = document.querySelector("#evSec [data-evadd]"); if (x) { x.scrollIntoView({ behavior: "smooth", block: "center" }); x.click(); } return; }
   if (k === "floor") { location.href = (window.top !== window ? "https://crew.moosemanagement.com/" : "") + "#/rates_floors"; if (window.top !== window) window.top.location.hash = "#/rates_floors"; return; }
