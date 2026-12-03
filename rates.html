@@ -705,6 +705,7 @@ main[class*="v-"] #rd{display:none!important}
 <style id="pbAmSub">.pbamsub{margin:6px 0 12px}.pbamsub h5{margin:6px 0 8px;font-size:14px;font-weight:800;display:flex;align-items:center;gap:6px}</style>
 <style id="pbWhyLook">.pbwhy p{margin:4px 0 0;font-size:14px}</style>
 <style id="pbAmPick">.pbamgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;max-height:420px;overflow:auto}.pbamb{text-align:left;display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;font:inherit}.pbamb:hover{border-color:#3f7d20}.pbamb small{color:var(--muted)}</style>
+<style id="pbScopeLook">.pbscope{grid-template-columns:repeat(2,minmax(0,1fr))!important}.pbscl{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;margin:0 0 8px;flex-wrap:wrap}.pbscnb{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0;background:#fff}.pbsch{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:13px}.pbsch label{display:flex;gap:4px;align-items:center}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7958,13 +7959,16 @@ const PB_TYPES = [
   ["min", "🌙", "Min Stay", "nights a guest must book", [["min", "Minimum stay rule", "Set how many nights a guest must book on the days, dates and homes you pick."]]],
   ["rev", "⭐", "Review", "reviews, staff votes", [["reviews", "Reviews", "Raise or lower by % for homes whose reviews beat or trail their comps."], ["staff", "Staff votes", "Raise or lower by % for the homes the team rated high or low in the Home Rater."]]],
   ["guard", "🛡", "Guardrails", "limits, owner minimums", [["@own", "Owner minimum", "The nightly rent never goes under the owner's number (higher in peak season if they ask)."], ["@floor", "Date-range floor", "The lowest a night can go on certain dates (Set floors)."]]]];
-function pbNewHtml() { const cat = ST.pbNewCat, ty = PB_TYPES.find(t => t[0] === ST.pbType);
+function pbNewHtml() { const h_ = pbNewHtml0(); return ST.pbScope && ST.pbScope !== "pick" ? pbScopeLine() + h_ : h_; }
+function pbNewHtml0() { const cat = ST.pbNewCat, ty = PB_TYPES.find(t => t[0] === ST.pbType);
+  if (!cat && !ST.pbScope) return pbScopeHtml();
+  if (!cat && ST.pbScope === "pick") return pbScopePick();
   if (!cat && ty && ty[0] === "home") return pbAmenPick();
   if (!cat) { if (!ty) return `<div class="pbtiles sm">${PB_TYPES.map(([k, ic, l, d]) => `<button type="button" class="pbtile" data-pbtype="${k}"><span class="pbbadge">${ic}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>`;
     return `<div class="pbnew"><div class="pbnewh"><b>${ty[1]} ${ty[2]} rules: how they're made</b><button type="button" class="ovbtn" data-pbtype="">← Rule types</button></div>
       <div class="pbhow">${ty[4].map(([k, l, d]) => `<button type="button" class="pbhowc" ${k[0] === "@" ? `data-stadd="${k.slice(1)}"` : `data-pbstart="${k}"`}><b>${l} →</b><small>${d}</small></button>`).join("")}</div></div>`; }
   const mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat };
-  if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen);
+  if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen); pbScopeApply(a);
   if (cat === "booking") a.day_type = "midweek_after_stay"; if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
   const nm = (ty && (ty[4].find(x => x[0] === cat) || [])[1]) || PB_CAT[cat][3];
   return `<div class="pbnew"><div class="pbnewh"><b>${ty ? ty[1] : pbBadge(cat)} New ${escH(String(nm).toLowerCase())}</b><button type="button" class="ovbtn" data-pbstart="">← Back</button></div><div id="pbNewForm" data-cat="${cat}">${pbFormHtml(a, mode, null)}</div></div>`; }
@@ -8021,7 +8025,7 @@ From the next morning re-price no home uses this step. You can switch it back on
     if (await setRm(pbRemoved().filter(x => x !== k), "Brought back " + k + ": " + why.trim())) loadStrategy(); });
   E.querySelectorAll("[data-pbstart]").forEach(b => b.onclick = () => { ST.pbNewCat = b.dataset.pbstart || null; const n = $("pbNew"); if (!n) return; n.innerHTML = pbNewHtml(); pbEngWire();
     E.querySelectorAll(".pbin").forEach(x => x.classList.toggle("on", x.dataset.pbstart === ST.pbNewCat)); if (ST.pbNewCat) n.scrollIntoView({ behavior: "smooth", block: "nearest" }); });
-  const F = $("pbNewForm"); if (F && !F.dataset.w) { F.dataset.w = 1; const cat = F.dataset.cat, mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat }; if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen);
+  const F = $("pbNewForm"); if (F && !F.dataset.w) { F.dataset.w = 1; const cat = F.dataset.cat, mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat }; if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen); pbScopeApply(a);
     pbFormWire(F, a, mode, null, ok => { if (ok) { ST.pbNewCat = null; loadStrategy(); } }); }
   E.querySelectorAll("[data-pbtg]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.pbtg, on = pbIsOn(k), R = PB_BUILTIN.find(x => x[0] === k);
     if (on && !(await mmConfirm(`Switch off "If ${R[2]()}, then ${R[3]()}" for every home?\n\nFrom the next morning re-price no home uses this rule. You can switch it back on any time.`, { title: "Switch this rule off?", yes: "Switch it off" }))) return;
@@ -8559,7 +8563,7 @@ document.addEventListener("click", async e => { const b = e.target.closest("[dat
       const r = await sb.rpc("owner_rule_add", p); if (r.error) return await mmAlert("Not saved: " + niceE(r.error)); ov.remove(); ST.own = null; loadStrategy(); }; } });
 
 function stAddRuleHtml() { return `<details id="stAddRule" class="staddrule"${ST.arOpen ? " open" : ""}><summary><span class="staddbtn">＋ Add a rule</span></summary>
-  <div class="staddbody"><div class="staddhalf one">${pbTypeHtml()}<hr class="staddhr"><label class="pfl">🛠 Build manually <small class="muted">pick what it's about, then fill it in</small></label><div id="pbNew">${pbNewHtml()}</div></div></div></details>`; }
+  <div class="staddbody"><div class="staddhalf one">${pbTypeHtml()}<hr class="staddhr"><label class="pfl">🛠 Build manually <small class="muted">pick the homes, then the rule type, then fill it in</small></label><div id="pbNew">${pbNewHtml()}</div></div></div></details>`; }
 document.addEventListener("toggle", e => { if (e.target.id === "stAddRule") ST.arOpen = e.target.open; }, true);
 
 // admins + managers change rules without typing a reason (Brandon 2026-12-03); the server needs one, so a note is filled in for them
@@ -8619,6 +8623,27 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-pbam
   ST.pbAmen = { amenity: x.amenity, homes: x.codes, name: x.amenity }; ST.pbNewCat = "other"; const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } });
 document.addEventListener("input", e => { if (e.target.id !== "pbAmenQ") return; ST.amenQ = e.target.value; const g = e.target.parentElement.querySelector(".pbamgrid"); if (!g) return;
   const q = ST.amenQ.toLowerCase(); g.querySelectorAll("[data-pbamen]").forEach(b => b.style.display = !q || b.dataset.pbamen.toLowerCase().includes(q) ? "" : "none"); });
+
+// Build manually step 1: all our homes, or certain homes
+function pbScopeLine() { return ST.pbScope ? `<div class="pbscl">🏠 ${ST.pbScope === "some" ? `${(ST.pbHomes || []).length} home${(ST.pbHomes || []).length === 1 ? "" : "s"}: ${escH((ST.pbHomes || []).slice(0, 8).map(srName).join(", "))}${(ST.pbHomes || []).length > 8 ? "…" : ""}` : "All our homes"} <button type="button" class="ovchipb" data-pbscope="">Change homes</button></div>` : ""; }
+function pbScopeHtml() { const n = (ST.homes || []).filter(stLive).length;
+  return `<div class="pbtiles sm pbscope"><button type="button" class="pbtile" data-pbscope="all"><span class="pbbadge">🏘</span><span><b>All our homes</b><small>every home on our pricing (${n})</small></span></button>
+    <button type="button" class="pbtile" data-pbscope="pick"><span class="pbbadge">🏠</span><span><b>Certain homes</b><small>pick homes or whole neighborhoods</small></span></button></div>`; }
+function pbScopePick() { const H = (ST.homes || []).filter(stLive), sel = new Set(ST.pbHomes || []), by = {};
+  for (const h of H) { const nb = ST.hh?.[h.code]?.neighborhood || "Other"; (by[nb] = by[nb] || []).push(h.code); }
+  return `<div class="pbnew"><div class="pbnewh"><b>🏠 Pick the homes</b><span><button type="button" class="ovbtn" data-pbscope="">← Back</button> <button type="button" class="ovbtn dygo" data-pbscopego="1">Next: rule type →</button></span></div>
+    ${Object.keys(by).sort().map(nb => `<div class="pbscnb"><label class="pbscnbh"><input type="checkbox" data-pbscnb="${escH(nb)}"${by[nb].every(c => sel.has(c)) ? " checked" : ""}> <b>${escH(nb)}</b></label>
+      <div class="pbsch">${by[nb].sort((x, y) => srSortKey(x).localeCompare(srSortKey(y), undefined, { numeric: true })).map(c => `<label><input type="checkbox" data-pbsch="${escH(c)}" data-nb="${escH(nb)}"${sel.has(c) ? " checked" : ""}> ${escH(srName(c))}</label>`).join("")}</div></div>`).join("")}</div>`; }
+function pbScopeApply(a) { if (ST.pbScope === "some" && (ST.pbHomes || []).length) a.homes = a.homes ? a.homes.filter(h => ST.pbHomes.includes(h)) : ST.pbHomes.slice(); }
+function pbNewRe() { const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } }
+document.addEventListener("click", e => { const b = e.target.closest("[data-pbscope],[data-pbscopego]"); if (!b) return;
+  if (b.dataset.pbscopego) { if (!(ST.pbHomes || []).length) return mmAlert("Tick at least one home."); ST.pbScope = "some"; }
+  else { const v = b.dataset.pbscope; ST.pbScope = v || null; if (v === "all") ST.pbHomes = []; if (!v) { ST.pbType = null; ST.pbNewCat = null; ST.pbAmen = null; } }
+  pbNewRe(); });
+document.addEventListener("change", e => { const t = e.target; if (!t.closest("#pbNew")) return; const sel = new Set(ST.pbHomes || []);
+  if (t.dataset.pbsch) { t.checked ? sel.add(t.dataset.pbsch) : sel.delete(t.dataset.pbsch); }
+  else if (t.dataset.pbscnb) { t.closest(".pbscnb").querySelectorAll("[data-pbsch]").forEach(x => { x.checked = t.checked; t.checked ? sel.add(x.dataset.pbsch) : sel.delete(x.dataset.pbsch); }); }
+  else return; ST.pbHomes = [...sel]; });
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
