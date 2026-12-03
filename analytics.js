@@ -1013,6 +1013,73 @@ async function revMore(el, tab, ctx){
       <h3 class="anh3">Simple thank-you (${easy.length})</h3>${easy.length ? easy.map(card).join("") : `<p class="muted">None.</p>`}
       ${posted.length ? `<details class="card" style="padding:10px 14px"><summary>Posted, waiting for the sync (${posted.length})</summary>${posted.map(card).join("")}</details>` : ""}
       <p class="ansrc">Source: guest reviews in the hub (Airbnb + Vrbo from Track, Google), synced once a day. "No reply" = the review has no host response saved yet. Drafts: Claude (AI), saved for the team. Our website's reviews can't be replied to and are left out.</p>`;
+    /* Automatic replies + review asks (Brandon 2026-12-03): review_reply_queue / review_ask_queue (hub_review_autoreply.sql), filled by
+       review_autoreply.py. Switches hub_flags review_autopost / review_ask_send start OFF: nothing posts or sends until Brandon + Kim say so. */
+    el.insertAdjacentHTML("afterbegin", `<div id="rvq"></div><div id="rva"></div>`);
+    (async () => {
+      const box = el.querySelector("#rvq"), abox = el.querySelector("#rva"); if(!box) return;
+      const [Q, AQ] = await Promise.all([sb.rpc("review_queue_list", { p_days:45 }), sb.rpc("review_ask_list", { p_days:30 })]);
+      if(!box.isConnected) return;
+      const ne = e => (window.niceErr ? niceErr(e) : (e && e.message) || String(e));
+      if(Q.error){ box.innerHTML = `<div class="card"><p class="muted">Couldn't load automatic replies: ${esc(ne(Q.error))}</p></div>`; }
+      else {
+        const D = Q.data || {}, R = D.rows || [], can = !!D.can, mode = D.mode || "off", H = D.hold_h || 24;
+        const MODE = { off:"OFF: the hub never posts. Copy a reply, paste it on the site, then tap “I posted it myself”.",
+          manual:"MANUAL: the hub posts only replies someone pressed “Post it” on.",
+          on:"ON: thank-you replies post by themselves " + H + " hours after they're written unless someone stops them. Care replies never post on their own." };
+        const ST = { new:["Writing a draft", "grey"], held:["Waiting " + H + " h", "amber"], care:["Needs a person", "red"], approved:["Approved", "green"], posting:["Posting…", "amber"],
+          posted:["Posted by the hub", "green"], replied_elsewhere:["Replied", "green"], failed:["Post failed", "red"], stopped:["Stopped", "grey"], expired:["Reply window closed", "grey"] };
+        const LIVE = ["new","held","care","approved","posting","failed"];
+        const live = R.filter(r => LIVE.includes(r.status)), done = R.filter(r => !LIVE.includes(r.status));
+        const first = n => esc(String(n || "").split(" ")[0]);
+        const row = r => { const s = ST[r.status] || [r.status, "grey"], ed = can && LIVE.includes(r.status) && r.status !== "posting";
+          return `<div class="card" style="margin:0 0 8px;padding:10px 14px" data-q="${r.id}"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${stars(r.stars)}<b>${esc(r.home || "")}</b>
+            <span class="muted" style="font-size:13px">${esc(r.channel || "")}${r.check_in ? " · stay " + esc(dd(r.check_in)) : ""}</span>
+            <span class="pill ${r.lane === "auto" ? "green" : "red"}">${r.lane === "auto" ? "Thank-you lane" : "Care lane"}</span><span class="pill ${s[1]}">${esc(s[0])}</span>
+            ${r.status === "held" && r.post_after ? `<span class="muted" style="font-size:12.5px">${mode === "on" ? "posts" : "would post"} ${esc(dt(r.post_after))}</span>` : ""}</div>
+            <p class="muted" style="margin:4px 0 0;font-size:12.5px">Why this lane: ${esc(r.why || "")}</p>
+            ${r.public_review ? `<p style="margin:6px 0 0">${esc(r.public_review)}</p>` : ""}${r.private_note ? `<p style="margin:6px 0 0;font-size:13.5px"><b>Private note to us (not for the reply):</b> ${esc(r.private_note)}</p>` : ""}
+            ${r.text ? `<textarea class="angrow" rows="4" style="width:100%;margin-top:8px" data-qt ${ed ? "" : "readonly"}>${esc(r.text)}</textarea>
+              <p class="muted" style="margin:2px 0 0;font-size:12.5px"><span data-qn>${r.text.length}</span>/1,000 characters · written by Claude (AI) with Kim's review rules${r.edited ? " · edited by " + first(r.edited_by) : ""}${r.approved_by ? " · approved by " + first(r.approved_by) : ""}${r.stopped_by ? " · stopped by " + first(r.stopped_by) + ": " + esc(r.stopped_why || "") : ""}${r.error ? ` · <span style="color:#b42318">${esc(r.error)}</span>` : ""}</p>` : ""}
+            <div class="anbar" style="margin:8px 0 0">${r.text ? `<button class="btn small" data-qcopy>📋 Copy</button>` : ""}${ed && r.text ? `<button class="btn small" data-qsave>💾 Save changes</button>
+              <button class="btn small primary" data-qok>${mode === "off" ? "✓ Approve" : "✓ Post it"}</button><button class="btn small" data-qhand>I posted it myself</button><button class="btn small" data-qstop>Stop</button>` : ""}
+              ${can && r.status === "stopped" ? `<button class="btn small" data-qback>Put back</button>` : ""}<span class="muted" data-qm></span></div></div>`; };
+        box.innerHTML = `<div class="card" style="padding:12px 16px;margin:0 0 12px;border-left:4px solid ${mode === "off" ? "#9aa0a6" : "#3c5f12"}">
+            <b>🤖 Automatic replies</b> <span class="pill ${mode === "off" ? "grey" : "green"}">Posting ${esc(mode.toUpperCase())}</span>
+            <p class="muted" style="margin:6px 0 0">${esc(MODE[mode] || MODE.off)} Every new Airbnb and Vrbo review with words gets a draft in Kim's style within 30 minutes. <b>Thank-you lane</b> = 4–5★, every category 4+, no complaint words, no problem in a private note. Everything else goes to the <b>care lane</b> for Kim and the managers.</p></div>
+          <h3 class="anh3">Replies to look at (${live.length})</h3>${live.length ? live.map(row).join("") : `<p class="muted">Nothing waiting. New reviews show up here within 30 minutes of reaching Track.</p>`}
+          ${done.length ? `<details class="card" style="padding:10px 14px;margin:0 0 12px"><summary>Done (${done.length})</summary>${done.map(row).join("")}</details>` : ""}`;
+        box.querySelectorAll("[data-q]").forEach(c => { const id = +c.dataset.q, m = c.querySelector("[data-qm]"), t = c.querySelector("[data-qt]");
+          if(t) t.oninput = () => { const n = c.querySelector("[data-qn]"); if(n) n.textContent = t.value.length; };
+          const act = async (a, why) => { m.textContent = "Saving…";
+            const orig = (R.find(x => x.id === id) || {}).text || "";
+            if(t && a === "approve" && t.value.trim() !== orig.trim()){ const e0 = await sb.rpc("review_queue_set", { p_id:id, p_action:"edit", p_text:t.value }); if(e0.error){ m.textContent = ne(e0.error); return; } }
+            const r = await sb.rpc("review_queue_set", { p_id:id, p_action:a, p_text:t ? t.value : null, p_why:why || null });
+            if(r.error){ m.textContent = ne(r.error); return; } revMore(el, tab, ctx); };
+          const on = (sel, f) => { const b = c.querySelector(sel); if(b) b.onclick = f; };
+          on("[data-qcopy]", async () => { try { await navigator.clipboard.writeText(t.value); m.textContent = "Copied ✓"; } catch(e){ t.select(); m.textContent = "Press Ctrl+C to copy"; } });
+          on("[data-qsave]", () => act("edit"));
+          on("[data-qok]", async () => { const q = mode === "off" ? "Approve this reply? Posting is switched off, so nothing goes out yet." : "Post this reply on the site now?";
+            if(window.mmConfirm ? await mmConfirm(q) : true) act("approve"); });
+          on("[data-qhand]", () => act("posted_by_hand"));
+          on("[data-qstop]", async () => { const w = window.mmAsk ? await mmAsk("Why stop this reply? It won't post.") : null; if(w) act("stop", w); });
+          on("[data-qback]", () => act("back")); });
+      }
+      if(!abox || !abox.isConnected || AQ.error) return;
+      const A2 = AQ.data || {}, AR = A2.rows || [], acan = !!A2.can, amode = A2.mode || "off";
+      const AST = { waiting:["Waiting", "amber"], approved:["Approved", "green"], sending:["Sending…", "amber"], sent:["Sent", "green"], failed:["Failed", "red"], skipped:["Skipped", "grey"], no_email:["No email", "grey"] };
+      const arow = a => { const s = AST[a.status] || [a.status, "grey"];
+        return `<tr data-a="${a.id}"><td>${esc(a.guest_first || "Guest")}</td><td><b>${esc(a.home || "")}</b></td><td>${esc(a.why || "")}</td><td>${esc(dd(a.check_out))}</td><td><span class="pill ${s[1]}">${esc(s[0])}</span>${a.skipped_why ? ` <span class="muted" style="font-size:12px">${esc(a.skipped_why)}</span>` : ""}</td>
+          <td>${acan && ["waiting","failed"].includes(a.status) ? `<button class="btn small" data-aok>✓ Approve</button> <button class="btn small" data-askip>Skip</button>` : acan && a.status === "skipped" ? `<button class="btn small" data-aback>Put back</button>` : ""}</td></tr>`; };
+      abox.innerHTML = `<div class="card" style="padding:12px 16px;margin:0 0 14px"><b>⭐ Ask for a Google review</b> <span class="pill ${amode === "off" ? "grey" : "green"}">Sending ${esc(amode.toUpperCase())}</span>
+        <p class="muted" style="margin:6px 0 8px">Every guest who booked direct or stayed as an owner's guest is listed 1–3 days after check-out. Airbnb and Vrbo ask their own guests. Google doesn't allow asking only the happy guests, so this list is everyone in those groups and they all get the same email. Nothing is sent while sending is off.</p>
+        ${AR.length ? `<div style="overflow:auto"><table class="antab"><thead><tr><th>Guest</th><th>Home</th><th>Booked</th><th>Checked out</th><th>Status</th><th></th></tr></thead><tbody>${AR.map(arow).join("")}</tbody></table></div>` : `<p class="muted" style="margin:0">No one yet. Direct guests and owner guests show up the day after they check out.</p>`}</div>`;
+      abox.querySelectorAll("[data-a]").forEach(tr => { const id = +tr.dataset.a;
+        const go = async (a, w) => { const r = await sb.rpc("review_ask_set", { p_id:id, p_action:a, p_why:w || null }); if(r.error){ if(window.mmAlert) mmAlert(ne(r.error)); return; } revMore(el, tab, ctx); };
+        const b1 = tr.querySelector("[data-aok]"); if(b1) b1.onclick = () => go("approve");
+        const b2 = tr.querySelector("[data-askip]"); if(b2) b2.onclick = async () => { const w = window.mmAsk ? await mmAsk("Why skip this guest?") : null; if(w) go("skip", w); };
+        const b3 = tr.querySelector("[data-aback]"); if(b3) b3.onclick = () => go("back"); });
+    })();
     const save = () => { try { localStorage.setItem("rv_posted", JSON.stringify(POSTED)); } catch(e){} };
     el.querySelectorAll("[data-rv]").forEach(c => { const id = +c.dataset.rv, m = c.querySelector("[data-msg]");
       const b = c.querySelector("[data-draft]"); if(b) b.onclick = async () => { b.disabled = true; m.textContent = "Writing a draft…";
