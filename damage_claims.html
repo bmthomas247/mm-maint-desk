@@ -465,13 +465,16 @@ function open(id, pre){
     <div class="three"><label>Home<input name="home" list="dl-home" maxlength="40" value="${esc(r.home || "")}" placeholder="e.g. PL 933"></label>
       <label>Guest<input name="guest" maxlength="120" value="${esc(r.guest || "")}"></label>
       <label>Check-out / found on<input name="damage_on" type="date" value="${esc(r.damage_on || "")}"></label></div>
+    <div id="stays"></div>
     <div class="three"><label>Safely claim #<input name="claim_no" maxlength="40" value="${esc(r.claim_no || "")}"></label>
       <label>Asked for ($)<input name="asked_amt" type="number" step="0.01" min="0" value="${r.asked_amt == null ? "" : esc(r.asked_amt)}"></label>
       <label>Approved ($)<input name="approved_amt" type="number" step="0.01" min="0" value="${r.approved_amt == null ? "" : esc(r.approved_amt)}"></label></div>
     <div class="three"><label>Money goes to<select name="money_to"><option value="">Not decided</option>${Object.entries(MONEY).map(([k, l]) => `<option value="${k}"${k === r.money_to ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label>Owner ticket (Freshdesk #)<input name="owner_ticket" maxlength="40" value="${esc(r.owner_ticket || "")}"></label>
       <label>Safely reservation ID<input name="safely_res" maxlength="40" value="${esc(r.safely_res || "")}"></label></div>
-    <div class="three"><label>Money in from Safely ($)<input name="paid_amt" type="number" step="0.01" min="0" value="${r.paid_amt == null ? "" : esc(r.paid_amt)}"></label></div>
+    <div class="three"><label>Money in from Safely ($)<input name="paid_amt" type="number" step="0.01" min="0" value="${r.paid_amt == null ? "" : esc(r.paid_amt)}"></label>
+      <label>Safely property ID<input name="safely_prop" maxlength="40" value="${esc(r.safely_prop || "")}" placeholder="fills in from the home"></label></div>
+    <p class="hint">Safely reservation ID: in the <a href="https://portal.safely.com/" target="_blank" rel="noopener">Safely portal</a> ▸ Reservations, search the res # (Safely doesn't share it with the hub).</p>
     <div class="box"><b>After Safely pays, one of these has to happen before the claim can close:</b>
       <label class="ck"><input type="checkbox" name="repair_done"${r.repair_done ? " checked" : ""}> 🔧 The repair / replacement is done${r.repair_on ? ` (${esc(fmtD(r.repair_on))})` : ""}</label>
       <label class="ck"><input type="checkbox" name="owner_paid"${r.owner_paid ? " checked" : ""}> 💵 The owner has been paid / credited their share</label>
@@ -501,6 +504,25 @@ function open(id, pre){
   d.showModal();
   const f = $("#f");
   $("#steps").onclick = e => { const b = e.target.closest("[data-st]"); if(!b) return; f.status.value = b.dataset.st; $("#steps").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  // find the stay: home -> its last guest stays; guest name -> stays with that name. Pick one = res #, guest, check-out, Safely property ID filled in.
+  let stT = 0;
+  const stays = async () => {
+    const box = $("#stays"); if(!box) return;
+    const home = f.home.value.trim(), g = f.guest.value.trim();
+    if(!home && g.length < 3){ box.innerHTML = ""; return; }
+    const x = await sb.rpc("claim_find_stays", { p_home:home || null, p_guest:g.length >= 3 ? g : null });
+    if(!$("#stays")) return;
+    const L = x.data || [];
+    box.innerHTML = !L.length ? `<p class="hint">No guest stays found for ${esc(home || g)} in the last 400 days.</p>` : `<div class="box"><b>${home ? "Last stays at " + esc(home.toUpperCase()) : "Stays for " + esc(g)}${home && g.length >= 3 ? " · guest " + esc(g) : ""}</b> <span class="muted">tap the stay this damage is from</span>
+      <ul class="cklist">${L.map((s, i) => `<li><label style="cursor:pointer"><input type="radio" name="stpick" data-st="${i}"${s.res === f.res.value.trim() ? " checked" : ""}> <span><b>${esc(s.home)}</b> · ${esc(s.guest || "")} · ${esc(fmtD(s.arrive))} – ${esc(fmtD(s.depart))} (${s.nights} nights) · ${esc(s.rtype || "")}</span></label>
+        <small>Res #${esc(s.res)}${s.status === "Checked In" ? " · in the home now" : ""}${s.safely_prop ? " · Safely property " + esc(s.safely_prop) : ""}${s.claims ? ` · ⚠ ${s.claims} claim${s.claims > 1 ? "s" : ""} already on this stay` : ""}</small></li>`).join("")}</ul></div>`;
+    box.onchange = e => { const c = e.target.closest("[data-st]"); if(!c) return; const s = L[+c.dataset.st];
+      f.res.value = s.res; f.home.value = s.home; f.guest.value = s.guest || ""; f.damage_on.value = s.depart || ""; if(s.safely_prop) f.safely_prop.value = s.safely_prop;
+      $("#reshint").textContent = `Tied to res #${s.res}: ${s.guest || ""}, checked out ${fmtD(s.depart)}.`; };
+  };
+  const stLater = () => { clearTimeout(stT); stT = setTimeout(stays, 400); };
+  f.home.addEventListener("input", stLater); f.guest.addEventListener("input", stLater);
+  if(!id || !r.res) stays();
   $("#ndchips").onclick = e => { const b = e.target.closest("[data-nd]"); if(!b) return; f.next_due.value = b.dataset.nd === "" ? "" : addDays(today(), +b.dataset.nd); };
   if($("#meown")) $("#meown").onclick = () => { f.owner_id.value = S.hid || ""; };
   if($("#acts")) $("#acts").onclick = e => { const b = e.target.closest("[data-kind]"); if(!b) return; f.nkind.value = b.dataset.kind;
@@ -537,7 +559,7 @@ function open(id, pre){
     const p = { what:f.what.value.trim(), home:f.home.value.trim() || null, res:f.res.value.trim() || null, guest:f.guest.value.trim() || null,
       status:f.status.value, damage_on:f.damage_on.value || null, claim_no:f.claim_no.value.trim() || null, safely_res:f.safely_res.value.trim() || null,
       asked_amt:num(f.asked_amt.value), approved_amt:num(f.approved_amt.value), money_to:f.money_to.value || null, owner_paid:f.owner_paid.checked,
-      owner_ticket:f.owner_ticket.value.trim() || null, repair_done:f.repair_done.checked, repair_ref:f.repair_ref.value.trim() || null, owner_id:f.owner_id.value || null, priority:f.priority.checked ? "high" : "normal",
+      owner_ticket:f.owner_ticket.value.trim() || null, safely_prop:f.safely_prop.value.trim() || null, repair_done:f.repair_done.checked, repair_ref:f.repair_ref.value.trim() || null, owner_id:f.owner_id.value || null, priority:f.priority.checked ? "high" : "normal",
       paid_amt:num(f.paid_amt.value) };
     // only send the follow-up when the person changed it, so moving a step can set the next one by itself
     if(!id || f.next_due.value !== (r.next_due || "")) p.next_due = f.next_due.value || null;
@@ -619,7 +641,7 @@ async function files(id){
 }
 const FL = { what:"What", home:"Home", res:"Res #", guest:"Guest", status:"Status", damage_on:"Check-out", claim_no:"Safely claim #", asked_amt:"Asked", approved_amt:"Approved",
   money_to:"Money to", owner_paid:"Owner paid", owner_ticket:"Owner ticket", draft_on:"Draft", submitted_on:"Submitted", approved_on:"Approved on", paid_on:"Paid on", denied_on:"Denied on", closed_on:"Closed on", off:"Removed",
-  owner_name:"Who's working it", checklist:"Safely checklist", repair_done:"Repair done", repair_ref:"Repair task / invoice", next_due:"Next follow-up", next_what:"What's next", paid_amt:"Money in", priority:"Priority" };
+  owner_name:"Who's working it", checklist:"Safely checklist", safely_prop:"Safely property ID", repair_done:"Repair done", repair_ref:"Repair task / invoice", next_due:"Next follow-up", next_what:"What's next", paid_amt:"Money in", priority:"Priority" };
 const fv = (k, v) => v == null || v === "" ? "—" : k === "status" ? (SL[v] || v) : k === "money_to" ? (MONEY[v] || v) : typeof v === "boolean" ? (v ? "yes" : "no") : typeof v === "object" ? Object.keys(v).length + " ticked" : String(v);
 const linky = t => esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.length > 60 ? u.slice(0, 57) + "…" : u}</a>`);
 async function notesAndHistory(id){
