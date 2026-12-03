@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261202strategy">
+<meta name="mm-build" content="20261202bellread">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -915,7 +915,7 @@ async function bellLoad(force){
     if(newN.length > 3) it.push({ ic:"📝", t:`${newN.length - 3} more new property note${newN.length === 4 ? "" : "s"}`, s:newN.slice(3, 6).map(x => x.home).join(" · ") + " · tap to mark read", k:"bell_notes", hn:newN.slice(3).map(x => x.id), quiet:true }); }
   const offK = new Set((NOTIFY.items || []).filter(x => x.on === false).map(x => x.key));
   BELL.items = bellGroup(it.filter(x => !offK.has(x.k)));
-  const n = BELL.items.length; document.querySelectorAll(".mbell").forEach(b => { b.classList.toggle("has", n > 0); b.querySelector(".bdot").textContent = n > 9 ? "9+" : n;
+  const n = bellUnseen(); document.querySelectorAll(".mbell").forEach(b => { b.classList.toggle("has", n > 0); b.querySelector(".bdot").textContent = n > 9 ? "9+" : n;
     b.title = n ? `Notifications (${n})` : "Notifications"; });
   if($("#bellpop") && $("#bellpop").classList.contains("on")) bellDraw();
 }
@@ -933,6 +933,12 @@ function bellGroup(list){
     return { grp:true, gk:x.gk, k:x.k, ic:k[0].ic, kids:k, href:k.every(y => y.href === k[0].href) ? k[0].href : "",
       t:`${label}: ${n} alerts`, s:(s ? s + " · " : "") + "tap to see them" }; });
 }
+/* Brandon 2026-12-02: once the bell has been opened, its number goes away until something new comes in */
+const bellKeys = () => BELL.items.flatMap(x => (x.kids || [x]).map(y => (y.k || "") + "|" + y.t));
+function bellUnseen(){ let seen = []; try { seen = JSON.parse(localStorage.getItem("mm_bell_seen") || "[]"); } catch(e){}
+  const S = new Set(seen); return BELL.items.filter(x => (x.kids || [x]).some(y => !S.has((y.k || "") + "|" + y.t))).length; }
+function bellMarkOpened(){ try { localStorage.setItem("mm_bell_seen", JSON.stringify(bellKeys().slice(-400))); } catch(e){}
+  document.querySelectorAll(".mbell").forEach(b => { b.classList.remove("has"); b.querySelector(".bdot").textContent = ""; b.title = "Notifications"; }); }
 function bellSeen(x){
   const add = (key, ids, cap) => { if(!ids || !ids.length) return; let s = []; try { s = JSON.parse(localStorage.getItem(key) || "[]"); } catch(er){}
     s = s.concat(ids).slice(-cap); try { localStorage.setItem(key, JSON.stringify(s)); } catch(er){} };
@@ -967,7 +973,7 @@ function bellSetup(){
   const place = (b, p) => { const r = b.getBoundingClientRect(); p.style.top = (r.bottom + 8) + "px"; const pw = Math.min(360, window.innerWidth - 24); p.style.right = Math.max(12, Math.min(window.innerWidth - r.right - 8, window.innerWidth - pw - 12)) + "px"; };
   document.querySelectorAll(".mbell").forEach(b => b.onclick = e => { e.stopPropagation(); const p = $("#bellpop"); $("#boardpop").classList.remove("on"); if($("#findpop")) $("#findpop").classList.remove("on"); if($("#hudpop")) $("#hudpop").classList.remove("on");
     if(p.classList.contains("on")) return p.classList.remove("on");
-    place(b, p); bellDraw(); p.classList.add("on"); bellLoad(true); });
+    place(b, p); bellDraw(); p.classList.add("on"); bellMarkOpened(); bellLoad(true).then(bellMarkOpened); });
   document.querySelectorAll(".mboard").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const q = $("#boardpop"); $("#bellpop").classList.remove("on"); if($("#findpop")) $("#findpop").classList.remove("on");
     if(q.classList.contains("on")) return q.classList.remove("on");
     place(b, q); boardDraw(); q.classList.add("on"); });
@@ -988,12 +994,20 @@ async function boardLoad(force){
   document.querySelectorAll(".mbdot").forEach(d => { d.textContent = un ? (un > 9 ? "9+" : un) : ""; d.classList.toggle("on", !!un); });
   return BOARD.list || [];
 }
+async function boardReadAll(){
+  if(!(BOARD.list || []).some(x => !x.read)) return;
+  try { const r = await sb.rpc("hub_inbox_read", {}); if(r.error) return; } catch(e){ return; }
+  (BOARD.list || []).forEach(x => x.read = true);
+  document.querySelectorAll(".mbdot").forEach(d => { d.textContent = ""; d.classList.remove("on"); });
+}
 function boardPreview(){ return (BOARD.list || []).slice(0, 5); }
 function boardDraw(){
   const q = $("#boardpop"), m = boardPreview();
-  q.innerHTML = `<h4>Messages to you</h4>` + (m.length ? m.map(x => `<a class="bn" href="#/board"><span class="bi">${x.read ? "💬" : "🟢"}</span><span><b>${esc(bsrc(x.source))}</b><small>${esc(String(x.text || "").replace(/[*_]/g, "").split("\n")[0].slice(0, 110))}</small><small style="opacity:.7">${esc(bwhen(x.at))}</small></span></a>`).join("")
+  const unread = (BOARD.list || []).filter(x => !x.read).length;
+  q.innerHTML = `<h4 style="display:flex;align-items:center;gap:8px">Messages to you${unread ? `<a href="#" data-bdread style="margin-left:auto;font-size:12.5px;font-weight:700;color:#3c5f12;text-decoration:none">✓ Mark all read</a>` : ""}</h4>` + (m.length ? m.map(x => `<a class="bn" href="#/board"><span class="bi">${x.read ? "💬" : "🟢"}</span><span><b>${esc(bsrc(x.source))}</b><small>${esc(String(x.text || "").replace(/[*_]/g, "").split("\n")[0].slice(0, 110))}</small><small style="opacity:.7">${esc(bwhen(x.at))}</small></span></a>`).join("")
     : `<div class="bnone">${BOARD.list ? "No messages yet. Messages the hub sends you show up here." : "Loading…"}</div>`) + `<a class="bn" href="#/board" style="justify-content:center;font-weight:700">See all my messages →</a>`;
-  q.querySelectorAll("a").forEach(a => a.onclick = () => q.classList.remove("on"));
+  q.querySelectorAll("a:not([data-bdread])").forEach(a => a.onclick = () => { q.classList.remove("on"); boardReadAll(); });
+  q.querySelectorAll("[data-bdread]").forEach(a => a.onclick = async e => { e.preventDefault(); e.stopPropagation(); await boardReadAll(); boardDraw(); });
   if(!BOARD.list) boardLoad(true).then(() => { if(q.classList.contains("on")) boardDraw(); });
 }
 async function boardView(v){
