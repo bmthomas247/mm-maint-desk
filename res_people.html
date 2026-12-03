@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Bookings by person &amp; source</title>
+<link rel="icon" href="moose-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Guest ▸ Lost & found (hub key 'lost_found'; hub_lost_found.sql, Brandon 2026-11-20). Replaces the Asana LOST and FOUND project.
+     Access is enforced in Supabase (hub_can('lost_found') = front desk + the 4 manager teams + admins) - this page only shows what RLS allows.
+     Nothing is deleted: Remove sets off = true; every change is in hub_lost_found_log, notes in hub_lost_found_notes (append-only). -->
+<style>
+:root{
+  --moose:#88B535; --moose-soft:#eef5e0; --moose-ink:#2f4710; --forest:#3c5f12; --forest-2:#5b8a1e;
+  --ground:#f5f7f0; --card:#ffffff; --ink:#15201a; --ink-2:#3d4a42; --muted:#6b776f; --line:#e1e7de; --line-2:#cfd8cb;
+  --red:#c8382b; --red-soft:#fbe7e4; --amber:#b5770a; --amber-soft:#fbf0d9; --blue:#2463a0; --blue-soft:#e3edf8; --violet:#6b4bb0; --violet-soft:#eee8f8;
+  --radius:16px; --shadow:0 1px 2px rgba(20,40,25,.06), 0 4px 14px rgba(20,40,25,.06);
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--ground);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); } }
+:root[data-theme="dark"]{
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); }
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground);-webkit-font-smoothing:antialiased;line-height:1.5}
+.wrap{max-width:1200px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:800;letter-spacing:-.01em}
+.muted{color:var(--muted);font-size:13.5px}
+.btn{appearance:none;border:1px solid var(--line-2);background:var(--card);color:var(--ink);border-radius:10px;min-height:38px;padding:0 12px;
+  font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none}
+.btn.primary{background:var(--forest-2);border-color:var(--forest-2);color:#fff} .btn.sm{min-height:32px;padding:0 9px;font-size:12.5px} .btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-2)}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--line);color:var(--ink-2);white-space:nowrap}
+.pill.looking{background:var(--amber-soft);color:var(--amber)} .pill.found{background:var(--moose-soft);color:var(--moose-ink)}
+.pill.shipping{background:var(--blue-soft);color:var(--blue)} .pill.shipped,.pill.picked_up{background:var(--violet-soft);color:var(--violet)}
+.pill.not_found,.pill.closed{background:var(--line);color:var(--muted)} .pill.home{background:var(--forest);color:#fff}
+.head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+.tile b{display:block;font-size:22px;font-weight:800;line-height:1.2} .tile span{font-size:12.5px;color:var(--muted);font-weight:700}
+.tile.on{outline:2px solid var(--forest-2)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 14px}
+.bar input:where(:not([type=checkbox],[type=radio])),.bar select{font:inherit;font-size:14px;border:1px solid var(--line-2);border-radius:10px;padding:6px 9px;background:var(--card);color:var(--ink);min-height:38px}
+.bar input[type=search]{flex:1;min-width:200px}
+.bar label{font-size:13px;font-weight:700;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);display:block;width:100%}
+.card:hover{border-color:var(--line-2)}
+.card .top{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.card .it{font-weight:800;font-size:15px;overflow-wrap:anywhere}
+.card .ln{font-size:13px;color:var(--ink-2);margin-top:4px;overflow-wrap:anywhere}
+.card .ln small{color:var(--muted)}
+.card .last{font-size:12.5px;color:var(--muted);margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .age{margin-left:auto;font-size:12px;color:var(--muted);font-weight:700}
+.empty{padding:22px;color:var(--muted);font-size:14px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+.showing{font-size:13px;color:var(--ink-2);margin:-4px 0 10px} .showing button{font:inherit;font-weight:800;color:var(--forest-2);background:none;border:0;cursor:pointer;padding:0}
+dialog{border:1px solid var(--line);border-radius:16px;padding:0;max-width:720px;width:calc(100% - 24px);background:var(--card);color:var(--ink);max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog .dbody{padding:18px 20px;overflow:auto;max-height:calc(100vh - 100px)}
+dialog h3{margin:0 0 6px;font-size:18px}
+dialog label{display:block;margin:10px 0;font-size:13px;font-weight:800;color:var(--ink-2)}
+dialog label.ck{display:inline-flex;align-items:center;gap:8px;margin:6px 16px 6px 0}
+dialog input:where(:not([type=checkbox],[type=radio])),dialog select,dialog textarea{display:block;width:100%;font:inherit;font-size:16px;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;margin-top:4px;background:var(--card);color:var(--ink)}
+dialog input[type=checkbox]{width:18px;height:18px;flex:none}
+dialog textarea{min-height:64px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px} .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 12px}
+.dfoot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line);background:var(--card);position:sticky;bottom:0;flex-wrap:wrap}
+.err{color:var(--red);font-size:13px;min-height:1em}
+.notes{list-style:none;padding:0;margin:8px 0} .notes li{border-left:3px solid var(--line-2);padding:4px 10px;margin:8px 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.notes li small{display:block;color:var(--muted);font-size:12px;white-space:normal}
+.sec{font-size:13px;font-weight:800;color:var(--ink-2);margin:16px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.toast{position:fixed;bottom:16px;right:16px;background:var(--forest);color:#fff;padding:8px 14px;border-radius:10px;font-weight:800;font-size:13.5px;z-index:9}
+@media (max-width:700px){ .two,.three{grid-template-columns:1fr} }
+body.inhub .wrap{padding-top:10px}
+
+table.t{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px;margin-bottom:14px}
+table.t th,table.t td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top} table.t th{font-size:11.5px;color:var(--muted);text-transform:uppercase;cursor:pointer;white-space:nowrap}
+table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:6px;flex-wrap:wrap} .chips button{appearance:none;border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:800;cursor:pointer;color:var(--ink-2)}
+.chips button.on{background:var(--forest);border-color:var(--forest);color:#fff}
+.sec2{font-size:15px;font-weight:800;margin:18px 0 6px}
+.note{font-size:12.5px;color:var(--muted);margin:0 0 8px}
+</style></head><body>
+<div class="wrap" id="app"><p class="muted">Loading…</p></div>
+<script src="confirm.js?v=20261120c"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+/* Reports ▸ Bookings by person & source (hub_res_people.sql res_people(); Brandon 2026-12-03). Admins + managers see everyone,
+   others their own numbers. Who made a sale is set on each booking's check list. */
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const money = n => n == null ? "" : "$" + Math.round(+n).toLocaleString("en-US");
+const pct = (a, b) => b ? Math.round(100 * a / b) + "%" : "—";
+const fmtD = d => d ? new Date(String(d).slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric" }) : "";
+const TR = r => `https://moosemanagement.trackhs.com/pms/reservations/view/${encodeURIComponent(r)}/`;
+if(window.top !== window) document.body.classList.add("inhub");
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
+const S = { p:"month", d:null, bf:"", sortk:"sold_value" };
+function range(){
+  const t = new Date(today() + "T12:00:00"), y = t.getFullYear(), m = t.getMonth(), iso = d => d.toISOString().slice(0, 10);
+  if(S.p === "month") return [iso(new Date(y, m, 1, 12)), today()];
+  if(S.p === "last") return [iso(new Date(y, m - 1, 1, 12)), iso(new Date(y, m, 0, 12))];
+  if(S.p === "30") return [iso(new Date(t - 29 * 864e5)), today()];
+  return [iso(new Date(t - 89 * 864e5)), today()];
+}
+async function load(){
+  const [f, t] = range();
+  const r = await sb.rpc("res_people", { p_from:f, p_to:t });
+  if(r.error){ $("#app").innerHTML = `<h1>Bookings by person &amp; source</h1><p class="err">${esc(r.error.message)}</p>`; return; }
+  S.d = r.data; draw();
+}
+function draw(){
+  const d = S.d, T = d.totals || {}, B = d.bookings || [];
+  const live = B.filter(b => b.status !== "Cancelled");
+  const F = { "":["Every booking", () => true], pick:["Sale not picked yet", b => /pick who/.test(b.sale_how) && b.status !== "Cancelled"], nosrc:["No source yet", b => /^Not set/.test(b.source) && b.status !== "Cancelled"],
+    team:["Sold by our team", b => !!b.sale && b.status !== "Cancelled"], site:["Booked by themselves", b => !b.sale && !/pick who/.test(b.sale_how) && b.status !== "Cancelled"], cx:["Cancelled", b => b.status === "Cancelled"] };
+  const rows = B.filter(F[S.bf] ? F[S.bf][1] : F[""][1]);
+  const P = (d.people || []).slice().sort((a, b) => (+b[S.sortk] || 0) - (+a[S.sortk] || 0));
+  const COLS = [["sold", "Sold"], ["sold_value", "Sold $"], ["sold_rent", "Sold rent"], ["cancelled_sold", "Sold, then cancelled"], ["processed", "Processed"], ["entered", "Typed in"], ["leads_assigned", "Leads assigned"], ["leads_booked", "Leads booked"], ["leads_lost", "Leads lost"]];
+  $("#app").innerHTML = `<h1>Bookings by person &amp; source</h1>
+    <p class="muted" style="margin:0">Every booking: what kind it is (Track type), how they found us (campaign "Office Received - …"), who processed it (Track agent) and who made the sale (picked on the check list, else Leads).</p>
+    <div class="chips" style="margin:12px 0">${[["month", "This month"], ["last", "Last month"], ["30", "Last 30 days"], ["90", "Last 90 days"]].map(([k, l]) => `<button data-p="${k}" class="${S.p === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="tiles">
+      <button class="tile${S.bf === "" ? " on" : ""}" data-bf=""><b>${T.bookings || 0}</b><span>Bookings made · ${money(T.value)}</span></button>
+      <button class="tile${S.bf === "team" ? " on" : ""}" data-bf="team"><b>${T.sold || 0}</b><span>Sold by our team (${pct(T.sold, T.bookings)})</span></button>
+      <button class="tile${S.bf === "site" ? " on" : ""}" data-bf="site"><b>${live.filter(F.site[1]).length}</b><span>Booked by themselves (${T.by_site || 0} on booking sites)</span></button>
+      <button class="tile${S.bf === "pick" ? " on" : ""}" data-bf="pick"><b>${live.filter(F.pick[1]).length}</b><span>Quote-link bookings: pick who sold it</span></button>
+      <button class="tile${S.bf === "nosrc" ? " on" : ""}" data-bf="nosrc"><b>${live.filter(F.nosrc[1]).length}</b><span>No source yet (${pct(T.source_set, T.bookings)} have one)</span></button>
+      <button class="tile${S.bf === "cx" ? " on" : ""}" data-bf="cx"><b>${T.cancelled || 0}</b><span>Cancelled</span></button></div>
+    <div class="sec2">By person</div>
+    <p class="note">${d.all ? "Everyone." : "Your own numbers."} Sold = made the sale. Processed = Track agent (set it up). Typed in = entered the booking in Track. Leads = Reservations ▸ Leads (beta). Tap a heading to sort.</p>
+    <table class="t"><thead><tr><th>Who</th>${COLS.map(([k, l]) => `<th class="n" data-sort="${k}">${l}${S.sortk === k ? " ▾" : ""}</th>`).join("")}<th class="n">Lead → booking</th></tr></thead><tbody>
+      ${P.map(x => `<tr><td>${esc(x.who)}</td><td class="n">${x.sold}</td><td class="n">${money(x.sold_value)}</td><td class="n">${money(x.sold_rent)}</td><td class="n">${x.cancelled_sold || ""}</td><td class="n">${x.processed}</td><td class="n">${x.entered || ""}</td><td class="n">${x.leads_assigned || ""}</td><td class="n">${x.leads_booked || ""}</td><td class="n">${x.leads_lost || ""}</td><td class="n">${x.leads_assigned ? pct(x.leads_booked, x.leads_assigned) : ""}</td></tr>`).join("") || `<tr><td colspan="11" class="muted">Nothing in these dates.</td></tr>`}</tbody></table>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
+      <div><div class="sec2">How they found us (campaign)</div><table class="t"><thead><tr><th>Source</th><th class="n">Bookings</th><th class="n">Value</th><th class="n">Rent</th></tr></thead><tbody>
+        ${(d.sources || []).map(x => `<tr><td>${esc(x.src)}</td><td class="n">${x.bookings}</td><td class="n">${money(x.value)}</td><td class="n">${money(x.rent)}</td></tr>`).join("")}</tbody></table>
+        <p class="note">Source = the Track campaign "Office Received - …" (from Dec 4, 2026). Older bookings say plain Office Received.</p></div>
+      <div><div class="sec2">What kind of booking (Track type)</div><table class="t"><thead><tr><th>Type</th><th class="n">Bookings</th><th class="n">Value</th></tr></thead><tbody>
+        ${(d.types || []).map(x => `<tr><td>${esc(x.type)}</td><td class="n">${x.bookings}</td><td class="n">${money(x.value)}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="sec2">The bookings</div>
+    <div class="chips" style="margin-bottom:8px">${Object.entries(F).map(([k, [l, f]]) => `<button data-bf="${k}" class="${S.bf === k ? "on" : ""}">${l} ${B.filter(f).length}</button>`).join("")}</div>
+    <table class="t"><thead><tr><th>Booked</th><th>Res</th><th>Guest · home</th><th>Type</th><th>Source</th><th>Processed by</th><th>Sale by</th><th class="n">Total</th></tr></thead><tbody>
+      ${rows.map(b => `<tr${b.status === "Cancelled" ? ' style="opacity:.55"' : ""}><td>${esc(fmtD(b.booked))}</td><td><a href="${TR(b.res)}" target="_blank" rel="noopener">${esc(b.res)}</a></td><td>${esc(b.guest || "")}<br><span class="muted">${esc(b.unit || "")} · arrives ${esc(fmtD(b.arrive))}</span></td>
+        <td>${esc(b.type || "")}</td><td>${esc(b.source)}</td><td>${esc(b.processed || "—")}${b.entered && b.entered !== b.processed ? `<br><span class="muted">typed in: ${esc(b.entered)}</span>` : ""}</td>
+        <td>${b.sale ? `<b>${esc(b.sale)}</b>` : "—"}<br><span class="muted">${esc(b.sale_how)}</span></td><td class="n">${money(b.total)}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nothing here.</td></tr>`}</tbody></table>
+    <p class="note">Bookings come from the hub's copy of Track (check-outs in about the last 4 months and everything ahead), so dates before ${esc(fmtD(d.covers_from))} can miss bookings. To set who made a sale, open the booking's check list (Reservations ▸ Check lists).</p>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-p],[data-bf],[data-sort]"); if(!b) return;
+  if(b.dataset.p){ S.p = b.dataset.p; load(); return; }
+  if(b.dataset.bf != null){ S.bf = S.bf === b.dataset.bf ? "" : b.dataset.bf; draw(); return; }
+  if(b.dataset.sort){ S.sortk = b.dataset.sort; draw(); }
+});
+(async function boot(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ $("#app").innerHTML = `<h1>Please sign in</h1><p><a class="btn primary" href="hub.html" target="_top">Go to the Moose Hub</a></p>`; return; }
+  load();
+})();
+</script></body></html>
