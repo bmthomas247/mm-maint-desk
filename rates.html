@@ -696,6 +696,7 @@ main[class*="v-"] #rd{display:none!important}
 #stAddRule .staddbtn:hover{background:#e7f2dd}#stAddRule[open] .staddbtn{background:#3f7d20;color:#fff;border-style:solid;border-color:#3f7d20}
 .staddbody{grid-template-columns:1fr!important;padding:12px 0 0!important}</style>
 <style id="evClsLook">select.evcls{padding:6px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-weight:700;background:#fff;cursor:pointer}.evrow2.off select.evcls{color:var(--muted)}.evcls.lbl{font-size:12px;color:var(--muted);padding:6px 10px}.evmk{color:#9d174d;font-weight:700}</style>
+<style id="evWhyLook">.evwhy2{font-size:13px;margin:0 0 8px;padding:8px 12px;background:#f7f7f4;border-radius:10px}.evsch{font-size:13px;margin:0 0 10px;padding:8px 12px;background:#eef6ff;border-radius:10px}.evsch ul{margin:4px 0 0 18px}.evsch small{color:var(--muted)}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -1820,7 +1821,7 @@ function srDayF(k) { if (!srRule("dayrule_on", 1)) return null;
   const P = typeof PEAKS !== "undefined" ? PEAKS : []; if (P.some(([a, z]) => a <= k && k <= z)) return null;
   const D = x => new Date(x + "T12:00:00"), d = D(k).getDay();
   let f = d === 0 ? 1 - srRule("day_sun_pct", 5) / 100 : d <= 3 ? 1 - srRule("day_midweek_pct", 10) / 100 : 1, w = d === 0 ? "Sunday" : d <= 3 ? "Mon-Wed" : "";
-  for (const [a, z, n] of P) { if (!/^(Christmas|MLK|Presidents)/.test(n)) continue;
+  for (const [a, z, n] of P) { if (!/^(Christmas|New Year|MLK|Presidents)/.test(n)) continue;
     if (d >= 4) { const sat = D(k); sat.setDate(sat.getDate() + 6 - d); const gap = (D(a) - sat) / 864e5; if (gap > 0 && gap <= 7) { f = 1 - srRule("day_prehol_pct", 10) / 100; w = "Thu-Sat before a big holiday"; } }
     else if (d >= 1) { const g = Math.round((D(k) - D(z)) / 864e5); if (g >= 1 && g <= 6) { f = 1 - srRule("day_posthol_pct", 20) / 100; w = "Mon-Wed after a big holiday"; } } }
   return f !== 1 ? { f, w } : null; }
@@ -3786,7 +3787,7 @@ const FEE_GS = 0.111, FEE_DW = 0.075, FEE_AB = 0.28, FEE_VR = 0.20; // Airbnb re
 const LOAD = { Airbnb: FEE_GS + FEE_DW + FEE_AB, VRBO: FEE_GS + FEE_DW + FEE_VR, Direct: FEE_GS + FEE_DW };
 const STAY_N = 3; // cleaning is spread over a typical 3-night stay (the comp check windows are 2–3 nights)
 // Peak nights: price toward the higher comps (Brandon, 2026-10-08; RULES.md section 0).
-const PEAKS = [["2026-11-20", "2026-11-22", "Opening weekend"], ["2026-11-25", "2026-11-29", "Thanksgiving"], ["2026-12-19", "2027-01-03", "Christmas / New Year"],
+const PEAKS = [["2026-11-20", "2026-11-22", "Opening weekend"], ["2026-11-25", "2026-11-29", "Thanksgiving"], ["2026-12-19", "2026-12-26", "Christmas"], ["2026-12-27", "2027-01-03", "New Year's"],
   ["2027-01-15", "2027-01-18", "MLK weekend"], ["2027-01-22", "2027-01-24", "Snow League halfpipe"], ["2027-01-28", "2027-01-30", "Freestyle International"],
   ["2027-02-12", "2027-02-15", "Presidents Day"], ["2027-03-13", "2027-03-28", "Spring break"]];
 const peakOf = k => PEAKS.find(p => k >= p[0] && k <= p[1])?.[2] || null;
@@ -4332,7 +4333,7 @@ const HOLIDAYS = [...PEAKS.map(([a, b, n]) => [a, b, n]), ["2026-10-31", "2026-1
   ["2026-12-04", "2026-12-11", "Hanukkah"]];
 const holOf = k => HOLIDAYS.filter(h => k >= h[0] && k <= h[1]).map(h => h[2]);
 // Brandon 2026-11-17: Hanukkah + opening days other than Park City Mountain, Deer Valley, Woodward show as labels but don't price as holidays
-const srPriced = n => !(/^Hanukkah/.test(n) || (/^Opening day/.test(n) && !/Park City|Deer Valley|Woodward/.test(n)));
+const srPriced = n => !(/^Utah (school|spring|fall) break/.test(n) || /^Hanukkah/.test(n) || (/^Opening day/.test(n) && !/Park City|Deer Valley|Woodward/.test(n)));
 // Events (Brandon 2026-10-14): show only events that drive OUR market. Default = Ticketmaster events within 12 mi of Park City
 // (Park City, Deer Valley, Kimball Jct, Heber, Kamas) + Salt Lake stadium-size venues, plus our curated key local events below.
 // Ticketmaster has no sales/sell-out data, so "big" = venue size. The checkbox shows everything.
@@ -7456,7 +7457,7 @@ function stDayLines(d) { const L = [], r = (k, v) => srRule(k, v);
     if (d.out > r("hol_normal_days", 7)) { const far = r("hol_pct_far", 0.75), gf = r("hol_glide_from", 30), nd = r("hol_normal_days", 7), w = Math.max(0, Math.min(1, (d.out - nd) / Math.max(1, gf - nd))), p = Math.round(100 * (0.5 + (far - 0.5) * w));
       L.push(["🎄", `${escH(nm)}: priced from the comps' ${srOrd(p)} percentile${w < 1 ? ` (stepping down: ${d.out} days out)` : ""}`]); }
     else L.push(["🎄", `${escH(nm)}: ${d.out} days out, priced like a normal night now`]);
-    if (r("hol_glide_on", 1) && d.peak && /^(Christmas|MLK|Presidents)/.test(d.peak[2]) && d.out <= r("hol_rate_cut_from", 30)) L.push(["⬇️", `No booking yet in ${escH(d.peak[2])}? Price eases toward a normal ski night (normal by ${r("hol_rate_normal_days", 14)} days out); minimum stay eases too`]); }
+    if (r("hol_glide_on", 1) && d.peak && /^(Christmas|New Year|MLK|Presidents)/.test(d.peak[2]) && d.out <= r("hol_rate_cut_from", 30)) L.push(["⬇️", `No booking yet in ${escH(d.peak[2])}? Price eases toward a normal ski night (normal by ${r("hol_rate_normal_days", 14)} days out); minimum stay eases too`]); }
   if (d.day) L.push(["📅", `${escH(d.day.w)}: ${Math.round((1 - d.day.f) * 100)}% under the comps' average`]);
   else if (!d.peak) { const wd = new Date(d.k + "T12:00:00").getDay(); if (wd >= 4) L.push(["📅", "Thu–Sat: at the comps' average"]); }
   const sl = r("slide_from_days", 21); if (d.out >= 0 && d.out <= sl) L.push(["⏱", `${d.out} days out: sliding toward the cheaper comps (all the way by 3 days out)`]);
@@ -7729,7 +7730,7 @@ const PB_DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const pbAdd = (k, n) => { const d = new Date(k + "T12:00:00"); d.setDate(d.getDate() + n); return iso(d); };
 const pb$ = v => v == null ? "—" : "$" + (Math.round(v * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const pbPct = p => (p > 0 ? "+" : p < 0 ? "−" : "") + Math.abs(Math.round(p * 10) / 10) + "%";
-const pbBig = () => (typeof PEAKS !== "undefined" ? PEAKS : []).filter(([a, z, n]) => /^(Christmas|MLK|Presidents)/.test(n));
+const pbBig = () => (typeof PEAKS !== "undefined" ? PEAKS : []).filter(([a, z, n]) => /^(Christmas|New Year|MLK|Presidents)/.test(n));
 function pbDayType(t, k) { if (!t) return true; const d = new Date(k + "T12:00:00"), dw = d.getDay(), D = x => new Date(x + "T12:00:00");
   if (t === "weekend") return dw === 5 || dw === 6;
   if (t === "holiday") return !!((typeof PEAKS !== "undefined" ? PEAKS : []).some(([a, z]) => a <= k && k <= z) || (typeof holOf === "function" && holOf(k).filter(srPriced).length));
@@ -8271,7 +8272,8 @@ function evBusy(a, z) { let f = a, t = z; for (let i = 0; i < 5; i++) { const p 
   for (let i = 0; i < 5; i++) { const p = pbAdd(t, 1); if (EV.sp[p] && +EV.sp[p].spike >= 6) t = p; else break; } return f !== a || t !== z ? [f, t] : null; }
 function evList() { const rows = EV.data || [], out = [], byRef = Object.fromEntries(rows.filter(r => r.ref).map(r => [r.ref, r])), t0 = stT0();
   for (const [ln, kind] of [["PEAKS", "big"], ["HOLIDAYS", "holiday"], ["KEY_EVENTS", "event"]]) for (const x of EV_ORIG[ln]) { const ref = `page:${ln}:${x[2]}`, r = byRef[ref];
-    const k = ln === "PEAKS" && !/Christmas|MLK|Presidents/.test(x[2]) ? "holiday" : kind;
+    const k = ln === "PEAKS" && !/Christmas|New Year|MLK|Presidents/.test(x[2]) ? "holiday" : kind;
+    if (/^Utah (school|spring|fall) break/.test(x[2])) continue;   // Brandon 2026-12-03: school breaks only show inside a holiday's drop-down
     const lbl = /^Hanukkah/.test(x[2]) || (/^Opening day/.test(x[2]) && !/Park City|Deer Valley|Woodward/.test(x[2]));   // labels only (Brandon 2026-11-17)
     out.push({ ref, kind: r?.kind || k, name: x[2], from: r?.from_day || x[0], to: r?.to_day || x[1], priced: lbl ? false : r ? (r.priced && !r.off) : true, label: lbl, built: true, row: r, origFrom: x[0], origTo: x[1] }); }
   for (const r of rows) if (!r.ref) out.push({ kind: r.kind, name: r.name, from: r.from_day, to: r.to_day, priced: r.priced && !r.off, row: r, yearly: r.yearly });
@@ -8288,17 +8290,28 @@ document.addEventListener("change", async ev_ => { const sel = ev_.target.closes
   const on = v !== "none", p = e.built ? { ref: e.ref, name: e.name, kind: on ? v : e.kind, from_day: e.from, to_day: e.to, priced: on, off: !on, source: "Pricing strategy" } : { kind: on ? v : e.kind, priced: on, off: !on };
   const x = await sb.rpc("rates_event_save", { p_id: e.row?.id || null, p, p_why: why.trim() }); if (x.error) { sel.value = was; return await mmAlert("Not saved: " + niceE(x.error)); } evLoad(true); });
 
+// Brandon 2026-12-03: "what makes you think this is a holiday" + school breaks inside the drop-down (information for which days to mark up)
+const EV_SRC = { PEAKS: "our peak list (Brandon, 2026-10-08): nights we price toward the higher comps", hol: "US / Utah holiday calendar",
+  open: "resort opening dates (Deseret News 2026-10-07, Park Record 2026-10-16, deervalley.com 2026-12-02)", hanuk: "Chabad.org (read 2026-10-14)" };
+const EV_SCHOOL = () => (typeof HOLIDAYS !== "undefined" ? HOLIDAYS : []).filter(h => /^Utah (school|spring|fall) break/.test(h[2]));
+function evWhy(e) { const ln = (e.ref || "").split(":")[1], ke = ln === "KEY_EVENTS" ? EV_ORIG.KEY_EVENTS.find(x => x[2] === e.name) : null;
+  const src = !e.built ? `added in the hub by ${escH(e.row?.made_by || "someone")}${e.row?.source ? " · " + escH(e.row.source) : ""}` : ln === "PEAKS" ? EV_SRC.PEAKS
+    : ke ? escH(ke[4] || ke[3] || "our key events list") : /^Opening day/.test(e.name) ? EV_SRC.open : /^Hanukkah/.test(e.name) ? EV_SRC.hanuk : EV_SRC.hol;
+  const sp = evSpike(e.from, e.to), busy = sp && sp.avg != null ? ` Comps are ${Math.round(sp.avg) >= 0 ? "+" : ""}${Math.round(sp.avg)} pts busier than normal on these nights on average (Key Data calendars).` : "";
+  const a = pbAdd(e.from, -10), z = pbAdd(e.to, 10), sch = EV_SCHOOL().filter(h => h[0] <= z && h[1] >= a);
+  return `<div class="evwhy2"><b>Why it's a holiday:</b> ${src}.${busy}</div>${sch.length ? `<div class="evsch"><b>🏫 Utah school breaks nearby</b> <small>(information only, they don't mark prices up; USBE district calendar 2026-27)</small><ul>${sch.map(h => `<li>${srFd(h[0], 1)}${h[1] !== h[0] ? " – " + srFd(h[1], 1) : ""}: ${escH(h[2].replace(/^Utah /, ""))}</li>`).join("")}</ul></div>` : ""}`; }
+
 function evRow(e, i) { const K = EV_KIND[e.kind] || EV_KIND.event, sp = evSpike(e.from, e.to), bz = e.priced ? evBusy(e.from, e.to) : null, edited = e.row && e.built && (e.row.from_day !== e.origFrom || e.row.to_day !== e.origTo);
   // Brandon 2026-12-03: each holiday / event drops down to change the dates it affects
   const nights = []; if (!e.label) for (let d = pbAdd(e.from, -4); d <= pbAdd(e.to, 4) && nights.length < 40; d = pbAdd(d, 1)) nights.push(d);
   return `<details class="evrow2${e.priced ? "" : " off"}"><summary class="evrow"><span class="evk" style="background:${K[2]};color:${K[3]}">${K[0]} ${K[1]}</span>
     <div class="evn"><b>${escH(e.name)}</b><small>${evDays(e)}${e.label ? " · label only, never priced" : ""}${e.yearly ? " · every year" : ""}${edited ? " · dates changed" : ""}${e.built ? "" : " · added by " + escH(e.row?.made_by || "")}</small></div>
     ${evSpikeTxt(sp)}<span class="pbcact">${e.label ? `<span class="evcls lbl">🏷 Label only</span>` : `<select class="evcls" data-evcls="${i}" title="How these dates count">${[["big", "⭐ Big holiday"], ["holiday", "🎉 Holiday"], ["event", "🎫 Event"], ["none", "⬜ Normal nights"]].map(([k, l]) => `<option value="${k}"${(e.priced ? e.kind : "none") === k ? " selected" : ""}>${l}</option>`).join("")}</select>`}</span><span class="pbchev">▾</span></summary>
-    <div class="evbody">${e.label ? `<p class="small muted">A label only: it never changes prices.</p>` : `
+    <div class="evbody">${evWhy(e)}${e.label ? `<p class="small muted">A label only: it never changes prices.</p>` : `
       ${bz ? `<div class="evsug">📈 Comps stay busy ${srFd(bz[0])} – ${srFd(bz[1])} <button type="button" class="ovchipb" data-evwiden="${i}" data-f="${bz[0]}" data-t="${bz[1]}">Use these dates</button></div>` : ""}
       <div class="small muted">How busy the comps are each night (vs normal for that weekday). Tap a night to start or end the dates there.</div>
       <div class="evnights" data-evi="${i}">${nights.map(d => { const x = EV.sp[d], v = x ? Math.round(+x.spike) : null, inr = d >= e.from && d <= e.to;
-        return `<button type="button" class="evnt${inr ? " in" : ""}" data-evd="${d}"><small>${new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })}</small><b>${srFd(d)}</b><span class="${v == null ? "" : v >= 15 ? "hi" : v >= 6 ? "md" : "lo"}">${v == null ? "–" : (v >= 0 ? "+" : "") + v}</span></button>`; }).join("")}</div>
+        return `<button type="button" class="evnt${inr ? " in" : ""}" data-evd="${d}"><small>${new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })}${EV_SCHOOL().some(h => h[0] <= d && d <= h[1]) ? " 🏫" : ""}</small><b>${srFd(d)}</b><span class="${v == null ? "" : v >= 15 ? "hi" : v >= 6 ? "md" : "lo"}">${v == null ? "–" : (v >= 0 ? "+" : "") + v}</span></button>`; }).join("")}</div>
       <div class="evform"><label>From <input type="date" class="evF" value="${e.from}"></label><label>To <input type="date" class="evT" value="${e.to}"></label>
         <label>Kind <select class="evK">${Object.entries(EV_KIND).map(([k, v]) => `<option value="${k}"${e.kind === k ? " selected" : ""}>${v[0]} ${v[1]}</option>`).join("")}</select></label>
         ${e.built ? "" : `<label class="pfday"><input type="checkbox" class="evY"${e.yearly ? " checked" : ""}> every year</label>`}
