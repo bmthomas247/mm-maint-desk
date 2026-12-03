@@ -617,6 +617,7 @@ main[class*="v-"] #rd{display:none!important}
 .pbnumx{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pbnumx input{flex:1;min-width:220px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit}.pbinl{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:6px;background:#fbfcfa}
 .pbhist2{display:grid;gap:8px;margin-top:6px}.pbhe{display:flex;gap:10px;align-items:flex-start}.pbhi{width:26px;height:26px;border-radius:50%;background:#f1f5f0;display:grid;place-items:center;flex:none;font-size:13px}.pbhe small{display:block;color:var(--muted);font-size:12px}</style>
 <style id="pbLock">.pbsw.pblock{opacity:.45;cursor:not-allowed}</style>
+<style id="pbAccLook">.pbacc>summary.pbaccs{list-style:none;display:flex;gap:12px;align-items:center;cursor:pointer}.pbacc>summary.pbaccs::-webkit-details-marker{display:none}.pbacc>summary .pbchev{margin-left:auto;transition:transform .2s}.pbacc[open]>summary .pbchev{transform:rotate(180deg)}.pbacc[open]>summary{margin-bottom:10px}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7683,13 +7684,13 @@ function pbCard() { const k = ST.pbDay || pbAdd(stT0(), 14), code = ST.pbCode ||
       <span class="pbact">${r.id ? `<button class="ovchipb" data-pbed="${r.id}" title="Change this adjustment">✎</button>` : ""}</span></div>`).join("")}
       <div class="pbrow fin"><span class="pbic">✅</span><div class="pbtx"><b>${code ? "Our rate in Track" : "Our price"}</b><small>${code ? (R.pw ? "a person set this night by hand on Set rates, so it stays as they set it" : "before Airbnb/Vrbo/site fees; guardrails already applied") : "what $100 at the comps' average becomes on this night"}</small></div><span></span><span></span><span class="pbt big">${pb$(big)}</span><span></span></div>
       ${R.mins?.length ? `<div class="small muted" style="margin-top:6px">🌙 ${R.mins.map(escH).join(" · ")}</div>` : ""}</div>`;
-  return `<div class="pccard pbcard"><div class="stbar"><h3 style="margin:0">💲 Price builder</h3><span class="sp"></span>
+  return `<details class="pccard pbcard pbacc"${ST.pbOpen ? " open" : ""}><summary class="pbaccs"><h3 style="margin:0">💲 Price builder</h3><span class="small muted">see how a $100 night (or one home's night) is built, step by step</span><span class="pbchev">▾</span></summary><div class="stbar"><span class="sp"></span>
       <label class="pbsel">Home <select id="pbHome"><option value="">Example: start at $100</option>${homes.map(h => `<option value="${escH(h.code)}"${h.code === code ? " selected" : ""}>${escH(srName(h.code))}</option>`).join("")}</select></label>
       <label class="pbsel">Night <input type="date" id="pbDay" value="${k}"></label></div>
     <div class="pcchips" style="margin:6px 0 10px">${quick.map(([l, d]) => `<button class="pcchip${d === k ? " on" : ""}" data-pbq="${d}">${escH(l)}</button>`).join("")}</div>
     <div class="pbtop"><div class="pbbig"><small>${escH(dl)}${code ? " · " + escH(srName(code)) : ""}</small><div>${pb$(big)}</div><span>${code ? (start != null ? `started at ${pb$(start)} (the comps, turned into our rate)` : "") : big != null ? `from $100 at the comps' average · ${pbPct((big / 100 - 1) * 100)}` : ""}</span></div>
       <div class="pbhow"><b>How every price is built</b><ol><li><b>Comp set</b> sets the base: the comps' average guest price that night (shown as $100).</li><li><b>This home</b>: where it sits in its comp set, reviews, staff votes, hot tub, pets.</li><li><b>Adjustments</b> below (by day, week, holiday, booking, comp set…), each one switched on or off.</li><li><b>Guardrails</b> last: floors, owner minimums, never too far under the comps.</li><li><b>Set rates</b> comes after this: hand changes on one home's nights win over everything.</li></ol></div></div>
-    <h4 class="pbh">The equation for this night</h4>${eq}</div>`; }
+    <h4 class="pbh">The equation for this night</h4>${eq}</details>`; }
 // ---- the add / change form (calendar side panel, or a pop-up for ✎) ----
 function pbFormHtml(a, mode, dates) { const homes = (ST.homes || []).filter(stLive), nbs = [...new Set(homes.map(h => ST.hh?.[h.code]?.neighborhood).filter(Boolean))].sort();
   const isMin = mode === "min", hsel = new Set(a.homes || []), pct = a.pct != null ? +a.pct : -5, mn = a.min_nights ?? 3;
@@ -7771,6 +7772,7 @@ async function pbLoadNight() { if (!ST.pbCode) return; const k = ST.pbDay || pbA
   const r = await sb.rpc("rates_adj_night", { p_code: ST.pbCode, p_night: k }); if (ST.pbKey !== key) return; ST.pbP = r.error ? null : (r.data || null);
   const b = $("pbBuild"); if (b) { b.innerHTML = pbCard(); pbWire(); } }
 function pbWire() { const out = $("stOut"); if (!out) return; const B = $("pbBuild");
+  const acc = B?.querySelector("details.pbacc"); if (acc) acc.ontoggle = () => { ST.pbOpen = acc.open; };
   if (!out._pbsum) { out._pbsum = 1; out.addEventListener("click", e => { if (e.target.closest("summary") && e.target.closest("button")) e.preventDefault(); }, true); }
   const re = () => { if (B) { B.innerHTML = pbCard(); pbWire(); } };
   if (B) { const h = B.querySelector("#pbHome"), d = B.querySelector("#pbDay");
