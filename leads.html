@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
-<title>Possible guests</title>
+<title>Guest leads</title>
 <link rel="icon" href="moose-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -47,6 +47,19 @@ h1{font-size:22px;margin:4px 0 2px;font-weight:800;letter-spacing:-.01em}
 .bar input[type=search]{flex:1;min-width:200px}
 .bar label{font-size:13px;font-weight:700;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.rows{display:flex;flex-direction:column;gap:10px}
+.lrow{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.lrow.cold{border-left:4px solid var(--red)} .lrow.hot{border-left:4px solid var(--moose)} .lrow.open{outline:2px solid var(--forest-2)}
+.lhead{appearance:none;border:0;background:none;width:100%;text-align:left;font:inherit;color:var(--ink);cursor:pointer;padding:12px 16px;
+  display:grid;grid-template-columns:minmax(210px,260px) 1fr minmax(190px,240px) 22px;gap:16px;align-items:start}
+.lhead .c1 .it{font-weight:800;font-size:16px;overflow-wrap:anywhere;margin:4px 0 2px}
+.lhead .c1 .top{display:flex;gap:5px;flex-wrap:wrap}
+.lhead .c2{font-size:13.5px;color:var(--ink-2);overflow-wrap:anywhere} .lhead .c2 .w{margin-bottom:4px} .lhead small{color:var(--muted)}
+.lhead .c3{font-size:13px;color:var(--ink-2);display:flex;flex-direction:column;gap:3px} .lhead .c3 b{color:var(--ink)}
+.lhead .chev{font-size:18px;color:var(--muted);transition:transform .15s} .lrow.open .chev{transform:rotate(90deg)}
+.lbody{border-top:1px solid var(--line);padding:14px 16px 16px}
+.sortsel{font:inherit;font-size:14px;border:1px solid var(--line-2);border-radius:10px;padding:6px 9px;background:var(--card);color:var(--ink);min-height:38px}
+@media (max-width:900px){ .lhead{grid-template-columns:1fr 22px} .lhead .c2,.lhead .c3{grid-column:1} }
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);display:block;width:100%}
 .card:hover{border-color:var(--line-2)}
 .card .top{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
@@ -96,6 +109,11 @@ table.lb{width:100%;border-collapse:collapse;background:var(--card);border:1px s
 table.lb th,table.lb td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left} table.lb th{font-size:12px;color:var(--muted);text-transform:uppercase}
 table.lb td.n{text-align:right;font-variant-numeric:tabular-nums}
 dialog{max-width:860px}
+.lbody label{display:block;margin:10px 0;font-size:13px;font-weight:800;color:var(--ink-2)}
+.lbody input:where(:not([type=checkbox],[type=radio])),.lbody textarea{display:block;width:100%;font:inherit;font-size:15px;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;margin-top:4px;background:var(--card);color:var(--ink)}
+.lbody .acts input[type=date]{display:inline-block;width:auto;margin:0}
+.lbody textarea{min-height:64px;resize:vertical}
+.lbody .box{margin:8px 0}
 </style>
 </head>
 <body>
@@ -131,15 +149,17 @@ const MO = { birthday:"🎂", anniversary:"💍", honeymoon:"💕", wedding:"�
 const CEL = /birthday|anniversar|honeymoon|wedding|bachelor|graduat|reunion|babymoon|retire|engage|propos/i;
 const isCel = l => (l.moments || []).length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || ""));
 const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted", fd_reply:"✉️ We replied (Freshdesk)" };
-const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{} };
+const S = { d:null, tab:"follow", show:"due", src:"", q:"", board:null, draft:{}, sort:"next", open:null };
 const todayS = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
 const addDays = n => { const d = new Date(todayS() + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
 
 async function load(){
   const r = await sb.rpc("leads_list", { p_days:90 });
-  if(r.error){ $("#app").innerHTML = `<h1>Possible guests</h1><p class="err">${esc(niceErr(r.error))}</p>`; return; }
-  S.d = r.data; render();
+  if(r.error){ $("#app").innerHTML = `<h1>Guest leads</h1><p class="err">${esc(niceErr(r.error))}</p>`; return; }
+  S.d = r.data;
+  if(S.d.board && !S.people){ const p = await sb.rpc("lead_people"); S.people = p.data || []; }
+  render();
 }
 const isDue = l => OPEN.has(l.status) && (!l.next_due || l.next_due <= S.d.today);
 const lastAt = l => [l.last_in, l.last_touch && l.last_touch.at, l.first_at].filter(Boolean).sort().pop();
@@ -162,8 +182,8 @@ function render(){
     (!q || [l.name, l.email, l.phone, l.summary, (l.wants || []).join(" "), (l.homes_asked || []).join(" "), l.owner_name, l.celebration_detail].join(" ").toLowerCase().includes(q)));
   const mineBooked = L.filter(l => l.status === "booked" && recent(l) && l.credit_id === me);
   $("#app").innerHTML = `
-    <div class="head"><div><h1>Possible guests <span class="pill beta">beta</span></h1>
-      <p class="muted" style="margin:0">People who called or emailed about a stay and haven't booked. Claim one, follow up, and the hub closes it when they book in Track.</p></div>
+    <div class="head"><div><h1>Guest leads <span class="pill beta">beta</span></h1>
+      <p class="muted" style="margin:0">People who called or emailed about a stay and haven't booked. Each lead is assigned to whoever talked with them. Tap a lead to open it; the hub closes it when they book in Track.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="csv">⬇ CSV</button><button class="btn primary" id="add">+ Add someone</button></div></div>
     <div class="tabs"><button data-tab="follow" class="${S.tab === "follow" ? "on" : ""}">📋 Follow up</button>
       <button data-tab="moments" class="${S.tab === "moments" ? "on" : ""}">🎂 Personal dates (${S.d.moments.length})</button>
@@ -176,23 +196,47 @@ function render(){
     <div class="tiles">${Object.entries(F).map(([k, [l, f]]) => `<button class="tile${S.show === k ? " on" : ""}" data-show="${k}"><b>${L.filter(f).length}</b><span>${esc(l)}</span></button>`).join("")}
       ${mineBooked.length ? `<div class="tile" style="cursor:default"><b>${mineBooked.length}</b><span>Booked by you (30 days) · ${money(mineBooked.reduce((a, l) => a + (+l.booked_total || 0), 0))}</span></div>` : ""}</div>
     <div class="bar"><input type="search" id="q" placeholder="Search name, email, phone, what they want…" value="${esc(S.q)}" aria-label="Search">
+      <label>Sort <select class="sortsel" id="sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${S.sort === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
       <div class="chips">${[["", "Every source"], ["call", "📞 Phone"], ["email", "✉️ Email"], ["vrbo", "Vrbo"], ["manual", "✍️ By hand"]].map(([k, l]) => `<button data-src="${k}" class="${S.src === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <p class="showing">Showing ${show.length} · ${esc(lbl)}${S.show !== "due" || S.src || q ? ` · <button id="clr">back to due today</button>` : ""}</p>
-    ${show.length ? `<div class="grid">${show.map(card).join("")}</div>` : `<div class="empty">${S.show === "due" ? "Nothing due right now. Nice work." : "Nothing here."}</div>`}`;
+    ${show.length ? `<div class="rows">${sortLeads(show).map(card).join("")}</div>` : `<div class="empty">${S.show === "due" ? "Nothing due right now. Nice work." : "Nothing here."}</div>`}`;
+  if(S.open && show.find(l => l.id === S.open)) loadBody(S.open);
+}
+const SORTS = { next:"Who to contact next", arrive:"Arriving soonest", oldest:"Talked to longest ago", recent:"Talked to most recently", newest:"Newest lead", owner:"Assigned to" };
+function sortLeads(a){
+  const t = S.d.today, far = "9999-12-31", la = l => lastAt(l) || "";
+  const fut = l => l.arrive && l.arrive >= t ? l.arrive : far;
+  const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
+  const by = {
+    next:(x, y) => (isDue(y) - isDue(x)) || cmp(x.next_due || far, y.next_due || far) || cmp(fut(x), fut(y)) || cmp(la(x), la(y)),
+    arrive:(x, y) => cmp(fut(x), fut(y)) || cmp(la(x), la(y)),
+    oldest:(x, y) => cmp(la(x), la(y)),
+    recent:(x, y) => cmp(la(y), la(x)),
+    newest:(x, y) => cmp(String(y.first_at), String(x.first_at)),
+    owner:(x, y) => cmp(x.owner_name || "~", y.owner_name || "~") || cmp(fut(x), fut(y)) }[S.sort] || (() => 0);
+  return a.slice().sort(by);
 }
 const group = l => [l.adults ? l.adults + " adult" + (l.adults > 1 ? "s" : "") : "", l.kids ? l.kids + " kid" + (l.kids > 1 ? "s" : "") : "", l.pets ? "🐾 " + l.pets + " pet" + (l.pets > 1 ? "s" : "") : ""].filter(Boolean).join(", ");
 function card(l){
-  const due = isDue(l), c = cold(l), mo = (l.moments || [])[0];
-  return `<button class="card${c ? " cold" : l.status === "booked" ? " hot" : ""}" data-id="${l.id}">
-    <div class="top"><span class="pill src">${esc(SRC[l.src] || l.src)}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>
-      ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${isCel(l) ? `<span class="pill cel">${MO[(mo || {}).kind] || "🎉"} ${esc((mo && mo.kind) || "celebrating")}</span>` : ""}
-      ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}<span class="age">${esc(fmtDs(lastAt(l)))}</span></div>
-    <div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>
-    <div class="ln">${l.arrive ? `<b>${esc(fmtDs(l.arrive))} – ${esc(fmtD(l.depart))}</b>` : `<small>No dates yet</small>`}${group(l) ? " · " + esc(group(l)) : ""}</div>
-    ${(l.wants || []).length || (l.homes_asked || []).length ? `<div class="ln"><small>Wants:</small> ${esc([...(l.homes_asked || []), ...(l.wants || [])].slice(0, 4).join(" · "))}</div>` : ""}
-    <div class="last">${l.status === "booked" ? `✅ Booked res #${esc(l.booked_res)} ${money(l.booked_total)} · credit: ${esc(l.credit_name || "booked on their own")}` : esc(l.summary || "")}</div>
-    ${(l.talked || []).length ? `<div class="ln"><small>Talked with:</small> ${esc(l.talked.map(n => n.split(" ")[0]).join(", "))}</div>` : ""}
-    <div class="ln"><small>${l.owner_name ? "🙋 " + esc(l.owner_name) : "Nobody's on it yet"}${l.sent ? ` · ${l.sent} email${l.sent > 1 ? "s" : ""} sent` : ""}${l.next_due && OPEN.has(l.status) ? ` · next ${esc(fmtDs(l.next_due))}` : ""}</small></div></button>`;
+  const due = isDue(l), c = cold(l), mo = (l.moments || [])[0], lt = l.last_touch;
+  const talked = (l.talked || []).map(n => n.split(" ")[0]);
+  return `<div class="lrow${c ? " cold" : l.status === "booked" ? " hot" : ""}${S.open === l.id ? " open" : ""}" id="lr-${l.id}">
+    <button class="lhead" data-id="${l.id}" aria-expanded="${S.open === l.id}">
+      <div class="c1"><div class="top"><span class="pill src">${esc(SRC[l.src] || l.src)}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>
+        ${due && OPEN.has(l.status) ? `<span class="pill due">Due</span>` : ""}${isCel(l) ? `<span class="pill cel">${MO[(mo || {}).kind] || "🎉"} ${esc((mo && mo.kind) || "celebrating")}</span>` : ""}
+        ${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stay${l.past_stays > 1 ? "s" : ""}</span>` : ""}</div>
+        <div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>
+        <div>${l.arrive ? `<b>${esc(fmtDs(l.arrive))} – ${esc(fmtD(l.depart))}</b>` : `<small>No dates yet</small>`}${group(l) ? "<br>" + esc(group(l)) : ""}</div></div>
+      <div class="c2">${(l.wants || []).length || (l.homes_asked || []).length ? `<div class="w"><small>Wants:</small> ${esc([...(l.homes_asked || []), ...(l.wants || [])].join(" · "))}</div>` : ""}
+        <div>${l.status === "booked" ? `✅ Booked res #${esc(l.booked_res)} ${money(l.booked_total)} · credit: ${esc(l.credit_name || "booked on their own")}` : esc(l.summary || "")}</div>
+        ${lt && lt.text && lt.kind !== "claim" ? `<div style="margin-top:4px"><small>Last: ${esc(TK[lt.kind] || lt.kind)}${lt.by ? " · " + esc(lt.by) : ""} · ${esc(fmtDs(lt.at))}:</small> ${esc(lt.text)}</div>` : ""}</div>
+      <div class="c3"><div><small>Assigned:</small> <b>${l.owner_name ? esc(l.owner_name) : "Nobody yet"}</b></div>
+        ${talked.length ? `<div><small>Talked with:</small> ${esc(talked.join(", "))}</div>` : ""}
+        <div><small>Last contact:</small> ${esc(fmtDs(lastAt(l)))}</div>
+        ${l.next_due && OPEN.has(l.status) ? `<div><small>Next follow-up:</small> ${l.next_due <= S.d.today ? `<b style="color:var(--red)">${l.next_due < S.d.today ? "overdue" : "today"}</b> ` : ""}${esc(fmtDs(l.next_due))}</div>` : ""}
+        ${l.sent ? `<div><small>${l.sent} email${l.sent > 1 ? "s" : ""} sent</small></div>` : ""}</div>
+      <span class="chev">›</span></button>
+    ${S.open === l.id ? `<div class="lbody" id="lb-${l.id}"><p class="muted">Loading…</p></div>` : ""}</div>`;
 }
 
 function renderMoments(){
@@ -224,18 +268,21 @@ async function renderBoard(){
 
 /* ---------- one lead ---------- */
 async function openLead(id){
-  const d = $("#dlg"); d.innerHTML = `<div class="dbody"><p class="muted">Loading…</p></div>`; if(!d.open) d.showModal();
+  if(S.tab !== "follow"){ S.tab = "follow"; S.show = "open"; }
+  S.open = S.open === id ? null : id;
+  render();
+  if(S.open){ const el = document.getElementById("lr-" + id); if(el) el.scrollIntoView({ behavior:"smooth", block:"start" }); }
+}
+async function loadBody(id){
   const r = await sb.rpc("lead_get", { p_id:id });
-  if(r.error){ d.innerHTML = `<div class="dbody"><p class="err">${esc(niceErr(r.error))}</p></div><div class="dfoot"><button class="btn" onclick="this.closest('dialog').close()">Close</button></div>`; return; }
+  const b = document.getElementById("lb-" + id); if(!b) return;
+  if(r.error){ b.innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return; }
   drawLead(r.data);
 }
 function drawLead(l){
-  const d = $("#dlg"), me = S.d.me, dr = S.draft[l.id];
+  const d = document.getElementById("lb-" + l.id), me = S.d.me, dr = S.draft[l.id]; if(!d) return;
   const trip = (l.data || {}).trip || {}, mom = l.moment_list || [];
-  d.innerHTML = `<div class="dbody">
-    <div class="top" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="pill src">${esc(SRC[l.src] || l.src)}</span><span class="pill ${l.status}">${esc(SL[l.status])}</span>
-      ${l.owner_name ? `<span class="pill">🙋 ${esc(l.owner_name)}</span>` : ""}${l.past_stays ? `<span class="pill">↩ ${l.past_stays} past stays</span>` : ""}</div>
-    <h3 style="margin-top:8px">${esc(l.name || "No name yet")}</h3>
+  d.innerHTML = `<div>
     <div class="acts">
       ${l.email ? `<a class="btn sm" href="mailto:${esc(l.email)}">✉️ ${esc(l.email)}</a>` : ""}
       ${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}">📞 ${esc(l.phone)}</a><a class="btn sm" href="sms:${esc(l.phone)}">💬 Text</a>` : ""}
@@ -256,7 +303,8 @@ function drawLead(l){
     ${l.summary ? `<div class="box">${esc(l.summary)}${l.not_booked_reason ? `<br><b>Not booked yet because:</b> ${esc(l.not_booked_reason)}` : ""}</div>` : ""}
     ${mom.length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || "")) ? `<div class="box" style="background:#fdf2f8"><b>🎉 Personal</b><br>${esc(l.celebration_detail || "")}${mom.map(m => `<br>${MO[m.kind] || "⭐"} ${esc(m.kind)}${m.on_date ? " · " + esc(fmtD(m.on_date)) : ""} ${esc(m.detail || "")}`).join("")}</div>` : ""}
     ${OPEN.has(l.status) ? `<div class="acts">
-      ${l.owner_id === me ? `<button class="btn sm" data-a="unclaim">Let it go</button>` : `<button class="btn sm primary" data-a="claim">🙋 I'll take it${l.owner_name ? " (from " + esc(l.owner_name) + ")" : ""}</button>`}
+      ${l.owner_id === me ? `<button class="btn sm" data-a="unclaim">Unassign me</button>` : `<button class="btn sm primary" data-a="claim">🙋 Assign to me${l.owner_name ? " (from " + esc(l.owner_name) + ")" : ""}</button>`}
+      ${S.d.board ? `<select class="sortsel" id="assign" style="min-height:32px"><option value="">Assign to…</option>${(S.people || []).map(p => `<option value="${p.id}"${p.id === l.owner_id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}
       <button class="btn sm primary" data-a="draft">✨ Write a follow-up</button>
       <button class="btn sm" data-a="call">📞 Log a call</button><button class="btn sm" data-a="text">💬 Log a text</button><button class="btn sm" data-a="note">📝 Note</button>
       <button class="btn sm" data-a="lost">Lost…</button><button class="btn sm" data-a="notlead">Not a guest…</button></div>
@@ -270,20 +318,20 @@ function drawLead(l){
     <button class="btn sm" data-a="savefacts">Save these</button>
     <div class="sec">Everything so far</div>
     <ul class="tl">${(l.touch_list || []).map(t => `<li class="${esc(t.kind)}"><b>${esc(TK[t.kind] || t.kind)}</b>${t.by_name ? " · " + esc(t.by_name) : ""}\n${esc(t.text || "")}<small>${esc(fmtDT(t.at))}${t.fd_ticket ? ` · <a href="${FD(t.fd_ticket)}" target="_blank" rel="noopener">Freshdesk #${t.fd_ticket}</a>` : ""}</small></li>`).join("") || `<li class="muted">Nothing yet.</li>`}</ul>
-    <p class="err" id="lerr"></p></div>
-    <div class="dfoot"><button class="btn" id="lx">Close</button></div>`;
-  $("#lx").onclick = () => { d.close(); load(); };
+    <p class="err" id="lerr"></p>
+    <div class="acts"><button class="btn sm" data-a="close">Close ▴</button></div></div>`;
   d.onclick = async e => {
     const b = e.target.closest("button"); if(!b) return;
     const err = t => { $("#lerr").textContent = t; };
     try {
       if(b.dataset.due){ await set(l.id, { next_due:b.dataset.due }); return; }
       const a = b.dataset.a; if(!a) return;
+      if(a === "close"){ S.open = null; render(); return; }
       if(a === "claim") return await set(l.id, { claim:true });
       if(a === "unclaim") return await set(l.id, { claim:false });
       if(a === "reopen") return await set(l.id, { status:"working" });
       if(a === "lost" || a === "notlead"){
-        const why = await mmAsk(a === "lost" ? "Why didn't they book? (price, dates, found another place, too small…)" : "Why isn't this a possible guest? (already booked, owner, vendor, spam…)", { placeholder:"Reason" });
+        const why = await mmAsk(a === "lost" ? "Why didn't they book? (price, dates, found another place, too small…)" : "Why isn't this a guest lead? (already booked, owner, vendor, spam…)", { placeholder:"Reason" });
         if(!why) return; return await set(l.id, { status:a === "lost" ? "lost" : "not_lead", why });
       }
       if(a === "call" || a === "text" || a === "note"){
@@ -310,11 +358,12 @@ function drawLead(l){
         b.disabled = true; b.textContent = "Sending…";
         const r = await sb.functions.invoke("leads", { body:{ action:"send", id:l.id, to:x.to, subject:x.subject, body:x.body } });
         if(r.error || !r.data || !r.data.ok) throw new Error((r.data && r.data.error) || (r.error && r.error.message) || "Couldn't send");
-        delete S.draft[l.id]; toast("Sent ✓ Next follow-up " + (r.data.next_due ? fmtDs(r.data.next_due) : "—")); openLead(l.id); return;
+        delete S.draft[l.id]; toast("Sent ✓ Next follow-up " + (r.data.next_due ? fmtDs(r.data.next_due) : "—")); load(); return;
       }
       if(a === "discard"){ delete S.draft[l.id]; drawLead(l); return; }
     } catch(x){ err(niceErr(x)); b.disabled = false; }
   };
+  const as = $("#assign"); if(as) as.onchange = () => as.value && set(l.id, { claim:true, owner_id:as.value });
   const nd = $("#ndue"); if(nd) nd.onchange = () => set(l.id, { next_due:nd.value }).catch(x => { $("#lerr").textContent = niceErr(x); });
 }
 function readDraft(l){ const x = { to:$("#dto").value.trim(), subject:$("#dsub").value.trim(), body:$("#dbody").value }; S.draft[l.id] = { ...S.draft[l.id], ...x }; return x; }
@@ -332,7 +381,7 @@ function draftBox(l, dr){
 async function set(id, p){
   const r = await sb.rpc("lead_set", { p_id:id, p });
   if(r.error){ $("#lerr").textContent = niceErr(r.error); return; }
-  drawLead(r.data); toast("Saved ✓");
+  toast("Saved ✓"); await load();
 }
 
 function addLead(){
@@ -351,7 +400,7 @@ function addLead(){
     const p = Object.fromEntries(["name", "email", "phone", "arrive", "depart", "adults", "summary"].map(k => [k, f[k].value.trim()]));
     const r = await sb.rpc("lead_add", { p });
     if(r.error){ $("#ferr").textContent = niceErr(r.error); return; }
-    await load(); openLead(r.data);
+    d.close(); S.open = null; await load(); openLead(r.data);
   };
 }
 function addMoment(){
@@ -391,13 +440,14 @@ document.addEventListener("click", async e => {
   if(t.id === "csv"){ csv(); return; }
   if(t.id === "clr"){ S.show = "due"; S.src = ""; S.q = ""; render(); return; }
 });
+document.addEventListener("change", e => { if(e.target.id === "sort"){ S.sort = e.target.value; render(); } });
 document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; render(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
 
 (async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ $("#app").innerHTML = `<h1>Please sign in</h1><p><a class="btn primary" href="hub.html" target="_top">Go to the Moose Hub</a></p>`; return; }
   const ok = await sb.rpc("lead_ok");
-  if(ok.error){ $("#app").innerHTML = `<h1>Possible guests</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
+  if(ok.error){ $("#app").innerHTML = `<h1>Guest leads</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
   if(ok.data !== true){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
   load();
 })();
