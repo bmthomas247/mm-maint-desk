@@ -100,6 +100,32 @@ dialog select#upk{display:inline-block;width:auto;margin:0 6px 0 0;font-size:13.
 .toast{position:fixed;bottom:16px;right:16px;background:var(--forest);color:#fff;padding:8px 14px;border-radius:10px;font-weight:800;font-size:13.5px;z-index:9}
 @media (max-width:700px){ .two,.three{grid-template-columns:1fr} }
 body.inhub .wrap{padding-top:10px}
+/* CRM (2026-12-03) */
+.views{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.views .vb{font:inherit;font-weight:800;font-size:13.5px;border:1px solid var(--line-2);background:var(--card);color:var(--ink-2);border-radius:999px;padding:6px 14px;cursor:pointer}
+.views .vb.on{background:var(--forest);border-color:var(--forest);color:#fff}
+.views select{margin-left:auto;font:inherit;font-size:13.5px;border:1px solid var(--line-2);border-radius:10px;padding:6px 9px;background:var(--card);color:var(--ink);min-height:36px}
+.pill.who{background:var(--blue-soft);color:var(--blue)} .pill.nobody{background:var(--amber-soft);color:var(--amber)}
+.pill.due{background:var(--red);color:#fff} .pill.next{background:var(--line);color:var(--ink-2)} .pill.hi{background:var(--red-soft);color:var(--red)}
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:10px;overflow-x:auto;padding-bottom:8px}
+.col{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;min-height:200px}
+.col.over{outline:2px dashed var(--forest-2)}
+.col h4{margin:2px 4px 8px;font-size:13px;display:flex;justify-content:space-between;gap:6px} .col h4 small{color:var(--muted);font-weight:700}
+.col .card{padding:9px 10px;margin-bottom:8px;box-shadow:none} .col .card .it{font-size:13.5px}
+.crm{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0 10px;background:var(--ground)}
+.crm .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.crm label{margin:4px 0;flex:1;min-width:160px}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 0} .chips button{font:inherit;font-size:12px;font-weight:800;border:1px solid var(--line-2);background:var(--card);color:var(--ink-2);border-radius:999px;padding:3px 9px;cursor:pointer}
+.need{list-style:none;padding:0;margin:6px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 12px;font-size:13px}
+.need li.ok{color:var(--muted)} .need li.no{font-weight:700}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.tasks{list-style:none;padding:0;margin:6px 0} .tasks li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.tasks li.done span.t{text-decoration:line-through;color:var(--muted)} .tasks li small{color:var(--muted);margin-left:auto;white-space:nowrap}
+.tasks li.late small{color:var(--red);font-weight:800}
+.trow{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end;margin-top:6px} .trow label{margin:0}
+.rep{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.rep .card{cursor:default} .rep table{width:100%;border-collapse:collapse;font-size:13px} .rep td,.rep th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left} .rep td.n,.rep th.n{text-align:right}
+@media (max-width:700px){ .trow{grid-template-columns:1fr 1fr} }
 </style>
 </head>
 <body>
@@ -136,74 +162,197 @@ const OPEN = new Set(["new","draft","submitted","approved","paid"]);
 const NOT_IN = new Set(["new"]);           // not in Safely yet (Safely's 60-day clock matters)
 const MONEY = { owner:"Owner", moose:"Moose", split:"Split" };
 const FILE_DAYS = 60;                      // Safely: "Submit claims within 60 calendar days of the loss" (Asana Claim Info ▸ How To File A Claim)
-const S = { rows:[], last:{}, nfiles:{}, homes:[], q:"", show:"open", home:"", limit:120, uid:null };
+const S = { rows:[], last:{}, nfiles:{}, homes:[], q:"", show:"open", home:"", limit:120, uid:null,
+  view:localStorage.getItem("mm_dc_view") || "list", who:localStorage.getItem("mm_dc_who") || "all", people:[], tasks:[], kinds:{}, me:null };
+const KIND = { note:["📝","Note"], call_guest:["📞","Called the guest"], email_guest:["✉️","Emailed the guest"], safely:["🛡","Safely update"], owner:["🏠","Owner update"], estimate:["🔧","Estimate / invoice in"], other:["•","Other"] };
+const isDue = r => OPEN.has(r.status) && r.next_due && r.next_due <= today();
+const whoPass = r => S.who === "all" || (S.who === "me" ? r.owner_id === S.hid : S.who === "none" ? !r.owner_id : r.owner_id === S.who);
 
 function fileBy(r){ return r.damage_on ? addDays(r.damage_on, FILE_DAYS) : null; }
 function late(r){   // open and not submitted yet: days left to file
   if(!(r.status === "new" || r.status === "draft")) return null;
   const f = fileBy(r); return f ? daysTo(f) : null;
 }
+// what a claim still needs at its step (from the claim, its files and notes)
+function needList(r){
+  const k = S.kinds[r.id] || {}, st = r.status, at = s => SG.indexOf(st) >= SG.indexOf(s) && OPEN.has(st) || ["closed","paid"].includes(st);
+  const L = [[!!k.photo, "Photos of the damage"], [!!(k.estimate || k.receipt), "Estimate or invoice"]];
+  if(r.res) L.push([true, "Reservation #"]); else L.push([false, "Reservation #"]);
+  if(at("draft")) L.push([!!r.claim_no, "Safely claim #"]);
+  if(at("submitted")) L.push([r.asked_amt != null, "Amount asked for"]);
+  if(at("approved")) L.push([r.approved_amt != null, "Approved amount"], [!!r.money_to, "Who the money goes to"]);
+  if(at("paid")) L.push([r.paid_amt != null, "Money in from Safely"]);
+  if((st === "paid" || st === "closed") && r.money_to && r.money_to !== "moose") L.push([!!r.owner_paid, "Owner paid / credited"]);
+  return L;
+}
+async function taskDone(tid, on){
+  const x = await sb.from("hub_claim_tasks").update({ done_at:on ? new Date().toISOString() : null }).eq("id", tid).select().single();
+  if(x.error){ await mmAlert("Couldn't save: " + niceErr(x.error)); return; }
+  const i = S.tasks.findIndex(t => t.id === tid); if(i >= 0) S.tasks[i] = x.data;
+}
 function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 1800); }
 
 async function load(){
-  const [r, n, f] = await Promise.all([
+  const wk = new Date(Date.now() - 14 * 864e5).toISOString();
+  const [r, n, f, t, p] = await Promise.all([
     sb.from("hub_claims").select("*").eq("off", false).order("created_at", { ascending:false }).order("id", { ascending:false }).limit(5000),
-    sb.from("hub_claim_notes").select("claim_id,note,by_name,at").order("at", { ascending:false }).limit(8000),
-    sb.from("hub_claim_files").select("claim_id").eq("off", false).limit(20000)]);
+    sb.from("hub_claim_notes").select("claim_id,note,by_name,at,kind").order("at", { ascending:false }).limit(8000),
+    sb.from("hub_claim_files").select("claim_id,kind").eq("off", false).limit(20000),
+    sb.from("hub_claim_tasks").select("*").eq("off", false).or(`done_at.is.null,done_at.gt.${wk}`).order("due_at", { ascending:true, nullsFirst:false }).limit(2000),
+    S.people.length ? Promise.resolve({ data:S.people }) : sb.rpc("claim_people")]);
   if(r.error){ $("#app").innerHTML = `<h1>Damage claims</h1><p class="err">${esc(niceErr(r.error))}</p>`; return; }
   S.rows = r.data || [];
   S.last = {}; (n.data || []).forEach(x => { if(!S.last[x.claim_id]) S.last[x.claim_id] = x; });
-  S.nfiles = {}; (f.data || []).forEach(x => { S.nfiles[x.claim_id] = (S.nfiles[x.claim_id] || 0) + 1; });
+  S.nfiles = {}; S.kinds = {}; (f.data || []).forEach(x => { S.nfiles[x.claim_id] = (S.nfiles[x.claim_id] || 0) + 1; (S.kinds[x.claim_id] = S.kinds[x.claim_id] || {})[x.kind] = 1; });
+  S.tasks = t.data || [];
+  S.people = p.data || []; S.hid = (S.people.find(x => x.me) || {}).id || null;
   render();
 }
 
 function render(){
-  const all = S.rows, q = S.q.trim().toLowerCase();
+  const all = S.rows.filter(whoPass), q = S.q.trim().toLowerCase();
   const cnt = f => all.filter(f).length;
   const soon = r => { const d = late(r); return d != null && d <= 14; };
-  const ownerOwed = r => r.money_to === "owner" && (r.status === "approved" || r.status === "paid") && !r.owner_paid;
-  const tiles = [["open","Open",cnt(r => OPEN.has(r.status))],["new","Reported - not filed yet",cnt(r => r.status === "new")],
+  const ownerOwed = r => r.money_to && r.money_to !== "moose" && (r.status === "approved" || r.status === "paid" || (r.status === "closed" && r.paid_on)) && !r.owner_paid && (r.paid_on || r.approved_on || "") >= addDays(today(), -180);
+  const tiles = [["open","Open",cnt(r => OPEN.has(r.status))],["due","Follow up today",cnt(isDue), true],["nobody","Nobody on it",cnt(r => OPEN.has(r.status) && !r.owner_id), true],
+    ["new","Reported - not filed yet",cnt(r => r.status === "new")],
     ["safely","In Safely",cnt(r => r.status === "draft" || r.status === "submitted")],["approved","Approved - waiting on money",cnt(r => r.status === "approved")],
     ["soon","File soon (14 days)",cnt(soon), true],["owner","Owner not paid yet",cnt(ownerOwed), true],
     ["closed","Closed",cnt(r => r.status === "closed" || r.status === "not_filed")],["denied","Denied",cnt(r => r.status === "denied")],["all","All",all.length]];
   const pass = r => S.show === "all" || (S.show === "open" ? OPEN.has(r.status) : S.show === "safely" ? (r.status === "draft" || r.status === "submitted")
+    : S.show === "due" ? isDue(r) : S.show === "nobody" ? (OPEN.has(r.status) && !r.owner_id)
     : S.show === "soon" ? soon(r) : S.show === "owner" ? ownerOwed(r) : S.show === "closed" ? (r.status === "closed" || r.status === "not_filed") : r.status === S.show);
-  const show = all.filter(r => pass(r) && (!S.home || r.home === S.home) &&
-    (!q || [r.what, r.home, r.res, r.guest, r.claim_no, r.owner_ticket, (S.last[r.id] || {}).note].join(" ").toLowerCase().includes(q)));
+  const qq = r => !q || [r.what, r.home, r.res, r.guest, r.claim_no, r.owner_ticket, r.owner_name, r.next_what, (S.last[r.id] || {}).note].join(" ").toLowerCase().includes(q);
+  const show = all.filter(r => pass(r) && (!S.home || r.home === S.home) && qq(r));
+  const nd = r => r.next_due || "9999";
   if(S.show === "soon") show.sort((a, b) => late(a) - late(b));
-  const homes = [...new Set(all.map(r => r.home).filter(Boolean))].sort();
+  else if(S.show === "due" || S.show === "open") show.sort((a, b) => (isDue(b) - isDue(a)) || (nd(a) < nd(b) ? -1 : nd(a) > nd(b) ? 1 : 0));
+  const homes = [...new Set(S.rows.map(r => r.home).filter(Boolean))].sort();
   $("#dl-home").innerHTML = [...new Set(S.homes.concat(homes))].sort().map(h => `<option value="${esc(h)}">`).join("");
   const lbl = (tiles.find(t => t[0] === S.show) || [0, ""])[1];
   const yr = today().slice(0, 4);
   const appr = all.filter(r => r.approved_amt && (r.approved_on || "").slice(0, 4) === yr);
   const sum = appr.reduce((s, r) => s + Number(r.approved_amt), 0);
-  $("#app").innerHTML = `
-    <div class="head"><div><h1>Damage claims</h1><p class="muted" style="margin:0">Guest damage claims to Safely: what got damaged, where the claim is, and who the money goes to. Tap a claim to update it, add photos or a note.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="how">❔ How to file with Safely</button><a class="btn" href="https://portal.safely.com/" target="_blank" rel="noopener">Safely portal ↗</a><button class="btn" id="csv">⬇ CSV</button><button class="btn primary" id="add">+ Start a claim</button></div></div>
-    <div class="tiles">${tiles.map(([k, l, n, w]) => `<button class="tile${S.show === k ? " on" : ""}${w && n ? " warn" : ""}" data-show="${k}"><b>${n}</b><span>${esc(l)}</span></button>`).join("")}</div>
-    <p class="money">Approved by Safely in ${yr}: <b>${money(sum)}</b> on ${appr.length} claim${appr.length === 1 ? "" : "s"} (from the approved amounts we have on file).</p>
-    <div class="bar"><input type="search" id="q" placeholder="Search what, home, res #, guest, Safely claim #, ticket, note…" value="${esc(S.q)}" aria-label="Search">
-      <select id="fhome" aria-label="Home"><option value="">Every home</option>${homes.map(h => `<option${h === S.home ? " selected" : ""}>${esc(h)}</option>`).join("")}</select></div>
-    <p class="showing">Showing ${show.length} ${show.length === 1 ? "claim" : "claims"} · ${esc(lbl)}${S.show !== "open" || S.home || q ? ` · <button id="clr">show open claims</button>` : ""}</p>
+  const myOpen = S.tasks.filter(t => !t.done_at && taskWho(t)).length;
+  const V = [["list","☰ List"],["board","▦ Board"],["tasks",`✅ Tasks${myOpen ? " (" + myOpen + ")" : ""}`],["report","📊 Reports"]];
+  let body = "";
+  if(S.view === "board") body = boardHtml(all.filter(r => (!S.home || r.home === S.home) && qq(r)));
+  else if(S.view === "tasks") body = tasksHtml();
+  else if(S.view === "report") body = reportHtml(all);
+  else body = `<p class="showing">Showing ${show.length} ${show.length === 1 ? "claim" : "claims"} · ${esc(lbl)}${S.show !== "open" || S.home || q ? ` · <button id="clr">show open claims</button>` : ""}</p>
     ${show.length ? `<div class="grid">${show.slice(0, S.limit).map(card).join("")}</div>${show.length > S.limit ? `<p class="more"><button id="morebtn">See ${show.length - S.limit} more</button></p>` : ""}`
       : `<div class="empty">${all.length ? "Nothing matches." : "No claims yet. Tap + Start a claim when a home is damaged."}</div>`}`;
+  $("#app").innerHTML = `
+    <div class="head"><div><h1>Damage claims</h1><p class="muted" style="margin:0">Every guest damage claim from report to money in: who's on it, what's next, and where it is with Safely. Tap a claim to work it.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="how">❔ How to file with Safely</button><a class="btn" href="https://portal.safely.com/" target="_blank" rel="noopener">Safely portal ↗</a><button class="btn" id="csv">⬇ CSV</button><button class="btn primary" id="add">+ Start a claim</button></div></div>
+    <div class="views">${V.map(([k, l]) => `<button class="vb${S.view === k ? " on" : ""}" data-view="${k}">${esc(l)}</button>`).join("")}
+      <select id="fwho" aria-label="Whose claims"><option value="all"${S.who === "all" ? " selected" : ""}>Everyone's claims</option><option value="me"${S.who === "me" ? " selected" : ""}>My claims</option><option value="none"${S.who === "none" ? " selected" : ""}>Nobody's</option>${S.people.map(p => `<option value="${esc(p.id)}"${S.who === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
+    ${S.view === "list" ? `<div class="tiles">${tiles.map(([k, l, n, w]) => `<button class="tile${S.show === k ? " on" : ""}${w && n ? " warn" : ""}" data-show="${k}"><b>${n}</b><span>${esc(l)}</span></button>`).join("")}</div>
+    <p class="money">Approved by Safely in ${yr}: <b>${money(sum)}</b> on ${appr.length} claim${appr.length === 1 ? "" : "s"} (from the approved amounts we have on file).</p>` : ""}
+    ${S.view === "list" || S.view === "board" ? `<div class="bar"><input type="search" id="q" placeholder="Search what, home, res #, guest, Safely claim #, who, note…" value="${esc(S.q)}" aria-label="Search">
+      <select id="fhome" aria-label="Home"><option value="">Every home</option>${homes.map(h => `<option${h === S.home ? " selected" : ""}>${esc(h)}</option>`).join("")}</select></div>` : ""}
+    ${body}`;
+  wireBoard();
+}
+const taskWho = t => S.who === "all" || (S.who === "me" ? t.who_id === S.hid : S.who === "none" ? !t.who_id : t.who_id === S.who);
+function nextPill(r){
+  if(!OPEN.has(r.status) || !r.next_due) return "";
+  const d = daysTo(r.next_due);
+  return `<span class="pill ${d <= 0 ? "due" : "next"}" title="${esc(r.next_what || "")}">${d < 0 ? "Follow-up " + (-d) + " d late" : d === 0 ? "Follow up today" : "Next " + esc(fmtD(r.next_due).replace(/, \d{4}$/, ""))}</span>`;
 }
 function card(r){
-  const l = S.last[r.id], d = late(r), nf = S.nfiles[r.id] || 0;
+  const l = S.last[r.id], d = late(r), nf = S.nfiles[r.id] || 0, bd = S.view === "board";
   const when = r.damage_on ? "Checked out " + fmtD(r.damage_on) : "Added " + fmtD((r.created_at || "").slice(0, 10));
-  return `<button class="card" data-id="${r.id}">
-    <div class="top">${r.home ? `<span class="pill home">${esc(r.home)}</span>` : ""}<span class="pill ${r.status}">${esc(SL[r.status])}</span>
+  return `<button class="card" data-id="${r.id}" draggable="${bd}">
+    <div class="top">${r.home ? `<span class="pill home">${esc(r.home)}</span>` : ""}${bd ? "" : `<span class="pill ${r.status}">${esc(SL[r.status])}</span>`}
+      ${r.priority === "high" ? `<span class="pill hi">High</span>` : ""}
       ${d != null && d < 0 ? `<span class="pill late">Past Safely's 60 days</span>` : d != null && d <= 14 ? `<span class="pill soon">File within ${d} d</span>` : ""}
       ${r.approved_amt ? `<span class="pill money">${esc(money(r.approved_amt))}${r.money_to ? " · " + esc(MONEY[r.money_to]) : ""}</span>` : ""}
-      <span class="age">${esc(when)}</span></div>
+      ${bd ? "" : `<span class="age">${esc(when)}</span>`}</div>
     <div class="it">${esc(r.what)}</div>
     <div class="ln">${r.guest ? esc(r.guest) + " · " : ""}${r.res ? "Res #" + esc(r.res) : ""}${r.claim_no ? ` · <small>Safely claim</small> #${esc(r.claim_no)}` : ""}${nf ? ` · 📷 ${nf}` : ""}</div>
-    ${l ? `<div class="last">${esc(l.by_name || "")}: ${esc(l.note)}</div>` : ""}</button>`;
+    ${OPEN.has(r.status) ? `<div class="top" style="margin:6px 0 0">${r.owner_name ? `<span class="pill who">👤 ${esc(r.owner_name)}</span>` : `<span class="pill nobody">Nobody on it</span>`}${nextPill(r)}</div>
+      ${r.next_what ? `<div class="ln"><small>Next:</small> ${esc(r.next_what)}</div>` : ""}` : ""}
+    ${l && !bd ? `<div class="last">${KIND[l.kind] ? KIND[l.kind][0] + " " : ""}${esc(l.by_name || "")}: ${esc(l.note)}</div>` : ""}</button>`;
+}
+/* Board: one column per step; drag a claim to move it */
+const COLS = [["new","Reported"],["draft","Draft in Safely"],["submitted","Submitted"],["approved","Approved"],["paid","Paid"],["closed","Closed (30 days)"],["denied","Denied / not filing (30 days)"]];
+function boardHtml(list){
+  const cut = addDays(today(), -30), up = r => (r.updated_at || "").slice(0, 10);
+  const inCol = (r, k) => k === "closed" ? r.status === "closed" && (r.closed_on || up(r)) >= cut
+    : k === "denied" ? (r.status === "denied" || r.status === "not_filed") && (r.denied_on || r.closed_on || up(r)) >= cut : r.status === k;
+  const nd = r => r.next_due || "9999";
+  return `<p class="showing">Drag a claim to move it to its step. Closed and denied show the last 30 days.</p><div class="board">${COLS.map(([k, l]) => {
+    const rs = list.filter(r => inCol(r, k)).sort((a, b) => (isDue(b) - isDue(a)) || (nd(a) < nd(b) ? -1 : nd(a) > nd(b) ? 1 : 0));
+    const amt = rs.reduce((s, r) => s + Number(r.approved_amt || r.asked_amt || 0), 0);
+    return `<div class="col" data-col="${k}"><h4>${esc(l)} <small>${rs.length}${amt ? " · " + money(amt).replace(/\.\d\d$/, "") : ""}</small></h4>${rs.map(card).join("") || `<p class="muted" style="margin:6px">None</p>`}</div>`;
+  }).join("")}</div>`;
+}
+function wireBoard(){
+  if(S.view !== "board") return;
+  document.querySelectorAll(".board .card").forEach(c => c.addEventListener("dragstart", e => { e.dataTransfer.setData("text/plain", c.dataset.id); }));
+  document.querySelectorAll(".col").forEach(col => {
+    col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("over"); });
+    col.addEventListener("dragleave", () => col.classList.remove("over"));
+    col.addEventListener("drop", async e => {
+      e.preventDefault(); col.classList.remove("over");
+      const id = +e.dataTransfer.getData("text/plain"), r = S.rows.find(x => x.id === id); if(!r) return;
+      let st = col.dataset.col;
+      if(st === "denied" || st === "closed"){
+        if(st === "denied"){
+          const ans = await mmAsk(`"${r.what}": did Safely deny it, or are we not filing it? Say which and why.`, { placeholder:"e.g. Denied - Safely says normal wear" });
+          if(ans == null || !ans.trim()) return;
+          st = /not\s*fil/i.test(ans) ? "not_filed" : "denied";
+          const y = await sb.from("hub_claim_notes").insert({ claim_id:id, note:ans.trim(), kind:"safely" }); if(y.error){ await mmAlert(niceErr(y.error)); return; }
+        } else if(!await mmConfirm(`Close "${r.what}"?`)) return;
+      }
+      if(st === r.status) return;
+      const x = await sb.from("hub_claims").update({ status:st }).eq("id", id);
+      if(x.error){ await mmAlert("Couldn't move it: " + niceErr(x.error)); return; }
+      toast("Moved to " + SL[st] + " ✓"); load();
+    });
+  });
+}
+/* Tasks tab: open to-dos across every claim */
+function taskRow(t, withClaim){
+  const c = S.rows.find(r => r.id === t.claim_id) || {}, lt = !t.done_at && t.due_at && new Date(t.due_at) < new Date();
+  return `<li class="${t.done_at ? "done" : ""}${lt ? " late" : ""}"><input type="checkbox" data-tdone="${t.id}"${t.done_at ? " checked" : ""} aria-label="Done">
+    <span class="t">${esc(t.what)}</span>${withClaim ? ` <button class="btn sm ghost" type="button" data-id="${t.claim_id}">${esc(c.home || "")} · ${esc((c.what || "").slice(0, 50))}</button>` : ""}
+    <small>${t.who_name ? "👤 " + esc(t.who_name) + " · " : ""}${t.done_at ? "done " + esc(fmtDT(t.done_at)) + (t.done_by ? " by " + esc(t.done_by) : "") : t.due_at ? (lt ? "late · " : "due ") + esc(fmtDT(t.due_at)) : "no due time"}</small></li>`;
+}
+function tasksHtml(){
+  const ts = S.tasks.filter(taskWho), open = ts.filter(t => !t.done_at), done = ts.filter(t => t.done_at);
+  return `<div class="card" style="cursor:default"><b>To do (${open.length})</b><ul class="tasks">${open.map(t => taskRow(t, true)).join("") || `<li class="muted">Nothing to do. Add tasks inside a claim.</li>`}</ul>
+    ${done.length ? `<details class="fold"><summary>Done in the last 14 days (${done.length})</summary><ul class="tasks">${done.map(t => taskRow(t, true)).join("")}</ul></details>` : ""}</div>`;
+}
+/* Reports */
+function reportHtml(all){
+  const yr = today().slice(0, 4), yrs = [...new Set(all.map(r => (r.damage_on || r.created_at || "").slice(0, 4)).filter(Boolean))].sort().reverse().slice(0, 4);
+  const sumOf = (rs, k) => rs.reduce((s, r) => s + Number(r[k] || 0), 0), m0 = v => money(v).replace(/\.\d\d$/, "");
+  const med = a => { a = a.filter(x => x != null && x >= 0).sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };
+  const dd = (a, b) => a && b ? Math.round((new Date(b) - new Date(a)) / 864e5) : null;
+  const byYear = yrs.map(y => { const rs = all.filter(r => (r.damage_on || r.created_at || "").slice(0, 4) === y);
+    const ap = rs.filter(r => r.approved_amt), dn = rs.filter(r => r.status === "denied");
+    return `<tr><td>${y}</td><td class="n">${rs.length}</td><td class="n">${ap.length}</td><td class="n">${dn.length}</td><td class="n">${m0(sumOf(rs, "asked_amt"))}</td><td class="n">${m0(sumOf(rs, "approved_amt"))}</td></tr>`; }).join("");
+  const done = all.filter(r => r.approved_amt || r.status === "denied"), wins = done.filter(r => r.status !== "denied");
+  const sp = [["Check-out → submitted", all.map(r => dd(r.damage_on, r.submitted_on))], ["Submitted → approved", all.map(r => dd(r.submitted_on, r.approved_on))], ["Approved → paid", all.map(r => dd(r.approved_on, r.paid_on))]];
+  const ppl = {}; all.filter(r => r.owner_name).forEach(r => { const p = ppl[r.owner_name] = ppl[r.owner_name] || { open:0, due:0, won:0, amt:0 };
+    if(OPEN.has(r.status)) p.open++; if(isDue(r)) p.due++; if(r.approved_amt && (r.approved_on || "").slice(0, 4) === yr){ p.won++; p.amt += Number(r.approved_amt); } });
+  const hm = {}; all.forEach(r => { if(!r.home) return; const h = hm[r.home] = hm[r.home] || { n:0, amt:0 }; h.n++; h.amt += Number(r.approved_amt || 0); });
+  const topH = Object.entries(hm).sort((a, b) => b[1].n - a[1].n).slice(0, 10);
+  return `<div class="rep">
+    <div class="card"><b>By year (check-out year)</b><table><tr><th>Year</th><th class="n">Claims</th><th class="n">Approved</th><th class="n">Denied</th><th class="n">Asked</th><th class="n">Approved $</th></tr>${byYear}</table>
+      <p class="muted">Approved out of decided claims: <b>${done.length ? Math.round(wins.length / done.length * 100) : 0}%</b> (${wins.length} of ${done.length}). Claims copied from Asana often have no amounts.</p></div>
+    <div class="card"><b>How long each step takes (middle claim)</b><table>${sp.map(([l, a]) => { const mm = med(a); return `<tr><td>${l}</td><td class="n">${mm == null ? "—" : mm + " days"}</td><td class="n muted">${a.filter(x => x != null && x >= 0).length} claims</td></tr>`; }).join("")}</table>
+      <p class="muted">Safely wants a claim filed within 60 days of check-out.</p></div>
+    <div class="card"><b>By person</b><table><tr><th>Who</th><th class="n">Open</th><th class="n">Follow-ups due</th><th class="n">Approved ${yr}</th><th class="n">$</th></tr>${Object.entries(ppl).sort().map(([n, p]) => `<tr><td>${esc(n)}</td><td class="n">${p.open}</td><td class="n">${p.due}</td><td class="n">${p.won}</td><td class="n">${m0(p.amt)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nobody has claims assigned yet.</td></tr>`}</table></div>
+    <div class="card"><b>Homes with the most claims</b><table><tr><th>Home</th><th class="n">Claims</th><th class="n">Approved $</th></tr>${topH.map(([h, x]) => `<tr><td>${esc(h)}</td><td class="n">${x.n}</td><td class="n">${m0(x.amt)}</td></tr>`).join("")}</table></div></div>`;
 }
 
 const SG = STATUS.map(s => s[0]);
 function open(id){
-  const r = id ? S.rows.find(x => x.id === id) : { what:"", home:"", res:"", guest:"", status:"new", damage_on:"", claim_no:"", safely_res:"", asked_amt:null, approved_amt:null, money_to:null, owner_paid:false, owner_ticket:"" };
+  const r = id ? S.rows.find(x => x.id === id) : { what:"", home:"", res:"", guest:"", status:"new", damage_on:"", claim_no:"", safely_res:"", asked_amt:null, approved_amt:null, money_to:null, owner_paid:false, owner_ticket:"",
+    owner_id:S.hid, next_due:addDays(today(), 2), next_what:"Get photos + an estimate", paid_amt:null, priority:"normal" };
   const d = $("#dlg");
   const fb = fileBy(r), dl = late(r);
   const same = id ? S.rows.filter(x => x.id !== id && x.home && x.home === r.home) : [];
@@ -214,6 +363,14 @@ function open(id){
     ${dl != null ? `<div class="box${dl <= 14 ? " warn" : ""}">${dl < 0 ? `⚠ This is ${-dl} days past Safely's 60 days (file by ${esc(fmtD(fb))}). Save a draft in Safely anyway and explain the delay.` : `File with Safely by <b>${esc(fmtD(fb))}</b> (${dl} days left) - 60 days after check-out. A saved draft in Safely holds the date.`}</div>` : ""}
     <div class="steps" id="steps">${STATUS.map(([k, l]) => `<button type="button" data-st="${k}" class="${k === r.status ? "on" : ""}">${esc(SL[k])}</button>`).join("")}</div>
     <input type="hidden" name="status" value="${esc(r.status)}">
+    <div class="crm"><div class="row">
+      <label>Who's working it<select name="owner_id"><option value="">Nobody yet</option>${S.people.map(p => `<option value="${esc(p.id)}"${p.id === r.owner_id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}${r.owner_id && !S.people.some(p => p.id === r.owner_id) ? `<option value="${esc(r.owner_id)}" selected>${esc(r.owner_name || "Someone")}</option>` : ""}</select></label>
+      ${r.owner_id !== S.hid ? `<button class="btn sm" type="button" id="meown" style="margin-bottom:4px">Assign to me</button>` : ""}
+      <label class="ck" style="flex:none;min-width:0"><input type="checkbox" name="priority"${r.priority === "high" ? " checked" : ""}> High priority</label></div>
+      <div class="row"><label style="max-width:190px">Next follow-up<input name="next_due" type="date" value="${esc(r.next_due || "")}"></label>
+        <label>What's next<input name="next_what" maxlength="160" value="${esc(r.next_what || "")}" placeholder="e.g. Call the guest about the estimate"></label></div>
+      <div class="chips" id="ndchips">${[["Today",0],["Tomorrow",1],["+3 days",3],["+1 week",7],["+2 weeks",14],["None",null]].map(([l, n]) => `<button type="button" data-nd="${n == null ? "" : n}">${l}</button>`).join("")}</div>
+      ${id ? `<div class="sec" style="margin-top:10px">Still needed</div><ul class="need">${needList(r).map(([ok, t]) => `<li class="${ok ? "ok" : "no"}">${ok ? "✅" : "⬜"} ${esc(t)}</li>`).join("")}</ul>` : ""}</div>
     <div class="resrow"><label>Reservation #<input name="res" maxlength="20" inputmode="numeric" value="${esc(r.res || "")}" placeholder="e.g. 321447"></label>
       <button class="btn" type="button" id="look">Look it up</button>${r.res ? `<a class="btn" href="${TRACK(r.res)}" target="_blank" rel="noopener">Track ↗</a>` : ""}</div>
     <p class="hint" id="reshint">${id ? "" : "Type the reservation #, then Look it up: the home, guest and check-out fill in from Track."}</p>
@@ -227,24 +384,47 @@ function open(id){
     <div class="three"><label>Money goes to<select name="money_to"><option value="">Not decided</option>${Object.entries(MONEY).map(([k, l]) => `<option value="${k}"${k === r.money_to ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label>Owner ticket (Freshdesk #)<input name="owner_ticket" maxlength="40" value="${esc(r.owner_ticket || "")}"></label>
       <label>Safely reservation ID<input name="safely_res" maxlength="40" value="${esc(r.safely_res || "")}"></label></div>
+    <div class="three"><label>Money in from Safely ($)<input name="paid_amt" type="number" step="0.01" min="0" value="${r.paid_amt == null ? "" : esc(r.paid_amt)}"></label></div>
     <label class="ck"><input type="checkbox" name="owner_paid"${r.owner_paid ? " checked" : ""}> Owner has been paid / credited their share</label>
     ${r.owner_ticket ? `<a class="btn sm" href="${FD(r.owner_ticket)}" target="_blank" rel="noopener">Owner ticket in Freshdesk ↗</a>` : ""}
     <details class="fold"><summary>Step dates</summary><div class="three">
       ${[["draft_on","Draft started"],["submitted_on","Submitted"],["approved_on","Approved"],["paid_on","Paid"],["denied_on","Denied"],["closed_on","Closed"]].map(([k, l]) => `<label>${l}<input name="${k}" type="date" value="${esc(r[k] || "")}"></label>`).join("")}</div>
       <p class="hint">Moving the claim to a step fills in today's date by itself; change it here if it happened another day.</p></details>
-    <label>${id ? "Add a note" : "Note (what happened, who's getting an estimate)"}<textarea name="note" maxlength="6000" placeholder="e.g. Sent Cirilo to look at the door and give an estimate"></textarea></label>
+    ${id ? `<div class="sec">Log what you did</div><div class="acts" id="acts">${Object.entries(KIND).filter(([k]) => k !== "other").map(([k, [ic, l]]) => `<button type="button" class="btn sm${k === "note" ? " primary" : ""}" data-kind="${k}">${ic} ${esc(l)}</button>`).join("")}</div>` : ""}
+    <input type="hidden" name="nkind" value="note">
+    <label id="nlbl">${id ? "Add a note" : "Note (what happened, who's getting an estimate)"}<textarea name="note" maxlength="6000" placeholder="e.g. Sent Cirilo to look at the door and give an estimate"></textarea></label>
     <p class="err" id="ferr"></p></form>
     ${id ? `<div class="sec">Photos &amp; papers</div><div class="files" id="fl"><p class="muted">Loading…</p></div>
       <p style="margin:4px 0"><input type="file" id="up" multiple accept="image/*,application/pdf,.heic" hidden>
         <select id="upk" aria-label="What kind" style="font:inherit;border:1px solid var(--line-2);border-radius:10px;padding:6px 8px;background:var(--card);color:var(--ink)"><option value="photo">Photos</option><option value="estimate">Estimate / quote</option><option value="receipt">Receipt / invoice</option><option value="email">Safely email</option><option value="other">Other</option></select>
         <button class="btn sm" type="button" id="upb">📎 Add photos or papers</button> <span class="muted" id="upm"></span></p>
       ${same.length || sameG.length ? `<div class="sec">Earlier claims</div><ul class="notes">${same.slice(0, 6).map(x => `<li>${esc(x.home)} · ${esc(x.what)} · ${esc(SL[x.status])}${x.approved_amt ? " · " + esc(money(x.approved_amt)) : ""}<small>${esc(x.damage_on ? fmtD(x.damage_on) : fmtD((x.created_at || "").slice(0, 10)))} · same home</small></li>`).join("")}${sameG.map(x => `<li>${esc(x.home || "")} · ${esc(x.what)} · ${esc(SL[x.status])}<small>same guest (${esc(x.guest)})</small></li>`).join("")}${same.length > 6 ? `<li class="muted">…and ${same.length - 6} more at this home</li>` : ""}</ul>` : ""}
-      <div class="sec">Notes</div><ul class="notes" id="nl"><li class="muted">Loading…</li></ul><div class="sec">History</div><ul class="notes" id="hl"><li class="muted">Loading…</li></ul>` : ""}</div>
+      <div class="sec">Tasks</div><ul class="tasks" id="tl">${S.tasks.filter(t => t.claim_id === id).map(t => taskRow(t, false)).join("") || `<li class="muted">No tasks yet.</li>`}</ul>
+      <div class="trow"><label>New task<input id="tw" maxlength="200" placeholder="e.g. Ask Chris for the repair invoice"></label>
+        <label>Due<input id="td" type="datetime-local"></label>
+        <label>Who<select id="tp">${S.people.map(p => `<option value="${esc(p.id)}"${p.id === (r.owner_id || S.hid) ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+        <button class="btn sm" type="button" id="tadd">+ Add task</button></div>
+      <div class="sec">Activity &amp; notes</div><ul class="notes" id="nl"><li class="muted">Loading…</li></ul><div class="sec">History</div><ul class="notes" id="hl"><li class="muted">Loading…</li></ul>` : ""}</div>
     <div class="dfoot">${id ? `<button class="btn ghost" id="frm" type="button" style="margin-right:auto;color:var(--red)">Remove</button>` : ""}
       <button class="btn" id="fx" type="button">Close</button><button class="btn primary" id="fok" type="button">${id ? "Save" : "Start the claim"}</button></div>`;
   d.showModal();
   const f = $("#f");
   $("#steps").onclick = e => { const b = e.target.closest("[data-st]"); if(!b) return; f.status.value = b.dataset.st; $("#steps").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  $("#ndchips").onclick = e => { const b = e.target.closest("[data-nd]"); if(!b) return; f.next_due.value = b.dataset.nd === "" ? "" : addDays(today(), +b.dataset.nd); };
+  if($("#meown")) $("#meown").onclick = () => { f.owner_id.value = S.hid || ""; };
+  if($("#acts")) $("#acts").onclick = e => { const b = e.target.closest("[data-kind]"); if(!b) return; f.nkind.value = b.dataset.kind;
+    $("#acts").querySelectorAll("button").forEach(x => x.classList.toggle("primary", x === b));
+    $("#nlbl").firstChild.textContent = b.dataset.kind === "note" ? "Add a note" : KIND[b.dataset.kind][1] + ": what happened"; f.note.focus(); };
+  if(id){
+    const tl = $("#tl");
+    tl.onchange = async e => { const c = e.target.closest("[data-tdone]"); if(!c) return; await taskDone(+c.dataset.tdone, c.checked); tl.innerHTML = S.tasks.filter(t => t.claim_id === id).map(t => taskRow(t, false)).join(""); };
+    $("#tadd").onclick = async () => {
+      const w = $("#tw").value.trim(); if(!w){ $("#tw").focus(); return; }
+      const dv = $("#td").value, x = await sb.from("hub_claim_tasks").insert({ claim_id:id, what:w, due_at:dv ? new Date(dv).toISOString() : null, who_id:$("#tp").value || null }).select().single();
+      if(x.error){ $("#ferr").textContent = "Couldn't add the task: " + niceErr(x.error); return; }
+      S.tasks.push(x.data); $("#tw").value = ""; $("#td").value = ""; tl.innerHTML = S.tasks.filter(t => t.claim_id === id).map(t => taskRow(t, false)).join(""); toast("Task added ✓");
+    };
+  }
   $("#look").onclick = async () => {
     const res = f.res.value.trim(); if(!res){ $("#reshint").textContent = "Type a reservation # first."; return; }
     $("#reshint").textContent = "Looking it up…";
@@ -261,14 +441,18 @@ function open(id){
     const p = { what:f.what.value.trim(), home:f.home.value.trim() || null, res:f.res.value.trim() || null, guest:f.guest.value.trim() || null,
       status:f.status.value, damage_on:f.damage_on.value || null, claim_no:f.claim_no.value.trim() || null, safely_res:f.safely_res.value.trim() || null,
       asked_amt:num(f.asked_amt.value), approved_amt:num(f.approved_amt.value), money_to:f.money_to.value || null, owner_paid:f.owner_paid.checked,
-      owner_ticket:f.owner_ticket.value.trim() || null };
+      owner_ticket:f.owner_ticket.value.trim() || null, owner_id:f.owner_id.value || null, priority:f.priority.checked ? "high" : "normal",
+      paid_amt:num(f.paid_amt.value) };
+    // only send the follow-up when the person changed it, so moving a step can set the next one by itself
+    if(!id || f.next_due.value !== (r.next_due || "")) p.next_due = f.next_due.value || null;
+    if(!id || f.next_what.value.trim() !== (r.next_what || "")) p.next_what = f.next_what.value.trim() || null;
     ["draft_on","submitted_on","approved_on","paid_on","denied_on","closed_on"].forEach(k => { p[k] = f[k].value || null; });
     const note = f.note.value.trim();
     $("#fok").disabled = true;
     try {
       const x = id ? await sb.from("hub_claims").update(p).eq("id", id).select().single() : await sb.from("hub_claims").insert(p).select().single();
       if(x.error) throw x.error;
-      if(note){ const y = await sb.from("hub_claim_notes").insert({ claim_id:x.data.id, note }); if(y.error) throw y.error; }
+      if(note){ const y = await sb.from("hub_claim_notes").insert({ claim_id:x.data.id, note, kind:f.nkind.value || "note" }); if(y.error) throw y.error; }
       toast("Saved ✓"); await load();
       if(id) d.close(); else open(x.data.id);   // a new claim reopens so photos can be added
     } catch(e){ $("#ferr").textContent = "Couldn't save: " + niceErr(e); $("#fok").disabled = false; }
@@ -337,15 +521,17 @@ async function files(id){
   };
 }
 const FL = { what:"What", home:"Home", res:"Res #", guest:"Guest", status:"Status", damage_on:"Check-out", claim_no:"Safely claim #", asked_amt:"Asked", approved_amt:"Approved",
-  money_to:"Money to", owner_paid:"Owner paid", owner_ticket:"Owner ticket", draft_on:"Draft", submitted_on:"Submitted", approved_on:"Approved on", paid_on:"Paid on", denied_on:"Denied on", closed_on:"Closed on", off:"Removed" };
+  money_to:"Money to", owner_paid:"Owner paid", owner_ticket:"Owner ticket", draft_on:"Draft", submitted_on:"Submitted", approved_on:"Approved on", paid_on:"Paid on", denied_on:"Denied on", closed_on:"Closed on", off:"Removed",
+  owner_name:"Who's working it", next_due:"Next follow-up", next_what:"What's next", paid_amt:"Money in", priority:"Priority" };
 const fv = (k, v) => v == null || v === "" ? "—" : k === "status" ? (SL[v] || v) : k === "money_to" ? (MONEY[v] || v) : typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
 const linky = t => esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.length > 60 ? u.slice(0, 57) + "…" : u}</a>`);
 async function notesAndHistory(id){
   const [n, h] = await Promise.all([
-    sb.from("hub_claim_notes").select("note,by_name,at").eq("claim_id", id).order("at", { ascending:false }),
+    sb.from("hub_claim_notes").select("note,by_name,at,kind").eq("claim_id", id).order("at", { ascending:false }),
     sb.from("hub_claim_log").select("op,old_row,new_row,by_name,at").eq("claim_id", id).order("at", { ascending:false }).limit(100)]);
   const nl = $("#nl"), hl = $("#hl"); if(!nl) return;
-  nl.innerHTML = (n.data || []).map(x => `<li>${linky(x.note)}<small>${esc(x.by_name || "")} · ${esc(fmtDT(x.at))}</small></li>`).join("") || `<li class="muted">No notes yet.</li>`;
+  nl.innerHTML = (n.data || []).map(x => { const k = KIND[x.kind] || KIND.note;
+    return `<li>${x.kind && x.kind !== "note" ? `<b>${k[0]} ${esc(k[1])}</b>\n` : ""}${linky(x.note)}<small>${esc(x.by_name || "")} · ${esc(fmtDT(x.at))}</small></li>`; }).join("") || `<li class="muted">No notes yet.</li>`;
   hl.innerHTML = (h.data || []).map(x => {
     if(x.op === "insert") return `<li>${x.new_row && x.new_row.asana_url ? "Copied from Asana" : "Started"}<small>${esc(x.by_name || "")} · ${esc(fmtDT(x.at))}</small></li>`;
     const ch = Object.keys(FL).filter(k => JSON.stringify(x.old_row[k]) !== JSON.stringify(x.new_row[k])).map(k => `${FL[k]}: ${fv(k, x.old_row[k])} → ${fv(k, x.new_row[k])}`);
@@ -379,6 +565,7 @@ function csv(){
 
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if(!t || t.closest("dialog")) return;
+  if(t.dataset.view){ S.view = t.dataset.view; localStorage.setItem("mm_dc_view", S.view); render(); return; }
   if(t.dataset.show){ S.show = S.show === t.dataset.show && t.dataset.show !== "open" ? "open" : t.dataset.show; S.limit = 120; render(); return; }
   if(t.dataset.id){ open(+t.dataset.id); return; }
   if(t.id === "add"){ open(null); return; }
@@ -387,7 +574,12 @@ document.addEventListener("click", e => {
   if(t.id === "morebtn"){ S.limit += 200; render(); return; }
   if(t.id === "clr"){ S.show = "open"; S.home = ""; S.q = ""; render(); return; }
 });
-document.addEventListener("change", e => { if(e.target.id === "fhome"){ S.home = e.target.value; render(); } });
+document.addEventListener("change", async e => {
+  if(e.target.closest("dialog")) return;
+  if(e.target.id === "fhome"){ S.home = e.target.value; render(); }
+  if(e.target.id === "fwho"){ S.who = e.target.value; localStorage.setItem("mm_dc_who", S.who); render(); }
+  if(e.target.dataset.tdone){ await taskDone(+e.target.dataset.tdone, e.target.checked); render(); }
+});
 document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; render(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
 
 (async function boot(){
