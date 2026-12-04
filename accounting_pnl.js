@@ -591,6 +591,14 @@ async function invRead(file){
   const wb = XLSX.read(await file.arrayBuffer(), { type:"array", cellDates:false, raw:/\.csv$/i.test(file.name) });
   let best = null;
   for(const name of wb.SheetNames){ const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header:1, raw:false, defval:"", dateNF:"yyyy-mm-dd" });
+    const sh = rows.findIndex(r => String(r[0]).trim() === "Reservation ID");
+    if(sh >= 0){   // Safely-style file: every section's rows, cancelled ones as credits
+      const hdr = [...rows[sh], "Section"], ci = rows[sh].findIndex(c => String(c).trim() === "Cost"); let sec = "NEW", out = [];
+      rows.forEach(r => { const a = String(r[0]).trim(); if(/^(NEW|MODIFIED|CANCELLED) RESERVATIONS/.test(a)) sec = a.split(" ")[0];
+        else if(/^\d+$/.test(a)){ const x = [...r, sec]; if(sec === "CANCELLED" && ci >= 0) x[ci] = "-" + String(x[ci]).replace(/^-/, ""); out.push(x); } });
+      const fee = rows.find(r => r.some(c => String(c).trim() === "Policy Administration Fee"));
+      if(fee){ const v = fee[fee.findIndex(c => String(c).trim() === "Policy Administration Fee") + 2]; if(v) { const x = hdr.map(() => ""); x[ci] = v; x[hdr.length - 1] = "Policy Administration Fee"; out.push(x); } }
+      if(out.length && (!best || out.length > best.body.length)) best = { sheet:name, hdr, body:out, safely:true }; continue; }
     let hi = rows.findIndex(r => r.filter(c => String(c).trim()).length >= 3 && r.some(c => /res|reserv|confirm|booking|unit|property|amount|premium|fee|total/i.test(c)));
     if(hi < 0) hi = 0; const body = rows.slice(hi + 1).filter(r => r.some(c => String(c).trim()));
     if(!best || body.length > best.body.length) best = { sheet:name, hdr:rows[hi] || [], body }; }
@@ -601,10 +609,23 @@ const invDay = s => { if(!s) return ""; const t = String(s).trim(); let m = t.ma
   const d = new Date(t); return isNaN(d) ? "" : d.toISOString().slice(0, 10); };
 async function invView(v, body){
   body.innerHTML = `<div class="note">Loading…</div>`;
-  const r = await sb.rpc("acct_invoices_list"); if(!body.isConnected) return;
+  const [r, pc] = await Promise.all([sb.rpc("acct_invoices_list"), sb.rpc("acct_paid_check")]); if(!body.isConnected) return;
   if(r.error){ body.innerHTML = `<div class="bad">${H(err(r.error))}</div>`; return; }
-  const L = r.data, R = L.rules || [], I = L.invoices || [];
-  body.innerHTML = `<div class="card"><h3 style="margin-top:0">🧾 Check a vendor's invoice against Track</h3>
+  const L = r.data, R = L.rules || [], I = L.invoices || [], PC = pc.data || [];
+  const vend = [...new Set(PC.map(x => x.vendor))], tot = v => { const Z = PC.filter(x => x.vendor === v), s = k => Z.reduce((a, x) => a + (+x[k] || 0), 0);
+    return { n:Z.length, billed:s("total"), bad:s("flagged_amt"), should:s("should"), fee:s("card_fee"), from:Z.map(x => x.from).sort()[0], to:Z.map(x => x.to).sort().pop(),
+      open:Z.filter(x => +x.flagged_amt >= 25 && !["disputed","ok"].includes(x.status)).length }; };
+  const FL = { owner_stay:"owner stays", bad_type:"leases / not covered", bad_home:"lease / 2nd-home homes", cancelled:"cancelled, not credited", billed_twice:"billed twice", our_pricing:"homes we price", not_found:"not in Track", inactive_home:"homes no longer ours", other_home:"wrong home" };
+  const paidHtml = `<div class="card"><h3 style="margin-top:0">💵 Paid vs should have paid</h3>
+    <p class="note" style="margin-top:0">Every vendor bill in the hub, checked line by line against Track. "Should have paid" = the bill minus lines the vendor shouldn't charge for. The card column is the Capital One charge that paid it (Capital One lines start Dec 30, 2025). Admins get a 🔔 when a bill has $25+ we shouldn't pay and nobody has marked it Disputed or All fine.</p>
+    <div class="tiles">${vend.map(v => { const t = tot(v); return `<div class="tile"><b style="${t.bad >= 1 ? "color:#b3261e" : ""}">${t.bad >= 1 ? $0(t.bad) : "✓ $0"}</b><span>${H(v)}: billed but shouldn't be</span><small>${t.n} bills ${H(String(t.from || "").slice(0,7))} – ${H(String(t.to || "").slice(0,7))}${t.fee >= 1 ? ` · + ${$0(t.fee)} card fees on top` : ""}${t.open ? ` · ${t.open} still to dispute` : ""}</small></div>`; }).join("")}</div>
+    <details style="margin-top:8px"><summary><b>Every bill</b></summary><div class="tw"><table><thead><tr><th>Vendor</th><th>Bill</th><th>Covers</th><th class="n">Billed</th><th class="n">Shouldn't be billed</th><th class="n">Should have paid</th><th class="n">Card paid</th><th class="n">Card fee</th><th>Why</th><th>Status</th></tr></thead><tbody>
+    ${PC.map(x => `<tr class="click" data-iv="${x.id}"><td>${H(x.vendor)}</td><td>${H(x.invoice_no || "")}</td><td>${H(x.from || "")} – ${H(x.to || "")}</td><td class="n">${$0(x.total)}</td>
+      <td class="n" style="${+x.flagged_amt >= 1 ? "color:#b3261e;font-weight:700" : ""}">${+x.flagged_amt >= 1 ? $0(x.flagged_amt) : "–"}</td><td class="n">${$0(x.should)}</td>
+      <td class="n">${x.card == null ? `<span class="sw">not on the card</span>` : $0(x.card)}</td><td class="n" style="${+x.card_fee >= 1 ? "color:#b3261e" : ""}">${x.card_fee == null || Math.abs(+x.card_fee) < 1 ? "–" : $0(x.card_fee)}</td>
+      <td class="note">${Object.entries(x.by_flag || {}).filter(([k, y]) => +y.amt > 0).map(([k, y]) => `${H(FL[k] || k)} ${y.n} (${$0(y.amt)})`).join(", ")}</td>
+      <td>${H({ new:"To look at", looked:"Looked at", disputed:"Disputed", ok:"All fine" }[x.status] || x.status)}</td></tr>`).join("")}</tbody></table></div></details></div>`;
+  body.innerHTML = paidHtml + `<div class="card"><h3 style="margin-top:0">🧾 Check a vendor's invoice against Track</h3>
     <p class="note" style="margin-top:0">Drop in the invoice detail (Excel or CSV) from Safely, Beyond, Autohost, Breezeway, Brivo, Track or any vendor that bills per stay or per home. The hub matches every line to Track and flags owner stays, leases, 2nd-home stays, cancelled stays, stays it can't find, the same stay billed twice, and homes that aren't active. Nothing is sent to the vendor.</p>
     <div class="row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
       <label>Vendor<br><select id="ivv">${R.map(x => `<option ${x.vendor === "Safely" ? "selected" : ""}>${H(x.vendor)}</option>`).join("")}</select></label>
