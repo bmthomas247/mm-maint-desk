@@ -710,6 +710,7 @@ main[class*="v-"] #rd{display:none!important}
 <style id="pbSameW">#stAddRule #pbNew .pbtiles.sm,#stAddRule #pbNew .pbamgrid,#stAddRule #pbNew .pbhow,#stAddRule #pbNew .pbscope{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))!important;gap:8px!important;max-height:none;overflow:visible}#stAddRule #pbNew .pbtile,#stAddRule #pbNew .pbamb,#stAddRule #pbNew .pbhowc{min-height:64px;box-sizing:border-box;width:auto}#stAddRule #pbNew .pbnew{margin:0}</style>
 <style id="pbGuardLook">.pbgform{display:grid;gap:8px}.pbglim{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:13px}.pbglim input[type=number]{width:80px;margin:0 4px}.pbgform .gN{width:100%;max-width:420px}</style>
 <style id="pbMoreLook">.stconf.warn{background:#fff4e5;border-color:#e3a008;color:#8a5a00}.pvdlg{max-width:760px}.pvtiles{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 10px}.pvtiles>div{border:1px solid var(--line);border-radius:12px;padding:8px 14px;background:#fff}.pvtiles b{display:block;font-size:18px}.pvtiles small{color:var(--muted)}.pvtbl{max-height:46vh;overflow:auto}.pvtbl table{width:100%;border-collapse:collapse;font-size:13px}.pvtbl td,.pvtbl th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left}.stmover{font-size:12px;margin:0 0 6px;padding:4px 8px;border-radius:8px;background:#f2f7ee}.stmover .up{color:#1f8a4c}.stmover .dn{color:#c0392b}.srcopy{padding:10px 16px}.srcopy summary{cursor:pointer}.pfmore .pfrow{margin:6px 0}</style>
+<style id="pvbLook">.pvbline{display:grid;grid-template-columns:200px 1fr 56px 110px;gap:8px;align-items:center;font-size:13px;margin:4px 0}.pvbbar{height:10px;background:#eef3ea;border-radius:6px;overflow:hidden}.pvbbar i{display:block;height:100%;background:#3f7d20;border-radius:6px}.pvbtbl{max-height:40vh;overflow:auto}.pvbtbl table{width:100%;border-collapse:collapse;font-size:13px}.pvbtbl td,.pvbtbl th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -2521,7 +2522,7 @@ function srLosOff(Y, n) { let o = 0; for (const L of SR_LOS) if (n >= L && Y["lo
 function srGuest(rate, ch) { const f = SR.fee?.[ch]; if (rate == null || !f) return null; return (rate * (f.real ?? f.mult) * (1 + f.feeR) + f.clean / SR_STAY) * (1 + f.taxR); }
 // Comps' all-in Airbnb price per night (their checkout total incl. cleaning + fees, + 13.12% est. tax), average of comps priced that night
 function srCompAllIn(rows, ch, minN) { const by = {}; ch = ch || "Airbnb"; minN = minN || 2;   // ch = Airbnb / VRBO / Direct (Brandon 2026-11-30: comps total per site)
-  for (const r of rows) { if (r.tier !== "Primary" || r.channel !== ch || !priced(r)) continue;
+  for (const r of rows) { if (r.tier !== "Primary" || !(r.channel === ch || (ch === "Airbnb" && r.channel === "VRBO" && r.vreal && srRule("rule_vrbo_on", 1))) || !priced(r)) continue;
     const pn = (r.pre_tax ? r.total * (1 + AIRBNB_TAX) : +r.total) / r.nights;
     for (let i = 0; i < r.nights; i++) { const k = addD(r.check_in, i); ((by[k] ||= {})[r.comp_id] ||= []).push([pn, srQn(r)]); } }
   // 2026-11-08: a comp's 2-4 night quotes when it has one (week-long quotes carry weekly discounts + cleaning spread over 7 nights)
@@ -8016,7 +8017,7 @@ function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILT
   // Brandon 2026-12-03: each part is its own full-width row, top to bottom (no side-by-side columns with arrows)
   return `<div class="pccard pbeng"><div><h3 style="margin:0">⚙️ Pricing automation engine</h3><div class="small muted">The comp set sets the base, these rules adjust it every morning, and prices go to Track. Hand changes on Set rates come after and win.</div></div>
     <div class="pbrowsec pbfsec" style="display:none"><h4>🔎 Find a rule <small>search or filter every rule below</small></h4>${pbFilterBar()}</div>
-    ${(() => { const all_ = [...A.map(pbSavedRow), ...(ST.adjG || []).map(pbGuardRow), ...rules, ...PB_INFO.map(pbInfoRow)], catOf = h => (h.match(/data-cat="([^"]*)"/) || [])[1] || "other";
+    ${(() => { const all_ = [...A.map(pbSavedRow), ...(ST.adjG || []).map(pbGuardRow), pbPvbRow(), ...rules, ...PB_INFO.map(pbInfoRow)], catOf = h => (h.match(/data-cat="([^"]*)"/) || [])[1] || "other";
       // Brandon 2026-12-03: "lets break down rules" = one section per kind of rule
       const SEC = [["date", "📅 Date-based rules", "by day of the week, week of the year, minimum stays", ["day", "week", "min"]], ["hol", "🎉 Holiday rules", "holidays, big events, Christmas week", ["event"]],
         ["comp", "🏘 Comp set rules", "how we sit against the comps", ["compset"]], ["data", "📊 Data rules", "prices from our own data: last year's stays, website views", ["data"]], ["rev", "⭐ Review rules", "reviews and team votes", ["reviews", "staff"]],
@@ -8195,13 +8196,18 @@ const PB_INFO = [   // Brandon 2026-12-03: "everything should be percentages or 
   ["i_pets", "home", "a home takes pets and it's summer (Jun – Sep)", () => "+5% (standard for every home)", () => ["A pet-friendly home is a little pricier Jun – Sep.", "Each home can set its own % on Set rates ▸ Pricing settings."], "home"],
   ["i_nopets", "home", "a home doesn't take pets and it's summer (Jun – Sep)", () => "−5% (standard for every home)", () => ["A home that doesn't take pets is a little cheaper Jun – Sep.", "Each home can set its own % on Set rates ▸ Pricing settings."], "home"],
   ["i_pool", "home", "a home has a pool and it's summer (Jun – Sep)", () => "+3% (standard for every home)", () => ["Homes with a pool are +3% Jun – Sep.", "Each home can set its own % on Set rates ▸ Pricing settings."], "home"],
+  ["i_vrbo", "compset", "a comp has a real Vrbo price for the stay (Vrbo's own all-fees total)", () => "it counts in the comps' average next to its Airbnb price", () => ["Read from Vrbo each night for up to 240 stays (vrbo_quotes.py); Key Data's Vrbo estimates don't count.", "A comp with both counts once: the average of its Airbnb and Vrbo totals."], "always"],
+  ["i_asks", "data", "guests asked about a week much more than usual (leads + Ask Patrick, last 14 days)", () => `+${srRule("asks_up", 3)}% on open nights that week`, () => [`A week counts when it has ${srRule("asks_min", 6)}+ asks and ${srRule("asks_x", 1.5)}× a usual week.`, "Asks = Possible guests' dates and Ask Patrick trip dates on our website, one per ask per night."], "always"],
+  ["i_ski", "data", `few Park City Mountain runs are open (under ${srRule("ski_low_pct", 25)}%) before Dec 20`, () => `−${srRule("ski_down", 5)}% on nights inside ${srRule("ski_days", 14)} days`, () => ["Reads the Ski Utah snow report every 30 minutes.", "Thin early snow means fewer skiers book last minute."], "always"],
+  ["i_trend", "data", `a night is ${srRule("trend_days", 120)}+ days out`, () => `move with Google searches for Park City vs last year (×${srRule("trend_k", 0.1)}, at most ±${srRule("trend_cap", 3)}%)`, () => ["Reads Google Trends weekly (US searches for \"Park City Utah\").", "Searches −20% vs last year = far-out nights −2%."], "always"],
+  ["i_hotel", "guard", "a studio or 1BR's Airbnb total would be far above Park City hotels that night", () => `never more than ${srRule("hotel_over", 40)}% over the hotels' middle price (with tax)`, () => ["Hotel prices from Google Hotels (Park City area, weekly).", "Only homes with 1 bedroom or fewer."], "always"],
   ["i_far", "data", "a night is 180+ days out (comps haven't priced it yet)", () => "last year's price at that home +20%", () => ["Far-out nights use what guests paid at that home (or its group) the same time last year, +20% (each home can set its own %).", "Those nights skip the other % steps; floors and owner minimums still apply."], "always"],
   ["i_smooth", "day", "two nights in a row jump a lot", () => "never more than 35% up or down from the night before (standard for every home) | Sunday at most 95% of that weekend's Fri/Sat", () => ["A night can't move more than 35% from the night before (except holidays; each home can set its own %).", "Sunday stays at or under 95% of the lower of that weekend's Friday and Saturday."], "always"],
   ["i_under", "guard", "a price falls too far under the comps", () => "never more than 10% under the comps' average guest price (standard for every home)", () => ["Discounts can't take a home more than 10% under the comps' average guest price (each home can set its own %).", "A home set to sit below the middle, or a % discount strategy, can go lower on purpose."], "home"],
   ["i_owner", "guard", "the owner has a minimum price", () => "never under the owner's $ minimum a night", () => ["Owner minimums ($ a night, some higher in peak season) always win.", "See Owner minimum rules below."], "always"],
   ["i_hold", "guard", "10+ nights (or 10% of them) would move 25%+", () => "hold the send for a person to look at", () => ["If 10+ nights (or 10% of them) would move 25% or more vs Track, the send waits.", "Brandon, Kim and Jeff get a bell to check it on Set rates."], "always"],
   ["i_hand", "guard", "a person set a night's price by hand", () => "keep that $ price exactly", () => ["A price saved on Set rates always wins over every rule.", "The morning re-price still sends it to Track if Track differs."], "always"]];
-const PB_ISW = { i_nopets: "rule_nopets_on", i_evx: "rule_evx_on", i_hol: "rule_hol_on", i_xmas: "rule_xmas_on", i_rev: "rule_rev_on", i_revcount: "rule_revbonus_on", i_learn: "rule_learn_on", i_gap: "rule_gap_on", i_next: "rule_next_on", i_slide: "rule_slide_on", i_snow: "rule_snow_on", i_hottub: "rule_hottub_on", i_pets: "rule_pets_on", i_pool: "rule_pool_on", i_far: "rule_far_on", i_smooth: "rule_smooth_on", i_under: "rule_under_on", i_hold: "rule_hold_on" };   // Brandon 2026-12-03: "make these all sliders"
+const PB_ISW = { i_vrbo: "rule_vrbo_on", i_asks: "rule_asks_on", i_ski: "rule_ski_on", i_trend: "rule_trend_on", i_hotel: "rule_hotel_on", i_nopets: "rule_nopets_on", i_evx: "rule_evx_on", i_hol: "rule_hol_on", i_xmas: "rule_xmas_on", i_rev: "rule_rev_on", i_revcount: "rule_revbonus_on", i_learn: "rule_learn_on", i_gap: "rule_gap_on", i_next: "rule_next_on", i_slide: "rule_slide_on", i_snow: "rule_snow_on", i_hottub: "rule_hottub_on", i_pets: "rule_pets_on", i_pool: "rule_pool_on", i_far: "rule_far_on", i_smooth: "rule_smooth_on", i_under: "rule_under_on", i_hold: "rule_hold_on" };   // Brandon 2026-12-03: "make these all sliders"
 function pbInfoRow([id, cat, ifT, thenT, pts, where]) { thenT = typeof thenT === "function" ? thenT() : thenT; const p = typeof pts === "function" ? pts() : pts, sk = PB_ISW[id], on = sk ? !!srRule(sk, 1) : true;
   const sw = sk ? `<span class="pbcact"><button type="button" class="stsw pbsw${on ? " on" : ""}" data-pbisw="${sk}" data-pbiid="${id}" title="Switch it ${on ? "off" : "on"} for every home"><i></i></button></span>`
     : `<span class="pbcact"><button type="button" class="stsw pbsw on pblock" disabled title="This one can't be switched off: ${id === "i_start" ? "every price starts here" : id === "i_pctl" ? "set per home on Comp sets" : id === "i_owner" ? "owner minimums always win" : "a price a person sets always wins"}"><i></i></button></span>`;
@@ -8631,6 +8637,11 @@ const PB_WHY = {
   i_next: "A night right next to a booking can extend that stay or fill the gap.",
   i_slide: "An open night close in is worth less every day, and the cheaper comps are what last-minute guests compare against.",
   i_snow: "A big snow forecast brings last-minute skiers.",
+  i_vrbo: "Many guests shop Vrbo too, so the comps' average should include what Vrbo charges them.",
+  i_asks: "When many guests ask about the same dates, demand is there before bookings show it.",
+  i_ski: "Early season with few runs open, last-minute skiers wait, so close-in nights need a lower price.",
+  i_trend: "Far out the comps haven't priced yet; how many people search for Park City is the best early sign of demand.",
+  i_hotel: "Small units compete with hotels; far above hotel prices, a studio or 1BR stops booking.",
   i_hottub: "Winter guests look for a private hot tub, so a home without one needs a lower price when most of its comps have one.",
   i_pets: "Summer brings more guests traveling with pets, and fewer homes allow them.",
   i_nopets: "Many summer guests travel with a pet, so a home that can't take one gets fewer of those bookings.",
@@ -8823,6 +8834,30 @@ document.addEventListener("click", async e => { if (!e.target.closest("#cfS")) r
   if (!(await mmConfirm(code ? `From the next morning re-price, ${srName(SR.code)} is priced like ${srName(code)}${pct ? ` ${+pct > 0 ? "+" : ""}${pct}%` : ""} each night.` : `${srName(SR.code)} goes back to normal pricing from its comps.`, { title: "Price it like another home?" }))) return;
   const r = await sb.rpc("rates_set_auto", { p_code: SR.code, p_dyn: dyn, p_on: null, p_days: null, p_send: null }); if (r.error) return mmAlert(niceE(r.error));
   SR.dynSaved = (r.data && r.data.dyn) || dyn; const hh = (SR.homes || []).find(x => x.code === SR.code); if (hh) hh.dyn = SR.dynSaved; await mmAlert("Saved. It takes effect at the next morning re-price."); });
+
+// ---- Brandon 2026-12-03: "Price vs bookings" from our own daily price record (hub_price_snap) ----
+function pbPvbRow() { return `<details class="pbrd pvbrow" data-pbf="built" data-cat="data" data-on="1"><summary class="pbsr">${pbBadge("other")}<div class="pbsrt"><b>📊 Price vs bookings</b> <span class="pbsrk">What our own prices tell us</span>
+    <div class="pbsrr">Every day's price we offered on every open night, and whether it booked within a week</div></div><span class="pbchev">▾</span></summary><div class="pbrdb" id="pvbBody"><p class="small muted">Loading…</p></div></details>`; }
+async function pvbLoad() { const box = $("pvbBody"); if (!box || box.dataset.done) return; box.dataset.done = 1;
+  const r = await sb.rpc("rates_price_response"); if (r.error) { box.innerHTML = `<p class="small">Couldn't load: ${escH(niceE(r.error))}</p>`; return; }
+  const d = r.data || {}, L = { 1: "10%+ under its usual price", 2: "3–10% under", 3: "at its usual price (±3%)", 4: "3–10% over", 5: "10%+ over" };
+  const bar = (b) => { const mx = Math.max(...(d.buckets || []).map(x => +x.pct || 0), 0.01); return `<div class="pvbbar"><i style="width:${Math.round((+b.pct || 0) / mx * 100)}%"></i></div>`; };
+  const at = (d.buckets || []).find(x => x.b === "3"), lo = (d.buckets || []).find(x => x.b === "1"), mult = at && lo && +at.pct ? (+lo.pct / +at.pct) : null;
+  const who = w => (d.by_who || []).filter(x => x.who === w);
+  const BK = d.bookings || [], cheap = BK.filter(b => +b.paid_vs_avg <= -3).length;
+  box.innerHTML = `<div class="pbrdk"><b>📝 Short explanation</b><ul class="pbul">
+      <li>We save every home's price on every night each day (since ${srFd(d.from, 1)}, ${d.days} days). This looks at ${(+d.open_nights || 0).toLocaleString()} open home-nights in the next 90 days and whether each one booked within 7 days of that price.</li>
+      <li>"Usual price" = the average price we offered that same night across the days we saved, so a night is cheap or pricey <b>for that home</b>.</li>
+      ${mult ? `<li><b>Nights priced 10%+ under their usual price booked ${mult.toFixed(1)}× as often</b> within a week (${lo.pct}% vs ${at.pct}%).</li>` : ""}
+      <li>${BK.length} guest bookings were made since the record started; ${cheap} of them were made while those nights sat 3%+ under their usual price.</li>
+      <li class="muted">Early data (${d.days} days, ${d.booked} booked nights): treat it as a direction, not a rule yet. It gets stronger every day.</li></ul></div>
+    <div class="pbrdk"><b>Chance a night books within a week, by price</b>${(d.buckets || []).map(b => `<div class="pvbline"><span>${L[b.b]}</span>${bar(b)}<b>${b.pct}%</b><small class="muted">${b.bk} of ${(+b.n).toLocaleString()}</small></div>`).join("")}</div>
+    <div class="pbrdk"><b>Our pricing vs Beyond's homes</b><div class="pvbtbl"><table><tr><th>Price</th><th>Homes on our pricing</th><th>Homes Beyond prices</th></tr>
+      ${["1", "2", "3", "4", "5"].map(b => { const o = who("ours").find(x => x.b === b), y = who("beyond").find(x => x.b === b); return `<tr><td>${L[b]}</td><td>${o ? o.pct + "%" : "—"}</td><td>${y ? y.pct + "%" : "—"}</td></tr>`; }).join("")}</table></div></div>
+    <div class="pbrdk"><b>Bookings since ${srFd(d.from, 1)}: price the day before vs usual</b><div class="pvbtbl"><table><tr><th>Home</th><th>Booked</th><th>Stay</th><th>Days ahead</th><th>Site</th><th>Price vs usual</th></tr>
+      ${BK.slice(0, 40).map(b => `<tr><td>${escH(srName(b.code))}</td><td>${srFd(b.booked, 1)}</td><td>${srFd(b.arrival, 1)} · ${b.nights}n</td><td>${b.out}</td><td>${escH(b.channel || "")}</td><td class="${+b.paid_vs_avg < 0 ? "pbdn" : "pbup"}">${+b.paid_vs_avg > 0 ? "+" : ""}${b.paid_vs_avg}%</td></tr>`).join("")}</table></div></div>
+    <p class="small muted">Rebuilt every day at 12:30 PM. Source: our daily Track price record + Track bookings.</p>`; }
+document.addEventListener("toggle", e => { if (e.target.classList?.contains("pvbrow") && e.target.open) pvbLoad(); }, true);
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
