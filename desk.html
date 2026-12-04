@@ -1513,6 +1513,13 @@ document.addEventListener("toggle",function(e){ var dt=e.target; if(dt&&dt.tagNa
 function ctyLoad(){ var sb=window.MM_SB; if(!sb||D._ctyP) return; D._ctyP=1;
   sb.rpc("home_counties").then(function(r){ var m={}; ((r&&r.data)||[]).forEach(function(x){ if(x.county) m[x.code]=x; }); D._cty=m; schedule(); }); }
 function ctyOf(p){ ctyLoad(); var c=p&&(p.code||(p.track&&p.track.code)); var x=c&&D._cty&&D._cty[c]; return x?x:null; }
+/* Portable AC (Brandon 2026-12-03: the AC list "also in property details info"), from the Weather plan via home_ac_list(). */
+function acLoad(){ var sb=window.MM_SB; if(!sb||D._acP) return; D._acP=1;
+  sb.rpc("home_ac_list").then(function(r){ var m={}; ((r&&r.data)||[]).forEach(function(x){ m[x.home]=x; }); D._ac=m; schedule(); }); }
+function acCard(code){ acLoad(); var x=D._ac&&D._ac[code]; if(!x) return "";
+  var st={installed:"Unit is in the window now",stored:"Unit is stored for the season",keep:"Stays in all year"}[x.state]||x.state;
+  var n=String(x.note||""), src="Weather plan", m=/^From ([^:]+):\s*/.exec(n); if(m){ src=m[1]; n=n.slice(m[0].length); }
+  return '<div class="qv"><div class="qvh">Portable AC</div><div><b>'+esc(st)+'</b></div>'+(n?'<div>'+esc(n)+'</div>':'')+'<div class="muted" style="font-size:12px">From '+esc(src)+'. Changed on Maintenance ▸ Seasonal & yearly ▸ Weather plan.</div></div>'; }
 function ctyTxt(p){ var x=ctyOf(p); return x?x.county+(x.in_park_city?" (Park City limits)":""):""; }
 function tileAddr(p){ var t=(p&&p.track)||{}; if(!t.address) return "";
   var a=[t.address,[t.city,t.postal?"UT "+t.postal:""].filter(Boolean).join(", ")].filter(Boolean).join(", ");
@@ -2085,7 +2092,7 @@ function quickView(code,p){ var pe=pedit(code), o=ownerOf(code), hi=homeInfo(cod
         if(pm && !seen["p"+pm[1]]){ seen["p"+pm[1]]=1; out.push("Assigned parking spot: "+pm[1]); } });
       return qCard("Garage / parking",out.length?out.join("\n"):garage.v,garage.s,"codes","parking|garage",out.length>0); })()+
     (window.MM_CODES===false?'':qCard("Owner closet",closet.v,closet.s,"codes","closet"))+
-    (hi.water?qCard("Water shut-off",hi.water,"","water",""):'<div class="qv water"><div class="qvh">Water shut-off</div><div class="muted">Not on file yet \u2014 add it with \u270e Edit on The home.</div></div>')+
+    acCard(code)+(hi.water?qCard("Water shut-off",hi.water,"","water",""):'<div class="qv water"><div class="qvh">Water shut-off</div><div class="muted">Not on file yet \u2014 add it with \u270e Edit on The home.</div></div>')+
     (function(h){ var ph=kbPhotos(code); if(!ph) return h; return h?h.replace(/<\/div>$/,ph+'</div>'):'<div class="qv"><div class="qvh">Key box</div>'+ph+'</div>'; })(qCard("Key box",q.keybox,q.src.keybox?"From "+esc(q.src.keybox):"",""))+(q.guest?qCard("Guest",q.guest,"From Locks",""):'')+'</div>'+
     hnCard(code)+
     '<div class="note" style="margin-top:6px">Staff only — never text codes or Wi-Fi to anyone who isn\'t booked in the home.</div></div>'; }
