@@ -293,8 +293,9 @@ function open(id, stageNow){
   const digits = (r.phone || "").replace(/[^\d+]/g, "");
   d.innerHTML = `<div class="dbody"><form id="f" onsubmit="return false">
     <h3>${id ? esc(r.name) : "Add an owner lead"}</h3>
-    ${id ? `<div class="contact">${digits ? `<a class="btn sm" href="tel:${esc(digits)}">📞 Call</a><a class="btn sm" href="sms:${esc(digits)}">💬 Text</a>` : ""}${r.email ? `<a class="btn sm" href="mailto:${esc(r.email)}">✉️ Email</a>` : ""}
-      <span class="muted">In “${esc((S.st[r.stage] || {}).label || r.stage)}” for ${daysIn(r)} ${daysIn(r) === 1 ? "day" : "days"} · added ${esc(fmtD((r.created_at || "").slice(0, 10)))} by ${esc(r.created_name || "")}</span></div>` : ""}
+    ${id ? `<div class="contact">${digits ? `<a class="btn sm" href="tel:${esc(digits)}">📞 Call</a><a class="btn sm" href="sms:${esc(digits)}">💬 Text</a>` : ""}<button type="button" class="btn sm primary" id="emopen">✉️ Email from hello@</button>
+      <span class="muted">In “${esc((S.st[r.stage] || {}).label || r.stage)}” for ${daysIn(r)} ${daysIn(r) === 1 ? "day" : "days"} · added ${esc(fmtD((r.created_at || "").slice(0, 10)))} by ${esc(r.created_name || "")}</span></div>
+    <div class="box" id="embox" hidden></div>` : ""}
     <div class="lbl">Stage</div>
     <div class="chips" id="stc">${S.stages.map(s => `<button type="button" class="chip${s.kind === "lost" ? " lostc" : ""}${s.key === stage ? " on" : ""}" data-st="${esc(s.key)}">${esc(s.label)}</button>`).join("")}</div>
     <label id="whyl" style="display:${stage === "lost" ? "block" : "none"}">Why it's not a fit (so we learn from it)<input name="lost_why" maxlength="300" value="${esc(r.lost_why || "")}" placeholder="e.g. Went with AvantStay, wants to sell, HOA doesn't allow nightly"></label>
@@ -361,8 +362,63 @@ function open(id, stageNow){
       if(x.error){ $("#ferr").textContent = "Couldn't remove: " + niceErr(x.error); return; }
       d.close(); load();
     };
-    notesAndHistory(id);
+    S.nhp = notesAndHistory(id);
+    $("#emopen").onclick = async () => { const box = $("#embox"); if(!box.hidden){ box.hidden = true; return; }
+      box.hidden = false; box.innerHTML = `<p class="muted">Loading…</p>`; await S.nhp; emDraw(r, d); };
   }
+}
+/* 2026-12-03 (Jeff): email straight from the lead card. Goes from hello@ through Freshdesk (Edge Function owner-lead-email):
+   a reply on one of the lead's Freshdesk threads (keeps one conversation) or a new email. Logged on the lead at once (📤 note),
+   New -> Reached out / talking, optional follow-up date; their reply shows on the lead by itself (owner-lead-mail). */
+function emDraw(r, d){
+  const box = $("#embox"); if(!box) return;
+  const tks = (S.ntk || {})[r.id] || [];
+  const recent = tks.length && (Date.now() - new Date(tks[0].at)) < 45 * 864e5;
+  const me = first(S.pn[S.me] || "") || "Moose Management";
+  const fn = first(r.name) || "there";
+  let emf = null;
+  box.innerHTML = `<div class="sec" style="margin-top:0">Email ${esc(r.name)} from hello@</div>
+    ${tks.length ? `<label>Send as<select id="em_mode">${tks.slice(0, 6).map((t, i) => `<option value="${esc(t.id)}"${i === 0 && recent ? " selected" : ""}>Reply on Freshdesk #${esc(t.id)} · ${esc(t.subject)} (last ${esc(fmtDs(String(t.at).slice(0, 10)))})</option>`).join("")}
+      <option value=""${recent ? "" : " selected"}>A new email (starts a new Freshdesk ticket)</option></select></label>` : ""}
+    <div id="em_new"><div class="two"><label>To<input id="em_to" type="email" maxlength="200" value="${esc(r.email || "")}" placeholder="owner@example.com"></label>
+      <label>Cc (optional)<input id="em_cc" maxlength="600" placeholder="e.g. kim@moosemanagement.com"></label></div>
+      <label>Subject<input id="em_sub" maxlength="200" value="${esc(r.property ? "Your home at " + String(r.property).split(",")[0] : "Moose Management")}"></label></div>
+    <p class="muted" id="em_rep" style="font-size:12.5px;margin:4px 0" hidden>Goes to the owner on that Freshdesk ticket, in the same thread. <span id="em_repcc"></span></p>
+    <label>Email<textarea id="em_body" maxlength="20000" style="min-height:220px;font-weight:400;line-height:1.45">${esc(`Hi ${fn},\n\n\n\nThanks,\n${me}\nMoose Management\n435-714-6544 · hello@moosemanagement.com`)}</textarea></label>
+    <div class="lbl">Follow up after it goes out</div>
+    <div class="chips" id="emfc"><button type="button" class="chip on" data-emf="">Keep follow-up as is</button>${[["2 days",2],["3 days",3],["1 week",7],["2 weeks",14]].map(([l, n]) => `<button type="button" class="chip" data-emf="${n}">${l}</button>`).join("")}</div>
+    <p class="muted" style="font-size:12px;margin:6px 0">Goes out from hello@moosemanagement.com through Freshdesk with you as the agent. It's added to this lead right away, and their reply shows up here by itself. **bold** works; links turn clickable.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn primary" id="emsend">Send email</button><button type="button" class="btn" id="emcx">Cancel</button><span class="err" id="emerr"></span></div>`;
+  const mode = () => ($("#em_mode") || {}).value || "";
+  const sync = () => { const rep = !!mode(); $("#em_new").hidden = rep; $("#em_rep").hidden = !rep;
+    if(rep){ $("#em_repcc").innerHTML = `Cc (optional) <input id="em_cc2" maxlength="600" style="width:auto;min-width:220px" placeholder="e.g. kim@moosemanagement.com">`; } };
+  sync(); if($("#em_mode")) $("#em_mode").onchange = sync;
+  const ta = $("#em_body"); ta.focus(); const at = ta.value.indexOf("\n\n") + 2; ta.setSelectionRange(at, at);
+  box.querySelectorAll("[data-emf]").forEach(c => c.onclick = () => { emf = c.dataset.emf ? +c.dataset.emf : null;
+    box.querySelectorAll("[data-emf]").forEach(x => x.classList.toggle("on", x === c)); });
+  $("#emcx").onclick = () => { box.hidden = true; };
+  $("#emsend").onclick = async () => {
+    const tk = mode(), err = $("#emerr"); err.textContent = "";
+    const to = tk ? "" : $("#em_to").value.trim(), cc = (tk ? ($("#em_cc2") || {}).value : $("#em_cc").value || "").trim();
+    const sub = tk ? "" : $("#em_sub").value.trim(), body = ta.value.trim();
+    if(!tk && !to){ err.textContent = "Add the owner's email address."; return; }
+    if(!tk && sub.length < 3){ err.textContent = "Add a subject."; return; }
+    if(body.replace(/^Hi [^\n]*,/, "").replace(/Thanks,[\s\S]*$/, "").trim().length < 3){ err.textContent = "Write the email first."; return; }
+    const who = tk ? `${r.name} (reply on Freshdesk #${tk})` : to;
+    if(!await mmConfirm(`Send this email to ${who} from hello@moosemanagement.com?${cc ? "\nCc: " + cc : ""}`, { title:"Send this email?", yes:"Send it" })) return;
+    const btn = $("#emsend"); btn.disabled = true; btn.textContent = "Sending…";
+    try {
+      const { data:{ session } } = await sb.auth.getSession();
+      const res = await fetch(C.url + "/functions/v1/owner-lead-email", { method:"POST",
+        headers:{ "content-type":"application/json", apikey:C.anonKey, authorization:"Bearer " + (session ? session.access_token : C.anonKey) },
+        body:JSON.stringify({ lead_id:r.id, to, cc, subject:sub, body, follow_days:emf, ticket:tk || null }) });
+      const j = await res.json().catch(() => ({}));
+      if(!res.ok || !j.ok) throw new Error(j.error || ("Couldn't send (" + res.status + ")"));
+      toast(`Sent ✓ Freshdesk #${j.ticket || ""}`);
+      if(j.note) await mmAlert(j.note);
+      d.close(); await load(); open(r.id);
+    } catch(e){ err.textContent = niceErr(e); btn.disabled = false; btn.textContent = "Send email"; }
+  };
 }
 const FL = { name:"Name", phone:"Phone", email:"Email", mail_addr:"Mailing address", property:"Home", home_code:"Our code", community:"Community", beds:"Bedrooms",
   kind:"Wants", source:"Came from", source_detail:"More about where", stage:"Stage", assigned_to:"Who has it", next_on:"Next follow-up", next_what:"What's next",
@@ -380,6 +436,9 @@ async function notesAndHistory(id){
   const nl = $("#nl"), hl = $("#hl"); if(!nl) return;
   /* Kim #78 (2026-11-30): edit a note. An edit is a new row (edit_of); only the newest version shows, earlier text folded under it (hub_owner_lead_note_edit.sql) */
   const all = n.data || [], byId = Object.fromEntries(all.map(x => [x.id, x])), replaced = new Set(all.filter(x => x.edit_of).map(x => x.edit_of));
+  const tk = {}; all.forEach(x => { if(x.kind !== "email") return; const m = /^(📤|📥)[^\n]*\(Freshdesk #(\d+)\)\nSubject: ([^\n]*)/u.exec(x.note || ""); if(!m) return;
+    if(!tk[m[2]] || x.at > tk[m[2]].at) tk[m[2]] = { id:m[2], subject:m[3].replace(/^((re|fwd?):\s*)+/i, ""), at:x.at }; });
+  S.ntk = S.ntk || {}; S.ntk[id] = Object.values(tk).sort((a, b) => (a.at < b.at ? 1 : -1));
   const cur = all.filter(x => !replaced.has(x.id)).sort((p, q) => new Date(q.orig_at || q.at) - new Date(p.orig_at || p.at));
   const older = x => { const o = []; let e = x; while(e && e.edit_of && byId[e.edit_of]){ e = byId[e.edit_of]; o.push(e); } return o; };
   nl.innerHTML = cur.map(x => { const ol = older(x);
