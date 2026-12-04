@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Rental Income Evaluation | Moose Management</title>
+<link rel="icon" href="moose-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Public rental income evaluation for a new MLS listing (Owners > Listing outreach, hub_listing_outreach.sql, 2026-12-04).
+     Opened from the email we send the listing agent: pf.html?c=CODE. Reads lo_public(code) (no sign-in; counts the open unless p=1).
+     &stop=1 = the agent's "Stop these emails" link -> lo_optout(code). Numbers come from our Revenue Estimator server. -->
+<style>
+:root{
+  --moose:#88B535; --forest:#3c5f12; --forest-2:#5b8a1e; --soft:#eef5e0; --ink:#15201a; --ink-2:#3d4a42; --muted:#6b776f;
+  --line:#e1e7de; --card:#fff; --ground:#f5f7f0; --gold:#b5770a;
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--ground);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --card:#151f19; --ground:#0d1410; --soft:#1e2a10; } }
+:root[data-theme="dark"]{ --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --card:#151f19; --ground:#0d1410; --soft:#1e2a10; }
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground);-webkit-font-smoothing:antialiased;line-height:1.5}
+.wrap{max-width:860px;margin:0 auto;padding:16px 16px 48px}
+.top{background:linear-gradient(135deg,#2f4a0e,#3c5f12 55%,#5b8a1e);color:#fff;border-radius:18px;padding:22px 24px;display:flex;gap:16px;align-items:center}
+.top img{width:56px;height:56px;border-radius:12px;background:#fff;padding:4px;flex:none}
+.top .k{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+.top h1{margin:2px 0 0;font-size:24px;line-height:1.2;font-weight:800}
+.top .sub{font-size:14px;opacity:.9;margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-top:14px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14.5px;color:var(--ink-2)}
+.facts b{color:var(--ink)}
+.prep{font-size:13.5px;color:var(--muted);margin-top:8px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;text-align:center}
+.tile .l{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tile .v{font-size:28px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}
+.tile .d{font-size:12.5px;color:var(--muted);margin-top:2px}
+.tile.main{background:var(--soft);border-color:var(--moose)}
+.tile.main .v{color:var(--forest);font-size:34px}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tile.main .v{color:#cfe79a} }
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.stat .l{font-size:12px;color:var(--muted);font-weight:700}
+.stat .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+h2{font-size:16px;margin:0 0 10px;font-weight:800}
+.chart{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;align-items:end;height:180px;padding-top:18px}
+.bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.bar i{display:block;width:100%;background:var(--moose);border-radius:6px 6px 2px 2px;min-height:3px}
+.bar span{font-size:10.5px;color:var(--muted);margin-top:4px;font-weight:700}
+.bar em{font-style:normal;font-size:10px;color:var(--ink-2);margin-bottom:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:13.5px;color:var(--ink-2)}
+.note ul{margin:6px 0 0;padding-left:18px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.why div{font-size:13.5px;color:var(--ink-2)} .why b{display:block;color:var(--ink);font-size:14.5px;margin-bottom:2px}
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;min-height:42px;padding:0 16px;
+  font:inherit;font-weight:800;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn.primary{background:var(--forest-2);border-color:var(--forest-2);color:#fff}
+.fine{font-size:11.5px;color:var(--muted);margin-top:18px}
+.foot{font-size:12px;color:var(--muted);text-align:center;margin-top:18px}
+.msg{text-align:center;padding:40px 16px}
+@media (max-width:640px){ .tiles,.stats,.why{grid-template-columns:1fr} .chart{height:150px;gap:3px} .bar em{display:none} .top{padding:18px} .top h1{font-size:20px} }
+@media print{
+  body{background:#fff} .wrap{max-width:none;padding:0} .noprint{display:none!important}
+  .top{-webkit-print-color-adjust:exact;print-color-adjust:exact} .tile.main,.bar i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .card,.tile,.stat{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="msg">Loading the evaluation…</p></div>
+<script src="config.js"></script>
+<script>
+"use strict";
+(async function(){
+  const app = document.getElementById("app");
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+  const money = x => x == null || x === "" ? "" : "$" + Math.round(Number(x)).toLocaleString("en-US");
+  const round100 = x => x == null || x === "" ? "" : "$" + (Math.round(Number(x) / 100) * 100).toLocaleString("en-US");
+  const q = new URLSearchParams(location.search);
+  const code = (q.get("c") || "").replace(/[^a-z0-9]/gi, "").slice(0, 20);
+  const preview = q.get("p") === "1" || q.get("test") === "1";
+  const C = window.MM_CONFIG || {};
+  const rpc = (fn, body) => fetch(C.url + "/rest/v1/rpc/" + fn, { method:"POST", headers:{ apikey:C.anonKey, "Content-Type":"application/json" }, body:JSON.stringify(body) })
+    .then(r => r.ok ? r.json() : null).catch(() => null);
+  const HUB = { "pcmr":"Park City Mountain", "canyons":"Canyons Village", "deer-valley":"Deer Valley", "dv-east":"Deer Valley East Village",
+    "olympic-park":"Utah Olympic Park", "soldier-hollow":"Soldier Hollow", "woodward":"Woodward Park City" };
+  const EST = "https://www.vacationrentalsparkcity.com/revenue-estimator/";
+
+  if(q.get("stop") === "1" && !preview){
+    app.innerHTML = `<div class="card msg"><img src="moose-logo.png" alt="" width="64" height="64"><h1 style="font-size:20px">Stop these emails?</h1>
+      <p class="note">We'll stop sending rental evaluations for new listings to this address.</p>
+      <div class="cta" style="justify-content:center"><button class="btn primary" id="stop">Yes, stop them</button><a class="btn" href="?c=${esc(code)}">No, show the evaluation</a></div></div>`;
+    document.getElementById("stop").onclick = async () => {
+      const ok = await rpc("lo_optout", { p_code: code });
+      app.innerHTML = `<div class="card msg"><img src="moose-logo.png" alt="" width="64" height="64"><h1 style="font-size:20px">${ok ? "Done. You won't get these anymore." : "Something went wrong."}</h1>
+        <p class="note">${ok ? "Sorry for the bother. If you ever want an evaluation, call us at 435-714-6544." : "Please email hello@moosemanagement.com and we'll take you off the list."}</p></div>`;
+    };
+    return;
+  }
+
+  const d = code ? await rpc("lo_public", { p_code: code, p_preview: preview }) : null;
+  if(!d){ app.innerHTML = `<div class="card msg"><img src="moose-logo.png" alt="" width="64" height="64"><h1 style="font-size:20px">This evaluation isn't available.</h1>
+    <p class="note">Run your own numbers on our <a href="${EST}">Revenue Estimator</a>, or call us at 435-714-6544.</p></div>`; return; }
+  const e = d.est || {}, months = Array.isArray(e.months) ? e.months : [];
+  const max = Math.max(1, ...months.map(m => Number(m.rev) || 0));
+  const facts = [d.beds && `<span><b>${esc(d.beds)}</b> bed</span>`, d.baths && `<span><b>${esc(d.baths)}</b> bath</span>`,
+    d.sqft && `<span><b>${Number(d.sqft).toLocaleString("en-US")}</b> sq ft</span>`, d.price && `<span>Listed at <b>${money(d.price)}</b></span>`,
+    d.mls && `<span>MLS #${esc(d.mls)}</span>`].filter(Boolean).join("");
+  const place = [d.city, "UT", d.zip].filter(Boolean).join(", ").replace(", UT,", ", UT");
+  const made = d.made ? new Date(d.made).toLocaleDateString("en-US", { month:"long", day:"numeric", year:"numeric" }) : "";
+  document.title = `Rental Income Evaluation: ${d.street} | Moose Management`;
+  app.innerHTML = `
+    <div class="top"><img src="moose-logo.png" alt="Moose Management"><div><div class="k">Rental income evaluation</div>
+      <h1>${esc(d.street)}</h1><div class="sub">${esc(place)}${made ? " · " + esc(made) : ""}</div></div></div>
+    <div class="card"><div class="facts">${facts}</div>
+      ${d.agent_name ? `<div class="prep">Prepared for ${esc(d.agent_name)}${d.office_name ? ", " + esc(d.office_name) : ""}, to share with buyers.</div>` : ""}</div>
+    <div class="tiles">
+      <div class="tile"><div class="l">Conservative</div><div class="v">${round100(e.low)}</div><div class="d">a slower year</div></div>
+      <div class="tile main"><div class="l">Expected</div><div class="v">${round100(e.expected)}</div><div class="d">a typical year</div></div>
+      <div class="tile"><div class="l">Peak potential</div><div class="v">${round100(e.high)}</div><div class="d">a strong year</div></div></div>
+    <p class="note" style="margin:8px 2px 0">Estimated gross rental revenue a year as a short-term rental, before management fees and expenses.</p>
+    <div class="stats">
+      <div class="stat"><div class="l">Average nightly rate</div><div class="v">${e.adr ? money(e.adr) : "–"}</div></div>
+      <div class="stat"><div class="l">Nights booked a year</div><div class="v">${e.nights || "–"}</div></div>
+      <div class="stat"><div class="l">Occupancy</div><div class="v">${e.occ ? esc(e.occ) + "%" : "–"}</div></div></div>
+    ${months.length ? `<div class="card"><h2>Month by month (expected)</h2>
+      <div class="chart" role="img" aria-label="Expected rental revenue by month">${months.map(m => `<div class="bar"><em>${Number(m.rev) >= 1000 ? "$" + (Math.round(m.rev / 100) / 10) + "k" : money(m.rev)}</em><i style="height:${Math.max(2, Math.round((Number(m.rev) || 0) / max * 100))}%"></i><span>${esc(String(m.m).slice(0, 3))}</span></div>`).join("")}</div>
+      <p class="note" style="margin-top:10px">Park City earns most of its year in ski season (December to March), with a second bump in summer.</p></div>` : ""}
+    <div class="card note"><h2>What this assumes</h2>
+      <ul><li>${esc(d.beds || "?")} bedrooms, sleeps about ${esc(d.sleeps || (d.beds ? d.beds * 3 : "?"))}, standard finishes, professionally managed, no owner stays.</li>
+      ${e.hub ? `<li>Closest resort: ${esc(HUB[e.hub] || e.hub)}${e.miles ? ` (about ${esc(e.miles)} miles)` : ""}.</li>` : ""}
+      <li>A private hot tub, garage, ski access, pet-friendly setup and upscale finishes usually raise these numbers. Owner use lowers them.</li></ul>
+      <div class="cta noprint"><a class="btn" href="${EST}" target="_blank" rel="noopener">Run your own numbers ↗</a></div></div>
+    <div class="card"><h2>Why owners choose Moose</h2>
+      <div class="why"><div><b>Local since 2006</b>A locally owned Park City company, with a team on the ground every day.</div>
+        <div><b>Full service</b>Pricing, marketing on Airbnb, Vrbo and our own site, guest care, cleaning and maintenance.</div>
+        <div><b>Licensing handled</b>We help new owners with the nightly rental license and getting the home guest-ready.</div></div>
+      <div class="cta noprint"><a class="btn primary" href="tel:+14357146544">📞 Call 435-714-6544</a>
+        <a class="btn" href="mailto:hello@moosemanagement.com?subject=${encodeURIComponent("Rental evaluation: " + d.street)}">✉️ Email us</a>
+        <button class="btn" id="pdf">⬇ Download PDF</button></div>
+      ${d.sender_name ? `<p class="note" style="margin:12px 0 0">Questions? ${esc(d.sender_name)}${d.sender_title ? ", " + esc(d.sender_title) : ""}, Moose Management · 435-714-6544 · hello@moosemanagement.com</p>` : ""}</div>
+    <p class="fine">Estimate only, not a guarantee of income. These figures are non-binding illustrations from comparable homes in our mountain markets. They are not an appraisal, a promise or financial, investment, tax or legal advice. Actual revenue varies with the home, its condition and calendar, owner use, pricing, regulations, weather and the market, and may be lower. Check HOA rules and local nightly-rental licensing before relying on any figure.</p>
+    <p class="foot">Moose Management · 5519 Lillehammer Ln #1101, Park City, UT 84098 · <a href="https://www.vacationrentalsparkcity.com/" style="color:inherit">vacationrentalsparkcity.com</a></p>`;
+  document.getElementById("pdf").onclick = () => window.print();
+})();
+</script>
+</body>
+</html>
