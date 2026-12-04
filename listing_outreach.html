@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="media.js?v=20261123"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Listing outreach</title>
+<link rel="icon" href="moose-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Owners > Listing outreach (beta) (hub key own_listings, follows the advertising desk; hub_listing_outreach.sql + Edge Function
+     listing-outreach, Jeff 2026-12-04). New nightly-rental MLS listings from Greg's daily flexmls email -> listing agent (RentCast) ->
+     Revenue Estimator numbers -> email from hello@ with a link to pf.html?c=CODE. Access is enforced in Supabase (lo_ok()). -->
+<style>
+:root{
+  --moose:#88B535; --moose-soft:#eef5e0; --moose-ink:#2f4710; --forest:#3c5f12; --forest-2:#5b8a1e;
+  --ground:#f5f7f0; --card:#ffffff; --ink:#15201a; --ink-2:#3d4a42; --muted:#6b776f; --line:#e1e7de; --line-2:#cfd8cb;
+  --red:#c8382b; --red-soft:#fbe7e4; --amber:#b5770a; --amber-soft:#fbf0d9; --blue:#2463a0; --blue-soft:#e3edf8; --violet:#6b4bb0; --violet-soft:#eee8f8;
+  --radius:16px; --shadow:0 1px 2px rgba(20,40,25,.06), 0 4px 14px rgba(20,40,25,.06);
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--ground);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); } }
+:root[data-theme="dark"]{
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); }
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground);-webkit-font-smoothing:antialiased;line-height:1.5}
+.wrap{max-width:1300px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:800;letter-spacing:-.01em}
+.muted{color:var(--muted);font-size:13.5px}
+.btn{appearance:none;border:1px solid var(--line-2);background:var(--card);color:var(--ink);border-radius:10px;min-height:38px;padding:0 12px;
+  font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none}
+.btn.primary{background:var(--forest-2);border-color:var(--forest-2);color:#fff} .btn.sm{min-height:32px;padding:0 9px;font-size:12.5px} .btn:disabled{opacity:.5;cursor:default}
+.btn.danger{color:var(--red)}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--line);color:var(--ink-2);white-space:nowrap}
+.pill.ready,.pill.approved{background:var(--moose-soft);color:var(--moose-ink)} .pill.sent{background:var(--violet-soft);color:var(--violet)}
+.pill.held,.pill.needs_agent,.pill.needs_numbers{background:var(--amber-soft);color:var(--amber)} .pill.failed{background:var(--red-soft);color:var(--red)}
+.pill.new,.pill.sending{background:var(--blue-soft);color:var(--blue)} .pill.ours{background:var(--forest);color:#fff}
+.head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.hero{background:linear-gradient(135deg,#2f4a0e,#3c5f12 55%,#5b8a1e);color:#fff;border-radius:18px;padding:16px 20px;margin-bottom:12px}
+.hero h1{color:#fff} .hero .muted{color:rgba(255,255,255,.85)}
+.modes{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.modes button{appearance:none;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-weight:800;font-size:13px;cursor:pointer}
+.modes button.on{background:#fff;color:var(--forest)} .modes button:disabled{cursor:default}
+.hero .meta{font-size:12.5px;color:rgba(255,255,255,.85);margin-top:8px}
+.warn{background:var(--amber-soft);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:13.5px;margin:10px 0}
+.warn b{color:var(--amber)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+.tile b{display:block;font-size:22px;font-weight:800;line-height:1.2} .tile span{font-size:12.5px;color:var(--muted);font-weight:700}
+.tile.on{outline:2px solid var(--forest-2)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}
+.bar input[type=search]{flex:1;min-width:200px;font:inherit;font-size:14px;border:1px solid var(--line-2);border-radius:10px;padding:6px 9px;background:var(--card);color:var(--ink);min-height:38px}
+.list{display:flex;flex-direction:column;gap:8px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:10px 14px;cursor:pointer;display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.3fr);gap:10px;align-items:center;text-align:left;font:inherit;color:var(--ink);width:100%}
+.row:hover{border-color:var(--line-2)}
+.row .a{font-weight:800;font-size:14.5px;overflow-wrap:anywhere} .row small{display:block;color:var(--muted);font-size:12.5px;font-weight:600}
+.row .n{font-weight:800;font-variant-numeric:tabular-nums}
+.row .why{font-size:12px;color:var(--muted);margin-top:3px}
+@media (max-width:760px){ .row{grid-template-columns:1fr} }
+.empty{padding:22px;color:var(--muted);font-size:14px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+.showing{font-size:13px;color:var(--ink-2);margin:-4px 0 10px} .showing button{font:inherit;font-weight:800;color:var(--forest-2);background:none;border:0;cursor:pointer;padding:0}
+details.box{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin-top:14px;box-shadow:var(--shadow)}
+details.box > summary{cursor:pointer;padding:12px 16px;font-weight:800;list-style:none} details.box > summary::-webkit-details-marker{display:none}
+details.box > summary::before{content:"▸ ";color:var(--muted)} details.box[open] > summary::before{content:"▾ "}
+details.box .in{padding:0 16px 16px}
+dialog{border:1px solid var(--line);border-radius:16px;padding:0;max-width:900px;width:calc(100% - 24px);background:var(--card);color:var(--ink);max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog .dbody{padding:18px 20px;overflow:auto;max-height:calc(100vh - 110px)}
+dialog h3{margin:0 0 4px;font-size:18px}
+label.f{display:block;margin:8px 0;font-size:12.5px;font-weight:800;color:var(--ink-2)}
+label.f input,label.f select,label.f textarea{display:block;width:100%;font:inherit;font-size:15px;border:1px solid var(--line-2);border-radius:10px;padding:7px 10px;margin-top:3px;background:var(--card);color:var(--ink)}
+label.f textarea{min-height:240px;resize:vertical;font-size:14px;line-height:1.5}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px} .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 12px} .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px}
+@media (max-width:700px){ .grid2,.grid3,.grid4{grid-template-columns:1fr} }
+.sec{font-size:12.5px;font-weight:800;color:var(--ink-2);margin:18px 0 4px;text-transform:uppercase;letter-spacing:.05em}
+.dfoot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line);background:var(--card);position:sticky;bottom:0;flex-wrap:wrap}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+.nums div{border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:center} .nums b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.nums span{font-size:11.5px;color:var(--muted);font-weight:800;text-transform:uppercase}
+.log{list-style:none;padding:0;margin:6px 0;font-size:13px} .log li{border-left:3px solid var(--line-2);padding:2px 10px;margin:6px 0} .log small{color:var(--muted)}
+.err{color:var(--red);font-size:13px;min-height:1em}
+.toast{position:fixed;bottom:16px;right:16px;background:var(--forest);color:#fff;padding:8px 14px;border-radius:10px;font-weight:800;font-size:13.5px;z-index:9}
+table.t{width:100%;border-collapse:collapse;font-size:13px} table.t th,table.t td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} table.t th{color:var(--muted);font-weight:800;font-size:12px}
+.ph{font-size:12px;color:var(--muted)} code{background:var(--line);border-radius:5px;padding:0 4px}
+body.inhub .wrap{padding-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">Loading…</p></div>
+<dialog id="dlg"></dialog>
+<script src="confirm.js?v=20261120c"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+window.MM_SB = sb;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const errText = e => ((e && (e.message || e.error_description || e.error)) || String(e)).replace(/^.*?ERROR:\s*/, "");
+const money = x => x == null || x === "" ? "" : "$" + Math.round(Number(x)).toLocaleString("en-US");
+const k100 = x => x == null || x === "" ? "–" : "$" + (Math.round(Number(x) / 100) * 100).toLocaleString("en-US");
+const fmtDT = d => d ? new Date(d).toLocaleString("en-US", { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
+const fmtD = d => d ? new Date(d).toLocaleDateString("en-US", { month:"short", day:"numeric" }) : "";
+if(window.top !== window) document.body.classList.add("inhub");
+function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+
+const SL = { old:"Older listing", new:"Looking up", needs_agent:"Needs agent email", needs_numbers:"Needs numbers", ready:"Ready to send", held:"Held",
+  approved:"Sending soon", sending:"Sending", sent:"Sent", skipped:"Skipped", failed:"Failed" };
+const TILES = [
+  ["todo","To do", r => ["ready","held","needs_agent","needs_numbers","failed","approved"].includes(r.status)],
+  ["ready","Ready to send", r => r.status === "ready"],
+  ["look","Needs a look", r => ["held","needs_agent","needs_numbers","failed"].includes(r.status)],
+  ["new","Looking up", r => r.status === "new"],
+  ["sent","Sent", r => ["sent","sending","approved"].includes(r.status)],
+  ["opened","Opened", r => r.status === "sent" && r.opens > 0],
+  ["replied","Replied", r => !!r.replied_at],
+  ["skipped","Skipped", r => r.status === "skipped"],
+  ["old","Older listings", r => r.status === "old"]];
+const S = { d:null, show:"todo", q:"", people:[] };
+
+async function call(fn, args){ const r = await sb.rpc(fn, args || {}); if(r.error) throw r.error; return r.data; }
+async function fnCall(body){
+  const s = (await sb.auth.getSession()).data.session;
+  const r = await fetch(C.url + "/functions/v1/listing-outreach", { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + (s ? s.access_token : ""), apikey:C.anonKey }, body:JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok || j.ok === false) throw new Error(j.error || ("Error " + r.status));
+  return j;
+}
+async function load(){
+  try { S.d = await call("lo_list", { p_days:200 }); }
+  catch(e){ $("#app").innerHTML = `<h1>Listing outreach</h1><p class="err">${esc(/fetch|network/i.test(errText(e)) ? "Couldn't load. Check your signal and reload the page." : errText(e))}</p>`; return; }
+  render();
+}
+const reasonOf = r => r.status === "held" || r.status === "skipped" ? (r.hold_why || "") : r.status === "needs_agent" ? (r.rc_note || "No agent email yet") :
+  r.status === "needs_numbers" ? (r.est_note || "Waiting for the estimator") : r.status === "failed" ? (r.send_error || "") : r.status === "new" ? (r.rc_note || "Finding the agent and the home's details") : "";
+
+function render(){
+  const d = S.d, st = d.settings, all = d.listings, q = S.q.trim().toLowerCase();
+  const tile = TILES.find(t => t[0] === S.show) || TILES[0];
+  const show = all.filter(r => tile[2](r) && (!q || [r.address, r.mls, r.agent_name, r.agent_email, r.office_name, r.our_home, r.city].join(" ").toLowerCase().includes(q)));
+  const blocked = all.some(r => r.est_status === "blocked");
+  const noRc = all.some(r => /RentCast key/.test(r.rc_note || ""));
+  const can = st.can_mode;
+  const modeBtn = (m, l) => `<button data-mode="${m}" class="${st.mode === m ? "on" : ""}"${can ? "" : " disabled"}>${l}</button>`;
+  $("#app").innerHTML = `
+    <div class="hero"><div class="head"><div><h1>Listing outreach <span class="pill" style="background:rgba(255,255,255,.18);color:#fff">beta</span></h1>
+      <p class="muted" style="margin:0">New listings that allow nightly rentals, the listing agent, our Revenue Estimator numbers and an email from hello@ with a link they can share with buyers.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="run">↻ Check now</button><button class="btn" id="add">+ Add a listing</button></div></div>
+      <div class="modes">${modeBtn("off","⏸ Off")}${modeBtn("review","✋ A person presses Send")}${modeBtn("auto","⚡ Send automatically")}</div>
+      <div class="meta">${st.mode === "auto" ? `Sends new ones ${st.weekdays_only ? "on weekdays " : ""}between ${st.send_from}:00 and ${st.send_to}:00, up to ${st.daily_cap} a day.` :
+        st.mode === "review" ? "Nothing goes out until someone presses Send." : "Nothing is sent. Listings still come in and get looked up."}
+        ${st.text_ok ? ` · Email text approved by ${esc(st.text_ok_by || "")}` : " · Email text not approved yet (needed for automatic sending)"}
+        · Last checked ${st.last_run ? esc(fmtDT(st.last_run)) : "not yet"} · RentCast this month ${st.rc_used} of ${st.rc_month_cap}${can ? "" : " · Only an admin can change the sending mode"}</div></div>
+    ${blocked ? `<div class="warn"><b>Waiting for estimator access.</b> Our Revenue Estimator server only answers our website right now, so the hub can't get numbers by itself yet. Fix: add <code>https://crew.moosemanagement.com</code> to the estimator Worker's allowed sites (Cloudflare ▸ Workers ▸ moose-estimator-api ▸ ALLOWED_ORIGINS), or type the three numbers on a listing by hand.</div>` : ""}
+    ${noRc ? `<div class="warn"><b>RentCast isn't connected yet.</b> The hub needs the Supabase secret <code>RENTCAST_API_KEY</code> to find listing agents. Until then, type the agent's email on a listing.</div>` : ""}
+    ${st.last_error ? `<div class="warn"><b>Last check had a problem:</b> ${esc(st.last_error)}</div>` : ""}
+    <div class="tiles">${TILES.map(([k, l, f]) => `<button class="tile${S.show === k ? " on" : ""}" data-show="${k}"><b>${all.filter(f).length}</b><span>${esc(l)}</span></button>`).join("")}</div>
+    <div class="bar"><input type="search" id="q" placeholder="Search address, MLS #, agent, office…" value="${esc(S.q)}" aria-label="Search"></div>
+    <p class="showing">Showing ${show.length} · ${esc(tile[1])}${S.show !== "todo" || q ? ` · <button id="clr">back to To do</button>` : ""}</p>
+    ${show.length ? `<div class="list">${show.map(rowHtml).join("")}</div>` : `<div class="empty">${S.show === "todo" ? "Nothing waiting. New listings show up after Greg's 7 AM email." : "Nothing here."}</div>`}
+    ${settingsHtml(st)}
+    ${agentsHtml(d.agents)}`;
+  $("#q").oninput = e => { S.q = e.target.value; const p = e.target.selectionStart; render(); const i = $("#q"); i.focus(); i.setSelectionRange(p, p); };
+  document.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { S.show = S.show === b.dataset.show ? "todo" : b.dataset.show; render(); });
+  const clr = $("#clr"); if(clr) clr.onclick = () => { S.show = "todo"; S.q = ""; render(); };
+  document.querySelectorAll("[data-id]").forEach(b => b.onclick = () => openOne(Number(b.dataset.id)));
+  document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  $("#run").onclick = runNow; $("#add").onclick = addOne;
+  wireSettings(); wireAgents();
+}
+function rowHtml(r){
+  const f = r.facts || {}, e = r.est || {};
+  const facts = [f.beds && f.beds + " bd", f.baths && f.baths + " ba", f.sqft && Number(f.sqft).toLocaleString("en-US") + " sf"].filter(Boolean).join(" · ");
+  return `<button class="row" data-id="${r.id}">
+    <div><div class="a">${esc(r.street || r.address)}${r.unit ? " #" + esc(r.unit) : ""}</div><small>${esc(r.city || "")} · ${money(r.price)} · MLS #${esc(r.mls || "–")} · ${esc(fmtD(r.feed_at || r.first_seen))}</small>
+      ${r.our_home ? `<span class="pill ours" style="margin-top:4px">Our home ${esc(r.our_home)}</span>` : ""}</div>
+    <div>${r.agent_name ? esc(r.agent_name) : `<span class="muted">No agent yet</span>`}<small>${esc(r.office_name || r.agent_email || "")}</small></div>
+    <div><span class="n">${["ok","hand"].includes(r.est_status) ? k100(e.expected) : "–"}</span><small>${facts || "&nbsp;"}</small></div>
+    <div><span class="pill ${esc(r.status)}">${esc(SL[r.status] || r.status)}</span>${r.status === "sent" ? ` <small>${r.opens ? "👀 opened " + r.opens + "×" : "not opened yet"}${r.replied_at ? " · 💬 replied" : ""}</small>` : ""}
+      ${reasonOf(r) ? `<div class="why">${esc(reasonOf(r))}</div>` : ""}</div></button>`;
+}
+async function setMode(m){
+  const st = S.d.settings; if(st.mode === m) return;
+  const msg = m === "auto" ? "Send rental evaluations to listing agents automatically? New listings go out on their own within the send hours, up to the daily cap." :
+    m === "off" ? "Turn sending off? Listings still come in and get looked up." : "Switch to: a person presses Send on each one?";
+  if(!(await mmConfirm(msg, { title:"Change sending", yes:"Yes, change it" }))) return;
+  try { S.d.settings = await call("lo_settings_set", { p:{ mode:m } }); toast("Saved"); render(); } catch(e){ mmAlert(errText(e)); }
+}
+async function runNow(){
+  const b = $("#run"); b.disabled = true; b.textContent = "Checking…";
+  try { const r = await fnCall({ action:"run" }); toast(`Checked: ${(r.ingest && r.ingest.new_listings) || 0} new · ${(r.sent || []).length} sent`); } catch(e){ mmAlert(errText(e)); }
+  await load();
+}
+async function addOne(){
+  const dlg = $("#dlg");
+  dlg.innerHTML = `<div class="dbody"><h3>Add a listing by hand</h3><p class="muted">For a listing that didn't come in Greg's email. Write the whole address.</p>
+    <label class="f">Address<input id="a_ad" placeholder="123 Main Street, Unit 4, Park City, UT 84060" autocomplete="off"></label>
+    <div class="grid2"><label class="f">MLS # (optional)<input id="a_mls" autocomplete="off"></label><label class="f">List price (optional)<input id="a_pr" type="number" min="0" step="1000"></label></div>
+    <p class="err" id="a_err"></p></div><div class="dfoot"><button class="btn" id="a_x">Cancel</button><button class="btn primary" id="a_ok">Add it</button></div>`;
+  dlg.showModal();
+  $("#a_x").onclick = () => dlg.close();
+  $("#a_ok").onclick = async () => {
+    try { const id = await call("lo_add", { p_address:$("#a_ad").value, p_mls:$("#a_mls").value, p_price:$("#a_pr").value ? Number($("#a_pr").value) : null });
+      dlg.close(); toast("Added. Looking it up…"); try { await fnCall({ action:"lookup", id }); } catch(_) {} await load(); openOne(id);
+    } catch(e){ $("#a_err").textContent = errText(e); }
+  };
+}
+
+async function openOne(id){
+  const dlg = $("#dlg"); let L;
+  try { L = await call("lo_get", { p_id:id }); } catch(e){ mmAlert(errText(e)); return; }
+  const f = L.facts || {}, e = L.est || {}, tx = L.text || {}, sent = ["sent","sending"].includes(L.status);
+  const preview = `pf.html?c=${encodeURIComponent(L.code)}&p=1`;
+  const gq = "https://www.google.com/search?q=" + encodeURIComponent(L.address + " MLS " + (L.mls || ""));
+  dlg.innerHTML = `<div class="dbody">
+    <div class="head"><div><h3>${esc(L.street || L.address)}${L.unit ? " #" + esc(L.unit) : ""}</h3>
+      <div class="muted">${esc(L.city || "")} · ${money(L.price)} · MLS #${esc(L.mls || "–")} · in the feed ${esc(fmtD(L.feed_at || L.first_seen))}</div>
+      <div style="margin-top:6px"><span class="pill ${esc(L.status)}">${esc(SL[L.status] || L.status)}</span> ${L.our_home ? `<span class="pill ours">Our home ${esc(L.our_home)}</span>` : ""}
+        ${reasonOf(L) ? `<span class="muted"> ${esc(reasonOf(L))}</span>` : ""}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sm" href="${preview}" target="_blank" rel="noopener">👀 Evaluation page ↗</a><a class="btn sm" href="${gq}" target="_blank" rel="noopener">🔎 Search the listing ↗</a></div></div>
+    ${L.status === "sent" ? `<p class="muted" style="margin:10px 0 0">Sent ${esc(fmtDT(L.sent_at))} by ${esc(L.sent_name || "")} to ${esc(L.sent_to || "")}${L.fd_ticket ? ` · <a href="https://moosemanagement.freshdesk.com/a/tickets/${L.fd_ticket}" target="_blank" rel="noopener">Freshdesk #${L.fd_ticket}</a>` : ""} · ${L.opens ? "opened " + L.opens + "× (last " + esc(fmtDT(L.last_open)) + ")" : "not opened yet"}${L.replied_at ? " · replied " + esc(fmtDT(L.replied_at)) : ""}</p>` : ""}
+
+    <div class="sec">Listing agent</div>
+    <div class="grid4"><label class="f">Name<input id="o_an" value="${esc(L.agent_name || "")}" autocomplete="off"${sent ? " disabled" : ""}></label>
+      <label class="f">Email<input id="o_ae" value="${esc(L.agent_email || "")}" autocomplete="off"${sent ? " disabled" : ""}></label>
+      <label class="f">Phone<input id="o_ap" value="${esc(L.agent_phone || "")}" autocomplete="off"></label>
+      <label class="f">Office<input id="o_ao" value="${esc(L.office_name || "")}" autocomplete="off"></label></div>
+    ${L.rc_note ? `<div class="ph">RentCast: ${esc(L.rc_note)}</div>` : ""}
+    ${(L.agent_other || []).length ? `<div class="ph">Other listings from this agent: ${L.agent_other.map(o => `${esc(o.address)} (${esc(SL[o.status] || o.status)})`).join("; ")}</div>` : ""}
+
+    <div class="sec">The home</div>
+    <div class="grid4"><label class="f">Bedrooms<input id="o_bd" type="number" min="0" max="20" value="${esc(f.beds ?? "")}"></label>
+      <label class="f">Baths<input id="o_ba" type="number" min="0" max="20" step=".5" value="${esc(f.baths ?? "")}"></label>
+      <label class="f">Sq ft<input id="o_sf" type="number" min="0" step="10" value="${esc(f.sqft ?? "")}"></label>
+      <label class="f">Sleeps<input id="o_sl" type="number" min="1" max="60" value="${esc(f.sleeps ?? "")}"></label></div>
+    <label class="f" style="max-width:240px">Type<select id="o_ty">${["house","townhome","condo"].map(t => `<option value="${t}"${f.type === t ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+
+    <div class="sec">Numbers (Revenue Estimator)</div>
+    ${["ok","hand"].includes(L.est_status) ? `<div class="nums"><div><span>Conservative</span><b>${k100(e.low)}</b></div><div><span>Expected</span><b>${k100(e.expected)}</b></div><div><span>Peak</span><b>${k100(e.high)}</b></div></div>
+      <div class="ph" style="margin-top:4px">${esc(e.src || "")}${e.adr ? ` · ${money(e.adr)} a night · ${esc(e.occ)}% booked · ${esc(e.nights)} nights` : ""}</div>` :
+      `<p class="ph">${esc(L.est_note || "Waiting for the home's details first.")}</p>`}
+    <details style="margin-top:6px"${["ok","hand"].includes(L.est_status) ? "" : " open"}><summary class="ph" style="cursor:pointer">Type the numbers by hand</summary>
+      <div class="grid3"><label class="f">Conservative<input id="o_lo" type="number" min="0" step="100" value="${esc(e.low ?? "")}"></label>
+        <label class="f">Expected<input id="o_ex" type="number" min="0" step="100" value="${esc(e.expected ?? "")}"></label>
+        <label class="f">Peak<input id="o_hi" type="number" min="0" step="100" value="${esc(e.high ?? "")}"></label></div>
+      <div class="ph">Run the address on the <a href="https://www.vacationrentalsparkcity.com/revenue-estimator/" target="_blank" rel="noopener">website estimator ↗</a> and copy its three numbers.</div></details>
+
+    <div class="sec">Email${L.custom_text || tx.custom ? " (changed for this listing)" : ""}</div>
+    <label class="f">To<input value="${esc((tx.to_name ? tx.to_name + " <" : "") + (tx.to_email || "no email yet") + (tx.to_name ? ">" : ""))}" disabled></label>
+    <label class="f">Subject<input id="o_su" value="${esc(tx.subject || "")}"${sent ? " disabled" : ""}></label>
+    <label class="f">Message<textarea id="o_bo"${sent ? " disabled" : ""}>${esc(tx.body || "")}</textarea></label>
+    <div class="ph">The email also gets our address and a "stop these emails" link at the bottom. The evaluation link turns into a button.</div>
+    ${(L.custom_text || tx.custom) && !sent ? `<button class="btn sm" id="o_std" style="margin-top:6px">↺ Use the standard text again</button>` : ""}
+
+    <details style="margin-top:14px"><summary class="sec" style="cursor:pointer;display:inline">History</summary>
+      <ul class="log">${(L.log || []).filter(g => g.what !== "rentcast").map(g => `<li>${esc(g.what)}${g.note ? ": " + esc(g.note) : ""}<br><small>${esc(g.by_name || "")} · ${esc(fmtDT(g.at))}</small></li>`).join("") || "<li class='ph'>Nothing yet</li>"}</ul></details>
+    <p class="err" id="o_err"></p></div>
+    <div class="dfoot">
+      <button class="btn" id="o_x">Close</button>
+      ${sent ? "" : `${L.status === "held" || L.status === "skipped" || L.status === "old" || L.status === "failed" ? `<button class="btn" id="o_back">↩ Put back</button>` : `<button class="btn" id="o_hold">✋ Hold</button><button class="btn danger" id="o_skip">Skip</button>`}
+        <button class="btn" id="o_look">↻ Look up again</button><button class="btn" id="o_save">Save changes</button><button class="btn" id="o_test">✉ Send me a test</button>
+        <button class="btn primary" id="o_send">Send to the agent</button>`}</div>`;
+  if(!dlg.open) dlg.showModal();
+  const errB = t => { $("#o_err").textContent = t; };
+  $("#o_x").onclick = () => { dlg.close(); load(); };
+  const gather = () => {
+    const p = {};
+    const sv = (k, v, old) => { if(String(v ?? "") !== String(old ?? "")) p[k] = v; };
+    sv("agent_name", $("#o_an").value, L.agent_name); sv("agent_email", $("#o_ae").value, L.agent_email); sv("agent_phone", $("#o_ap").value, L.agent_phone); sv("office_name", $("#o_ao").value, L.office_name);
+    const nf = { beds:$("#o_bd").value ? Number($("#o_bd").value) : null, baths:$("#o_ba").value ? Number($("#o_ba").value) : null, sqft:$("#o_sf").value ? Number($("#o_sf").value) : null,
+      sleeps:$("#o_sl").value ? Number($("#o_sl").value) : null, type:$("#o_ty").value };
+    if(["beds","baths","sqft","sleeps","type"].some(k => String(nf[k] ?? "") !== String(f[k] ?? ""))) p.facts = nf;
+    const lo = $("#o_lo").value, ex = $("#o_ex").value, hi = $("#o_hi").value;
+    if((lo || ex || hi) && (String(lo) !== String(e.low ?? "") || String(ex) !== String(e.expected ?? "") || String(hi) !== String(e.high ?? ""))) p.est = { low:Number(lo), expected:Number(ex), high:Number(hi) };
+    if($("#o_su") && !sent && $("#o_su").value !== (tx.subject || "")) p.subject = $("#o_su").value;
+    if($("#o_bo") && !sent && $("#o_bo").value !== (tx.body || "")) p.body = $("#o_bo").value;
+    return p;
+  };
+  const save = async () => { const p = gather(); if(!Object.keys(p).length) return true;
+    try { await call("lo_save", { p_id:id, p }); return true; } catch(x){ errB(errText(x)); return false; } };
+  if(sent) return;
+  $("#o_save").onclick = async () => { if(await save()){ toast("Saved"); openOne(id); } };
+  const std = $("#o_std"); if(std) std.onclick = async () => { try { await call("lo_save", { p_id:id, p:{ subject:"", body:"" } }); openOne(id); } catch(x){ errB(errText(x)); } };
+  const act = async (what, why) => { try { await call("lo_action", { p_id:id, p_what:what, p_why:why || null }); return true; } catch(x){ errB(errText(x)); return false; } };
+  const back = $("#o_back"); if(back) back.onclick = async () => { if(await act("back")) openOne(id); };
+  const hold = $("#o_hold"); if(hold) hold.onclick = async () => { const w = await mmAsk("Why hold it? (optional)"); if(w === null) return; if(await act("hold", w)) openOne(id); };
+  const skip = $("#o_skip"); if(skip) skip.onclick = async () => { const w = await mmAsk("Why skip it?"); if(!w) return; if(await act("skip", w)){ dlg.close(); load(); } };
+  $("#o_look").onclick = async () => { if(!(await save())) return; if(!(await act("lookup"))) return; const b = $("#o_look"); b.disabled = true; b.textContent = "Looking up…";
+    try { await fnCall({ action:"lookup", id }); } catch(x){ errB(errText(x)); } openOne(id); };
+  $("#o_test").onclick = async () => { if(!(await save())) return; const b = $("#o_test"); b.disabled = true;
+    try { const r = await fnCall({ action:"test", id }); toast("Test sent to " + r.to); } catch(x){ errB(errText(x)); } b.disabled = false; };
+  $("#o_send").onclick = async () => {
+    if(!(await save())) return;
+    const fresh = await call("lo_get", { p_id:id }).catch(() => null); const t2 = (fresh && fresh.text) || tx;
+    if(!(await mmConfirm(`Email the rental evaluation for ${L.street || L.address} to ${t2.to_name || ""} <${t2.to_email || "no email"}> from hello@?`, { title:"Send to the listing agent", yes:"Yes, send it" }))) return;
+    if(!(await act("send"))) return;
+    try { await fnCall({ action:"run" }); } catch(_) {}
+    toast("Sent"); openOne(id);
+  };
+}
+
+function settingsHtml(st){
+  const can = st.can_mode;
+  return `<details class="box" id="setbox"><summary>⚙️ Email text & sending rules</summary><div class="in">
+    <p class="muted">Fill-ins: <code>{first_name}</code> <code>{agent_name}</code> <code>{street}</code> <code>{address}</code> <code>{city}</code> <code>{price}</code> <code>{beds}</code> <code>{low}</code> <code>{expected}</code> <code>{high}</code> <code>{link}</code> <code>{mls}</code> <code>{sender_name}</code> <code>{sender_title}</code>. Keep <code>{link}</code> on its own line: it becomes the button.</p>
+    <label class="f">Subject<input id="s_su" value="${esc(st.subject)}"></label>
+    <label class="f">Message<textarea id="s_bo">${esc(st.body)}</textarea></label>
+    <div class="grid2"><label class="f">Signed by (name)<input id="s_sn" value="${esc(st.sender_name || "")}"></label><label class="f">Title<input id="s_st" value="${esc(st.sender_title || "")}"></label></div>
+    <p class="ph">Changing the text turns automatic sending back to "a person presses Send" until it's approved again.
+      ${st.text_ok ? `Approved by ${esc(st.text_ok_by || "")} ${esc(fmtDT(st.text_ok_at))}.` : `<b>Not approved yet.</b>`}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="s_save">Save text</button>${st.text_ok ? "" : `<button class="btn primary" id="s_ok">✓ Approve this text</button>`}</div>
+    <div class="sec">Sending rules${can ? "" : " (admins change these)"}</div>
+    <div class="grid4"><label class="f">Most a day (automatic)<input id="s_cap" type="number" min="0" max="100" value="${st.daily_cap}"${can ? "" : " disabled"}></label>
+      <label class="f">Send from (hour, 0-23)<input id="s_fr" type="number" min="0" max="23" value="${st.send_from}"${can ? "" : " disabled"}></label>
+      <label class="f">Send until (hour)<input id="s_to" type="number" min="1" max="24" value="${st.send_to}"${can ? "" : " disabled"}></label>
+      <label class="f">Days before emailing the same agent again<input id="s_gap" type="number" min="0" max="365" value="${st.agent_gap_days}"${can ? "" : " disabled"}></label></div>
+    <label class="f" style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" id="s_wd" style="width:18px;height:18px"${st.weekdays_only ? " checked" : ""}${can ? "" : " disabled"}> Weekdays only</label>
+    <label class="f" style="max-width:340px">Replies go to (their Freshdesk)<select id="s_who"${can ? "" : " disabled"}><option value="">${esc(st.sender_label || "Choose")}</option></select></label>
+    ${can ? `<button class="btn" id="s_rules">Save sending rules</button>` : ""}
+    <p class="ph" style="margin-top:10px">Never emailed automatically: listings that are one of our homes, agents at Moose, agents who opted out or are on the do-not-contact list, the skip list below, and an agent we emailed inside the days above. Older listings (from before automatic sending started) only go out by hand.</p>
+    <p class="err" id="s_err"></p></div></details>`;
+}
+function wireSettings(){
+  const box = $("#setbox"); if(!box) return;
+  box.addEventListener("toggle", async () => {
+    if(!box.open || S.people.length) return;
+    try { S.people = await call("lo_people"); const sel = $("#s_who"); if(sel) sel.innerHTML = S.people.map(p => `<option value="${esc(p.id)}"${p.id === S.d.settings.sender_user ? " selected" : ""}>${esc(p.name)}</option>`).join(""); } catch(_) {}
+  });
+  const err = t => { $("#s_err").textContent = t; };
+  $("#s_save").onclick = async () => { try { S.d.settings = await call("lo_settings_set", { p:{ subject:$("#s_su").value, body:$("#s_bo").value, sender_name:$("#s_sn").value, sender_title:$("#s_st").value } }); toast("Saved"); render(); $("#setbox").open = true; } catch(e){ err(errText(e)); } };
+  const ok = $("#s_ok"); if(ok) ok.onclick = async () => {
+    if(!(await mmConfirm("Approve this email text? Automatic sending uses it exactly as written.", { title:"Approve the email", yes:"Approve" }))) return;
+    try { S.d.settings = await call("lo_settings_set", { p:{ approve_text:true } }); toast("Approved"); render(); $("#setbox").open = true; } catch(e){ err(errText(e)); } };
+  const r = $("#s_rules"); if(r) r.onclick = async () => {
+    const p = { daily_cap:Number($("#s_cap").value), send_from:Number($("#s_fr").value), send_to:Number($("#s_to").value), agent_gap_days:Number($("#s_gap").value), weekdays_only:$("#s_wd").checked };
+    if($("#s_who").value) p.sender_user = $("#s_who").value;
+    try { S.d.settings = await call("lo_settings_set", { p }); toast("Saved"); render(); $("#setbox").open = true; } catch(e){ err(errText(e)); } };
+}
+function agentsHtml(list){
+  const a = list || [];
+  return `<details class="box" id="agbox"><summary>👥 Agents we've emailed (${a.filter(x => x.sends).length})</summary><div class="in">
+    ${a.length ? `<table class="t"><thead><tr><th>Agent</th><th>Office</th><th>Emails</th><th>Last</th><th></th></tr></thead><tbody>${a.map(x => `<tr>
+      <td>${esc(x.name || "")}<br><span class="ph">${esc(x.email)}</span></td><td>${esc(x.office || "")}</td><td>${x.sends || 0}</td><td>${esc(fmtD(x.last_sent))}</td>
+      <td>${x.opted_out_at ? `<span class="pill">Opted out</span>` : x.skip ? `<span class="pill held">Skip: ${esc(x.skip_why || "")}</span> <button class="btn sm" data-unskip="${esc(x.email)}">Stop skipping</button>` : `<button class="btn sm" data-skip="${esc(x.email)}">Don't email them</button>`}</td></tr>`).join("")}</tbody></table>` : `<p class="ph">No one yet.</p>`}
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="ag_new" placeholder="agent@email.com" style="font:inherit;border:1px solid var(--line-2);border-radius:10px;padding:6px 9px;background:var(--card);color:var(--ink);min-width:240px" autocomplete="off"><button class="btn sm" id="ag_add">Add to the skip list</button></div></div></details>`;
+}
+function wireAgents(){
+  const skip = async (email, on) => { const why = on ? await mmAsk(`Why not email ${email}?`) : ""; if(on && !why) return;
+    try { await call("lo_agent_set", { p_email:email, p_skip:on, p_why:why || null }); toast("Saved"); await load(); $("#agbox").open = true; } catch(e){ mmAlert(errText(e)); } };
+  document.querySelectorAll("[data-skip]").forEach(b => b.onclick = () => skip(b.dataset.skip, true));
+  document.querySelectorAll("[data-unskip]").forEach(b => b.onclick = () => skip(b.dataset.unskip, false));
+  const add = $("#ag_add"); if(add) add.onclick = () => { const v = $("#ag_new").value.trim(); if(v) skip(v, true); };
+}
+
+(async function(){
+  const s = (await sb.auth.getSession()).data.session;
+  if(!s){ $("#app").innerHTML = `<h1>Listing outreach</h1><p class="muted">Sign in to the Moose Hub first.</p>`; return; }
+  let ok = false; try { ok = await call("lo_ok"); } catch(_) {}
+  if(!ok){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
+  await load();
+})();
+</script>
+</body>
+</html>
