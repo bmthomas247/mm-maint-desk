@@ -105,7 +105,7 @@ async function pnlView(v, body){
   if(!ld.last_day) notes.push(`<span class="bad">Track's ledger hasn't been copied in yet.</span>`);
   else if(ld.first_day > P.from) notes.push(`<span class="warn">Track's ledger in the hub starts ${H(ld.first_day)}; earlier dates show hub costs only.</span>`);
   if((x.no_cost_ext || []).length) notes.push(`<span class="warn">Extended team pay isn't in these numbers yet (${H(x.no_cost_ext.join(", "))}).</span> They're paid outside Moose payroll; type what each costs an hour in <a href="#/accounting/setup">Costs setup</a>.`);
-  if((x.no_cost_sal || []).length) notes.push(`<span class="note">Salaried and owner pay isn't counted yet (${H(x.no_cost_sal.join(", "))}). Type a cost an hour in <a href="#/accounting/setup">Costs setup</a> to count it.</span>`);
+  if((x.no_cost_sal || []).length) notes.push(`<span class="note">Salaried and owner pay isn't counted yet (${H(x.no_cost_sal.join(", "))}). Type their yearly pay in <a href="#/accounting/setup">Costs setup</a> to count it.</span>`);
   if((x.no_cost || []).length) notes.push(`<span class="warn">${x.no_cost.length} ${x.no_cost.length === 1 ? "person" : "people"} clocked hours with no cost an hour yet (${H(x.no_cost.join(", "))}), so their pay isn't in these numbers.</span> Set them in <a href="#/accounting/setup">Costs setup</a>.`);
   if(cols.length >= 4){ L.filter(o => o.kind === "cost").forEach(o => { const last = -(o.by[cols[cols.length - 1]] || 0), before = cols.slice(0, -1).map(p => -(o.by[p] || 0)); const avg = before.reduce((a, b) => a + b, 0) / before.length;
       if(last > 200 && avg > 0 && last > avg * 1.5) notes.push(`<b>${H(o.line)}</b> (${H(DN[o.dept] || o.dept)}) was ${$0(last)} in the last ${P.grain}, ${Math.round(last / avg * 10) / 10}× its usual ${$0(avg)}.`); }); }
@@ -255,10 +255,12 @@ async function setView(v, body){
     <p class="note">Lease fees a month: <b>${$0(sum(LS.filter(l => l.rent), l => l.rent * (l.pct ?? 10) / 100))}</b> from ${LS.filter(l => l.rent).length} of ${LS.filter(l => l.active).length} lease homes.</p></div>
 
   <div class="card set"><h3 style="margin-top:0">👥 Staff cost an hour <span class="note" style="text-transform:none;letter-spacing:0">only admins + the accountant see this</span></h3>
-    <p class="note">Hours come from hub clock-ins. Put each person's cost an hour (pay plus payroll taxes if you want the full cost). Salaried: yearly pay ÷ 2,080. Blank = left out of the P&amp;L.</p>
-    <div class="tw"><table><thead><tr><th>Person</th><th>Department</th><th class="n">Hours, last 30 days</th><th>Cost an hour</th><th>Where it came from</th><th></th></tr></thead><tbody>
+    <p class="note">Hours come from hub clock-ins. Put each person's cost an hour (pay plus payroll taxes if you want the full cost). Salaried people and owners: type <b>yearly pay</b> instead; it is spread over every day and split the way the Split column shows. Blank = left out of the P&amp;L.</p>
+    <div class="tw"><table><thead><tr><th>Person</th><th>Department</th><th class="n">Hours, last 30 days</th><th>Cost an hour</th><th>Yearly pay</th><th>Split</th><th>Where it came from</th><th></th></tr></thead><tbody>
     ${PE.map(p => `<tr><td><b>${H(p.name)}</b>${p.salaried ? ` <span class="pill b">salaried</span>` : ""}</td><td>${dsel(p.dept, `data-pd="${p.id}"`)}</td><td class="n">${p.hours30 ?? "–"}</td>
       <td><input type="number" step="0.01" min="0" data-pc="${p.id}" value="${p.cost_hr ?? ""}" placeholder="not set" style="max-width:110px"></td>
+      <td><input type="number" step="100" min="0" data-py="${p.id}" value="${p.cost_year ?? ""}" placeholder="${p.salaried ? "not set" : "–"}" style="max-width:120px"></td>
+      <td class="note">${(p.split || []).length ? p.split.map(s => `${H(DN[s.dept] || s.dept)} ${Math.round(s.share * 100)}%`).join(", ") : "100% " + H(DN[p.dept] || p.dept)}</td>
       <td><input data-ps="${p.id}" value="${H(p.source || "")}" placeholder="Pay rate sheet"></td><td><button type="button" class="btn2 sm" data-psave="${p.id}">Save</button></td></tr>`).join("")}
     </tbody></table></div></div>
 
@@ -276,8 +278,8 @@ async function setView(v, body){
     const p = { name:g("#ex_n"), dept:g("#ex_d"), line:g("#ex_n"), amount:g("#ex_a"), every:g("#ex_e"), starts:g("#ex_s"), ends:g("#ex_z"), vendor:g("#ex_v"), source:g("#ex_src"), kind:g("#ex_k"), off:body.querySelector("#ex_off").checked };
     if(!p.name || !p.amount || !p.source){ await mmAlert("Fill in what it is, the amount and where the number came from."); return; }
     if(await go("acct_expense_save", { p_id:id ? Number(id) : null, p }, e.target)) setView(v, body); };
-  body.querySelectorAll("[data-psave]").forEach(b => b.onclick = async () => { const id = b.dataset.psave; const c = body.querySelector(`[data-pc="${id}"]`).value;
-    if(await go("acct_people_set", { p_user:id, p_cost:c === "" ? null : Number(c), p_dept:body.querySelector(`[data-pd="${id}"]`).value, p_source:body.querySelector(`[data-ps="${id}"]`).value || null }, b)) { b.textContent = "Saved ✓"; } });
+  body.querySelectorAll("[data-psave]").forEach(b => b.onclick = async () => { const id = b.dataset.psave; const c = body.querySelector(`[data-pc="${id}"]`).value, y = body.querySelector(`[data-py="${id}"]`).value;
+    if(await go("acct_people_set2", { p_user:id, p_cost:c === "" ? null : Number(c), p_year:y === "" ? null : Number(y), p_dept:body.querySelector(`[data-pd="${id}"]`).value, p_source:body.querySelector(`[data-ps="${id}"]`).value || null }, b)) { b.textContent = "Saved ✓"; } });
   body.querySelectorAll("[data-lsave]").forEach(b => b.onclick = async () => { const h = b.dataset.lsave, q = a => body.querySelector(`[${a}="${CSS.escape(h)}"]`);
     const rent = q("data-lr").value, pct = q("data-lp").value;
     if(rent && !q("data-lsrc").value.trim()){ await mmAlert("Say where the rent number came from."); return; }
