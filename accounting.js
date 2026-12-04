@@ -5,7 +5,7 @@
    Every report: pick the dates, "At a glance" tiles, "Check these" list, detail tables, Download CSV, Print. Hours only (the hub
    keeps no pay rates). Loaded by hub.html; uses its sb / $ / esc / niceErr. */
 (function(){
-const TABS = [["pnl", "📊 P&L"], ["budgets", "🎯 Budgets"], ["setup", "⚙️ Costs setup"], ["payroll", "Payroll hours"], ["maint", "Maintenance spending"], ["bookings", "Bookings & payouts"], ["owner", "Owner charges"]];
+const TABS = [["pnl", "📊 P&L"], ["budgets", "🎯 Budgets"], ["cards", "💳 Card watch"], ["setup", "⚙️ Costs setup"], ["payroll", "Payroll hours"], ["maint", "Maintenance spending"], ["bookings", "Bookings & payouts"], ["owner", "Owner charges"]];
 const PAY_ANCHOR = "2026-10-31";   // pay periods = 14 days Sat-Fri (Brandon 2026-11-18: "pay period is sat 31-fri 13")
 const A = { stc:{}, logged:{}, tab:"pnl", from:null, to:null, preset:null, data:{}, open:{}, sub:"depart", tf:"", mode:"acct", payInit:false };   // mode "pay" = Staffing ▸ Payroll (#/payroll, 2026-11-17)
 const err = e => window.niceErr ? niceErr(e) : (e && e.message) || String(e);
@@ -531,7 +531,7 @@ function owner(x){
 }
 
 const VIEWS = { payroll, maint, bookings, owner };
-const NEWT = ["pnl", "budgets", "setup"];   // accounting_pnl.js tabs (Brandon 2026-12-03: weekly P&L, budgets)
+const NEWT = ["pnl", "budgets", "cards", "setup"];   // accounting_pnl.js tabs (Brandon 2026-12-03: weekly P&L, budgets)
 async function draw(v){
   css();
   const dates = `<div class="card noprint"><div class="dates">${Object.entries(PRESETS).map(([k, [l]]) => `<button type="button" class="chip ${A.preset === k ? "on" : ""}" data-pre="${k}">${l}</button>`).join("")}
