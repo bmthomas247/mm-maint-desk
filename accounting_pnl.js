@@ -104,6 +104,8 @@ async function pnlView(v, body){
   const ld = x.ledger || {};
   if(!ld.last_day) notes.push(`<span class="bad">Track's ledger hasn't been copied in yet.</span>`);
   else if(ld.first_day > P.from) notes.push(`<span class="warn">Track's ledger in the hub starts ${H(ld.first_day)}; earlier dates show hub costs only.</span>`);
+  if((x.no_cost_ext || []).length) notes.push(`<span class="warn">Extended team pay isn't in these numbers yet (${H(x.no_cost_ext.join(", "))}).</span> They're paid outside Moose payroll; type what each costs an hour in <a href="#/accounting/setup">Costs setup</a>.`);
+  if((x.no_cost_sal || []).length) notes.push(`<span class="note">Salaried and owner pay isn't counted yet (${H(x.no_cost_sal.join(", "))}). Type a cost an hour in <a href="#/accounting/setup">Costs setup</a> to count it.</span>`);
   if((x.no_cost || []).length) notes.push(`<span class="warn">${x.no_cost.length} ${x.no_cost.length === 1 ? "person" : "people"} clocked hours with no cost an hour yet (${H(x.no_cost.join(", "))}), so their pay isn't in these numbers.</span> Set them in <a href="#/accounting/setup">Costs setup</a>.`);
   if(cols.length >= 4){ L.filter(o => o.kind === "cost").forEach(o => { const last = -(o.by[cols[cols.length - 1]] || 0), before = cols.slice(0, -1).map(p => -(o.by[p] || 0)); const avg = before.reduce((a, b) => a + b, 0) / before.length;
       if(last > 200 && avg > 0 && last > avg * 1.5) notes.push(`<b>${H(o.line)}</b> (${H(DN[o.dept] || o.dept)}) was ${$0(last)} in the last ${P.grain}, ${Math.round(last / avg * 10) / 10}× its usual ${$0(avg)}.`); }); }
@@ -380,7 +382,7 @@ async function healthStrip(el){
 // ---------------- Tech stack pop-up + ZPoint owner advertising ----------------
 const TECHCUT = [
   ["Hubstaff", "$362 (Nov 11)", "Cancelled Nov 23; ends Dec 11. Clock-ins, schedules and PTO run in the hub. Make sure no charge comes after Dec 11."],
-  ["Key Cafe", "$59 (Oct 23)", "Only Pioche Village used it and we let Pioche go. Still being charged."],
+  ["Key Cafe (cancel)", "$59 (Oct 23)", "Only Pioche Village used it and we let Pioche go. Still being charged."],
   ["Asana", "~$220 a month", "Check lists moved to the hub Nov 9 (Asana project archived). Only a weekly read of old projects and Porsha's HOA project is left."],
   ["Touch Stay / StayFi", "–", "Guest books moved to the hub (Tools ▸ Guest books); Touch Stay paused Nov 1."],
   ["Nextiva (phones)", "~$687 a month", "Calls run through Track Pulse. Check which numbers still ring on Nextiva."],
