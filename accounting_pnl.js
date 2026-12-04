@@ -7,7 +7,7 @@
 const DEPTS = [["housekeeping","Housekeeping","🧺"],["maintenance","Maintenance","🔧"],["reservations","Reservations","📞"],["leasing","Leasing","🔑"],
   ["owners","Owner relations","🤝"],["marketing","Marketing","📣"],["licensing","Licensing","📜"],["vehicles","Vehicles","🚙"],["tech","Tech & subscriptions","💻"],["company","Company / overhead","🏢"]];
 const DN = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, l])), DI = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, i]));
-const SRC = { card:"Capital One card", track:"Track ledger", labor:"Hub clock-ins × cost an hour", receipts:"Crew + HK receipts (Breezeway)", vehicles:"Vehicle service", tools:"Subscriptions (Tools & costs)", manual:"Monthly expenses (typed in)" };
+const SRC = { lease:"Lease homes: rent × fee %", card:"Capital One card", track:"Track ledger", labor:"Hub clock-ins × cost an hour", receipts:"Crew + HK receipts (Breezeway)", vehicles:"Vehicle service", tools:"Subscriptions (Tools & costs)", manual:"Monthly expenses (typed in)" };
 const P = { pre:"13w", from:null, to:null, grain:"week", dept:"", open:{}, cache:{}, det:{}, byear:null };
 const H = s => esc(s == null ? "" : String(s));
 const err = e => window.niceErr ? niceErr(e) : (e && e.message) || String(e);
@@ -214,24 +214,37 @@ async function budView(v, body){
 // ---------------- Costs setup ----------------
 async function setView(v, body){
   body.innerHTML = `<div id="setb" class="card note">Loading…</div>`;
-  const [ex, pe, mp] = await Promise.all([sb.rpc("acct_expenses_list"), sb.rpc("acct_people_list"), sb.rpc("acct_map_list")]);
-  const bad = [ex, pe, mp].find(r => r.error); if(bad){ body.innerHTML = `<div class="card bad">${H(err(bad.error))}</div>`; return; }
+  const [ex, pe, mp, ls] = await Promise.all([sb.rpc("acct_expenses_list"), sb.rpc("acct_people_list"), sb.rpc("acct_map_list"), sb.rpc("acct_lease_list")]);
+  const bad = [ex, pe, mp, ls].find(r => r.error); if(bad){ body.innerHTML = `<div class="card bad">${H(err(bad.error))}</div>`; return; }
   const dsel = (val, attr) => `<select ${attr}>${DEPTS.map(([k, l]) => `<option value="${k}" ${val === k ? "selected" : ""}>${H(l)}</option>`).join("")}</select>`;
-  const E = ex.data || [], PE = pe.data || [], M = mp.data || [];
+  const E = ex.data || [], PE = pe.data || [], M = mp.data || [], LS = ls.data || [];
   const monthly = e => e.every === "month" ? Number(e.amount) : e.every === "year" ? e.amount / 12 : e.every === "week" ? e.amount * 52 / 12 : 0;
   body.innerHTML = `
   <div class="card set"><h3 style="margin-top:0">🧾 Monthly expenses <span class="note" style="text-transform:none;letter-spacing:0">rent, insurance, phones, software… anything not in Track</span></h3>
     <div class="tw"><table><thead><tr><th>What</th><th>Department</th><th class="n">Amount</th><th>How often</th><th>From – to</th><th>Where the number came from</th><th></th></tr></thead><tbody>
-    ${E.map(e => `<tr style="${e.off ? "opacity:.5" : ""}"><td><b>${H(e.name)}</b>${e.vendor ? `<span class="sw">${H(e.vendor)}</span>` : ""}</td><td>${H(DN[e.dept] || e.dept)}</td><td class="n">${$0(e.amount)}</td><td>${H(e.every)}${e.every !== "month" && e.every !== "once" ? `<span class="sw">≈ ${$0(monthly(e))} a month</span>` : ""}</td>
+    ${E.map(e => `<tr style="${e.off ? "opacity:.5" : ""}"><td><b>${H(e.name)}</b>${e.kind === "income" ? ` <span class="pill">money in</span>` : ""}${e.vendor ? `<span class="sw">${H(e.vendor)}</span>` : ""}</td><td>${H(DN[e.dept] || e.dept)}</td><td class="n">${$0(e.amount)}</td><td>${H(e.every)}${e.every !== "month" && e.every !== "once" ? `<span class="sw">≈ ${$0(monthly(e))} a month</span>` : ""}</td>
       <td>${H(e.starts)}${e.ends ? " – " + H(e.ends) : " –"}</td><td class="note">${H(e.source)}<span class="sw">${H(e.by_name || "")}</span></td><td><button type="button" class="pen" data-exed="${e.id}">✎</button></td></tr>`).join("") || `<tr><td colspan="7" class="note">None yet.</td></tr>`}
     </tbody></table></div>
-    <p class="note">Monthly total: <b>${$0(sum(E.filter(e => !e.off), monthly))}</b></p>
-    <div class="frm noprint" id="exf" data-id=""><label>What<input id="ex_n" placeholder="Office rent"></label><label>Department${dsel("company", 'id="ex_d"')}</label>
+    <p class="note">Monthly costs: <b>${$0(sum(E.filter(e => !e.off && e.kind !== "income"), monthly))}</b> · money in: <b>${$0(sum(E.filter(e => !e.off && e.kind === "income"), monthly))}</b></p>
+    <div class="frm noprint" id="exf" data-id=""><label>What<input id="ex_n" placeholder="Office rent"></label><label>Department${dsel("company", 'id="ex_d"')}</label><label>Money in or cost?<select id="ex_k"><option value="cost">Cost</option><option value="income">Money in</option></select></label>
       <label>Amount<input id="ex_a" type="number" step="0.01"></label><label>How often<select id="ex_e"><option value="month">Every month</option><option value="year">Every year</option><option value="week">Every week</option><option value="once">One time</option></select></label>
       <label>Starts<input id="ex_s" type="date" value="${new Date().getFullYear()}-01-01"></label><label>Ends (blank = still going)<input id="ex_z" type="date"></label>
       <label>Paid to<input id="ex_v" placeholder="Vendor"></label><label>Where the number came from<input id="ex_src" placeholder="Lease page 2 / Visa statement Nov"></label>
       <label class="note"><span><input type="checkbox" id="ex_off" style="width:auto;min-height:0"> Stopped</span></label>
       <button type="button" class="btn2 pri" id="ex_save">Add it</button></div></div>
+
+  <div class="card set"><h3 style="margin-top:0">🔑 Lease homes <span class="note" style="text-transform:none;letter-spacing:0">Track doesn't hold lease rent, so type it here once</span></h3>
+    <p class="note">Leasing earns a fee on each home's monthly rent: 10% unless you change it ("Leasing with Advantage Mgmt": "For only 10% of the monthly rent"). The P&amp;L books it as Leasing money in, every day the lease runs.</p>
+    <div class="tw"><table><thead><tr><th>Home</th><th>Tenant</th><th>Monthly rent</th><th>Fee %</th><th class="n">Fee a month</th><th>Lease from – to</th><th>Where the rent came from</th><th></th></tr></thead><tbody>
+    ${LS.map(l => `<tr style="${l.active ? "" : "opacity:.55"}"><td><b>${H(l.home)}</b>${l.active ? "" : `<span class="sw">not active in Track</span>`}</td><td>${H(l.tenant || "–")}</td>
+      <td><input type="number" step="1" min="0" data-lr="${H(l.home)}" value="${l.rent ?? ""}" placeholder="rent" style="max-width:110px"></td>
+      <td><input type="number" step="0.5" min="0" max="100" data-lp="${H(l.home)}" value="${l.pct ?? 10}" style="max-width:70px"></td>
+      <td class="n">${l.rent ? $0(l.rent * (l.pct ?? 10) / 100) : "–"}</td>
+      <td><input type="date" data-ls="${H(l.home)}" value="${l.starts || ""}" style="max-width:140px"> <input type="date" data-le="${H(l.home)}" value="${l.ends || ""}" style="max-width:140px"></td>
+      <td><input data-lsrc="${H(l.home)}" value="${H(l.source || "")}" placeholder="Lease agreement / Advantage statement"></td>
+      <td><button type="button" class="btn2 sm" data-lsave="${H(l.home)}">Save</button></td></tr>`).join("") || `<tr><td colspan="8" class="note">No lease homes.</td></tr>`}
+    </tbody></table></div>
+    <p class="note">Lease fees a month: <b>${$0(sum(LS.filter(l => l.rent), l => l.rent * (l.pct ?? 10) / 100))}</b> from ${LS.filter(l => l.rent).length} of ${LS.filter(l => l.active).length} lease homes.</p></div>
 
   <div class="card set"><h3 style="margin-top:0">👥 Staff cost an hour <span class="note" style="text-transform:none;letter-spacing:0">only admins + the accountant see this</span></h3>
     <p class="note">Hours come from hub clock-ins. Put each person's cost an hour (pay plus payroll taxes if you want the full cost). Salaried: yearly pay ÷ 2,080. Blank = left out of the P&amp;L.</p>
@@ -249,14 +262,18 @@ async function setView(v, body){
     </tbody></table></div></details>`;
   const go = async (fn, a, b) => { if(b) b.disabled = true; const r = await sb.rpc(fn, a); if(b) b.disabled = false; if(r.error){ await mmAlert("Not saved: " + err(r.error)); return false; } P.cache = {}; return true; };
   body.querySelectorAll("[data-exed]").forEach(b => b.onclick = () => { const e = E.find(z => String(z.id) === b.dataset.exed); if(!e) return; const f = body.querySelector("#exf"); f.dataset.id = e.id;
-    const s = (id, v) => body.querySelector(id).value = v ?? ""; s("#ex_n", e.name); s("#ex_d", e.dept); s("#ex_a", e.amount); s("#ex_e", e.every); s("#ex_s", e.starts); s("#ex_z", e.ends); s("#ex_v", e.vendor); s("#ex_src", e.source);
+    const s = (id, v) => body.querySelector(id).value = v ?? ""; s("#ex_n", e.name); s("#ex_d", e.dept); s("#ex_a", e.amount); s("#ex_e", e.every); s("#ex_s", e.starts); s("#ex_z", e.ends); s("#ex_v", e.vendor); s("#ex_src", e.source); s("#ex_k", e.kind || "cost");
     body.querySelector("#ex_off").checked = !!e.off; body.querySelector("#ex_save").textContent = "Save changes"; f.scrollIntoView({ block:"center" }); });
   body.querySelector("#ex_save").onclick = async e => { const g = id => body.querySelector(id).value.trim(); const id = body.querySelector("#exf").dataset.id;
-    const p = { name:g("#ex_n"), dept:g("#ex_d"), line:g("#ex_n"), amount:g("#ex_a"), every:g("#ex_e"), starts:g("#ex_s"), ends:g("#ex_z"), vendor:g("#ex_v"), source:g("#ex_src"), off:body.querySelector("#ex_off").checked };
+    const p = { name:g("#ex_n"), dept:g("#ex_d"), line:g("#ex_n"), amount:g("#ex_a"), every:g("#ex_e"), starts:g("#ex_s"), ends:g("#ex_z"), vendor:g("#ex_v"), source:g("#ex_src"), kind:g("#ex_k"), off:body.querySelector("#ex_off").checked };
     if(!p.name || !p.amount || !p.source){ await mmAlert("Fill in what it is, the amount and where the number came from."); return; }
     if(await go("acct_expense_save", { p_id:id ? Number(id) : null, p }, e.target)) setView(v, body); };
   body.querySelectorAll("[data-psave]").forEach(b => b.onclick = async () => { const id = b.dataset.psave; const c = body.querySelector(`[data-pc="${id}"]`).value;
     if(await go("acct_people_set", { p_user:id, p_cost:c === "" ? null : Number(c), p_dept:body.querySelector(`[data-pd="${id}"]`).value, p_source:body.querySelector(`[data-ps="${id}"]`).value || null }, b)) { b.textContent = "Saved ✓"; } });
+  body.querySelectorAll("[data-lsave]").forEach(b => b.onclick = async () => { const h = b.dataset.lsave, q = a => body.querySelector(`[${a}="${CSS.escape(h)}"]`);
+    const rent = q("data-lr").value, pct = q("data-lp").value;
+    if(rent && !q("data-lsrc").value.trim()){ await mmAlert("Say where the rent number came from."); return; }
+    if(await go("acct_lease_set", { p_home:h, p_rent:rent === "" ? null : Number(rent), p_pct:pct === "" ? 10 : Number(pct), p_starts:q("data-ls").value || null, p_ends:q("data-le").value || null, p_source:q("data-lsrc").value || null }, b)) setView(v, body); });
   body.querySelectorAll("[data-msave]").forEach(b => b.onclick = async () => { const id = b.dataset.msave;
     if(await go("acct_map_set", { p_account:Number(id), p_line:body.querySelector(`[data-ml="${id}"]`).value, p_dept:body.querySelector(`[data-md="${id}"]`).value, p_kind:body.querySelector(`[data-mk="${id}"]`).value, p_note:null }, b)) b.textContent = "Saved ✓"; });
 }
