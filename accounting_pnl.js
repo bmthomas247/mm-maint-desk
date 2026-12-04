@@ -373,6 +373,17 @@ async function healthStrip(el){
 }
 
 // ---------------- Tech stack pop-up + ZPoint owner advertising ----------------
+const TECHCUT = [
+  ["Hubstaff", "$362 (Nov 11)", "Cancelled Nov 23; ends Dec 11. Clock-ins, schedules and PTO run in the hub. Make sure no charge comes after Dec 11."],
+  ["Key Cafe", "$59 (Oct 23)", "Only Pioche Village used it and we let Pioche go. Still being charged."],
+  ["Asana", "~$220 a month", "Check lists moved to the hub Nov 9 (Asana project archived). Only a weekly read of old projects and Porsha's HOA project is left."],
+  ["Touch Stay / StayFi", "–", "Guest books moved to the hub (Tools ▸ Guest books); Touch Stay paused Nov 1."],
+  ["Nextiva (phones)", "~$687 a month", "Calls run through Track Pulse. Check which numbers still ring on Nextiva."],
+  ["Matterport", "$8,366 (Feb)", "Yearly. 3D tours are optional in the 2027 terms (\"may be included at MANAGER's discretion\")."],
+  ["Scribe, Elfsight, TinyPNG", "$596 + $288 + $39 (yearly)", "Small yearly tools; check if anyone still uses them before they renew."],
+  ["SiriusXM, Scribd", "~$26 + ~$13 a month", "Look personal."],
+  ["Autohost", "~$1,080 a month", "Guest screening; several check list steps read it. Keep unless Safely/Track can cover it."]
+];
 async function techStack(){
   let dlg = document.getElementById("techdlg");
   if(!dlg){ dlg = document.createElement("dialog"); dlg.id = "techdlg"; dlg.className = "acct"; dlg.style.cssText = "max-width:980px;width:94vw;border:none;border-radius:16px;padding:0";
@@ -393,6 +404,9 @@ async function techStack(){
     ${extra.map(t => `<tr><td><b>${H(t.name)}</b><span class="sw">from Tools &amp; costs (not found on the card)</span></td><td class="n">${$0(t.monthly)}</td><td class="n">–</td><td>–</td><td class="note">${H((t.plan || "") + " · " + (t.billing || ""))}${t.source ? `<span class="sw">${H(t.source)}</span>` : ""}</td></tr>`).join("")}
     </tbody></table></div>
     ${(T.recent || []).length ? `<p class="note"><b>New on the card in the last 60 days:</b> ${T.recent.map(x => `${H(x.merchant)} (${$0(x.amt)}, since ${H(x.first_seen)})`).join(" · ")}</p>` : ""}
+    <h3 style="margin:14px 0 6px">✂️ Could we drop it? <span class="note" style="text-transform:none;letter-spacing:0">Brandon 2026-12-03: "slowly lose our tech stack for the stuff we dont need"</span></h3>
+    <div class="tw"><table><thead><tr><th>Tool</th><th class="n">Cost</th><th>Why it might go</th></tr></thead><tbody>
+    ${TECHCUT.map(x => `<tr><td><b>${H(x[0])}</b></td><td class="n">${H(x[1])}</td><td>${H(x[2])}</td></tr>`).join("")}</tbody></table></div>
     <p class="src">Card charges sorted to the Tech department (Capital One) + Reports ▸ Tools &amp; costs. Tools paid on your or Kimberley's card that aren't sorted yet don't show here until they're sorted (Card watch ▸ ✎ Sort).</p></div>`;
   dlg.querySelector("[data-tclose]").onclick = () => dlg.close();
 }
