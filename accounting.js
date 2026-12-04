@@ -545,8 +545,8 @@ async function draw(v){
   v.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { location.hash = "#/accounting/" + b.dataset.tab; });
   v.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => { setPreset(b.dataset.pre); A.open = {}; draw(v); });
   const dc = () => { const f = v.querySelector("#acf").value, t = v.querySelector("#act").value; if(f && t){ A.from = f <= t ? f : t; A.to = f <= t ? t : f; A.preset = null; A.open = {}; save(); draw(v); } };
-  v.querySelector("#acf").onchange = dc; v.querySelector("#act").onchange = dc;
-  v.querySelector("#acprint").onclick = () => { window.print(); if(A.tab === "payroll") pullLog(v, "print"); };
+  if(v.querySelector("#acf")){ v.querySelector("#acf").onchange = dc; v.querySelector("#act").onchange = dc; }
+  if(v.querySelector("#acprint")) v.querySelector("#acprint").onclick = () => { window.print(); if(A.tab === "payroll") pullLog(v, "print"); };
   const body = v.querySelector("#acbody");
   await fill(v, body);
 }
