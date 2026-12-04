@@ -5,7 +5,7 @@
    Every report: pick the dates, "At a glance" tiles, "Check these" list, detail tables, Download CSV, Print. Hours only (the hub
    keeps no pay rates). Loaded by hub.html; uses its sb / $ / esc / niceErr. */
 (function(){
-const TABS = [["pnl", "📊 P&L"], ["budgets", "🎯 Budgets"], ["lease", "🔑 Leasing"], ["upcharges", "💡 Upcharges"], ["invoices", "🧾 Invoices"], ["cards", "💳 Card watch"], ["setup", "⚙️ Costs setup"], ["payroll", "Payroll hours"], ["maint", "Maintenance spending"], ["bookings", "Bookings & payouts"], ["owner", "Owner charges"]];
+const TABS = [["pnl", "📊 P&L"], ["budgets", "🎯 Budgets"], ["lease", "🔑 Leasing"], ["upcharges", "💡 Upcharges"], ["invoices", "🧾 Invoices"], ["cards", "💳 Card watch"], ["setup", "⚙️ Costs setup"], ["payroll", "⏱ Payroll hours"], ["maint", "🔧 Maintenance"], ["bookings", "🏠 Bookings"], ["owner", "🧾 Owner charges"]];
 const PAY_ANCHOR = "2026-10-31";   // pay periods = 14 days Sat-Fri (Brandon 2026-11-18: "pay period is sat 31-fri 13")
 const A = { stc:{}, logged:{}, tab:"pnl", from:null, to:null, preset:null, data:{}, open:{}, sub:"depart", tf:"", mode:"acct", payInit:false };   // mode "pay" = Staffing ▸ Payroll (#/payroll, 2026-11-17)
 const err = e => window.niceErr ? niceErr(e) : (e && e.message) || String(e);
@@ -41,9 +41,9 @@ function css(){
   s.textContent = `.acct{--ac-forest:#3c5f12;--ac-green:#5b8a1e;--ac-moose:#88B535;--ac-shadow:0 1px 2px rgba(20,40,25,.06),0 4px 14px rgba(20,40,25,.06);font-family:"Manrope",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-feature-settings:"tnum" 1;max-width:min(1500px,100%)}
 .acct .head{background:linear-gradient(135deg,#2f4a10,#5b8a1e);color:#fff;border-radius:20px;padding:18px 20px;margin:0 0 14px;box-shadow:var(--ac-shadow)}
 .acct .head h2{margin:0 0 4px;font-size:22px;font-weight:800;letter-spacing:-.01em} .acct .head p{margin:0;opacity:.9;font-size:14px}
-.acct .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
-.acct .tabs button{border-radius:14px;min-height:42px;padding:9px 16px;font-weight:800;font-size:14.5px;background:var(--card);border:1px solid var(--line);color:var(--ink);box-shadow:var(--ac-shadow);width:auto}
-.acct .tabs button.on{background:var(--ac-green);border-color:var(--ac-green);color:#fff}
+.acct .tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;margin:0 0 14px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:var(--ac-shadow);scrollbar-width:none}.acct .tabs::-webkit-scrollbar{display:none}
+.acct .tabs button{flex:none;white-space:nowrap;border-radius:999px;min-height:38px;padding:8px 15px;font-weight:700;font-size:14px;background:transparent;border:0;color:var(--ink);box-shadow:none;width:auto;transition:background .15s}.acct .tabs button:hover{background:rgba(60,95,18,.08)}
+.acct .tabs button.on{background:var(--ac-green);color:#fff;box-shadow:0 2px 6px rgba(60,95,18,.3)}
 .acct .card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--ac-shadow);padding:14px 16px;margin:0 0 12px}
 .acct .dates{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .acct .dates .chip{border-radius:11px;min-height:38px;padding:6px 14px;font-weight:700;font-size:14px;border:1px solid var(--line-2,#cfd8cb);background:var(--card);color:var(--ink);width:auto;flex:0 0 auto}
