@@ -5,9 +5,9 @@
    Every report: pick the dates, "At a glance" tiles, "Check these" list, detail tables, Download CSV, Print. Hours only (the hub
    keeps no pay rates). Loaded by hub.html; uses its sb / $ / esc / niceErr. */
 (function(){
-const TABS = [["payroll", "Payroll hours"], ["maint", "Maintenance spending"], ["bookings", "Bookings & payouts"], ["owner", "Owner charges"]];
+const TABS = [["pnl", "📊 P&L"], ["budgets", "🎯 Budgets"], ["setup", "⚙️ Costs setup"], ["payroll", "Payroll hours"], ["maint", "Maintenance spending"], ["bookings", "Bookings & payouts"], ["owner", "Owner charges"]];
 const PAY_ANCHOR = "2026-10-31";   // pay periods = 14 days Sat-Fri (Brandon 2026-11-18: "pay period is sat 31-fri 13")
-const A = { stc:{}, logged:{}, tab:"payroll", from:null, to:null, preset:null, data:{}, open:{}, sub:"depart", tf:"", mode:"acct", payInit:false };   // mode "pay" = Staffing ▸ Payroll (#/payroll, 2026-11-17)
+const A = { stc:{}, logged:{}, tab:"pnl", from:null, to:null, preset:null, data:{}, open:{}, sub:"depart", tf:"", mode:"acct", payInit:false };   // mode "pay" = Staffing ▸ Payroll (#/payroll, 2026-11-17)
 const err = e => window.niceErr ? niceErr(e) : (e && e.message) || String(e);
 const H = s => esc(s == null ? "" : String(s));
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -531,6 +531,7 @@ function owner(x){
 }
 
 const VIEWS = { payroll, maint, bookings, owner };
+const NEWT = ["pnl", "budgets", "setup"];   // accounting_pnl.js tabs (Brandon 2026-12-03: weekly P&L, budgets)
 async function draw(v){
   css();
   const dates = `<div class="card noprint"><div class="dates">${Object.entries(PRESETS).map(([k, [l]]) => `<button type="button" class="chip ${A.preset === k ? "on" : ""}" data-pre="${k}">${l}</button>`).join("")}
@@ -538,9 +539,9 @@ async function draw(v){
       <button type="button" class="btn2" id="acprint">🖨 Print</button></div>
       <div class="range">${fdate(A.from)} – ${fdate(A.to)}</div></div>`;
   const pay = A.mode === "pay";
-  v.innerHTML = `<div class="page acct"><div class="head">${pay ? `<h2>Payroll</h2><p>Hours, overtime, time off and PTO for each pay period. Pick the dates, check the list, download the CSVs.</p>` : `<h2>Accounting</h2><p>Weekly reports for our accountant. Pick the dates, read the summary, open the detail, download a CSV.</p>`}</div>
+  v.innerHTML = `<div class="page acct"><div class="head">${pay ? `<h2>Payroll</h2><p>Hours, overtime, time off and PTO for each pay period. Pick the dates, check the list, download the CSVs.</p>` : `<h2>Accounting</h2><p>Profit and loss by week or month, budgets, and the weekly reports for our accountant. Pick the dates, read the summary, open the detail, download a CSV.</p>`}</div>
     <div class="tabs noprint" ${pay ? `style="display:none"` : ""}>${TABS.map(([k, l]) => `<button type="button" class="${A.tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>
-    ${dates}<div id="acbody"><div class="card note">Loading…</div></div></div>`;
+    ${NEWT.includes(A.tab) ? "" : dates}<div id="acbody"><div class="card note">Loading…</div></div></div>`;
   v.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { location.hash = "#/accounting/" + b.dataset.tab; });
   v.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => { setPreset(b.dataset.pre); A.open = {}; draw(v); });
   const dc = () => { const f = v.querySelector("#acf").value, t = v.querySelector("#act").value; if(f && t){ A.from = f <= t ? f : t; A.to = f <= t ? t : f; A.preset = null; A.open = {}; save(); draw(v); } };
@@ -566,6 +567,7 @@ async function refresh(v){   // redraw only the report, keep the scroll where it
 }
 async function fill(v, body){
   const tab = A.tab;
+  if(NEWT.includes(tab)){ if(window.acctPnl) return window.acctPnl.fill(v, body, tab); body.innerHTML = `<div class="card note">Refresh the page to load this.</div>`; return; }
   let x; try { x = await load(tab); } catch(e) { body.innerHTML = `<div class="card bad">Couldn't load this report: ${H(err(e))}</div>`; return; }
   if(tab === "payroll"){
     const k = `${A.from}|${A.to}`;
@@ -627,7 +629,7 @@ window.accountingView = function(v, arg){
   A.mode = "acct";
   const t = String(arg || "").split("/")[0];
   const was = A.tab;
-  if(TABS.some(([k]) => k === t)) A.tab = t; else if(!arg) A.tab = A.tab || "payroll";
+  if(TABS.some(([k]) => k === t)) A.tab = t; else if(!arg) A.tab = A.tab || "pnl";
   if(A.tab !== was) A.tf = "";
   return draw(v);
 };
