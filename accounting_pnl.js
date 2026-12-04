@@ -5,7 +5,7 @@
    all gated by acct_ok() (admins + accountant). Loaded by hub.html after accounting.js; accounting.js calls window.acctPnl.fill(). */
 (function(){
 const DEPTS = [["housekeeping","Housekeeping","🧺"],["maintenance","Maintenance","🔧"],["reservations","Reservations","📞"],["leasing","Leasing","🔑"],["damage","Damage protection","🛡"],
-  ["owners","Owner relations","🤝"],["marketing","Marketing","📣"],["licensing","Licensing","📜"],["vehicles","Vehicles","🚙"],["tech","Tech & subscriptions","💻"],["company","Company / overhead","🏢"]];
+  ["owners","Owner relations","🤝"],["marketing","Marketing","📣"],["licensing","Licensing","📜"],["vehicles","Vehicles","🚙"],["tech","Tech & subscriptions","💻"],["education","Education & conferences","🎓"],["company","Company / overhead","🏢"],["draw","Owner draw / personal (not in the P&L)","💰"]];
 const DN = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, l])), DI = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, i]));
 const SRC = { lease:"Lease homes: rent × fee %", card:"Capital One card", track:"Track ledger", labor:"Hub clock-ins × cost an hour", receipts:"Crew + HK receipts (Breezeway)", vehicles:"Vehicle service", tools:"Subscriptions (Tools & costs)", manual:"Monthly expenses (typed in)" };
 const P = { pre:"13w", from:null, to:null, grain:"week", dept:"", open:{}, cache:{}, det:{}, byear:null };
