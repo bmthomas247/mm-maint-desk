@@ -105,14 +105,18 @@ async function pnlView(v, body){
   if(!ld.last_day) notes.push(`<span class="bad">Track's ledger hasn't been copied in yet.</span>`);
   else if(ld.first_day > P.from) notes.push(`<span class="warn">Track's ledger in the hub starts ${H(ld.first_day)}; earlier dates show hub costs only.</span>`);
   if((x.no_cost_ext || []).length) notes.push(`<span class="warn">Extended team pay isn't in these numbers yet (${H(x.no_cost_ext.join(", "))}).</span> They're paid outside Moose payroll; type what each costs an hour in <a href="#/accounting/setup">Costs setup</a>.`);
-  if((x.no_cost_sal || []).length) notes.push(`<span class="note">All payroll is counted (Intuit, from the bank), but ${H(x.no_cost_sal.join(", "))} have no yearly pay typed in, so their share lands on the hourly people's departments. Type their yearly pay in <a href="#/accounting/setup">Costs setup</a> to put it in the right department.</span>`);
+  if((x.no_cost_sal || []).length) notes.push(`<span class="note">Salaried pay is counted in payroll, but it sits on the wrong departments until yearly pay is typed in for ${H(x.no_cost_sal.join(", "))} (<a href="#/accounting/setup">Costs setup</a>).</span>`);
   if((x.no_cost || []).length) notes.push(`<span class="warn">${x.no_cost.length} ${x.no_cost.length === 1 ? "person" : "people"} clocked hours with no cost an hour yet (${H(x.no_cost.join(", "))}), so their pay isn't in these numbers.</span> Set them in <a href="#/accounting/setup">Costs setup</a>.`);
+  const jumps = [];
   if(cols.length >= 4){ L.filter(o => o.kind === "cost").forEach(o => { const last = -(o.by[cols[cols.length - 1]] || 0), before = cols.slice(0, -1).map(p => -(o.by[p] || 0)); const avg = before.reduce((a, b) => a + b, 0) / before.length;
-      if(last > 200 && avg > 0 && last > avg * 1.5) notes.push(`<b>${H(o.line)}</b> (${H(DN[o.dept] || o.dept)}) was ${$0(last)} in the last ${P.grain}, ${Math.round(last / avg * 10) / 10}× its usual ${$0(avg)}.`); }); }
+      if(avg > 0 && last - avg >= 1000 && last >= avg * 2 && !jumps.some(j => j.line === o.line)) jumps.push({ line:o.line, dept:o.dept, last, avg }); });
+    jumps.sort((a, b) => (b.last - b.avg) - (a.last - a.avg));
+    const jl = j => `<b>${H(j.line)}</b> (${H(DN[j.dept] || j.dept)}) was ${$0(j.last)} in the last ${P.grain}, ${$0(j.last - j.avg)} more than usual (${$0(j.avg)}).`;
+    jumps.slice(0, 3).forEach(j => notes.push(jl(j)));
+    if(jumps.length > 3) notes.push(`<details><summary class="note" style="cursor:pointer">${jumps.length - 3} more cost jumps</summary><ul style="margin:4px 0 0;padding-left:18px">${jumps.slice(3).map(j => `<li>${jl(j)}</li>`).join("")}</ul></details>`); }
   if(budTot > 0){ const over = cost - budTot; notes.push(over > 0 ? `<span class="bad">Costs are ${$0(over)} over budget (${$0(cost)} vs ${$0(budTot)}).</span>` : `<span class="ok">Costs are ${$0(-over)} under budget (${$0(cost)} vs ${$0(budTot)}).</span>`); }
-  else notes.push(`No budget set for ${P.dept ? H(DN[P.dept]) : "these dates"} yet. <a href="#/accounting/budgets">Set budgets</a>.`);
-  if(!P.dept || P.dept === "damage") notes.push(`🛡 <b>Damage protection:</b> guests pay the Safely damage waiver; Safely bills us for each covered stay. Kim found Safely billed <b>$76,470.14</b> for owner stays, 2nd-home owner stays and leases from Sep 2024 to Oct 2026 ($36,561.33 of it Feb–Oct 2026), which Safely doesn't cover. The refund request is Freshdesk #105001, answer due Dec 11. It isn't counted here until the refund arrives.`);
-  if(!P.dept && L.some(o => o.line === "Management commissions")) notes.push(`Track books management commissions when owner statements run, so weeks can look uneven. Months read cleaner.`);
+  if(P.dept === "damage") notes.push(`🛡 <b>Damage protection:</b> guests pay the Safely damage waiver; Safely bills us for each covered stay. Kim found Safely billed <b>$76,470.14</b> for owner stays, 2nd-home owner stays and leases from Sep 2024 to Oct 2026 ($36,561.33 of it Feb–Oct 2026), which Safely doesn't cover. The refund request is Freshdesk #105001, answer due Dec 11. It isn't counted here until the refund arrives.`);
+  if(!P.dept && P.grain === "week" && L.some(o => o.line === "Management commissions")) notes.push(`Track books management commissions when owner statements run, so weeks can look uneven. Months read cleaner.`);
   // department summary (whole company only)
   let depHtml = "";
   if(!P.dept){
