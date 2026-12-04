@@ -432,7 +432,7 @@ async function leaseView(v, body){
   el.innerHTML = `<div class="tiles"><div class="tile"><b>${live.length}</b><span>Lease homes with a lease today</span></div>
       <div class="tile"><b>${$0(rentMo)}</b><span>Rent a month</span></div>
       <div class="tile"><b>${$0(nowMo)}</b><span>Ours a month now (${now ? now.moose_share * 10 / 100 : 10}% of rent)</span></div>
-      <div class="tile"><b class="pos">${$0(nextMo)}</b><span>Ours a month ${next ? "from " + fper(next.starts, "month") : ""} (10%)</span></div>
+      <div class="tile"><b class="pos">${$0(nextMo)}</b><span>Ours a month ${next ? "from " + pd(next.starts).toLocaleDateString(undefined, { month:"long", year:"numeric" }) : ""} (10%)</span></div>
       <div class="tile"><b>${$0(ytdFee - lsFee - labor - card)}</b><span>Leasing kept this year after costs</span></div></div>
 
     <div class="card"><h3 style="margin-top:0">How the money moves</h3><div class="frm" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start">
@@ -450,7 +450,7 @@ async function leaseView(v, body){
     <div class="card"><h3 style="margin-top:0">🏠 Each lease home</h3><div class="tw"><table><thead><tr><th>Home</th><th>Tenant</th><th class="n">Rent</th><th>Lease</th><th class="n">Ours now</th><th class="n">Ours from Jan</th><th class="n">This year</th></tr></thead><tbody>
       ${(D.homes || []).map(h => { const left = h.ends ? Math.round((pd(h.ends) - pd(t)) / 864e5) : null;
         return `<tr><td><b>${H(h.home)}</b></td><td>${H(h.tenant || "–")}</td><td class="n">${h.rent ? $0(h.rent) : `<span class="warn">no rent</span>`}</td>
-        <td>${h.starts ? fper(h.starts, "day") + " – " + (h.ends ? fper(h.ends, "day") + " " + pd(h.ends).getFullYear() : "") : "–"}${left != null && left >= 0 && left <= 120 ? ` <span class="pill">ends in ${left} days</span>` : ""}</td>
+        <td>${h.starts ? fper(h.starts, "day") + " " + pd(h.starts).getFullYear() + " – " + (h.ends ? fper(h.ends, "day") + " " + pd(h.ends).getFullYear() : "") : "–"}${left != null && left >= 0 && left <= 120 ? ` <span class="pill">ends in ${left} days</span>` : ""}</td>
         <td class="n">${h.rent ? $0(h.rent * (h.pct || 10) / 100 * (now ? now.moose_share : 100) / 100) : "–"}</td><td class="n">${h.rent ? $0(h.rent * (h.pct || 10) / 100 * (next ? next.moose_share : 100) / 100) : "–"}</td>
         <td class="n">${$0(leaseFee(h, f, t, deal))}</td></tr>`; }).join("")}
       </tbody></table></div><p class="note">Rents come from Buildium's rent roll (Accounting ▸ Costs setup ▸ Lease homes). A home with no rent counts as $0 until it's typed in.</p></div>
