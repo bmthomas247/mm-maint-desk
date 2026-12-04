@@ -4,7 +4,7 @@
    Data: acct_pnl / acct_pnl_detail / acct_budget_set / acct_expense_save / acct_people_set / acct_map_set (hub_acct_pnl*.sql),
    all gated by acct_ok() (admins + accountant). Loaded by hub.html after accounting.js; accounting.js calls window.acctPnl.fill(). */
 (function(){
-const DEPTS = [["housekeeping","Housekeeping","🧺"],["maintenance","Maintenance","🔧"],["reservations","Reservations","📞"],["leasing","Leasing","🔑"],
+const DEPTS = [["housekeeping","Housekeeping","🧺"],["maintenance","Maintenance","🔧"],["reservations","Reservations","📞"],["leasing","Leasing","🔑"],["damage","Damage protection","🛡"],
   ["owners","Owner relations","🤝"],["marketing","Marketing","📣"],["licensing","Licensing","📜"],["vehicles","Vehicles","🚙"],["tech","Tech & subscriptions","💻"],["company","Company / overhead","🏢"]];
 const DN = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, l])), DI = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, i]));
 const SRC = { lease:"Lease homes: rent × fee %", card:"Capital One card", track:"Track ledger", labor:"Hub clock-ins × cost an hour", receipts:"Crew + HK receipts (Breezeway)", vehicles:"Vehicle service", tools:"Subscriptions (Tools & costs)", manual:"Monthly expenses (typed in)" };
@@ -109,6 +109,7 @@ async function pnlView(v, body){
       if(last > 200 && avg > 0 && last > avg * 1.5) notes.push(`<b>${H(o.line)}</b> (${H(DN[o.dept] || o.dept)}) was ${$0(last)} in the last ${P.grain}, ${Math.round(last / avg * 10) / 10}× its usual ${$0(avg)}.`); }); }
   if(budTot > 0){ const over = cost - budTot; notes.push(over > 0 ? `<span class="bad">Costs are ${$0(over)} over budget (${$0(cost)} vs ${$0(budTot)}).</span>` : `<span class="ok">Costs are ${$0(-over)} under budget (${$0(cost)} vs ${$0(budTot)}).</span>`); }
   else notes.push(`No budget set for ${P.dept ? H(DN[P.dept]) : "these dates"} yet. <a href="#/accounting/budgets">Set budgets</a>.`);
+  if(!P.dept || P.dept === "damage") notes.push(`🛡 <b>Damage protection:</b> guests pay the Safely damage waiver; Safely bills us for each covered stay. Kim asked Safely on Dec 3, 2026 to refund <b>$37,057</b> billed for owner stays and leases (Feb–Oct 2026), which aren't covered (Freshdesk #105001). It isn't counted here until the refund arrives.`);
   if(!P.dept && L.some(o => o.line === "Management commissions")) notes.push(`Track books management commissions when owner statements run, so weeks can look uneven. Months read cleaner.`);
   // department summary (whole company only)
   let depHtml = "";
