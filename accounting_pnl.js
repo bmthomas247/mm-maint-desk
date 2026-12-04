@@ -111,7 +111,7 @@ async function pnlView(v, body){
       if(last > 200 && avg > 0 && last > avg * 1.5) notes.push(`<b>${H(o.line)}</b> (${H(DN[o.dept] || o.dept)}) was ${$0(last)} in the last ${P.grain}, ${Math.round(last / avg * 10) / 10}× its usual ${$0(avg)}.`); }); }
   if(budTot > 0){ const over = cost - budTot; notes.push(over > 0 ? `<span class="bad">Costs are ${$0(over)} over budget (${$0(cost)} vs ${$0(budTot)}).</span>` : `<span class="ok">Costs are ${$0(-over)} under budget (${$0(cost)} vs ${$0(budTot)}).</span>`); }
   else notes.push(`No budget set for ${P.dept ? H(DN[P.dept]) : "these dates"} yet. <a href="#/accounting/budgets">Set budgets</a>.`);
-  if(!P.dept || P.dept === "damage") notes.push(`🛡 <b>Damage protection:</b> guests pay the Safely damage waiver; Safely bills us for each covered stay. Kim asked Safely on Dec 3, 2026 to refund <b>$37,057</b> billed for owner stays and leases (Feb–Oct 2026), which aren't covered (Freshdesk #105001). It isn't counted here until the refund arrives.`);
+  if(!P.dept || P.dept === "damage") notes.push(`🛡 <b>Damage protection:</b> guests pay the Safely damage waiver; Safely bills us for each covered stay. Kim found Safely billed <b>$76,470.14</b> for owner stays, 2nd-home owner stays and leases from Sep 2024 to Oct 2026 ($36,561.33 of it Feb–Oct 2026), which Safely doesn't cover. The refund request is Freshdesk #105001, answer due Dec 11. It isn't counted here until the refund arrives.`);
   if(!P.dept && L.some(o => o.line === "Management commissions")) notes.push(`Track books management commissions when owner statements run, so weeks can look uneven. Months read cleaner.`);
   // department summary (whole company only)
   let depHtml = "";
