@@ -7953,7 +7953,9 @@ const PB_IN = [["compset", "🏷", "#fff1e6", "#d9640b", "Comp set prices", O =>
   ["day", "🗓", "#efe9ff", "#6b46c1", "Days of the week", () => "weekends, midweek, certain days"]];
 const PB_TYPES = [
   ["home", "🏠", "Amenity", "hot tub, pets, pool", [["other", "Amenity rule", "Pick the homes (e.g. the ones with a private hot tub) and the dates, then raise or lower their price by %."]]],
-  ["book", "📈", "Booking", "weeks filling, gaps, new bookings", [["booking", "Booking rule", "Raise or lower by % when a home's week is X% booked, or on open nights next to / between stays."]]],
+  ["book", "📈", "Booking", "weeks filling, gaps, new bookings", [["booking|pct", "Booking percentage", "Raise or lower by % when a home's week is X% booked (e.g. +5% once the week is 60% booked)."],
+    ["booking|gap", "Gap fills", "Raise or lower by % on open nights in a gap between two stays, so short gaps fill."],
+    ["booking|new", "Next to new bookings", "Raise or lower by % on the open nights right before or after a booking, so stays can grow."]]],
   ["comp", "🏘", "Comp set", "how we sit against the comps", [["compset", "Comp set rule", "Raise or lower by % for the homes in a comp set or neighborhood, on the dates you pick."]]],
   ["data", "📊", "Data", "last year, website views", [["other", "Data rule", "Pick the homes and dates, then raise or lower by %. Use it when our own numbers (last year, website views) say a home should move."]]],
   ["date", "📅", "Date-based", "days of the week, date ranges", [["day", "Day of the week", "Raise or lower by % on the weekdays you tick (e.g. Fri + Sat), all year or for dates you pick."], ["week", "Week or date range", "Raise or lower by % on a stretch of dates (e.g. a slow week in May), once or every year."]]],
@@ -7962,7 +7964,7 @@ const PB_TYPES = [
   ["rev", "⭐", "Review", "reviews, staff votes", [["reviews", "Reviews", "Raise or lower by % for homes whose reviews beat or trail their comps."], ["staff", "Staff votes", "Raise or lower by % for the homes the team rated high or low in the Home Rater."]]],
   ["guard", "🛡", "Guardrails", "limits, owner minimums", [["@own", "Owner minimum", "The nightly rent never goes under the owner's number (higher in peak season if they ask)."], ["@floor", "Date-range floor", "The lowest a night can go on certain dates (Set floors)."]]]];
 function pbNewHtml() { const h_ = pbNewHtml0(); return ST.pbScope && ST.pbScope !== "pick" ? pbScopeLine() + h_ : h_; }
-function pbNewHtml0() { const cat = ST.pbNewCat, ty = PB_TYPES.find(t => t[0] === ST.pbType);
+function pbNewHtml0() { const [cat, pre] = ST.pbNewCat ? String(ST.pbNewCat).split("|") : [ST.pbNewCat], ty = PB_TYPES.find(t => t[0] === ST.pbType);
   if (!cat && !ST.pbScope) return pbScopeHtml();
   if (!cat && ST.pbScope === "pick") return pbScopePick();
   if (!cat && ty && ty[0] === "home") return pbAmenPick();
@@ -7971,8 +7973,8 @@ function pbNewHtml0() { const cat = ST.pbNewCat, ty = PB_TYPES.find(t => t[0] ==
       <div class="pbhow">${ty[4].map(([k, l, d]) => `<button type="button" class="pbhowc" ${k[0] === "@" ? `data-stadd="${k.slice(1)}"` : `data-pbstart="${k}"`}><b>${l} →</b><small>${d}</small></button>`).join("")}</div></div>`; }
   const mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat };
   if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen); pbScopeApply(a);
-  if (cat === "booking") a.day_type = "midweek_after_stay"; if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
-  const nm = (ty && (ty[4].find(x => x[0] === cat) || [])[1]) || PB_CAT[cat][3];
+  if (cat === "booking") { a.day_type = pre === "gap" ? "gap" : pre === "new" ? "after_booking" : pre === "pct" ? null : "midweek_after_stay"; if (pre === "pct") { a.booked_min = 60; a.pct = 5; } } if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
+  const nm = (ty && (ty[4].find(x => x[0] === ST.pbNewCat || x[0] === cat) || [])[1]) || PB_CAT[cat][3];
   return `<div class="pbnew"><div class="pbnewh"><b>${ty ? ty[1] : pbBadge(cat)} New ${escH(String(nm).toLowerCase())}</b><button type="button" class="ovbtn" data-pbstart="">← Back</button></div><div id="pbNewForm" data-cat="${cat}">${pbFormHtml(a, mode, null)}</div></div>`; }
 document.addEventListener("click", e => { const b = e.target.closest("[data-pbtype]"); if (!b) return; ST.pbType = b.dataset.pbtype || null; ST.pbNewCat = null; ST.pbAmen = null; ST.amenList = null; ST.amenGroup = null;
   const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } });
