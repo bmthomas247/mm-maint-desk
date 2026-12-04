@@ -1,0 +1,259 @@
+/* accounting_pnl.js (Brandon 2026-12-03: "look at everything all the way down to a weekly p&l ... maintenance accounting, hk accounting,
+   reservationist accounting, vehicle costs, monthly expenses, monthly subscriptions ... budgets for maintenance, hk, leasing and other
+   departments ... simple but accurate and super smart"). Tabs inside Accounting: P&L · Budgets · Costs setup.
+   Data: acct_pnl / acct_pnl_detail / acct_budget_set / acct_expense_save / acct_people_set / acct_map_set (hub_acct_pnl*.sql),
+   all gated by acct_ok() (admins + accountant). Loaded by hub.html after accounting.js; accounting.js calls window.acctPnl.fill(). */
+(function(){
+const DEPTS = [["housekeeping","Housekeeping","🧺"],["maintenance","Maintenance","🔧"],["reservations","Reservations","📞"],["leasing","Leasing","🔑"],
+  ["owners","Owner relations","🤝"],["licensing","Licensing","📜"],["vehicles","Vehicles","🚙"],["tech","Tech & subscriptions","💻"],["company","Company / overhead","🏢"]];
+const DN = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, l])), DI = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, i]));
+const SRC = { track:"Track ledger", labor:"Hub clock-ins × cost an hour", receipts:"Crew receipts (Breezeway)", vehicles:"Vehicle service", tools:"Subscriptions (Tools & costs)", manual:"Monthly expenses (typed in)" };
+const P = { pre:"13w", from:null, to:null, grain:"week", dept:"", open:{}, cache:{}, det:{}, byear:null };
+const H = s => esc(s == null ? "" : String(s));
+const err = e => window.niceErr ? niceErr(e) : (e && e.message) || String(e);
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const pd = s => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+const add = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return iso(d); };
+const today = () => iso(new Date());
+const monday = s => { const d = pd(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); };
+const $0 = n => (n == null || isNaN(n)) ? "–" : (n < 0 ? "-" : "") + "$" + Math.round(Math.abs(n)).toLocaleString();
+const pct = n => (n == null || !isFinite(n)) ? "–" : (n > 0 ? "+" : "") + Math.round(n) + "%";
+const fper = (p, g) => { const d = pd(p); return g === "month" ? d.toLocaleDateString(undefined, { month:"short", year:"2-digit" }) : d.toLocaleDateString(undefined, { month:"short", day:"numeric" }); };
+const PRE = {
+  "1w": ["This week", () => [monday(today()), today()], "week"],
+  "lw": ["Last week", () => { const m = add(monday(today()), -7); return [m, add(m, 6)]; }, "week"],
+  "4w": ["Last 4 weeks", () => { const m = add(monday(today()), -28); return [m, add(monday(today()), -1)]; }, "week"],
+  "13w": ["Last 13 weeks", () => { const m = add(monday(today()), -91); return [m, add(monday(today()), -1)]; }, "week"],
+  "tm": ["This month", () => { const d = new Date(); return [iso(new Date(d.getFullYear(), d.getMonth(), 1)), today()]; }, "week"],
+  "lm": ["Last month", () => { const d = new Date(); return [iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)), iso(new Date(d.getFullYear(), d.getMonth(), 0))]; }, "week"],
+  "ty": ["This year", () => [new Date().getFullYear() + "-01-01", today()], "month"],
+  "12m": ["Last 12 months", () => { const d = new Date(); return [iso(new Date(d.getFullYear() - 1, d.getMonth(), 1)), iso(new Date(d.getFullYear(), d.getMonth(), 0))]; }, "month"] };
+try { const s = JSON.parse(localStorage.getItem("mm_pnl") || "{}"); Object.assign(P, { pre:s.pre || "13w", grain:s.grain || "week", dept:s.dept || "" }); if(s.pre === "custom"){ P.from = s.from; P.to = s.to; } } catch(e) {}
+const keep = () => { try { localStorage.setItem("mm_pnl", JSON.stringify({ pre:P.pre, grain:P.grain, dept:P.dept, from:P.from, to:P.to })); } catch(e) {} };
+function range(){ if(P.pre !== "custom" && PRE[P.pre]){ const [f, t] = PRE[P.pre][1](); P.from = f; P.to = t; } }
+
+function css(){
+  if(document.getElementById("pnlcss")) return;
+  const s = document.createElement("style"); s.id = "pnlcss";
+  s.textContent = `.acct .pnlg{overflow-x:auto} .acct .pnlg table{min-width:720px} .acct .pnlg td.l,.acct .pnlg th.l{position:sticky;left:0;background:var(--card);z-index:1;min-width:210px}
+.acct .pnlg tr.hd td{font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:color-mix(in srgb,var(--ac-moose) 6%,var(--card))}
+.acct .pnlg tr.hd td.l{background:color-mix(in srgb,var(--ac-moose) 6%,var(--card))}
+.acct .pnlg tr.ln{cursor:pointer} .acct .pnlg tr.ln:hover td{background:color-mix(in srgb,var(--ac-moose) 8%,var(--card))}
+.acct .pnlg tr.pf td{font-weight:800;border-top:2px solid var(--line);font-size:15px} .acct .pos{color:#2e7d32} .acct .neg{color:#b3261e}
+.acct .pnlg td.n{font-variant-numeric:tabular-nums} .acct .pnlg td.tot{font-weight:800;background:color-mix(in srgb,var(--ac-moose) 5%,transparent)}
+.acct .sw{font-size:11.5px;color:var(--muted);font-weight:600;display:block}
+.acct .dch{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0} .acct .dch button{border-radius:99px;min-height:34px;padding:4px 12px;font-weight:700;font-size:13.5px;border:1px solid var(--line-2,#cfd8cb);background:var(--card);color:var(--ink);width:auto}
+.acct .dch button.on{background:var(--ac-forest);border-color:var(--ac-forest);color:#fff}
+.acct .bar{height:8px;border-radius:9px;background:#eef2ea;overflow:hidden;margin-top:4px} .acct .bar i{display:block;height:100%;background:var(--ac-green)} .acct .bar i.over{background:#c0392b}
+.acct .bud input{width:92px;min-height:32px;border-radius:9px;border:1px solid var(--line-2,#cfd8cb);padding:0 6px;text-align:right;font-size:13.5px}
+.acct .bud td{white-space:nowrap} .acct .bud small{display:block;font-size:11.5px;color:var(--muted)}
+.acct .frm{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end} .acct .frm label{font-size:12.5px;font-weight:700;color:var(--ink-2);display:flex;flex-direction:column;gap:3px}
+.acct .frm input:where(:not([type=checkbox],[type=radio])),.acct .frm select,.acct .set input:where(:not([type=checkbox],[type=radio])),.acct .set select{min-height:34px;border-radius:9px;border:1px solid var(--line-2,#cfd8cb);padding:0 8px;font-size:14px;width:100%}
+.acct .set td input,.acct .set td select{max-width:180px}
+.acct .smart li{margin:5px 0;font-size:14.5px} .acct .det{max-height:360px;overflow:auto;font-size:13px} .acct .det td{padding:5px 6px}`;
+  document.head.appendChild(s);
+}
+
+async function getPnl(f, t, g){
+  const k = `${f}|${t}|${g}`; if(P.cache[k]) return P.cache[k];
+  const r = await sb.rpc("acct_pnl", { p_from:f, p_to:t, p_grain:g }); if(r.error) throw r.error;
+  return (P.cache[k] = r.data);
+}
+const deptOk = row => !P.dept || row.dept === P.dept;
+
+// ---------------- P&L ----------------
+async function pnlView(v, body){
+  range();
+  const ctl = `<div class="card noprint"><div class="dates">${Object.entries(PRE).map(([k, [l]]) => `<button type="button" class="chip ${P.pre === k ? "on" : ""}" data-ppre="${k}">${l}</button>`).join("")}
+      <span class="sp"></span><label class="note">From <input type="date" id="pnf" value="${P.from}"></label><label class="note">To <input type="date" id="pnt" value="${P.to}"></label></div>
+    <div class="dates" style="margin-top:8px"><span class="note"><b>Show by</b></span>${["week","month"].map(g => `<button type="button" class="chip ${P.grain === g ? "on" : ""}" data-pg="${g}">${g === "week" ? "Week" : "Month"}</button>`).join("")}</div>
+    <div class="dch"><button type="button" class="${!P.dept ? "on" : ""}" data-pdept="">Whole company</button>${DEPTS.map(([k, l, i]) => `<button type="button" class="${P.dept === k ? "on" : ""}" data-pdept="${k}">${i} ${l}</button>`).join("")}</div></div>`;
+  body.innerHTML = ctl + `<div id="pnlb"><div class="card note">Adding it all up…</div></div>`;
+  const wire = () => {
+    body.querySelectorAll("[data-ppre]").forEach(b => b.onclick = () => { P.pre = b.dataset.ppre; P.grain = PRE[P.pre][2]; P.open = {}; keep(); pnlView(v, body); });
+    body.querySelectorAll("[data-pg]").forEach(b => b.onclick = () => { P.grain = b.dataset.pg; keep(); pnlView(v, body); });
+    body.querySelectorAll("[data-pdept]").forEach(b => b.onclick = () => { P.dept = b.dataset.pdept; keep(); pnlView(v, body); });
+    const dc = () => { const f = body.querySelector("#pnf").value, t = body.querySelector("#pnt").value; if(f && t){ P.pre = "custom"; P.from = f <= t ? f : t; P.to = f <= t ? t : f; keep(); pnlView(v, body); } };
+    body.querySelector("#pnf").onchange = dc; body.querySelector("#pnt").onchange = dc; };
+  wire();
+  let x, ly;
+  try { [x, ly] = await Promise.all([getPnl(P.from, P.to, P.grain), getPnl(add(P.from, -364), add(P.to, -364), P.grain).catch(() => null)]); }
+  catch(e) { body.querySelector("#pnlb").innerHTML = `<div class="card bad">Couldn't add it up: ${H(err(e))}</div>`; return; }
+  if(!body.querySelector("#pnlb")) return;
+  const rows = (x.rows || []).filter(deptOk), lyRows = ly ? (ly.rows || []).filter(deptOk) : [];
+  const pers = [...new Set(rows.map(r => r.p))].sort();
+  const allPers = []; { let d = P.grain === "month" ? P.from.slice(0, 7) + "-01" : monday(P.from); while(d <= P.to){ allPers.push(d); d = P.grain === "month" ? iso(new Date(pd(d).getFullYear(), pd(d).getMonth() + 1, 1)) : add(d, 7); } }
+  const cols = allPers.length ? allPers : pers;
+  const inc = sum(rows.filter(r => r.amt > 0 || r.kind === "income"), r => r.kind === "income" ? r.amt : 0);
+  const cost = -sum(rows.filter(r => r.kind === "cost"), r => r.amt);
+  const prof = sum(rows, r => r.amt), lyProf = ly ? sum(lyRows, r => r.amt) : null;
+  // budgets: monthly cost budgets spread over the days of the range
+  const bud = (x.budgets || []).filter(b => !P.dept || b.dept === P.dept);
+  const budFor = (f, t) => { let s = 0; bud.forEach(b => { const m0 = pd(b.month), m1 = new Date(m0.getFullYear(), m0.getMonth() + 1, 0); const dim = m1.getDate();
+      const a = pd(f) > m0 ? pd(f) : m0, z = pd(t) < m1 ? pd(t) : m1; const n = Math.round((z - a) / 864e5) + 1; if(n > 0) s += Number(b.amt) * n / dim; }); return s; };
+  const budTot = budFor(P.from, P.to);
+  // lines
+  const key = r => `${r.kind}|${r.dept}|${r.line}|${r.src}`;
+  const lines = {}; rows.forEach(r => { const k = key(r); (lines[k] = lines[k] || { kind:r.kind, dept:r.dept, line:r.line, src:r.src, by:{}, tot:0 }); lines[k].by[r.p] = (lines[k].by[r.p] || 0) + Number(r.amt); lines[k].tot += Number(r.amt); });
+  const lyBy = {}; lyRows.forEach(r => { const k = key(r); lyBy[k] = (lyBy[k] || 0) + Number(r.amt); });
+  const L = Object.entries(lines).map(([k, o]) => ({ k, ...o, ly:lyBy[k] ?? null }));
+  const perTot = p => sum(rows.filter(r => r.p === p), r => r.amt);
+  // smart notes
+  const notes = [];
+  const ld = x.ledger || {};
+  if(!ld.last_day) notes.push(`<span class="bad">Track's ledger hasn't been copied in yet.</span>`);
+  else if(ld.first_day > P.from) notes.push(`<span class="warn">Track's ledger in the hub starts ${H(ld.first_day)}; earlier dates show hub costs only.</span>`);
+  if((x.no_cost || []).length) notes.push(`<span class="warn">${x.no_cost.length} ${x.no_cost.length === 1 ? "person" : "people"} clocked hours with no cost an hour yet (${H(x.no_cost.join(", "))}), so their pay isn't in these numbers.</span> Set them in <a href="#/accounting/setup">Costs setup</a>.`);
+  if(cols.length >= 4){ L.filter(o => o.kind === "cost").forEach(o => { const last = -(o.by[cols[cols.length - 1]] || 0), before = cols.slice(0, -1).map(p => -(o.by[p] || 0)); const avg = before.reduce((a, b) => a + b, 0) / before.length;
+      if(last > 200 && avg > 0 && last > avg * 1.5) notes.push(`<b>${H(o.line)}</b> (${H(DN[o.dept] || o.dept)}) was ${$0(last)} in the last ${P.grain}, ${Math.round(last / avg * 10) / 10}× its usual ${$0(avg)}.`); }); }
+  if(budTot > 0){ const over = cost - budTot; notes.push(over > 0 ? `<span class="bad">Costs are ${$0(over)} over budget (${$0(cost)} vs ${$0(budTot)}).</span>` : `<span class="ok">Costs are ${$0(-over)} under budget (${$0(cost)} vs ${$0(budTot)}).</span>`); }
+  else notes.push(`No budget set for ${P.dept ? H(DN[P.dept]) : "these dates"} yet. <a href="#/accounting/budgets">Set budgets</a>.`);
+  if(!P.dept && L.some(o => o.line === "Management commissions")) notes.push(`Track books management commissions when owner statements run, so weeks can look uneven. Months read cleaner.`);
+  // department summary (whole company only)
+  let depHtml = "";
+  if(!P.dept){
+    const all = x.rows || [], lyAll = ly ? ly.rows || [] : [];
+    const dr = DEPTS.map(([k, l, i]) => { const r = all.filter(z => z.dept === k), q = lyAll.filter(z => z.dept === k);
+        const di = sum(r.filter(z => z.kind === "income"), z => z.amt), dc = -sum(r.filter(z => z.kind === "cost"), z => z.amt);
+        const b = (x.budgets || []).filter(z => z.dept === k); let bt = 0; b.forEach(z => { const m0 = pd(z.month), m1 = new Date(m0.getFullYear(), m0.getMonth() + 1, 0);
+          const a = pd(P.from) > m0 ? pd(P.from) : m0, zz = pd(P.to) < m1 ? pd(P.to) : m1; const n = Math.round((zz - a) / 864e5) + 1; if(n > 0) bt += Number(z.amt) * n / m1.getDate(); });
+        return { k, l, i, di, dc, p:di - dc, ly:q.length ? sum(q, z => z.amt) : null, bt }; }).filter(d => d.di || d.dc || d.bt);
+    depHtml = `<div class="card"><h3 style="margin-top:0">By department <span class="note" style="text-transform:none;letter-spacing:0">tap one to see its own P&amp;L</span></h3><div class="tw"><table>
+      <thead><tr><th>Department</th><th class="n">Money in</th><th class="n">Costs</th><th class="n">Profit</th><th class="n">Same dates last year</th><th>Costs vs budget</th></tr></thead><tbody>
+      ${dr.map(d => `<tr class="click" data-pdept="${d.k}"><td>${d.i} <b>${H(d.l)}</b></td><td class="n">${$0(d.di)}</td><td class="n">${$0(d.dc)}</td><td class="n ${d.p >= 0 ? "pos" : "neg"}"><b>${$0(d.p)}</b></td>
+        <td class="n">${d.ly == null ? "–" : $0(d.ly)}</td><td>${d.bt ? `${$0(d.dc)} of ${$0(d.bt)}<div class="bar"><i class="${d.dc > d.bt ? "over" : ""}" style="width:${Math.min(100, d.dc / d.bt * 100)}%"></i></div>` : `<span class="note">no budget</span>`}</td></tr>`).join("")}
+      <tr class="tot"><td>Whole company</td><td class="n">${$0(inc)}</td><td class="n">${$0(cost)}</td><td class="n ${prof >= 0 ? "pos" : "neg"}">${$0(prof)}</td><td class="n">${lyProf == null ? "–" : $0(lyProf)}</td><td>${budTot ? $0(budTot) + " budget" : ""}</td></tr>
+      </tbody></table></div></div>`;
+  }
+  // the grid
+  const grp = (kind, title) => { const ls = L.filter(o => o.kind === kind).sort((a, b) => Math.abs(b.tot) - Math.abs(a.tot)); if(!ls.length) return "";
+    return `<tr class="hd"><td class="l">${title}</td>${cols.map(() => "<td></td>").join("")}<td></td><td></td></tr>` + ls.map(o => {
+      const sgn = kind === "cost" ? -1 : 1, op = P.open[o.k];
+      return `<tr class="ln" data-pline="${H(o.k)}"><td class="l">${op ? "▾" : "▸"} ${H(o.line)}${P.dept ? "" : ` <span class="pill">${H(DI[o.dept] || "")} ${H(DN[o.dept] || o.dept)}</span>`}<span class="sw">${H(SRC[o.src] || o.src)}</span></td>
+        ${cols.map(p => `<td class="n">${o.by[p] ? $0(sgn * o.by[p]) : ""}</td>`).join("")}<td class="n tot">${$0(sgn * o.tot)}</td><td class="n">${o.ly == null ? "–" : $0(sgn * o.ly)}</td></tr>
+        ${op ? `<tr class="sub"><td colspan="${cols.length + 3}"><div class="det" id="det_${H(o.k.replace(/[^a-z0-9]/gi, "_"))}">Loading…</div></td></tr>` : ""}`; }).join(""); };
+  const sumRow = (label, f, cls) => `<tr class="pf"><td class="l">${label}</td>${cols.map(p => { const n = f(p); return `<td class="n ${cls ? (n >= 0 ? "pos" : "neg") : ""}">${$0(n)}</td>`; }).join("")}`;
+  const incP = p => sum(rows.filter(r => r.p === p && r.kind === "income"), r => r.amt), costP = p => -sum(rows.filter(r => r.p === p && r.kind === "cost"), r => r.amt);
+  const grid = `<div class="card"><h3 style="margin-top:0">${P.dept ? H(DI[P.dept] + " " + DN[P.dept]) : "Whole company"} P&amp;L by ${P.grain} <span>${window.acctCsvBtn ? "" : ""}<button type="button" class="btn2 noprint" id="pnlcsv">⬇ Download CSV</button></span></h3>
+    <div class="pnlg"><table><thead><tr><th class="l">Line</th>${cols.map(p => `<th class="n">${fper(p, P.grain)}</th>`).join("")}<th class="n">Total</th><th class="n">Last year</th></tr></thead><tbody>
+    ${grp("income", "Money in")}${sumRow("Total money in", incP)}<td class="n tot">${$0(inc)}</td><td class="n">${ly ? $0(sum(lyRows.filter(r => r.kind === "income"), r => r.amt)) : "–"}</td></tr>
+    ${grp("cost", "Costs")}${sumRow("Total costs", costP)}<td class="n tot">${$0(cost)}</td><td class="n">${ly ? $0(-sum(lyRows.filter(r => r.kind === "cost"), r => r.amt)) : "–"}</td></tr>
+    ${sumRow("Profit", perTot, 1)}<td class="n tot ${prof >= 0 ? "pos" : "neg"}">${$0(prof)}</td><td class="n">${lyProf == null ? "–" : $0(lyProf)}</td></tr>
+    ${budTot ? `<tr><td class="l note">Cost budget</td>${cols.map(p => `<td class="n note">${$0(budFor(p, P.grain === "month" ? iso(new Date(pd(p).getFullYear(), pd(p).getMonth() + 1, 0)) : add(p, 6)))}</td>`).join("")}<td class="n note">${$0(budTot)}</td><td></td></tr>` : ""}
+    </tbody></table></div>
+    <p class="src">Tap any line to see what's behind it. Costs show as positive numbers. "Last year" = the same dates one year back.</p></div>`;
+  const margin = inc ? prof / inc * 100 : null;
+  body.querySelector("#pnlb").innerHTML = `<div class="tiles">
+      <div class="tile"><b>${$0(inc)}</b><span>Money in</span><small>what Moose keeps, not owner rent</small></div>
+      <div class="tile"><b>${$0(cost)}</b><span>Costs</span><small>${budTot ? `budget ${$0(budTot)}` : "no budget yet"}</small></div>
+      <div class="tile"><b class="${prof >= 0 ? "pos" : "neg"}">${$0(prof)}</b><span>Profit</span><small>${margin == null ? "" : Math.round(margin) + "% of money in"}</small></div>
+      <div class="tile"><b>${lyProf == null ? "–" : pct(lyProf ? (prof - lyProf) / Math.abs(lyProf) * 100 : null)}</b><span>Profit vs last year</span><small>${lyProf == null ? "no data a year back" : "last year " + $0(lyProf)}</small></div></div>
+    <div class="card"><h3 style="margin-top:0">What to look at</h3><ul class="smart" style="margin:0;padding-left:20px">${notes.map(n => `<li>${n}</li>`).join("")}</ul></div>
+    ${depHtml}${grid}
+    <div class="card note"><b>Where the numbers come from.</b> Money in + cleaner, laundry, booking-site and card costs = Track's own ledger (what Track books to Moose's accounts), copied every night.
+      Staff pay = hub clock-in hours × each person's cost an hour. Supplies = crew receipts read from Breezeway. Vehicles = Vehicles ▸ Service history. Subscriptions = Tools &amp; costs.
+      Rent, insurance, phones and other bills = Monthly expenses in Costs setup. Not in here yet: bank and credit card spending outside Track, Amazon orders, salaried pay without a cost an hour.
+      ${ld.read_at ? ` Ledger last copied ${new Date(ld.read_at).toLocaleString()}.` : ""}</div>`;
+  wire();
+  body.querySelectorAll("#pnlb [data-pdept]").forEach(b => b.onclick = () => { P.dept = b.dataset.pdept; keep(); pnlView(v, body); });
+  body.querySelectorAll("[data-pline]").forEach(r => r.onclick = () => { const k = r.dataset.pline; P.open[k] = !P.open[k]; pnlView(v, body); });
+  body.querySelector("#pnlcsv").onclick = () => { const q = s => { s = s == null ? "" : String(s); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const out = [["Type", "Department", "Line", "Source", ...cols, "Total", "Last year"], ...L.map(o => [o.kind, DN[o.dept] || o.dept, o.line, SRC[o.src] || o.src, ...cols.map(p => (o.by[p] || 0).toFixed(2)), o.tot.toFixed(2), o.ly == null ? "" : o.ly.toFixed(2)])];
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + out.map(r => r.map(q).join(",")).join("\r\n")], { type:"text/csv" }));
+    a.download = `pnl_${P.dept || "company"}_${P.from}_to_${P.to}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500); };
+  // details for open lines
+  for(const o of L.filter(o => P.open[o.k])){
+    const el = body.querySelector("#det_" + o.k.replace(/[^a-z0-9]/gi, "_")); if(!el) continue;
+    if(["tools", "manual"].includes(o.src)){ el.innerHTML = o.src === "tools" ? `Monthly price from Reports ▸ Tools &amp; costs, spread over the days.` : `From Monthly expenses in <a href="#/accounting/setup">Costs setup</a>, spread over the days.`; continue; }
+    const dk = `${P.from}|${P.to}|${o.k}`;
+    if(!P.det[dk]){ const r = await sb.rpc("acct_pnl_detail", { p_from:P.from, p_to:P.to, p_dept:o.dept, p_line:o.line, p_src:o.src }); P.det[dk] = r.error ? { e:err(r.error) } : r.data; }
+    const d = P.det[dk]; if(d.e){ el.innerHTML = `<span class="bad">${H(d.e)}</span>`; continue; }
+    if(o.src === "labor"){ el.innerHTML = `<table><thead><tr><th>Person</th><th class="n">Hours</th><th class="n">Cost</th></tr></thead><tbody>${d.map(z => `<tr><td>${H(z.who)}</td><td class="n">${z.hrs}</td><td class="n">${$0(-z.amt)}</td></tr>`).join("")}</tbody></table>`; continue; }
+    el.innerHTML = d.length ? `<table><thead><tr><th>Date</th><th>Home / vehicle</th><th>Who</th><th>What</th><th class="n">Amount</th></tr></thead><tbody>${d.map(z => `<tr><td>${H(z.d)}</td><td>${H(z.home || "")}</td><td>${H(z.who || "")}</td><td>${H(z.what || "")}${z.url ? ` <a href="${H(z.url)}" target="_blank" rel="noopener">receipt ↗</a>` : ""}${z.acct ? `<span class="sw">${H(z.acct)}</span>` : ""}</td><td class="n">${$0(o.kind === "cost" ? -z.amt : z.amt)}</td></tr>`).join("")}</tbody></table>${d.length >= 400 ? `<p class="note">First 400 shown.</p>` : ""}` : `<span class="note">Nothing to list.</span>`;
+  }
+}
+const sum = (a, f) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+
+// ---------------- Budgets ----------------
+async function budView(v, body){
+  const y = P.byear || new Date().getFullYear();
+  const months = Array.from({ length:12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}-01`);
+  body.innerHTML = `<div class="card noprint"><div class="dates"><span class="note"><b>Year</b></span>${[y - 1, y, y + 1].map(z => `<button type="button" class="chip ${z === y ? "on" : ""}" data-by="${z}">${z}</button>`).join("")}</div>
+      <p class="note" style="margin:8px 0 0">Type each department's monthly <b>cost budget</b>. Under each box: what it actually cost that month (and last year). Saves as you leave the box.</p></div><div id="budb" class="card note">Loading…</div>`;
+  body.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { P.byear = +b.dataset.by; budView(v, body); });
+  let cur, prev;
+  try { [cur, prev] = await Promise.all([getPnl(`${y}-01-01`, `${y}-12-31` < today() ? `${y}-12-31` : (today() < `${y}-01-01` ? `${y}-01-01` : today()), "month"), getPnl(`${y - 1}-01-01`, `${y - 1}-12-31`, "month")]); }
+  catch(e) { body.querySelector("#budb").innerHTML = `<span class="bad">${H(err(e))}</span>`; return; }
+  const cost = (x, dept, m) => -sum((x.rows || []).filter(r => r.dept === dept && r.kind === "cost" && r.p === m), r => r.amt);
+  const budg = {}; (cur.budgets || []).forEach(b => { if(!b.line) budg[`${b.dept}|${b.month}`] = Number(b.amt); });
+  const lm = m => `${y - 1}${m.slice(4)}`;
+  const el = body.querySelector("#budb"); el.className = "card bud";
+  el.innerHTML = `<div class="tw"><table><thead><tr><th>Department</th>${months.map(m => `<th class="n">${fper(m, "month")}</th>`).join("")}<th class="n">Year</th></tr></thead><tbody>
+    ${DEPTS.map(([k, l, i]) => { const yb = months.reduce((s, m) => s + (budg[`${k}|${m}`] || 0), 0), ya = months.reduce((s, m) => s + cost(cur, k, m), 0);
+      return `<tr><td>${i} <b>${H(l)}</b><br><button type="button" class="lnk noprint" data-bfill="${k}">Fill from last year</button></td>${months.map(m => { const a = cost(cur, k, m), b = budg[`${k}|${m}`], p = cost(prev, k, lm(m));
+        return `<td class="n"><input type="number" min="0" step="50" data-bud="${k}|${m}" value="${b != null ? Math.round(b) : ""}" placeholder="–">
+          <small class="${b && a > b ? "bad" : ""}">${a ? "spent " + $0(a) : (m <= today() ? "spent $0" : "")}</small><small>${p ? "last yr " + $0(p) : ""}</small></td>`; }).join("")}
+        <td class="n"><b>${$0(yb)}</b><small>spent ${$0(ya)}</small></td></tr>`; }).join("")}
+    </tbody></table></div><p class="src">Spent = the same costs the P&amp;L adds up (Track ledger, staff hours, receipts, vehicles, subscriptions, monthly expenses).</p>`;
+  el.querySelectorAll("[data-bud]").forEach(i => i.onchange = async () => { const [d, m] = i.dataset.bud.split("|"); const val = i.value === "" ? 0 : Number(i.value);
+    const r = await sb.rpc("acct_budget_set", { p_dept:d, p_line:"", p_month:m, p_amount:val }); if(r.error){ await mmAlert("Not saved: " + err(r.error)); return; }
+    i.style.borderColor = "var(--ac-green)"; P.cache = {}; });
+  el.querySelectorAll("[data-bfill]").forEach(b => b.onclick = async () => { const k = b.dataset.bfill;
+    if(!await mmConfirm(`Fill ${DN[k]}'s ${y} budget with what it cost each month of ${y - 1}? Empty months only; you can change any box after.`)) return;
+    for(const m of months){ if(budg[`${k}|${m}`] != null) continue; const p = Math.round(cost(prev, k, lm(m))); if(!p) continue;
+      const r = await sb.rpc("acct_budget_set", { p_dept:k, p_line:"", p_month:m, p_amount:p }); if(r.error){ await mmAlert("Not saved: " + err(r.error)); break; } }
+    P.cache = {}; budView(v, body); });
+}
+
+// ---------------- Costs setup ----------------
+async function setView(v, body){
+  body.innerHTML = `<div id="setb" class="card note">Loading…</div>`;
+  const [ex, pe, mp] = await Promise.all([sb.rpc("acct_expenses_list"), sb.rpc("acct_people_list"), sb.rpc("acct_map_list")]);
+  const bad = [ex, pe, mp].find(r => r.error); if(bad){ body.innerHTML = `<div class="card bad">${H(err(bad.error))}</div>`; return; }
+  const dsel = (val, attr) => `<select ${attr}>${DEPTS.map(([k, l]) => `<option value="${k}" ${val === k ? "selected" : ""}>${H(l)}</option>`).join("")}</select>`;
+  const E = ex.data || [], PE = pe.data || [], M = mp.data || [];
+  const monthly = e => e.every === "month" ? Number(e.amount) : e.every === "year" ? e.amount / 12 : e.every === "week" ? e.amount * 52 / 12 : 0;
+  body.innerHTML = `
+  <div class="card set"><h3 style="margin-top:0">🧾 Monthly expenses <span class="note" style="text-transform:none;letter-spacing:0">rent, insurance, phones, software… anything not in Track</span></h3>
+    <div class="tw"><table><thead><tr><th>What</th><th>Department</th><th class="n">Amount</th><th>How often</th><th>From – to</th><th>Where the number came from</th><th></th></tr></thead><tbody>
+    ${E.map(e => `<tr style="${e.off ? "opacity:.5" : ""}"><td><b>${H(e.name)}</b>${e.vendor ? `<span class="sw">${H(e.vendor)}</span>` : ""}</td><td>${H(DN[e.dept] || e.dept)}</td><td class="n">${$0(e.amount)}</td><td>${H(e.every)}${e.every !== "month" && e.every !== "once" ? `<span class="sw">≈ ${$0(monthly(e))} a month</span>` : ""}</td>
+      <td>${H(e.starts)}${e.ends ? " – " + H(e.ends) : " –"}</td><td class="note">${H(e.source)}<span class="sw">${H(e.by_name || "")}</span></td><td><button type="button" class="pen" data-exed="${e.id}">✎</button></td></tr>`).join("") || `<tr><td colspan="7" class="note">None yet.</td></tr>`}
+    </tbody></table></div>
+    <p class="note">Monthly total: <b>${$0(sum(E.filter(e => !e.off), monthly))}</b></p>
+    <div class="frm noprint" id="exf" data-id=""><label>What<input id="ex_n" placeholder="Office rent"></label><label>Department${dsel("company", 'id="ex_d"')}</label>
+      <label>Amount<input id="ex_a" type="number" step="0.01"></label><label>How often<select id="ex_e"><option value="month">Every month</option><option value="year">Every year</option><option value="week">Every week</option><option value="once">One time</option></select></label>
+      <label>Starts<input id="ex_s" type="date" value="${new Date().getFullYear()}-01-01"></label><label>Ends (blank = still going)<input id="ex_z" type="date"></label>
+      <label>Paid to<input id="ex_v" placeholder="Vendor"></label><label>Where the number came from<input id="ex_src" placeholder="Lease page 2 / Visa statement Nov"></label>
+      <label class="note"><span><input type="checkbox" id="ex_off" style="width:auto;min-height:0"> Stopped</span></label>
+      <button type="button" class="btn2 pri" id="ex_save">Add it</button></div></div>
+
+  <div class="card set"><h3 style="margin-top:0">👥 Staff cost an hour <span class="note" style="text-transform:none;letter-spacing:0">only admins + the accountant see this</span></h3>
+    <p class="note">Hours come from hub clock-ins. Put each person's cost an hour (pay plus payroll taxes if you want the full cost). Salaried: yearly pay ÷ 2,080. Blank = left out of the P&amp;L.</p>
+    <div class="tw"><table><thead><tr><th>Person</th><th>Department</th><th class="n">Hours, last 30 days</th><th>Cost an hour</th><th>Where it came from</th><th></th></tr></thead><tbody>
+    ${PE.map(p => `<tr><td><b>${H(p.name)}</b>${p.salaried ? ` <span class="pill b">salaried</span>` : ""}</td><td>${dsel(p.dept, `data-pd="${p.id}"`)}</td><td class="n">${p.hours30 ?? "–"}</td>
+      <td><input type="number" step="0.01" min="0" data-pc="${p.id}" value="${p.cost_hr ?? ""}" placeholder="not set" style="max-width:110px"></td>
+      <td><input data-ps="${p.id}" value="${H(p.source || "")}" placeholder="Pay rate sheet"></td><td><button type="button" class="btn2 sm" data-psave="${p.id}">Save</button></td></tr>`).join("")}
+    </tbody></table></div></div>
+
+  <details class="card set"><summary><b>🏦 Track accounts → P&amp;L lines</b> <span class="note">which Track account shows where (${M.filter(m => m.kind !== "skip").length} counted, ${M.filter(m => m.kind === "skip").length} left out as money that only passes through)</span></summary>
+    <div class="tw" style="margin-top:8px"><table><thead><tr><th>Track account</th><th class="n">Last 12 months</th><th>Counts as</th><th>Department</th><th>P&amp;L line</th><th></th></tr></thead><tbody>
+    ${M.map(m => `<tr style="${m.active ? "" : "opacity:.55"}"><td>${H(m.code)} ${H(m.name)}<span class="sw">${H(m.category)}${m.active ? "" : " · switched off in Track"}</span></td><td class="n">${m.last12 == null ? "" : $0(m.last12)}</td>
+      <td><select data-mk="${m.id}">${["income","cost","skip"].map(k => `<option value="${k}" ${m.kind === k ? "selected" : ""}>${k === "skip" ? "Leave out" : k === "income" ? "Money in" : "Cost"}</option>`).join("")}</select></td>
+      <td>${dsel(m.dept || "company", `data-md="${m.id}"`)}</td><td><input data-ml="${m.id}" value="${H(m.line || m.name)}"></td><td><button type="button" class="btn2 sm" data-msave="${m.id}">Save</button></td></tr>`).join("")}
+    </tbody></table></div></details>`;
+  const go = async (fn, a, b) => { if(b) b.disabled = true; const r = await sb.rpc(fn, a); if(b) b.disabled = false; if(r.error){ await mmAlert("Not saved: " + err(r.error)); return false; } P.cache = {}; return true; };
+  body.querySelectorAll("[data-exed]").forEach(b => b.onclick = () => { const e = E.find(z => String(z.id) === b.dataset.exed); if(!e) return; const f = body.querySelector("#exf"); f.dataset.id = e.id;
+    const s = (id, v) => body.querySelector(id).value = v ?? ""; s("#ex_n", e.name); s("#ex_d", e.dept); s("#ex_a", e.amount); s("#ex_e", e.every); s("#ex_s", e.starts); s("#ex_z", e.ends); s("#ex_v", e.vendor); s("#ex_src", e.source);
+    body.querySelector("#ex_off").checked = !!e.off; body.querySelector("#ex_save").textContent = "Save changes"; f.scrollIntoView({ block:"center" }); });
+  body.querySelector("#ex_save").onclick = async e => { const g = id => body.querySelector(id).value.trim(); const id = body.querySelector("#exf").dataset.id;
+    const p = { name:g("#ex_n"), dept:g("#ex_d"), line:g("#ex_n"), amount:g("#ex_a"), every:g("#ex_e"), starts:g("#ex_s"), ends:g("#ex_z"), vendor:g("#ex_v"), source:g("#ex_src"), off:body.querySelector("#ex_off").checked };
+    if(!p.name || !p.amount || !p.source){ await mmAlert("Fill in what it is, the amount and where the number came from."); return; }
+    if(await go("acct_expense_save", { p_id:id ? Number(id) : null, p }, e.target)) setView(v, body); };
+  body.querySelectorAll("[data-psave]").forEach(b => b.onclick = async () => { const id = b.dataset.psave; const c = body.querySelector(`[data-pc="${id}"]`).value;
+    if(await go("acct_people_set", { p_user:id, p_cost:c === "" ? null : Number(c), p_dept:body.querySelector(`[data-pd="${id}"]`).value, p_source:body.querySelector(`[data-ps="${id}"]`).value || null }, b)) { b.textContent = "Saved ✓"; } });
+  body.querySelectorAll("[data-msave]").forEach(b => b.onclick = async () => { const id = b.dataset.msave;
+    if(await go("acct_map_set", { p_account:Number(id), p_line:body.querySelector(`[data-ml="${id}"]`).value, p_dept:body.querySelector(`[data-md="${id}"]`).value, p_kind:body.querySelector(`[data-mk="${id}"]`).value, p_note:null }, b)) b.textContent = "Saved ✓"; });
+}
+
+window.acctPnl = { tabs:["pnl", "budgets", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : setView(v, body); } };
+})();
