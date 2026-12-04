@@ -68,7 +68,8 @@ async function pnlView(v, body){
       <span class="sp"></span><label class="note">From <input type="date" id="pnf" value="${P.from}"></label><label class="note">To <input type="date" id="pnt" value="${P.to}"></label></div>
     <div class="dates" style="margin-top:8px"><span class="note"><b>Show by</b></span>${["week","month"].map(g => `<button type="button" class="chip ${P.grain === g ? "on" : ""}" data-pg="${g}">${g === "week" ? "Week" : "Month"}</button>`).join("")}</div>
     <div class="dch"><button type="button" class="${!P.dept ? "on" : ""}" data-pdept="">Whole company</button>${DEPTS.map(([k, l, i]) => `<button type="button" class="${P.dept === k ? "on" : ""}" data-pdept="${k}">${i} ${l}</button>`).join("")}</div></div>`;
-  body.innerHTML = ctl + `<div id="pnlb"><div class="card note">Adding it all up…</div></div>`;
+  body.innerHTML = ctl + `<div id="pnlh"></div><div id="pnlb"><div class="card note">Adding it all up…</div></div>`;
+  healthStrip(body.querySelector("#pnlh"));
   const wire = () => {
     body.querySelectorAll("[data-ppre]").forEach(b => b.onclick = () => { P.pre = b.dataset.ppre; P.grain = PRE[P.pre][2]; P.open = {}; keep(); pnlView(v, body); });
     body.querySelectorAll("[data-pg]").forEach(b => b.onclick = () => { P.grain = b.dataset.pg; keep(); pnlView(v, body); });
@@ -360,6 +361,17 @@ async function watchView(v, body){
     watchView(v, body); });
 }
 
+// ---------------- Health (are the numbers up to date?) ----------------
+async function healthStrip(el){
+  const r = await sb.rpc("acct_health"); if(!el || !el.isConnected || r.error) return;
+  const h = r.data, t = today(), age = s => s.last ? Math.round((pd(t) - pd(s.last)) / 864e5) : null;
+  el.innerHTML = `<div class="card" style="padding:12px 16px"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b style="margin-right:6px">Up to date?</b>
+    ${h.sources.map(s => { const a = age(s), ok = a != null && a <= s.max_days;
+      return `<span class="pill" title="${H(s.how)}" style="background:${ok ? "#e7f3e3" : "#fdecea"};color:${ok ? "#1e5a24" : "#9b1c1c"}">${ok ? "✓" : "⚠"} ${H(s.name)}: ${s.last ? fper(s.last, "day") : "none"}</span>`; }).join("")}</div>
+    ${(h.todo || []).length ? `<details style="margin-top:8px"${(h.todo || []).length ? "" : ""}><summary><b>${h.todo.length} thing${h.todo.length === 1 ? "" : "s"} to keep the numbers right</b></summary><ul class="smart" style="margin:6px 0 0;padding-left:20px">
+      ${h.todo.map(x => `<li><b>${H(x.what)}</b> <span class="note">${H(x.why)}</span>${x.go ? ` <a href="${H(x.go)}">Fix it →</a>` : ""}</li>`).join("")}</ul></details>` : ""}</div>`;
+}
+
 // ---------------- Upcharges ----------------
 const UP = { pre:"ytd" };
 const UPRE = { ytd:["This year", () => [new Date().getFullYear() + "-01-01", today()]], q:["Last 3 months", () => [add(today(), -91), today()]],
@@ -379,6 +391,14 @@ async function upView(v, body){
     ${lose.length || thin.length ? `<div class="card"><h3 style="margin-top:0">Little wins to look at</h3><ul class="smart" style="margin:0;padding-left:20px">
       ${lose.map(x => `<li><span class="bad">${H(x.name)}: costs ${$0(x.cost)}, we charge ${$0(x.inc)} (${$0(x.keep)}).</span> ${x.note ? `<span class="note">${H(x.note)}</span>` : ""}</li>`).join("")}
       ${thin.map(x => `<li><span class="warn">${H(x.name)}: we keep only ${Math.round(x.pct)}% (${$0(x.keep)}).</span></li>`).join("")}</ul></div>` : ""}
+    <div class="card"><h3 style="margin-top:0">📅 Changes coming January 1, 2027</h3><ul class="smart" style="margin:0;padding-left:20px">
+      <li><b>Owner linen fees end.</b> All 133 stop Dec 31 (owners paid $39,122 in the last 12 months). Linens move into the guest's cleaning fee (Cheree's 2027 cleaning fee sheet), so the Linen fees line drops and Guest cleaning fees should rise.</li>
+      <li><b>2026 owner cleaning credits go out Jan 1:</b> about $52,460 (77 Prime owners with 2+ cleanings, 26 with 1, Bacon). This is a one-time January cost.</li>
+      <li><b>One plan at 30% commission.</b> Inclusive Plan owners drop from 40% to 30%; Complete/Core plan fees end; Powers and Spharler stay at 25%.</li>
+      <li><b>New Owner Flexibility Fee:</b> $99 a month while an owner's minimum rate is 15%+ over ours, they block too many peak nights, or skip recommended updates (Jeffrey's list due Dec 18).</li>
+      <li><b>New recurring rates:</b> gateway $20, trash $65, hot tub $125 a month. Labor rate $65/hour.</li>
+      <li><b>Leasing in house</b> under Moose Property Management: we keep the full 10% (Accounting ▸ Leasing).</li></ul>
+      <p class="src">Kim's "2027 Terms Rollout Status" (Dropbox 17-Claude Program Builds/Kim's File, Dec 1 2026); Home_Management_2027_Terms_and_Conditions sections 4(a)-(c); owner letter "Winter update and your 2027 Moose Management terms" (Dec 1).</p></div>
     <div class="card"><div class="tw"><table><thead><tr><th>Service</th><th class="n">We charge</th><th class="n">It costs us</th><th class="n">We keep</th><th class="n">Keep %</th><th>Where the numbers come from</th></tr></thead><tbody>
     ${R.map(x => `<tr><td><b>${H(x.name)}</b>${x.note ? `<span class="sw">${H(x.note)}</span>` : ""}</td><td class="n">${$0(x.inc)}</td>
       <td class="n">${$0(x.cost)}${x.labor ? `<span class="sw">incl. staff hours ${$0(x.labor)}</span>` : ""}</td><td class="n ${x.keep >= 0 ? "pos" : "neg"}"><b>${$0(x.keep)}</b></td><td class="n">${x.pct == null ? "–" : Math.round(x.pct) + "%"}</td>
