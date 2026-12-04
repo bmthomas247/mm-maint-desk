@@ -745,5 +745,66 @@ async function invShow(v, body){
     const csv = rows.map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" })); a.download = `${i.vendor} ${i.invoice_no || i.id} flagged lines.csv`; a.click(); };
 }
-window.acctPnl = { tech:techStack, tabs:["pnl", "budgets", "lease", "upcharges", "invoices", "cards", "setup"], fill(v, body, tab){ css(); return tab === "invoices" ? invView(v, body) : tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "lease" ? leaseView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
+// ---------------- Monthly overhead pop-up (Brandon 2026-12-04: "include a monthly overhead button here") ----------------
+// Overhead = what it costs to keep Moose open each month whether or not homes book: departments picked as overhead + every staff pay line.
+const OH = { n:3, depts:{ company:1, tech:1, vehicles:1, education:1 }, pay:1, open:{}, data:{} };
+async function overhead(){
+  let dlg = document.getElementById("ohdlg");
+  if(!dlg){ dlg = document.createElement("dialog"); dlg.id = "ohdlg"; dlg.className = "acct"; dlg.style.cssText = "max-width:1080px;width:95vw;border:none;border-radius:16px;padding:0";
+    document.body.appendChild(dlg); dlg.addEventListener("click", e => { if(e.target === dlg) dlg.close(); }); }
+  if(!dlg.open) dlg.showModal();
+  const t0 = new Date(); const to = iso(new Date(t0.getFullYear(), t0.getMonth(), 0)), from = iso(new Date(t0.getFullYear(), t0.getMonth() - OH.n, 1));
+  let J = OH.data[from + to];
+  if(!J){
+    dlg.innerHTML = `<div style="padding:18px 20px"><div class="note">Adding up the last ${OH.n} months…</div></div>`;
+    const r = await sb.rpc("acct_pnl", { p_from:from, p_to:to, p_grain:"month" });
+    if(r.error){ dlg.innerHTML = `<div style="padding:18px 20px" class="bad">${H(err(r.error))}</div>`; return; }
+    J = OH.data[from + to] = r.data || {};
+  }
+  const all = J.rows || [], rows = all.filter(x => x.kind === "cost");
+  const months = [...new Set(rows.map(x => String(x.p).slice(0, 10)))].sort();
+  const isPay = x => x.src === "payroll" || x.src === "labor" || /^(Payroll:|Staff pay|Salaried|Bonus:)/i.test(x.line || "");
+  const isOH = x => OH.depts[x.dept] || (OH.pay && isPay(x));
+  const oh = rows.filter(isOH), rest = rows.filter(x => !isOH(x));
+  const per = a => -sum(a, x => x.amt) / OH.n;                 // costs come back negative
+  const income = sum(all.filter(x => x.kind === "income"), x => x.amt) / OH.n;
+  const grp = {};
+  for(const x of oh){
+    const g = OH.depts[x.dept] ? x.dept : "_pay", k = x.line + "|" + (g === "_pay" ? x.dept : "");
+    const G = grp[g] = grp[g] || {}; const L = G[k] = G[k] || { line:x.line, dept:x.dept, src:new Set(), m:{} };
+    L.src.add(x.src); const p = String(x.p).slice(0, 10); L.m[p] = (L.m[p] || 0) - x.amt;
+  }
+  const lt = l => sum(Object.values(l.m), v => v);
+  const gname = g => g === "_pay" ? "👥 Staff pay (other departments)" : (DI[g] || "") + " " + (DN[g] || g);
+  const gsum = g => sum(Object.values(grp[g]), lt) / OH.n;
+  const gs = Object.keys(grp).sort((a, b) => gsum(b) - gsum(a));
+  const total = per(oh), bookCost = per(rest);
+  const mTot = m => -sum(oh.filter(x => String(x.p).slice(0, 10) === m), x => x.amt);
+  const chips = [3, 6, 12].map(n => `<button type="button" class="btn2${OH.n === n ? " on" : ""}" style="${OH.n === n ? "background:#3c5f12;color:#fff" : ""}" data-ohn="${n}">Last ${n} months</button>`).join(" ");
+  const chip = (on, attr, txt) => `<button type="button" class="btn2" style="font-size:13px;margin:2px;${on ? "background:#3c5f12;color:#fff" : "opacity:.75"}" ${attr}>${txt}</button>`;
+  const dchips = DEPTS.filter(([k]) => k !== "draw").map(([k, l, i]) => chip(OH.depts[k], `data-ohd="${k}"`, `${i} ${H(l)}`)).join("") + chip(OH.pay, "data-ohpay", "👥 All staff pay");
+  dlg.innerHTML = `<div style="padding:18px 20px"><div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">🏢 Monthly overhead</h3><span class="sp" style="flex:1"></span><button type="button" class="btn2" data-ohclose>✕ Close</button></div>
+    <div class="note" style="margin:6px 0 10px">What it costs to keep Moose open each month, whether or not homes book. Average of ${months.length ? fper(months[0], "month") + " – " + fper(months[months.length - 1], "month") : "these months"} (full months only).</div>
+    <div style="margin-bottom:8px">${chips}</div>
+    <div class="tiles"><div class="tile"><b>${$0(total)}</b><span>Overhead a month</span></div>
+      <div class="tile"><b>${$0(total * 12)}</b><span>A year at that pace</span></div>
+      <div class="tile"><b>${$0(total / 30.4)}</b><span>A day</span></div>
+      <div class="tile"><b>${$0(bookCost)}</b><span>Other costs a month (move with bookings)</span></div>
+      <div class="tile"><b>${income > 0 ? Math.round(total / income * 100) + "%" : "–"}</b><span>Overhead vs money in (${$0(income)} a month)</span></div></div>
+    <div class="note" style="margin:10px 0 4px"><b>What counts as overhead</b> (tap to change, for this look only):</div><div>${dchips}</div>
+    <div class="tw" style="margin-top:10px"><table><thead><tr><th>What</th><th class="n">A month</th>${months.map(m => `<th class="n">${fper(m, "month")}</th>`).join("")}<th>From</th></tr></thead><tbody>
+    ${gs.map(g => { const ls = Object.values(grp[g]).sort((a, b) => lt(b) - lt(a)); const o = OH.open[g];
+      return `<tr style="cursor:pointer;background:#f4f7ef" data-ohg="${H(g)}"><td><b>${o ? "▾" : "▸"} ${H(gname(g))}</b> <span class="note">${ls.length} lines</span></td><td class="n"><b>${$0(gsum(g))}</b></td>${months.map(m => `<td class="n">${$0(sum(ls, l => l.m[m] || 0))}</td>`).join("")}<td></td></tr>`
+        + (o ? ls.map(l => `<tr><td style="padding-left:26px">${H(l.line)}${g === "_pay" ? ` <span class="note">· ${H(DN[l.dept] || l.dept)}</span>` : ""}</td><td class="n">${$0(lt(l) / OH.n)}</td>${months.map(m => `<td class="n">${l.m[m] ? $0(l.m[m]) : ""}</td>`).join("")}<td class="note">${[...l.src].map(s => H(SRC[s] || s)).join(", ")}</td></tr>`).join("") : ""); }).join("")}
+    <tr style="border-top:2px solid #ccc"><td><b>Total overhead</b></td><td class="n"><b>${$0(total)}</b></td>${months.map(m => `<td class="n"><b>${$0(mTot(m))}</b></td>`).join("")}<td></td></tr>
+    </tbody></table></div>
+    <div class="note" style="margin-top:10px">Sources: Capital One card, Chase operating + office accounts (real Intuit payroll; SBA loan = interest only; vehicle payoffs left out), Track ledger, monthly expenses and Tools &amp; costs in Costs setup. Owner draws and personal charges are never counted. Yearly bills that are spread show their monthly share.${(J.no_cost_sal || []).length ? " Salaried pay not typed in yet, so not counted: " + H(J.no_cost_sal.join(", ")) + "." : ""}</div></div>`;
+  dlg.querySelector("[data-ohclose]").onclick = () => dlg.close();
+  dlg.querySelectorAll("[data-ohn]").forEach(b => b.onclick = () => { OH.n = +b.dataset.ohn; overhead(); });
+  dlg.querySelectorAll("[data-ohd]").forEach(b => b.onclick = () => { const k = b.dataset.ohd; OH.depts[k] = OH.depts[k] ? 0 : 1; overhead(); });
+  dlg.querySelector("[data-ohpay]").onclick = () => { OH.pay = OH.pay ? 0 : 1; overhead(); };
+  dlg.querySelectorAll("[data-ohg]").forEach(b => b.onclick = () => { const g = b.dataset.ohg; OH.open[g] = !OH.open[g]; overhead(); });
+}
+
+window.acctPnl = { tech:techStack, overhead, tabs:["pnl", "budgets", "lease", "upcharges", "invoices", "cards", "setup"], fill(v, body, tab){ css(); return tab === "invoices" ? invView(v, body) : tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "lease" ? leaseView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
 })();
