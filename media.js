@@ -187,3 +187,155 @@
   document.addEventListener("input", function(e){ grow(e.target); }, true);
   document.addEventListener("focusin", function(e){ grow(e.target); }, true);
 })();
+
+/* Typing saver (Brandon 2026-12-04: "make it so control v allows the user to redo their typing" -> picked "Both").
+   1) If a box you were typing in gets wiped by a page redraw or refresh (not by you pressing a button / Enter), the hub
+      copies what you typed to the clipboard and shows "Your typing was saved: press Ctrl+V to put it back" (+ a button).
+   2) Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo your typing in every hub text box, even after the page redraws the box.
+   Text boxes and textareas only; never password boxes, code-like boxes, or anything inside [data-mm-keep]. Drafts sit only
+   in this tab's sessionStorage for 30 minutes. */
+(function(){
+  if(window.__mmTyping) return; window.__mmTyping = 1;
+  var TYPES = /^(text|search|email|tel|url|number|)$/i, MAXH = 60, LIVE = 30*60*1000;
+  var S = {}, lastAct = 0, shown = null, pend = {};
+  function box(el){
+    if(!el || !el.tagName) return false;
+    var t = el.tagName;
+    if(t !== "TEXTAREA" && !(t === "INPUT" && TYPES.test(el.getAttribute("type") || ""))) return false;
+    if(el.readOnly || el.disabled) return false;
+    if(el.closest && el.closest("[data-mm-keep],.CodeMirror")) return false;
+    var hint = ((el.name||"") + " " + (el.id||"") + " " + (el.getAttribute("autocomplete")||"") + " " + (el.placeholder||"")).toLowerCase();
+    if(/password|passcode|one-time|otp|\bpin\b|2-step|authenticator/.test(hint)) return false;
+    return true;
+  }
+  function sig(el){
+    var lbl = el.id && !/\d{4,}/.test(el.id) ? "#" + el.id : "";
+    if(!lbl) lbl = el.name ? "n:" + el.name : el.placeholder ? "p:" + el.placeholder : el.getAttribute("aria-label") ? "a:" + el.getAttribute("aria-label") : "";
+    if(!lbl){ var l = el.closest("label"); if(l) lbl = "l:" + (l.textContent || "").trim().slice(0, 40); }
+    return el.tagName + "|" + lbl;
+  }
+  function key(el){
+    var s = sig(el), n = 0, all = document.querySelectorAll(el.tagName);
+    for(var i = 0; i < all.length; i++){ if(all[i] === el) break; if(sig(all[i]) === s) n++; }
+    return location.pathname + location.hash.split("?")[0] + "|" + s + "|" + n;
+  }
+  function st(k){ return S[k] || (S[k] = { h: [""], i: 0, at: 0, el: null, used: false, last: "" }); }
+  function snap(k, v, force){
+    var s = st(k), now = Date.now();
+    if(s.h[s.i] === v) return;
+    if(!force && now - s.at < 800 && s.i > 0 && s.h.length - 1 === s.i){ s.h[s.i] = v; }
+    else { s.h = s.h.slice(0, s.i + 1); s.h.push(v); if(s.h.length > MAXH) s.h.shift(); s.i = s.h.length - 1; }
+    s.at = now;
+  }
+  function saveDraft(k, v){
+    try{ var d = JSON.parse(sessionStorage.getItem("mm_typing") || "{}"), now = Date.now();
+      Object.keys(d).forEach(function(x){ if(now - d[x].at > LIVE) delete d[x]; });
+      if(v && v.trim().length >= 3) d[k] = { v: v, at: now }; else delete d[k];
+      sessionStorage.setItem("mm_typing", JSON.stringify(d)); }catch(e){}
+  }
+  function drafts(){ try{ return JSON.parse(sessionStorage.getItem("mm_typing") || "{}"); }catch(e){ return {}; } }
+  function used(){ Object.keys(S).forEach(function(k){ S[k].used = true; }); try{ sessionStorage.removeItem("mm_typing"); }catch(e){} }
+  // A tap on a button / link or Enter = the person did something on purpose (saving, sending, searching): no note after that.
+  document.addEventListener("click", function(e){
+    var b = e.target && e.target.closest && e.target.closest("button,a,[role=button],input[type=submit],input[type=button],[data-act],summary");
+    if(b && !(b.closest && b.closest("[data-mm-typing]"))){ lastAct = Date.now(); used(); }
+  }, true);
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Enter" && !(e.target && e.target.tagName === "TEXTAREA")){ lastAct = Date.now(); used(); }
+  }, true);
+  document.addEventListener("submit", function(){ lastAct = Date.now(); used(); }, true);
+  document.addEventListener("input", function(e){
+    var el = e.target; if(!e.isTrusted || !box(el)) return;
+    var k = key(el), s = st(k); s.el = el; s.used = false;
+    var force = /^(insertFromPaste|deleteByCut|insertFromDrop)$/.test(e.inputType || "") || / $/.test(el.value || "");
+    snap(k, el.value, force); s.last = el.value;
+    clearTimeout(pend[k]); pend[k] = setTimeout(function(){ saveDraft(k, el.value); }, 400);
+  }, true);
+  document.addEventListener("focusin", function(e){
+    var el = e.target; if(!box(el)) return;
+    var k = key(el), s = st(k); s.el = el;
+    if(s.i === 0 && s.h.length === 1 && el.value){ s.h[0] = el.value; s.last = el.value; }
+  }, true);
+  function setVal(el, v){
+    var p = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(p, "value").set.call(el, v);
+    try{ el.setSelectionRange(v.length, v.length); }catch(e){}
+    el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  // Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z: our own history per box (it lives on when the page redraws the box).
+  document.addEventListener("keydown", function(e){
+    if(!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    var kk = (e.key || "").toLowerCase(); if(kk !== "z" && kk !== "y") return;
+    var el = e.target; if(!box(el)) return;
+    var k = key(el), s = S[k]; if(!s) return;
+    if(el.value !== s.h[s.i]) snap(k, el.value, true);
+    var redo = kk === "y" || e.shiftKey, ni = redo ? s.i + 1 : s.i - 1;
+    if(ni < 0 || ni >= s.h.length) return;          // nothing of ours: the browser does its own
+    e.preventDefault(); s.i = ni; s.at = 0; s.last = s.h[ni]; s.el = el;
+    setVal(el, s.h[ni]); saveDraft(k, s.h[ni]);
+  }, true);
+  // The note: "Your typing was saved".
+  function hide(){ if(shown){ shown.remove(); shown = null; } }
+  function findBox(k){
+    var cand = document.querySelectorAll("textarea,input");
+    for(var i = 0; i < cand.length; i++){ if(box(cand[i]) && key(cand[i]) === k) return cand[i]; }
+    return null;
+  }
+  function note(k, text){
+    if(!text || text.trim().length < 3 || !document.body) return;
+    try{ if(navigator.clipboard) navigator.clipboard.writeText(text).catch(function(){}); }catch(e){}
+    hide();
+    var d = document.createElement("div");
+    d.setAttribute("data-mm-keep", "1"); d.setAttribute("data-mm-typing", "1");
+    d.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:2147483000;max-width:420px;background:#1f3a12;color:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.3);font:13.5px/1.35 system-ui,-apple-system,Segoe UI,sans-serif";
+    var short = text.replace(/\s+/g, " ").trim(); if(short.length > 70) short = short.slice(0, 70) + "…";
+    d.innerHTML = '<div style="font-weight:700;margin-bottom:3px">✍️ Your typing was saved</div>'
+      + '<div style="opacity:.85;margin-bottom:7px"></div>'
+      + '<div style="margin-bottom:8px">Click the box and press <b>Ctrl+V</b> to put it back, or tap the button.</div>'
+      + '<button type="button" style="background:#fff;color:#1f3a12;border:0;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;margin-right:6px">↩ Put it back</button>'
+      + '<button type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:8px;padding:6px 10px;cursor:pointer">✕</button>';
+    d.children[1].textContent = "“" + short + "”";
+    var bs = d.querySelectorAll("button");
+    bs[0].onclick = function(ev){ ev.stopPropagation();
+      var el = findBox(k) || (document.activeElement && box(document.activeElement) ? document.activeElement : null);
+      if(!el){ bs[0].textContent = "Click the box, then Ctrl+V"; return; }
+      var cur = el.value || "", v = cur && cur.indexOf(text) < 0 ? cur + (/\s$/.test(cur) ? "" : " ") + text : (cur || text);
+      el.focus(); snap(k, v, true); var s = st(k); s.last = v; s.el = el; setVal(el, v); hide(); };
+    bs[1].onclick = function(ev){ ev.stopPropagation(); hide(); };
+    document.body.appendChild(d); shown = d;
+    setTimeout(function(){ if(shown === d) hide(); }, 90000);
+  }
+  function lost(s){
+    if(!s || s.used || !s.last || s.last.trim().length < 3) return false;
+    if(Date.now() - lastAct < 2500) return false;
+    if(Date.now() - s.at > LIVE) return false;
+    return true;
+  }
+  function flag(s, k){ s.flag = true; note(k, s.last); setTimeout(function(){ s.flag = false; }, 5000); }
+  // Every second: a box we were typing in that was removed (redraw) or emptied without the person doing it.
+  setInterval(function(){
+    Object.keys(S).forEach(function(k){
+      var s = S[k]; if(!s.el || s.flag) return;
+      if(!s.el.isConnected){
+        var nel = findBox(k);
+        if(nel && (nel.value || "") === s.last){ s.el = nel; return; }   // redrawn with the text kept: fine
+        if(lost(s)) flag(s, k);
+        s.el = nel; s.last = nel ? (nel.value || "") : "";
+      } else {
+        var now = s.el.value || "";
+        if(now !== s.last && now.length < s.last.length && s.last.indexOf(now) === 0 && document.activeElement !== s.el){
+          if(lost(s)) flag(s, k);
+          s.last = now;
+        }
+      }
+    });
+  }, 1000);
+  // After a full page refresh: a saved draft for an empty box on this page = offer it back once.
+  setTimeout(function(){
+    var d = drafts(), now = Date.now(), cand = document.querySelectorAll("textarea,input");
+    for(var i = 0; i < cand.length; i++){
+      var el = cand[i]; if(!box(el)) continue; var k = key(el), x = d[k];
+      if(x && now - x.at < LIVE && !(el.value || "").trim()){ note(k, x.v); return; }
+    }
+  }, 2500);
+})();
