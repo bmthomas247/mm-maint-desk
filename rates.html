@@ -7956,8 +7956,13 @@ const PB_TYPES = [
   ["book", "📈", "Booking", "weeks filling, gaps, new bookings", [["booking|pct", "Booking percentage", "Raise or lower by % when a home's week is X% booked (e.g. +5% once the week is 60% booked)."],
     ["booking|gap", "Gap fills", "Raise or lower by % on open nights in a gap between two stays, so short gaps fill."],
     ["booking|new", "Next to new bookings", "Raise or lower by % on the open nights right before or after a booking, so stays can grow."]]],
-  ["comp", "🏘", "Comp set", "how we sit against the comps", [["compset", "Comp set rule", "Raise or lower by % for the homes in a comp set or neighborhood, on the dates you pick."]]],
-  ["data", "📊", "Data", "last year, website views", [["other", "Data rule", "Pick the homes and dates, then raise or lower by %. Use it when our own numbers (last year, website views) say a home should move."]]],
+  ["comp", "🏘", "Comp set", "how we sit against the comps", [["compset|up", "Raise our ranking against the comps", "Price the homes above the comps' average by % (e.g. +5%) on the dates you pick."],
+    ["compset|down", "Lower our ranking against the comps", "Price the homes under the comps' average by % (e.g. −5%) on the dates you pick."]]],
+  ["data", "📊", "Data", "last year, website views", [["other|views", "Views but no bookings", "Lots of website views and no bookings: lower the homes by % (e.g. −5%) until they book."],
+    ["other|rank", "Low Airbnb ranking", "Homes that don't show up in Airbnb searches (Airbnb ranking report): lower by % to move up."],
+    ["other|pace", "Behind last year", "Homes booking slower than this time last year: lower by % for the dates you pick."],
+    ["other|ahead", "Ahead of last year", "Homes booking faster than last year: raise by % for the dates you pick."],
+    ["other", "Other data rule", "Pick the homes and dates, then raise or lower by % when our own numbers say a home should move."]]],
   ["date", "📅", "Date-based", "days of the week, date ranges", [["day", "Day of the week", "Raise or lower by % on the weekdays you tick (e.g. Fri + Sat), all year or for dates you pick."], ["week", "Week or date range", "Raise or lower by % on a stretch of dates (e.g. a slow week in May), once or every year."]]],
   ["hol", "🎉", "Holiday & Event", "holidays, events, busy dates", [["event", "Holiday price rule", "Raise or lower by % around holidays: on them, the Thu–Sat before or the Mon–Wed after."], ["@ev", "New holiday or event (dates)", "Add the dates of a holiday or event. It then shows on Holiday & Event with its own extra % and minimum nights."]]],
   ["min", "🌙", "Min Stay", "nights a guest must book", [["min", "Minimum stay rule", "Set how many nights a guest must book on the days, dates and homes you pick."]]],
@@ -7973,7 +7978,9 @@ function pbNewHtml0() { const [cat, pre] = ST.pbNewCat ? String(ST.pbNewCat).spl
       <div class="pbhow">${ty[4].map(([k, l, d]) => `<button type="button" class="pbhowc" ${k[0] === "@" ? `data-stadd="${k.slice(1)}"` : `data-pbstart="${k}"`}><b>${l} →</b><small>${d}</small></button>`).join("")}</div></div>`; }
   const mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat };
   if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen); pbScopeApply(a);
-  if (cat === "booking") { a.day_type = pre === "gap" ? "gap" : pre === "new" ? "after_booking" : pre === "pct" ? null : "midweek_after_stay"; if (pre === "pct") { a.booked_min = 60; a.pct = 5; } } if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
+  if (cat === "booking") { a.day_type = pre === "gap" ? "gap" : pre === "new" ? "after_booking" : pre === "pct" ? null : "midweek_after_stay"; if (pre === "pct") { a.booked_min = 60; a.pct = 5; } }
+  const PRE = { "compset|up": [5, "Raise our ranking vs comps"], "compset|down": [-5, "Lower our ranking vs comps"], "other|views": [-5, "Views but no bookings"], "other|rank": [-5, "Low Airbnb ranking"], "other|pace": [-5, "Behind last year"], "other|ahead": [5, "Ahead of last year"] }[ST.pbNewCat];
+  if (PRE) { a.pct = PRE[0]; a.name = a.name || PRE[1]; } if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
   const nm = (ty && (ty[4].find(x => x[0] === ST.pbNewCat || x[0] === cat) || [])[1]) || PB_CAT[cat][3];
   return `<div class="pbnew"><div class="pbnewh"><b>${ty ? ty[1] : pbBadge(cat)} New ${escH(String(nm).toLowerCase())}</b><button type="button" class="ovbtn" data-pbstart="">← Back</button></div><div id="pbNewForm" data-cat="${cat}">${pbFormHtml(a, mode, null)}</div></div>`; }
 document.addEventListener("click", e => { const b = e.target.closest("[data-pbtype]"); if (!b) return; ST.pbType = b.dataset.pbtype || null; ST.pbNewCat = null; ST.pbAmen = null; ST.amenList = null; ST.amenGroup = null;
