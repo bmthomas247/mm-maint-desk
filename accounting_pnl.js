@@ -360,5 +360,31 @@ async function watchView(v, body){
     watchView(v, body); });
 }
 
-window.acctPnl = { tabs:["pnl", "budgets", "cards", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
+// ---------------- Upcharges ----------------
+const UP = { pre:"ytd" };
+const UPRE = { ytd:["This year", () => [new Date().getFullYear() + "-01-01", today()]], q:["Last 3 months", () => [add(today(), -91), today()]],
+  m:["Last month", () => { const d = new Date(); return [iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)), iso(new Date(d.getFullYear(), d.getMonth(), 0))]; }] };
+async function upView(v, body){
+  const [f, t] = UPRE[UP.pre][1]();
+  body.innerHTML = `<div class="card noprint"><div class="dates">${Object.entries(UPRE).map(([k, [l]]) => `<button type="button" class="chip ${UP.pre === k ? "on" : ""}" data-upp="${k}">${l}</button>`).join("")}<span class="sp"></span><span class="note">${H(f)} – ${H(t)}</span></div></div><div id="upb" class="card note">Adding it up…</div>`;
+  body.querySelectorAll("[data-upp]").forEach(b => b.onclick = () => { UP.pre = b.dataset.upp; upView(v, body); });
+  const r = await sb.rpc("acct_upcharges_report", { p_from:f, p_to:t }); const el = body.querySelector("#upb"); if(!el) return;
+  if(r.error){ el.innerHTML = `<span class="bad">${H(err(r.error))}</span>`; return; }
+  const R = (r.data.rows || []).map(x => { const cost = Number(x.track_cost || 0) + Number(x.card_cost || 0) + Number(x.labor || 0), inc = Number(x.income || 0);
+    return { ...x, cost, inc, keep:inc - cost, pct:inc ? (inc - cost) / inc * 100 : null }; });
+  const lose = R.filter(x => x.keep < -50), thin = R.filter(x => x.keep >= -50 && x.cost > 0 && x.pct != null && x.pct < 20);
+  el.className = "";
+  el.innerHTML = `<div class="tiles"><div class="tile"><b>${$0(sum(R, x => x.inc))}</b><span>Charged for these services</span></div><div class="tile"><b>${$0(sum(R, x => x.cost))}</b><span>What they cost us</span></div>
+      <div class="tile"><b class="${sum(R, x => x.keep) >= 0 ? "pos" : "neg"}">${$0(sum(R, x => x.keep))}</b><span>We keep</span></div><div class="tile"><b class="${lose.length ? "neg" : "pos"}">${lose.length}</b><span>Services losing money</span></div></div>
+    ${lose.length || thin.length ? `<div class="card"><h3 style="margin-top:0">Little wins to look at</h3><ul class="smart" style="margin:0;padding-left:20px">
+      ${lose.map(x => `<li><span class="bad">${H(x.name)}: costs ${$0(x.cost)}, we charge ${$0(x.inc)} (${$0(x.keep)}).</span> ${x.note ? `<span class="note">${H(x.note)}</span>` : ""}</li>`).join("")}
+      ${thin.map(x => `<li><span class="warn">${H(x.name)}: we keep only ${Math.round(x.pct)}% (${$0(x.keep)}).</span></li>`).join("")}</ul></div>` : ""}
+    <div class="card"><div class="tw"><table><thead><tr><th>Service</th><th class="n">We charge</th><th class="n">It costs us</th><th class="n">We keep</th><th class="n">Keep %</th><th>Where the numbers come from</th></tr></thead><tbody>
+    ${R.map(x => `<tr><td><b>${H(x.name)}</b>${x.note ? `<span class="sw">${H(x.note)}</span>` : ""}</td><td class="n">${$0(x.inc)}</td>
+      <td class="n">${$0(x.cost)}${x.labor ? `<span class="sw">incl. staff hours ${$0(x.labor)}</span>` : ""}</td><td class="n ${x.keep >= 0 ? "pos" : "neg"}"><b>${$0(x.keep)}</b></td><td class="n">${x.pct == null ? "–" : Math.round(x.pct) + "%"}</td>
+      <td class="note">${x.income_codes.length ? "In: Track " + H(x.income_codes.join(", ")) : ""}${x.cost_codes.length ? " · Out: Track " + H(x.cost_codes.join(", ")) : ""}${x.card_patterns.length ? " · Card: " + H(x.card_patterns.map(p => p.replace(/%/g, "")).join(", ")) : ""}${x.labor_dept ? " · " + H(x.labor_dept) + " clock-ins" : ""}</td></tr>`).join("")}
+    </tbody></table></div><p class="src">Track ledger in the hub: ${H(r.data.ledger.first || "–")} – ${H(r.data.ledger.last || "–")}; card: ${H(r.data.card.first || "–")} – ${H(r.data.card.last || "–")}. Charged = Track charges minus voids (Track's "bills" on those accounts pay the money out to Moose, so they're left out).</p></div>`;
+}
+
+window.acctPnl = { tabs:["pnl", "budgets", "upcharges", "cards", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
 })();
