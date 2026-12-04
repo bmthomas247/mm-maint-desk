@@ -5,9 +5,9 @@
    all gated by acct_ok() (admins + accountant). Loaded by hub.html after accounting.js; accounting.js calls window.acctPnl.fill(). */
 (function(){
 const DEPTS = [["housekeeping","Housekeeping","🧺"],["maintenance","Maintenance","🔧"],["reservations","Reservations","📞"],["leasing","Leasing","🔑"],
-  ["owners","Owner relations","🤝"],["licensing","Licensing","📜"],["vehicles","Vehicles","🚙"],["tech","Tech & subscriptions","💻"],["company","Company / overhead","🏢"]];
+  ["owners","Owner relations","🤝"],["marketing","Marketing","📣"],["licensing","Licensing","📜"],["vehicles","Vehicles","🚙"],["tech","Tech & subscriptions","💻"],["company","Company / overhead","🏢"]];
 const DN = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, l])), DI = Object.fromEntries(DEPTS.map(([k, l, i]) => [k, i]));
-const SRC = { track:"Track ledger", labor:"Hub clock-ins × cost an hour", receipts:"Crew receipts (Breezeway)", vehicles:"Vehicle service", tools:"Subscriptions (Tools & costs)", manual:"Monthly expenses (typed in)" };
+const SRC = { card:"Capital One card", track:"Track ledger", labor:"Hub clock-ins × cost an hour", receipts:"Crew + HK receipts (Breezeway)", vehicles:"Vehicle service", tools:"Subscriptions (Tools & costs)", manual:"Monthly expenses (typed in)" };
 const P = { pre:"13w", from:null, to:null, grain:"week", dept:"", open:{}, cache:{}, det:{}, byear:null };
 const H = s => esc(s == null ? "" : String(s));
 const err = e => window.niceErr ? niceErr(e) : (e && e.message) || String(e);
@@ -152,7 +152,8 @@ async function pnlView(v, body){
     ${depHtml}${grid}
     <div class="card note"><b>Where the numbers come from.</b> Money in + cleaner, laundry, booking-site and card costs = Track's own ledger (what Track books to Moose's accounts), copied every night.
       Staff pay = hub clock-in hours × each person's cost an hour. Supplies = crew receipts read from Breezeway. Vehicles = Vehicles ▸ Service history. Subscriptions = Tools &amp; costs.
-      Rent, insurance, phones and other bills = Monthly expenses in Costs setup. Not in here yet: bank and credit card spending outside Track, Amazon orders, salaried pay without a cost an hour.
+      Capital One business card = every charge, sorted by merchant (tap a line to fix one). On days the card covers, crew receipts, vehicle service and subscriptions are proof for card charges, not extra costs.
+      Rent, payroll taxes and other bills paid from the bank = Monthly expenses in Costs setup. Not in here yet: bank account spending, salaried pay without a cost an hour.
       ${ld.read_at ? ` Ledger last copied ${new Date(ld.read_at).toLocaleString()}.` : ""}</div>`;
   wire();
   body.querySelectorAll("#pnlb [data-pdept]").forEach(b => b.onclick = () => { P.dept = b.dataset.pdept; keep(); pnlView(v, body); });
@@ -166,9 +167,14 @@ async function pnlView(v, body){
     const el = body.querySelector("#det_" + o.k.replace(/[^a-z0-9]/gi, "_")); if(!el) continue;
     if(["tools", "manual"].includes(o.src)){ el.innerHTML = o.src === "tools" ? `Monthly price from Reports ▸ Tools &amp; costs, spread over the days.` : `From Monthly expenses in <a href="#/accounting/setup">Costs setup</a>, spread over the days.`; continue; }
     const dk = `${P.from}|${P.to}|${o.k}`;
-    if(!P.det[dk]){ const r = await sb.rpc("acct_pnl_detail", { p_from:P.from, p_to:P.to, p_dept:o.dept, p_line:o.line, p_src:o.src }); P.det[dk] = r.error ? { e:err(r.error) } : r.data; }
+    if(!P.det[dk]){ const r = o.src === "card" ? await sb.rpc("acct_pnl_detail_card", { p_from:P.from, p_to:P.to, p_dept:o.dept, p_line:o.line })
+        : await sb.rpc("acct_pnl_detail", { p_from:P.from, p_to:P.to, p_dept:o.dept, p_line:o.line, p_src:o.src }); P.det[dk] = r.error ? { e:err(r.error) } : r.data; }
     const d = P.det[dk]; if(d.e){ el.innerHTML = `<span class="bad">${H(d.e)}</span>`; continue; }
     if(o.src === "labor"){ el.innerHTML = `<table><thead><tr><th>Person</th><th class="n">Hours</th><th class="n">Cost</th></tr></thead><tbody>${d.map(z => `<tr><td>${H(z.who)}</td><td class="n">${z.hrs}</td><td class="n">${$0(-z.amt)}</td></tr>`).join("")}</tbody></table>`; continue; }
+    if(o.src === "card"){ el.innerHTML = d.length ? `<table><thead><tr><th>Date</th><th>Card</th><th>Where</th><th class="n">Amount</th><th class="noprint">Sort it</th></tr></thead><tbody>${d.map(z => `<tr><td>${H(z.d)}</td><td>${H(z.home)}</td><td>${H(z.who)}<span class="sw">${H(z.what || "")}</span></td><td class="n">${$0(-z.amt)}</td>
+        <td class="noprint"><button type="button" class="pen" data-csort="${H(z.key)}|${H(z.who)}">✎ Sort</button></td></tr>`).join("")}</tbody></table>` : `<span class="note">Nothing to list.</span>`;
+      el.querySelectorAll("[data-csort]").forEach(b => b.onclick = e => { e.stopPropagation(); const i = b.dataset.csort.indexOf("|"); sortCard(b.dataset.csort.slice(0, i), b.dataset.csort.slice(i + 1), () => { P.cache = {}; P.det = {}; pnlView(v, body); }); });
+      continue; }
     el.innerHTML = d.length ? `<table><thead><tr><th>Date</th><th>Home / vehicle</th><th>Who</th><th>What</th><th class="n">Amount</th></tr></thead><tbody>${d.map(z => `<tr><td>${H(z.d)}</td><td>${H(z.home || "")}</td><td>${H(z.who || "")}</td><td>${H(z.what || "")}${z.url ? ` <a href="${H(z.url)}" target="_blank" rel="noopener">receipt ↗</a>` : ""}${z.acct ? `<span class="sw">${H(z.acct)}</span>` : ""}</td><td class="n">${$0(o.kind === "cost" ? -z.amt : z.amt)}</td></tr>`).join("")}</tbody></table>${d.length >= 400 ? `<p class="note">First 400 shown.</p>` : ""}` : `<span class="note">Nothing to list.</span>`;
   }
 }
@@ -255,5 +261,67 @@ async function setView(v, body){
     if(await go("acct_map_set", { p_account:Number(id), p_line:body.querySelector(`[data-ml="${id}"]`).value, p_dept:body.querySelector(`[data-md="${id}"]`).value, p_kind:body.querySelector(`[data-mk="${id}"]`).value, p_note:null }, b)) b.textContent = "Saved ✓"; });
 }
 
-window.acctPnl = { tabs:["pnl", "budgets", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : setView(v, body); } };
+// ---------------- sort a card charge ----------------
+function sortCard(key, merchant, done){
+  const d = document.createElement("div"); d.className = "acdlg";
+  const base = String(merchant).replace(/[#*]?\s*\d[\d\-]*.*$/, "").trim() || merchant;
+  d.innerHTML = `<div class="box"><h3 style="margin:0 0 8px">Sort this charge</h3><p class="note" style="margin:0 0 10px">${H(merchant)}</p>
+    <div class="frm"><label>Department<select id="cs_d">${DEPTS.map(([k, l]) => `<option value="${k}">${H(l)}</option>`).join("")}</select></label>
+      <label>P&amp;L line<input id="cs_l" placeholder="Supplies, Fuel, Legal…"></label></div>
+    <label class="note" style="display:flex;gap:6px;align-items:center;margin:10px 0"><input type="checkbox" id="cs_all" checked style="width:auto;min-height:0"> Every charge whose name starts with "<b>${H(base)}</b>"</label>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn2" id="cs_x">Cancel</button><button type="button" class="btn2 pri" id="cs_ok">Save</button></div></div>`;
+  document.body.appendChild(d);
+  d.querySelector("#cs_x").onclick = () => d.remove(); d.onclick = e => { if(e.target === d) d.remove(); };
+  d.querySelector("#cs_ok").onclick = async () => { const dept = d.querySelector("#cs_d").value, line = d.querySelector("#cs_l").value.trim();
+    if(!line){ await mmAlert("Type the P&L line (what it was for)."); return; }
+    const all = d.querySelector("#cs_all").checked;
+    const r = await sb.rpc("acct_card_set", { p_key:key, p_dept:dept, p_line:line, p_rule:all ? base.replace(/[%_]/g, "") + "%" : null });
+    if(r.error){ await mmAlert("Not saved: " + err(r.error)); return; } d.remove(); done && done(); };
+}
+
+// ---------------- Card watch ----------------
+const CW = { days:90, all:false, who:"", flag:"", show:"open" };
+const FLAGS = { no_shift:["🕒","Not on the clock that day","bought on a day they didn't clock in (or the day before)"],
+  personal_type:["🍔","Looks personal","restaurants, entertainment, travel, subscriptions and other personal-type stores"],
+  out_of_state:["🗺️","Out of state","bought outside Utah (online stores left out where the statement shows a phone or website)"],
+  fuel:["⛽","Fuel to check","over $150 at once, or 3+ fuel stops on one card in a day"],
+  no_receipt:["🧾","No receipt in the hub","$75+ at a store with no Breezeway receipt photo of the same amount within 4 days"],
+  big_store:["🛒","Big store order","$300+ at Amazon, Walmart, Costco or Target: check what was bought"] };
+async function watchView(v, body){
+  const to = new Date().toISOString().slice(0, 10), from = add(to, -CW.days);
+  body.innerHTML = `<div class="card noprint"><div class="dates"><span class="note"><b>Look back</b></span>${[[30,"30 days"],[90,"90 days"],[180,"6 months"],[365,"12 months"]].map(([n, l]) => `<button type="button" class="chip ${CW.days === n ? "on" : ""}" data-cwd="${n}">${l}</button>`).join("")}
+      <span class="sp"></span><label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cwall" ${CW.all ? "checked" : ""} style="width:auto;min-height:0"> Include Brandon's and Kimberley B.'s cards</label></div></div><div id="cwb" class="card note">Checking every charge…</div>`;
+  body.querySelectorAll("[data-cwd]").forEach(b => b.onclick = () => { CW.days = +b.dataset.cwd; watchView(v, body); });
+  body.querySelector("#cwall").onchange = e => { CW.all = e.target.checked; watchView(v, body); };
+  const r = await sb.rpc("acct_card_watch", { p_from:from, p_to:to, p_all:CW.all });
+  const el = body.querySelector("#cwb"); if(!el) return;
+  if(r.error){ el.innerHTML = `<span class="bad">${H(err(r.error))}</span>`; return; }
+  const x = r.data, L = x.lines || [], PPL = (x.people || []).filter(p => p.n);
+  const open = l => !l.review;
+  const rows = L.filter(l => (!CW.who || l.card === CW.who) && (!CW.flag || l.flags.includes(CW.flag)) && (CW.show === "all" || (CW.show === "open" ? open(l) : l.review === CW.show)));
+  const cnt = f => L.filter(l => open(l) && (!CW.who || l.card === CW.who) && l.flags.includes(f)).length;
+  el.className = "";
+  el.innerHTML = `<div class="tiles">${PPL.map(p => `<button type="button" class="tile${CW.who === p.card ? " on" : ""}" data-cww="${p.card}"><b>${p.flagged}</b><span>${H(p.who)} <span class="note">…${H(p.card)}</span></span>
+        <small>to look at · ${p.n} charges · ${$0(p.amt)}${Number(p.personal) ? ` · <span class="bad">${$0(p.personal)} personal</span>` : ""}</small></button>`).join("")}</div>
+    <div class="card"><h3 style="margin-top:0">What to check <span class="note" style="text-transform:none;letter-spacing:0">tap a box above for one person</span></h3>
+      <div class="seg">${Object.entries(FLAGS).map(([k, [i, l]]) => `<button type="button" class="${CW.flag === k ? "on" : ""}" data-cwf="${k}" title="${H(FLAGS[k][2])}">${i} ${l} (${cnt(k)})</button>`).join("")}</div>
+      <div class="seg">${[["open","Not looked at"],["ask","Asked them"],["personal","Personal"],["ok","OK'd"],["all","All"]].map(([k, l]) => `<button type="button" class="${CW.show === k ? "on" : ""}" data-cws="${k}">${l}</button>`).join("")}</div>
+      <div class="tw"><table><thead><tr><th>Date</th><th>Who</th><th>Where</th><th class="n">Amount</th><th>Why it's here</th><th class="noprint"></th></tr></thead><tbody>
+      ${rows.slice(0, 400).map(l => `<tr><td>${H(l.day)}</td><td>${H(l.who)}</td><td>${H(l.merchant)}<span class="sw">${H(l.place || "")}${l.line ? " · " + H(l.line) : ""}</span></td><td class="n">${$0(l.amt)}</td>
+        <td>${l.flags.map(f => `<span class="pill o" title="${H(FLAGS[f] ? FLAGS[f][2] : f)}">${FLAGS[f] ? FLAGS[f][0] + " " + FLAGS[f][1] : H(f)}</span>`).join(" ")}
+          ${l.review ? `<div class="note">${l.review === "ok" ? "✓ OK" : l.review === "ask" ? "❓ Asked them" : "💸 Personal"}${l.note ? ": " + H(l.note) : ""} <span class="sw">${H(l.rby || "")} · ${l.rat ? new Date(l.rat).toLocaleDateString() : ""}</span></div>` : ""}</td>
+        <td class="noprint" style="white-space:nowrap">${["ok","ask","personal"].map(k => `<button type="button" class="btn2 sm" data-cwr="${H(l.key)}|${k}" title="${k === "ok" ? "This is fine" : k === "ask" ? "Ask them about it" : "Personal: they should pay it back"}">${k === "ok" ? "✓" : k === "ask" ? "❓" : "💸"}</button>`).join(" ")}${l.review ? ` <button type="button" class="lnk" data-cwr="${H(l.key)}|">undo</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="note">Nothing to check here.</td></tr>`}
+      </tbody></table></div>${rows.length > 400 ? `<p class="note">First 400 shown.</p>` : ""}
+      <p class="src">Card lines from Capital One (loaded through ${H(x.loaded_to || "–")}). Shift check uses hub clock-ins and Moose Time / Hubstaff days from ${H(x.shift_from || "–")}; people who don't clock in (salaried) aren't shift-checked. Receipt check uses Breezeway receipt photos from ${H(x.rcpt_from || "–")}.
+      The hub never contacts anyone: "❓ Ask them" only notes that you will.</p></div>`;
+  el.querySelectorAll("[data-cww]").forEach(b => b.onclick = () => { CW.who = CW.who === b.dataset.cww ? "" : b.dataset.cww; watchView(v, body); });
+  el.querySelectorAll("[data-cwf]").forEach(b => b.onclick = () => { CW.flag = CW.flag === b.dataset.cwf ? "" : b.dataset.cwf; watchView(v, body); });
+  el.querySelectorAll("[data-cws]").forEach(b => b.onclick = () => { CW.show = b.dataset.cws; watchView(v, body); });
+  el.querySelectorAll("[data-cwr]").forEach(b => b.onclick = async () => { const [key, k] = b.dataset.cwr.split("|"); let note = null;
+    if(k === "ask" || k === "personal"){ note = await mmAsk(k === "ask" ? "What do you want to ask them?" : "Why is it personal? (amount to pay back, etc.)"); if(!note) return; }
+    const rr = await sb.rpc("acct_card_review", { p_key:key, p_review:k || null, p_note:note }); if(rr.error){ await mmAlert("Not saved: " + err(rr.error)); return; }
+    watchView(v, body); });
+}
+
+window.acctPnl = { tabs:["pnl", "budgets", "cards", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
 })();
