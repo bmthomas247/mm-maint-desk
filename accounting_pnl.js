@@ -226,10 +226,10 @@ async function budView(v, body){
 // ---------------- Costs setup ----------------
 async function setView(v, body){
   body.innerHTML = `<div id="setb" class="card note">Loading…</div>`;
-  const [ex, pe, mp, ls] = await Promise.all([sb.rpc("acct_expenses_list"), sb.rpc("acct_people_list"), sb.rpc("acct_map_list"), sb.rpc("acct_lease_list")]);
+  const [ex, pe, mp, ls, bo] = await Promise.all([sb.rpc("acct_expenses_list"), sb.rpc("acct_people_list"), sb.rpc("acct_map_list"), sb.rpc("acct_lease_list"), sb.rpc("acct_bonus_list")]);
   const bad = [ex, pe, mp, ls].find(r => r.error); if(bad){ body.innerHTML = `<div class="card bad">${H(err(bad.error))}</div>`; return; }
   const dsel = (val, attr) => `<select ${attr}>${DEPTS.map(([k, l]) => `<option value="${k}" ${val === k ? "selected" : ""}>${H(l)}</option>`).join("")}</select>`;
-  const E = ex.data || [], PE = pe.data || [], M = mp.data || [], LS = ls.data || [];
+  const E = ex.data || [], PE = pe.data || [], M = mp.data || [], LS = ls.data || [], BO = bo.data || [];
   const monthly = e => e.every === "month" ? Number(e.amount) : e.every === "year" ? e.amount / 12 : e.every === "week" ? e.amount * 52 / 12 : 0;
   body.innerHTML = `
   <div class="card set"><h3 style="margin-top:0">🧾 Monthly expenses <span class="note" style="text-transform:none;letter-spacing:0">rent, insurance, phones, software… anything not in Track</span></h3>
@@ -268,6 +268,14 @@ async function setView(v, body){
       <td><input data-ps="${p.id}" value="${H(p.source || "")}" placeholder="Pay rate sheet"></td><td><button type="button" class="btn2 sm" data-psave="${p.id}">Save</button></td></tr>`).join("")}
     </tbody></table></div></div>
 
+  <div class="card set"><h3 style="margin-top:0">🎁 Bonuses <span class="note" style="text-transform:none;letter-spacing:0">a bonus can count in a different department than the person's pay</span></h3>
+    <p class="note" style="margin-top:0">Example: Jeff's pay is Owner relations, his bonus on reservations at the homes he brought in is Reservations. Add it on the day it was paid. If it was paid through payroll, it comes out of the payroll split so it isn't counted twice.</p>
+    <div class="frm" id="bof"><label>Person<select id="bo_u">${PE.map(p => `<option value="${p.id}" ${/^jeff/i.test(p.name) ? "selected" : ""}>${H(p.name)}</option>`).join("")}</select></label>
+      <label>Paid on<input type="date" id="bo_d"></label><label>Amount<input type="number" step="0.01" min="0" id="bo_a" style="max-width:120px"></label>
+      <label>Counts in${dsel("reservations", 'id="bo_dep"')}</label><label>What for<input id="bo_w" placeholder="Reservation bonus, Q4 2026"></label>
+      <label>Where the number came from<input id="bo_s" placeholder="Payroll Dec 12 / bonus sheet"></label><button type="button" class="btn2 pri" id="bo_save">Add bonus</button></div>
+    ${BO.length ? `<div class="tw"><table><thead><tr><th>Paid on</th><th>Person</th><th class="n">Amount</th><th>Counts in</th><th>What for</th><th>Source</th><th></th></tr></thead><tbody>${BO.map(b => `<tr><td>${H(b.day)}</td><td>${H(b.name)}</td><td class="n">${$0(b.amount)}</td><td>${H(DN[b.dept] || b.dept)}</td><td>${H(b.what || "")}</td><td class="note">${H(b.source)}</td><td><button type="button" class="lnk" data-booff="${b.id}">Take off</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="note">No bonuses yet.</p>`}</div>
+
   <details class="card set"><summary><b>🏦 Track accounts → P&amp;L lines</b> <span class="note">which Track account shows where (${M.filter(m => m.kind !== "skip").length} counted, ${M.filter(m => m.kind === "skip").length} left out as money that only passes through)</span></summary>
     <div class="tw" style="margin-top:8px"><table><thead><tr><th>Track account</th><th class="n">Last 12 months</th><th>Counts as</th><th>Department</th><th>P&amp;L line</th><th></th></tr></thead><tbody>
     ${M.map(m => `<tr style="${m.active ? "" : "opacity:.55"}"><td>${H(m.code)} ${H(m.name)}<span class="sw">${H(m.category)}${m.active ? "" : " · switched off in Track"}</span></td><td class="n">${m.last12 == null ? "" : $0(m.last12)}</td>
@@ -282,6 +290,11 @@ async function setView(v, body){
     const p = { name:g("#ex_n"), dept:g("#ex_d"), line:g("#ex_n"), amount:g("#ex_a"), every:g("#ex_e"), starts:g("#ex_s"), ends:g("#ex_z"), vendor:g("#ex_v"), source:g("#ex_src"), kind:g("#ex_k"), off:body.querySelector("#ex_off").checked };
     if(!p.name || !p.amount || !p.source){ await mmAlert("Fill in what it is, the amount and where the number came from."); return; }
     if(await go("acct_expense_save", { p_id:id ? Number(id) : null, p }, e.target)) setView(v, body); };
+  body.querySelector("#bo_save").onclick = async e => { const g = id => body.querySelector(id).value.trim();
+    if(!g("#bo_d") || !g("#bo_a") || !g("#bo_s")){ await mmAlert("Fill in the day, the amount and where the number came from."); return; }
+    if(await go("acct_bonus_save", { p:{ user_id:g("#bo_u"), day:g("#bo_d"), amount:Number(g("#bo_a")), dept:g("#bo_dep"), what:g("#bo_w"), source:g("#bo_s") } }, e.target)) setView(v, body); };
+  body.querySelectorAll("[data-booff]").forEach(b => b.onclick = async () => { const x = BO.find(z => String(z.id) === b.dataset.booff); if(!x || !(await mmConfirm(`Take off ${x.name}'s ${$0(x.amount)} bonus?`))) return;
+    if(await go("acct_bonus_save", { p:{ ...x, off:true } }, b)) setView(v, body); });
   body.querySelectorAll("[data-psave]").forEach(b => b.onclick = async () => { const id = b.dataset.psave; const c = body.querySelector(`[data-pc="${id}"]`).value, y = body.querySelector(`[data-py="${id}"]`).value;
     if(await go("acct_people_set2", { p_user:id, p_cost:c === "" ? null : Number(c), p_year:y === "" ? null : Number(y), p_dept:body.querySelector(`[data-pd="${id}"]`).value, p_source:body.querySelector(`[data-ps="${id}"]`).value || null }, b)) { b.textContent = "Saved ✓"; } });
   body.querySelectorAll("[data-lsave]").forEach(b => b.onclick = async () => { const h = b.dataset.lsave, q = a => body.querySelector(`[${a}="${CSS.escape(h)}"]`);
