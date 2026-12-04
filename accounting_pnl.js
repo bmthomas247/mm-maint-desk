@@ -35,7 +35,7 @@ function range(){ if(P.pre !== "custom" && PRE[P.pre]){ const [f, t] = PRE[P.pre
 function css(){
   if(document.getElementById("pnlcss")) return;
   const s = document.createElement("style"); s.id = "pnlcss";
-  s.textContent = `.acct .pnlg{overflow-x:auto} .acct .pnlg table{min-width:720px} .acct .pnlg td.l,.acct .pnlg th.l{position:sticky;left:0;background:var(--card);z-index:1;min-width:210px}
+  s.textContent = `.acct th.dsrt{cursor:pointer;user-select:none} .acct th.dsrt:hover{color:var(--ac-moose)} .acct .pnlg{overflow-x:auto} .acct .pnlg table{min-width:720px} .acct .pnlg td.l,.acct .pnlg th.l{position:sticky;left:0;background:var(--card);z-index:1;min-width:210px}
 .acct .pnlg tr.hd td{font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:color-mix(in srgb,var(--ac-moose) 6%,var(--card))}
 .acct .pnlg tr.hd td.l{background:color-mix(in srgb,var(--ac-moose) 6%,var(--card))}
 .acct .pnlg tr.ln{cursor:pointer} .acct .pnlg tr.ln:hover td{background:color-mix(in srgb,var(--ac-moose) 8%,var(--card))}
@@ -119,8 +119,11 @@ async function pnlView(v, body){
         const b = (x.budgets || []).filter(z => z.dept === k); let bt = 0; b.forEach(z => { const m0 = pd(z.month), m1 = new Date(m0.getFullYear(), m0.getMonth() + 1, 0);
           const a = pd(P.from) > m0 ? pd(P.from) : m0, zz = pd(P.to) < m1 ? pd(P.to) : m1; const n = Math.round((zz - a) / 864e5) + 1; if(n > 0) bt += Number(z.amt) * n / m1.getDate(); });
         return { k, l, i, di, dc, p:di - dc, ly:q.length ? sum(q, z => z.amt) : null, bt }; }).filter(d => d.di || d.dc || d.bt);
+    const DS = P.dsort || (P.dsort = { k:"", d:1 }); if(DS.k){ const val = d => DS.k === "l" ? d.l : DS.k === "bt" ? (d.bt ? d.dc / d.bt : -1e9) : (d[DS.k] == null ? -1e12 : d[DS.k]);
+      dr.sort((x1, x2) => { const p1 = val(x1), p2 = val(x2); return (typeof p1 === "string" ? p1.localeCompare(p2) : p1 - p2) * DS.d; }); }
+    const dth = (k, t, n) => `<th class="${n ? "n " : ""}dsrt" data-dsort="${k}" title="Tap to sort">${t}${DS.k === k ? (DS.d > 0 ? " ▲" : " ▼") : ""}</th>`;
     depHtml = `<div class="card"><h3 style="margin-top:0">By department <span class="note" style="text-transform:none;letter-spacing:0">tap one to see its own P&amp;L</span></h3><div class="tw"><table>
-      <thead><tr><th>Department</th><th class="n">Money in</th><th class="n">Costs</th><th class="n">Profit</th><th class="n">Same dates last year</th><th>Costs vs budget</th></tr></thead><tbody>
+      <thead><tr>${dth("l","Department")}${dth("di","Money in",1)}${dth("dc","Costs",1)}${dth("p","Profit",1)}${dth("ly","Same dates last year",1)}${dth("bt","Costs vs budget")}</tr></thead><tbody>
       ${dr.map(d => `<tr class="click" data-pdept="${d.k}"><td>${d.i} <b>${H(d.l)}</b></td><td class="n">${$0(d.di)}</td><td class="n">${$0(d.dc)}</td><td class="n ${d.p >= 0 ? "pos" : "neg"}"><b>${$0(d.p)}</b></td>
         <td class="n">${d.ly == null ? "–" : $0(d.ly)}</td><td>${d.bt ? `${$0(d.dc)} of ${$0(d.bt)}<div class="bar"><i class="${d.dc > d.bt ? "over" : ""}" style="width:${Math.min(100, d.dc / d.bt * 100)}%"></i></div>` : `<span class="note">no budget</span>`}</td></tr>`).join("")}
       <tr class="tot"><td>Whole company</td><td class="n">${$0(inc)}</td><td class="n">${$0(cost)}</td><td class="n ${prof >= 0 ? "pos" : "neg"}">${$0(prof)}</td><td class="n">${lyProf == null ? "–" : $0(lyProf)}</td><td>${budTot ? $0(budTot) + " budget" : ""}</td></tr>
@@ -158,6 +161,7 @@ async function pnlView(v, body){
       ${ld.read_at ? ` Ledger last copied ${new Date(ld.read_at).toLocaleString()}.` : ""}</div>`;
   wire();
   body.querySelectorAll("#pnlb [data-pdept]").forEach(b => b.onclick = () => { P.dept = b.dataset.pdept; keep(); pnlView(v, body); });
+  body.querySelectorAll("[data-dsort]").forEach(t => t.onclick = () => { const k = t.dataset.dsort, D = P.dsort || (P.dsort = { k:"", d:1 }); if(D.k === k) D.d = -D.d; else { D.k = k; D.d = k === "l" ? 1 : -1; } pnlView(v, body); });
   body.querySelectorAll("[data-pline]").forEach(r => r.onclick = () => { const k = r.dataset.pline; P.open[k] = !P.open[k]; pnlView(v, body); });
   body.querySelector("#pnlcsv").onclick = () => { const q = s => { s = s == null ? "" : String(s); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const out = [["Type", "Department", "Line", "Source", ...cols, "Total", "Last year"], ...L.map(o => [o.kind, DN[o.dept] || o.dept, o.line, SRC[o.src] || o.src, ...cols.map(p => (o.by[p] || 0).toFixed(2)), o.tot.toFixed(2), o.ly == null ? "" : o.ly.toFixed(2)])];
@@ -379,10 +383,11 @@ const TECHCUT = [
   ["Asana", "~$220 a month", "Check lists moved to the hub Nov 9 (Asana project archived). Only a weekly read of old projects and Porsha's HOA project is left."],
   ["Touch Stay / StayFi", "–", "Guest books moved to the hub (Tools ▸ Guest books); Touch Stay paused Nov 1."],
   ["Nextiva (phones)", "~$687 a month", "Calls run through Track Pulse. Check which numbers still ring on Nextiva."],
-  ["Matterport", "$8,366 (Feb)", "Yearly. 3D tours are optional in the 2027 terms (\"may be included at MANAGER's discretion\")."],
-  ["Scribe, Elfsight, TinyPNG", "$596 + $288 + $39 (yearly)", "Small yearly tools; check if anyone still uses them before they renew."],
+  ["Matterport", "$8,366 (Feb)", "Yearly 3D tours, booked with Advertising fees like Estabrook photos. Optional in the 2027 terms (\"may be included at MANAGER's discretion\")."],
+  ["Elfsight", "$288 (Feb 2026)", "Website widget. Brandon thinks it was cancelled: watch that it doesn't renew in Feb 2027."],
+  ["Scribe, TinyPNG", "$596 + $39 (yearly)", "Small yearly tools; check if anyone still uses them before they renew."],
   ["SiriusXM, Scribd", "~$26 + ~$13 a month", "Look personal."],
-  ["Autohost", "~$1,080 a month", "Guest screening; several check list steps read it. Keep unless Safely/Track can cover it."]
+  ["Autohost", "~$1,080 a month", "KEEP: guest ID + background checks. Counted as a Reservations cost now, not Tech."]
 ];
 async function techStack(){
   let dlg = document.getElementById("techdlg");
