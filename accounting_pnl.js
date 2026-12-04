@@ -175,10 +175,14 @@ async function pnlView(v, body){
     const el = body.querySelector("#det_" + o.k.replace(/[^a-z0-9]/gi, "_")); if(!el) continue;
     if(["tools", "manual"].includes(o.src)){ el.innerHTML = o.src === "tools" ? `Monthly price from Reports ▸ Tools &amp; costs, spread over the days.` : `From Monthly expenses in <a href="#/accounting/setup">Costs setup</a>, spread over the days.`; continue; }
     const dk = `${P.from}|${P.to}|${o.k}`;
-    if(!P.det[dk]){ const r = o.src === "card" ? await sb.rpc("acct_pnl_detail_card", { p_from:P.from, p_to:P.to, p_dept:o.dept, p_line:o.line })
+    if(!P.det[dk]){ const r = ["bank","payroll"].includes(o.src) ? await sb.rpc("acct_pnl_detail_bank", { p_from:P.from, p_to:P.to, p_dept:o.dept, p_line:o.line, p_src:o.src }) : o.src === "card" ? await sb.rpc("acct_pnl_detail_card", { p_from:P.from, p_to:P.to, p_dept:o.dept, p_line:o.line })
         : await sb.rpc("acct_pnl_detail", { p_from:P.from, p_to:P.to, p_dept:o.dept, p_line:o.line, p_src:o.src }); P.det[dk] = r.error ? { e:err(r.error) } : r.data; }
     const d = P.det[dk]; if(d.e){ el.innerHTML = `<span class="bad">${H(d.e)}</span>`; continue; }
     if(o.src === "labor"){ el.innerHTML = `<table><thead><tr><th>Person</th><th class="n">Hours</th><th class="n">Cost</th></tr></thead><tbody>${d.map(z => `<tr><td>${H(z.who)}</td><td class="n">${z.hrs}</td><td class="n">${$0(-z.amt)}</td></tr>`).join("")}</tbody></table>`; continue; }
+    if(["bank","payroll"].includes(o.src)){ el.innerHTML = (o.src === "payroll" ? `<p class="note" style="margin-top:0">Real Intuit payroll from the Chase business account (…1895), split across departments by that month's staff hours × cost an hour${""} (salaried people count once their yearly pay is typed in Costs setup). Each line below is the full payment.</p>` : "") + (d.length ? `<table><thead><tr><th>Date</th><th>Account</th><th>Paid to / from</th><th class="n">Amount</th>${o.src === "bank" ? `<th class="noprint">Sort it</th>` : ""}</tr></thead><tbody>${d.map(z => `<tr><td>${H(z.d)}</td><td>…${H(z.acct)}</td><td>${H(z.who)}<span class="sw">${H(String(z.what || "").slice(0, 120))}</span></td><td class="n">${$0(Math.abs(z.amt))}</td>
+        ${o.src === "bank" ? `<td class="noprint"><button type="button" class="pen" data-bsort="${H(z.key)}|${H(z.who)}">✎ Sort</button></td>` : ""}</tr>`).join("")}</tbody></table>` : `<span class="note">Nothing to list.</span>`);
+      el.querySelectorAll("[data-bsort]").forEach(b => b.onclick = e => { e.stopPropagation(); const i = b.dataset.bsort.indexOf("|"); sortCard(b.dataset.bsort.slice(0, i), b.dataset.bsort.slice(i + 1), () => { P.cache = {}; P.det = {}; pnlView(v, body); }, "acct_bank_set"); });
+      continue; }
     if(o.src === "card"){ el.innerHTML = d.length ? `<table><thead><tr><th>Date</th><th>Card</th><th>Where</th><th class="n">Amount</th><th class="noprint">Sort it</th></tr></thead><tbody>${d.map(z => `<tr><td>${H(z.d)}</td><td>${H(z.home)}</td><td>${H(z.who)}<span class="sw">${H(z.what || "")}</span></td><td class="n">${$0(-z.amt)}</td>
         <td class="noprint"><button type="button" class="pen" data-csort="${H(z.key)}|${H(z.who)}">✎ Sort</button></td></tr>`).join("")}</tbody></table>` : `<span class="note">Nothing to list.</span>`;
       el.querySelectorAll("[data-csort]").forEach(b => b.onclick = e => { e.stopPropagation(); const i = b.dataset.csort.indexOf("|"); sortCard(b.dataset.csort.slice(0, i), b.dataset.csort.slice(i + 1), () => { P.cache = {}; P.det = {}; pnlView(v, body); }); });
@@ -289,7 +293,7 @@ async function setView(v, body){
 }
 
 // ---------------- sort a card charge ----------------
-function sortCard(key, merchant, done){
+function sortCard(key, merchant, done, rpc){
   const d = document.createElement("div"); d.className = "acdlg";
   const base = String(merchant).replace(/[#*]?\s*\d[\d\-]*.*$/, "").trim() || merchant;
   d.innerHTML = `<div class="box"><h3 style="margin:0 0 8px">Sort this charge</h3><p class="note" style="margin:0 0 10px">${H(merchant)}</p>
@@ -302,7 +306,7 @@ function sortCard(key, merchant, done){
   d.querySelector("#cs_ok").onclick = async () => { const dept = d.querySelector("#cs_d").value, line = d.querySelector("#cs_l").value.trim();
     if(!line){ await mmAlert("Type the P&L line (what it was for)."); return; }
     const all = d.querySelector("#cs_all").checked;
-    const r = await sb.rpc("acct_card_set", { p_key:key, p_dept:dept, p_line:line, p_rule:all ? base.replace(/[%_]/g, "") + "%" : null });
+    const r = await sb.rpc(rpc || "acct_card_set", { p_key:key, p_dept:dept, p_line:line, p_rule:all ? base.replace(/[%_]/g, "") + "%" : null });
     if(r.error){ await mmAlert("Not saved: " + err(r.error)); return; } d.remove(); done && done(); };
 }
 
