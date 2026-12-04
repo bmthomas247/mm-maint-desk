@@ -280,6 +280,15 @@ function sortCard(key, merchant, done){
 }
 
 // ---------------- Card watch ----------------
+function csvRows(t){   // keeps every field's text exactly (the line key depends on it)
+  const out = []; let row = [], f = "", q = false;
+  t = t.replace(/^\uFEFF/, "");
+  for(let i = 0; i < t.length; i++){ const c = t[i];
+    if(q){ if(c === '"'){ if(t[i + 1] === '"'){ f += '"'; i++; } else q = false; } else f += c; continue; }
+    if(c === '"') q = true; else if(c === ","){ row.push(f); f = ""; } else if(c === "\n" || c === "\r"){ if(c === "\r" && t[i + 1] === "\n") i++; row.push(f); out.push(row); row = []; f = ""; } else f += c; }
+  if(f !== "" || row.length){ row.push(f); out.push(row); }
+  return out.filter(r => r.some(x => x !== ""));
+}
 const CW = { days:90, all:false, who:"", flag:"", show:"open" };
 const FLAGS = { no_shift:["🕒","Not on the clock that day","bought on a day they didn't clock in (or the day before)"],
   personal_type:["🍔","Looks personal","restaurants, entertainment, travel, subscriptions and other personal-type stores"],
@@ -290,9 +299,20 @@ const FLAGS = { no_shift:["🕒","Not on the clock that day","bought on a day th
 async function watchView(v, body){
   const to = new Date().toISOString().slice(0, 10), from = add(to, -CW.days);
   body.innerHTML = `<div class="card noprint"><div class="dates"><span class="note"><b>Look back</b></span>${[[30,"30 days"],[90,"90 days"],[180,"6 months"],[365,"12 months"]].map(([n, l]) => `<button type="button" class="chip ${CW.days === n ? "on" : ""}" data-cwd="${n}">${l}</button>`).join("")}
-      <span class="sp"></span><label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cwall" ${CW.all ? "checked" : ""} style="width:auto;min-height:0"> Include Brandon's and Kimberley B.'s cards</label></div></div><div id="cwb" class="card note">Checking every charge…</div>`;
+      <span class="sp"></span><label class="btn2" style="cursor:pointer">⬆ Upload Capital One download (.csv)<input type="file" id="cwup" accept=".csv,text/csv" style="display:none"></label>
+      <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cwall" ${CW.all ? "checked" : ""} style="width:auto;min-height:0"> Include Brandon's and Kimberley B.'s cards</label></div></div><div id="cwb" class="card note">Checking every charge…</div>`;
   body.querySelectorAll("[data-cwd]").forEach(b => b.onclick = () => { CW.days = +b.dataset.cwd; watchView(v, body); });
   body.querySelector("#cwall").onchange = e => { CW.all = e.target.checked; watchView(v, body); };
+  body.querySelector("#cwup").onchange = async e => { const f = e.target.files[0]; if(!f) return;
+    const rows = csvRows(await f.text()); const h = rows.shift() || [];
+    const ix = n => h.findIndex(c => c.trim().toLowerCase() === n);
+    const I = { td:ix("transaction date"), pd:ix("posted date"), card:ix("card no."), desc:ix("description"), cat:ix("category"), debit:ix("debit"), credit:ix("credit") };
+    if(Object.values(I).some(i => i < 0)){ await mmAlert("That doesn't look like a Capital One transaction download. In Capital One: Transactions ▸ Download ▸ CSV."); e.target.value = ""; return; }
+    const out = rows.filter(r => r.length >= h.length - 1 && r[I.td]).map(r => Object.fromEntries(Object.entries(I).map(([k, i]) => [k, r[i] ?? ""])));
+    const rr = await sb.rpc("acct_card_upload", { p_rows:out, p_file:f.name }); e.target.value = "";
+    if(rr.error){ await mmAlert("Not loaded: " + err(rr.error)); return; }
+    await mmAlert(`Loaded ${rr.data.new} new charge${rr.data.new === 1 ? "" : "s"} (${rr.data.rows} in the file, ${rr.data.from} – ${rr.data.to}). Lines already in the hub were skipped.`);
+    P.cache = {}; watchView(v, body); };
   const r = await sb.rpc("acct_card_watch", { p_from:from, p_to:to, p_all:CW.all });
   const el = body.querySelector("#cwb"); if(!el) return;
   if(r.error){ el.innerHTML = `<span class="bad">${H(err(r.error))}</span>`; return; }
