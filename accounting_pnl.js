@@ -372,6 +372,48 @@ async function healthStrip(el){
       ${h.todo.map(x => `<li><b>${H(x.what)}</b> <span class="note">${H(x.why)}</span>${x.go ? ` <a href="${H(x.go)}">Fix it →</a>` : ""}</li>`).join("")}</ul></details>` : ""}</div>`;
 }
 
+// ---------------- Tech stack pop-up + ZPoint owner advertising ----------------
+async function techStack(){
+  let dlg = document.getElementById("techdlg");
+  if(!dlg){ dlg = document.createElement("dialog"); dlg.id = "techdlg"; dlg.className = "acct"; dlg.style.cssText = "max-width:980px;width:94vw;border:none;border-radius:16px;padding:0";
+    document.body.appendChild(dlg); dlg.addEventListener("click", e => { if(e.target === dlg) dlg.close(); }); }
+  dlg.innerHTML = `<div style="padding:18px 20px"><div class="note">Adding it up…</div></div>`; dlg.showModal();
+  const r = await sb.rpc("acct_tech_stack");
+  if(r.error){ dlg.innerHTML = `<div style="padding:18px 20px" class="bad">${H(err(r.error))}</div>`; return; }
+  const T = r.data, C = T.card || [], TL = T.tools || [];
+  const onCard = new Set(C.map(c => c.line.toLowerCase()));
+  const extra = TL.filter(t => Number(t.monthly) > 0 && !C.some(c => c.line.toLowerCase().includes(String(t.name).toLowerCase().split(" ")[0])));
+  const total = sum(C, c => c.monthly) + sum(extra, t => t.monthly);
+  dlg.innerHTML = `<div style="padding:18px 20px"><div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">💻 Tech stack</h3><span class="sp" style="flex:1"></span><button type="button" class="btn2" data-tclose>✕ Close</button></div>
+    <div class="tiles" style="margin-top:10px"><div class="tile"><b>${$0(total)}</b><span>A month (average of ${fper(T.from, "month")} – ${fper(T.to, "month")})</span></div>
+      <div class="tile"><b>${$0(total * 12)}</b><span>A year at that pace</span></div><div class="tile"><b>${C.length + extra.length}</b><span>Tools</span></div></div>
+    <div class="tw"><table><thead><tr><th>Tool</th><th class="n">A month</th><th class="n">This year</th><th>Last charge</th><th>Plan / note</th></tr></thead><tbody>
+    ${C.map(c => { const t = TL.find(x => c.line.toLowerCase().includes(String(x.name).toLowerCase().split(" ")[0]));
+      return `<tr><td><b>${H(c.line)}</b><span class="sw">${H(c.merchants)}</span></td><td class="n">${$0(c.monthly)}</td><td class="n">${$0(c.ytd)}</td><td>${H(c.last_charge || "–")}</td><td class="note">${t ? H((t.plan || "") + (t.billing ? " · " + t.billing : "")) : ""}</td></tr>`; }).join("")}
+    ${extra.map(t => `<tr><td><b>${H(t.name)}</b><span class="sw">from Tools &amp; costs (not found on the card)</span></td><td class="n">${$0(t.monthly)}</td><td class="n">–</td><td>–</td><td class="note">${H((t.plan || "") + " · " + (t.billing || ""))}${t.source ? `<span class="sw">${H(t.source)}</span>` : ""}</td></tr>`).join("")}
+    </tbody></table></div>
+    ${(T.recent || []).length ? `<p class="note"><b>New on the card in the last 60 days:</b> ${T.recent.map(x => `${H(x.merchant)} (${$0(x.amt)}, since ${H(x.first_seen)})`).join(" · ")}</p>` : ""}
+    <p class="src">Card charges sorted to the Tech department (Capital One) + Reports ▸ Tools &amp; costs. Tools paid on your or Kimberley's card that aren't sorted yet don't show here until they're sorted (Card watch ▸ ✎ Sort).</p></div>`;
+  dlg.querySelector("[data-tclose]").onclick = () => dlg.close();
+}
+async function ownerAds(el){
+  const r = await sb.rpc("acct_owner_ads"); if(!el || !el.isConnected) return;
+  if(r.error){ el.innerHTML = `<span class="bad">${H(err(r.error))}</span>`; return; }
+  const A = r.data, CP = A.campaigns || [], cardTot = sum(A.card || [], c => c.amt);
+  const homes = CP.flatMap(c => c.homes.map(h => ({ ...h, camp:c.name }))), comm = sum(homes, h => h.commission), fees = sum(homes, h => h.fees);
+  el.innerHTML = `<h3 style="margin-top:0">📣 ZPoint owner advertising: did it pay back?</h3>
+    <div class="tiles"><div class="tile"><b>${$0(sum(CP, c => c.cost))}</b><span>Campaign cost (OwnerPoint dashboard)</span></div>
+      <div class="tile"><b>${$0(cardTot)}</b><span>Paid to ZPoint on the card this year</span></div>
+      <div class="tile"><b>${homes.length}</b><span>Homes signed from it</span></div>
+      <div class="tile"><b class="pos">${$0(comm + fees)}</b><span>Those homes earned us (last 12 months)</span></div></div>
+    <div class="tw"><table><thead><tr><th>Campaign</th><th class="n">Cost</th><th class="n">Inquiries</th><th>Homes signed</th><th class="n">Cost a home</th><th class="n">Earned since (12 mo)</th></tr></thead><tbody>
+    ${CP.map(c => `<tr><td><b>${H(c.name)}</b><span class="sw">${H(c.start || "")} – ${H(c.end || "")}</span></td><td class="n">${c.cost ? $0(c.cost) : "–"}</td><td class="n">${c.inquiries ?? "–"}${c.qr ? ` + ${c.qr} QR` : ""}</td>
+      <td>${c.homes.map(h => `${H(h.home)}${h.still ? "" : " <span class='warn'>left</span>"}`).join(", ") || "–"}</td><td class="n">${c.cost && c.homes.length ? $0(c.cost / c.homes.length) : "–"}</td>
+      <td class="n">${c.homes.length ? $0(sum(c.homes, h => h.commission + h.fees)) : "–"}</td></tr>`).join("")}</tbody></table></div>
+    <p class="note">"Earned" = commission plus guest and owner fees Track charged at those homes in the last 12 months (cleaning fees are mostly passed to cleaners). Track's copy for June–September is still loading, so these will rise. Owner inquiries still open: ${A.inquiries?.new ?? 0} new, ${A.inquiries?.contacted ?? 0} contacted, ${A.inquiries?.signed ?? 0} signed.</p>
+    <p class="src">OwnerPoint campaign dashboards (read 2026-11-23, Owners ▸ Owner campaigns); Capital One (OWNERPOINT/ANSWERPOINT, CONTACTPOINT); Track ledger by home.</p>`;
+}
+
 // ---------------- Upcharges ----------------
 const UP = { pre:"ytd" };
 const UPRE = { ytd:["This year", () => [new Date().getFullYear() + "-01-01", today()]], q:["Last 3 months", () => [add(today(), -91), today()]],
@@ -403,7 +445,9 @@ async function upView(v, body){
     ${R.map(x => `<tr><td><b>${H(x.name)}</b>${x.note ? `<span class="sw">${H(x.note)}</span>` : ""}</td><td class="n">${$0(x.inc)}</td>
       <td class="n">${$0(x.cost)}${x.labor ? `<span class="sw">incl. staff hours ${$0(x.labor)}</span>` : ""}</td><td class="n ${x.keep >= 0 ? "pos" : "neg"}"><b>${$0(x.keep)}</b></td><td class="n">${x.pct == null ? "–" : Math.round(x.pct) + "%"}</td>
       <td class="note">${x.income_codes.length ? "In: Track " + H(x.income_codes.join(", ")) : ""}${x.cost_codes.length ? " · Out: Track " + H(x.cost_codes.join(", ")) : ""}${x.card_patterns.length ? " · Card: " + H(x.card_patterns.map(p => p.replace(/%/g, "")).join(", ")) : ""}${x.labor_dept ? " · " + H(x.labor_dept) + " clock-ins" : ""}</td></tr>`).join("")}
-    </tbody></table></div><p class="src">Track ledger in the hub: ${H(r.data.ledger.first || "–")} – ${H(r.data.ledger.last || "–")}; card: ${H(r.data.card.first || "–")} – ${H(r.data.card.last || "–")}. Charged = Track charges minus voids (Track's "bills" on those accounts pay the money out to Moose, so they're left out).</p></div>`;
+    </tbody></table></div><p class="src">Track ledger in the hub: ${H(r.data.ledger.first || "–")} – ${H(r.data.ledger.last || "–")}; card: ${H(r.data.card.first || "–")} – ${H(r.data.card.last || "–")}. Charged = Track charges minus voids (Track's "bills" on those accounts pay the money out to Moose, so they're left out).</p></div>
+    <div class="card" id="upads"><div class="note">Adding up ZPoint…</div></div>`;
+  ownerAds(el.querySelector("#upads"));
 }
 
 // ---------------- Leasing ----------------
@@ -509,5 +553,5 @@ async function leaseView(v, body){
     if(rr.error){ await mmAlert("Not saved: " + err(rr.error)); return; } leaseView(v, body); };
 }
 
-window.acctPnl = { tabs:["pnl", "budgets", "lease", "upcharges", "cards", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "lease" ? leaseView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
+window.acctPnl = { tech:techStack, tabs:["pnl", "budgets", "lease", "upcharges", "cards", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "lease" ? leaseView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
 })();
