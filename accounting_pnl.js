@@ -586,9 +586,9 @@ function invLoadXlsx(){ return window.XLSX ? Promise.resolve() : new Promise((ok
 const invGuess = (hdr, re) => hdr.findIndex(h => re.test(String(h || "")));
 async function invRead(file){
   await invLoadXlsx();
-  const wb = XLSX.read(await file.arrayBuffer(), { type:"array", cellDates:true });
+  const wb = XLSX.read(await file.arrayBuffer(), { type:"array", cellDates:false, raw:/\.csv$/i.test(file.name) });
   let best = null;
-  for(const name of wb.SheetNames){ const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header:1, raw:false, defval:"" });
+  for(const name of wb.SheetNames){ const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header:1, raw:false, defval:"", dateNF:"yyyy-mm-dd" });
     let hi = rows.findIndex(r => r.filter(c => String(c).trim()).length >= 3 && r.some(c => /res|reserv|confirm|booking|unit|property|amount|premium|fee|total/i.test(c)));
     if(hi < 0) hi = 0; const body = rows.slice(hi + 1).filter(r => r.some(c => String(c).trim()));
     if(!best || body.length > best.body.length) best = { sheet:name, hdr:rows[hi] || [], body }; }
