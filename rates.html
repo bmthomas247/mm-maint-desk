@@ -708,6 +708,7 @@ main[class*="v-"] #rd{display:none!important}
 <style id="pbScopeLook">.pbscope{grid-template-columns:repeat(2,minmax(0,1fr))!important}.pbscl{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;margin:0 0 8px;flex-wrap:wrap}.pbscnb{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0;background:#fff}.pbsch{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:13px}.pbsch label{display:flex;gap:4px;align-items:center}</style>
 <style id="pbMulti">.pbbadge.pbmulti{width:auto;padding:0 8px;letter-spacing:-6px;font-size:16px}</style>
 <style id="pbSameW">#stAddRule #pbNew .pbtiles.sm,#stAddRule #pbNew .pbamgrid,#stAddRule #pbNew .pbhow,#stAddRule #pbNew .pbscope{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))!important;gap:8px!important;max-height:none;overflow:visible}#stAddRule #pbNew .pbtile,#stAddRule #pbNew .pbamb,#stAddRule #pbNew .pbhowc{min-height:64px;box-sizing:border-box;width:auto}#stAddRule #pbNew .pbnew{margin:0}</style>
+<style id="pbGuardLook">.pbgform{display:grid;gap:8px}.pbglim{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:13px}.pbglim input[type=number]{width:80px;margin:0 4px}.pbgform .gN{width:100%;max-width:420px}</style>
 </head>
 <body>
 <script>if (window.top !== window) document.body.classList.add("inhub");   // inside the hub: its green banner is the only header (Brandon 2026-10-30)</script>
@@ -7444,7 +7445,7 @@ async function loadStrategy() { const out = $("stOut"); if (!out) return;
   if (hm.error) { out.innerHTML = `<p class="small muted">Couldn't load: ${escH(hm.error.message || hm.error)}</p>`; return; }
   ST.hh = Object.fromEntries((hh.data || []).map(r => [r.code, r]));
   ST.homes = (hm.data || []).sort((a, b) => srSortKey(a.code).localeCompare(srSortKey(b.code), "en", { numeric: true }));
-  ST.adj2 = ad.data?.rows || []; ST.adjLog = ad.data?.log || []; ST.adjEff = ad.data?.effect || {}; ST.pushes = pu.data || [];
+  ST.adjG = (ad.data?.rows || []).filter(a => a.kind === "guard"); ST.adj2 = (ad.data?.rows || []).filter(a => a.kind !== "guard"); ST.adjLog = ad.data?.log || []; ST.adjEff = ad.data?.effect || {}; ST.pushes = pu.data || [];
   ST.ranges = Array.isArray(rg.data) ? rg.data : []; ST.log = lg.data || []; ST.rules = ru.data || []; SR.rules = Object.assign({}, SR.rules || {}, Object.fromEntries(ST.rules.filter(x => x.live).map(x => [x.key, x.value])));
   ST.ov = ov.data || null; ST.ovErr = ov.error ? (ov.error.message || String(ov.error)) : null;
   ST.floors = Array.isArray(fr.data) ? fr.data : []; ST.promos = (pr.data || []).filter(p => p.grp !== "merged");
@@ -7955,6 +7956,7 @@ const PB_TYPES = [
   ["home", "🏠", "Amenity", "hot tub, pets, pool", [["other", "Amenity rule", "Pick the homes (e.g. the ones with a private hot tub) and the dates, then raise or lower their price by %."]]],
   ["book", "📈", "Booking", "weeks filling, gaps, new bookings", [["booking|pct", "Booking percentage", "Raise or lower by % when a home's week is X% booked (e.g. +5% once the week is 60% booked)."],
     ["booking|gap", "Gap fills", "Raise or lower by % on open nights in a gap between two stays, so short gaps fill."],
+    ["booking|rate", "Booking rate (slow weeks)", "A home whose week is only X% booked or less is booking slowly: lower by % (e.g. −5% when 20% or less)."],
     ["booking|new", "Next to new bookings", "Raise or lower by % on the open nights right before or after a booking, so stays can grow."]]],
   ["comp", "🏘", "Comp set", "how we sit against the comps", [["compset|up", "Raise our ranking against the comps", "Price the homes above the comps' average by % (e.g. +5%) on the dates you pick."],
     ["compset|down", "Lower our ranking against the comps", "Price the homes under the comps' average by % (e.g. −5%) on the dates you pick."]]],
@@ -7967,7 +7969,7 @@ const PB_TYPES = [
   ["hol", "🎉", "Holiday & Event", "holidays, events, busy dates", [["event|pick", "Holiday price rule", "Pick the holiday or event, then raise or lower its nights by % (or the Thu–Sat before / Mon–Wed after every big holiday)."], ["@ev", "New holiday or event (dates)", "Add the dates of a holiday or event. It then shows on Holiday & Event with its own extra % and minimum nights."]]],
   ["min", "🌙", "Min Stay", "nights a guest must book", [["min", "Minimum stay rule", "Set how many nights a guest must book on the days, dates and homes you pick."]]],
   ["rev", "⭐", "Review", "reviews, staff votes", [["reviews", "Reviews", "Raise or lower by % for homes whose reviews beat or trail their comps."], ["staff", "Staff votes", "Raise or lower by % for the homes the team rated high or low in the Home Rater."]]],
-  ["guard", "🛡", "Guardrails", "limits, owner minimums", [["@own", "Owner minimum", "The nightly rent never goes under the owner's number (higher in peak season if they ask)."], ["@floor", "Date-range floor", "The lowest a night can go on certain dates (Set floors)."]]]];
+  ["guard", "🛡", "Guardrails", "limits, owner minimums", [["@own", "Owner minimum", "The nightly rent never goes under the owner's number (higher in peak season if they ask)."], ["@floor", "Date-range floor", "The lowest a night can go on certain dates (Set floors)."], ["guard", "Other guardrail", "Your own limit for the homes and dates you pick: never under / over $ a night, or never more than % under / over the comps."]]]];
 function pbNewHtml() { const h_ = pbNewHtml0(); return ST.pbScope && ST.pbScope !== "pick" ? pbScopeLine() + h_ : h_; }
 function pbNewHtml0() { const [cat, pre] = ST.pbNewCat ? String(ST.pbNewCat).split("|") : [ST.pbNewCat], ty = PB_TYPES.find(t => t[0] === ST.pbType);
   if (!cat && !ST.pbScope) return pbScopeHtml();
@@ -7980,12 +7982,13 @@ function pbNewHtml0() { const [cat, pre] = ST.pbNewCat ? String(ST.pbNewCat).spl
   if (!cat) { if (!ty) return `<div class="pbtiles sm">${PB_TYPES.map(([k, ic, l, d]) => `<button type="button" class="pbtile" data-pbtype="${k}"><span class="pbbadge">${ic}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>`;
     return `<div class="pbnew"><div class="pbnewh"><b>${ty[1]} ${ty[2]} rules: how they're made</b><button type="button" class="ovbtn" data-pbtype="">← Rule types</button></div>
       <div class="pbhow">${ty[4].map(([k, l, d]) => `<button type="button" class="pbhowc" ${k[0] === "@" ? `data-stadd="${k.slice(1)}"` : `data-pbstart="${k}"`}><b>${l} →</b><small>${d}</small></button>`).join("")}</div></div>`; }
+  if (cat === "guard") return `<div class="pbnew"><div class="pbnewh"><b>🛡 New guardrail</b><button type="button" class="ovbtn" data-pbstart="">← Back</button></div>${pbGuardForm({ homes: ST.pbScope === "some" ? (ST.pbHomes || []).slice() : null })}</div>`;
   const mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat };
   if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen); pbScopeApply(a);
-  if (cat === "booking") { a.day_type = pre === "gap" ? "gap" : pre === "new" ? "after_booking" : pre === "pct" ? null : "midweek_after_stay"; if (pre === "pct") { a.booked_min = 60; a.pct = 5; } }
+  if (cat === "booking") { a.day_type = pre === "gap" ? "gap" : pre === "new" ? "after_booking" : pre === "pct" ? null : "midweek_after_stay"; if (pre === "pct") { a.booked_min = 60; a.pct = 5; } if (pre === "rate") { a.day_type = null; a.booked_max = 20; a.pct = -5; a.name = "Slow week"; } }
   if (cat === "event" && ST.pbEv) { a.day_type = null; a.from_day = ST.pbEv.from; a.to_day = ST.pbEv.to; a.name = ST.pbEv.name; }
   const PRE = { "compset|up": [5, "Raise our ranking vs comps"], "compset|down": [-5, "Lower our ranking vs comps"], "other|views": [-5, "Views but no bookings"], "other|rank": [-5, "Low Airbnb ranking"], "other|pace": [-5, "Behind last year"], "other|ahead": [5, "Ahead of last year"] }[ST.pbNewCat];
-  if (PRE) { a.pct = PRE[0]; a.name = a.name || PRE[1]; } if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
+  if (PRE) { a.pct = PRE[0]; a.name = a.name || PRE[1]; } if (cat === "event" && !ST.pbEv) a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
   const nm = (ty && (ty[4].find(x => x[0] === ST.pbNewCat || x[0] === cat) || [])[1]) || PB_CAT[cat][3];
   return `<div class="pbnew"><div class="pbnewh"><b>${ty ? ty[1] : pbBadge(cat)} New ${escH(String(nm).toLowerCase())}</b><button type="button" class="ovbtn" data-pbstart="">← Back</button></div><div id="pbNewForm" data-cat="${cat}">${pbFormHtml(a, mode, null)}</div></div>`; }
 document.addEventListener("click", e => { const b = e.target.closest("[data-pbtype]"); if (!b) return; ST.pbType = b.dataset.pbtype || null; ST.pbNewCat = null; ST.pbAmen = null; ST.pbEv = null; ST.amenList = null; ST.amenGroup = null;
@@ -8000,7 +8003,7 @@ function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILT
   // Brandon 2026-12-03: each part is its own full-width row, top to bottom (no side-by-side columns with arrows)
   return `<div class="pccard pbeng"><div><h3 style="margin:0">⚙️ Pricing automation engine</h3><div class="small muted">The comp set sets the base, these rules adjust it every morning, and prices go to Track. Hand changes on Set rates come after and win.</div></div>
     <div class="pbrowsec pbfsec" style="display:none"><h4>🔎 Find a rule <small>search or filter every rule below</small></h4>${pbFilterBar()}</div>
-    ${(() => { const all_ = [...A.map(pbSavedRow), ...rules, ...PB_INFO.map(pbInfoRow)], catOf = h => (h.match(/data-cat="([^"]*)"/) || [])[1] || "other";
+    ${(() => { const all_ = [...A.map(pbSavedRow), ...(ST.adjG || []).map(pbGuardRow), ...rules, ...PB_INFO.map(pbInfoRow)], catOf = h => (h.match(/data-cat="([^"]*)"/) || [])[1] || "other";
       // Brandon 2026-12-03: "lets break down rules" = one section per kind of rule
       const SEC = [["date", "📅 Date-based rules", "by day of the week, week of the year, minimum stays", ["day", "week", "min"]], ["hol", "🎉 Holiday rules", "holidays, big events, Christmas week", ["event"]],
         ["comp", "🏘 Comp set rules", "how we sit against the comps", ["compset"]], ["data", "📊 Data rules", "prices from our own data: last year's stays, website views", ["data"]], ["rev", "⭐ Review rules", "reviews and team votes", ["reviews", "staff"]],
@@ -8039,7 +8042,7 @@ From the next morning re-price no home uses this step. You can switch it back on
     const why = await stWhy("Bring it back and switch it on for every home? Say why:", { title: "Bring a rule back" }); if (!why || !why.trim()) return;
     const x = await sb.rpc("rates_rule_set", { p_key: k, p_value: val, p_why: "Brought back: " + why.trim() }); if (x.error) return await mmAlert("Not saved: " + niceE(x.error));
     if (await setRm(pbRemoved().filter(x => x !== k), "Brought back " + k + ": " + why.trim())) loadStrategy(); });
-  E.querySelectorAll("[data-pbstart]").forEach(b => b.onclick = () => { ST.pbNewCat = b.dataset.pbstart || null; const n = $("pbNew"); if (!n) return; n.innerHTML = pbNewHtml(); pbEngWire();
+  E.querySelectorAll("[data-pbstart]").forEach(b => b.onclick = () => { ST.pbNewCat = b.dataset.pbstart || null; if (ST.pbNewCat !== "event") ST.pbEv = null; const n = $("pbNew"); if (!n) return; n.innerHTML = pbNewHtml(); pbEngWire();
     E.querySelectorAll(".pbin").forEach(x => x.classList.toggle("on", x.dataset.pbstart === ST.pbNewCat)); if (ST.pbNewCat) n.scrollIntoView({ behavior: "smooth", block: "nearest" }); });
   const F = $("pbNewForm"); if (F && !F.dataset.w) { F.dataset.w = 1; const cat = F.dataset.cat, mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat }; if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen); pbScopeApply(a);
     pbFormWire(F, a, mode, null, ok => { if (ok) { ST.pbNewCat = null; loadStrategy(); } }); }
@@ -8683,6 +8686,41 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-pbam
 
 document.addEventListener("click", e => { const b = e.target.closest("[data-pbevpick]"); if (!b) return; const v = b.dataset.pbevpick, x = v === "any" ? null : evList()[+v];
   ST.pbEv = x ? { from: x.from, to: x.to, name: x.name } : null; ST.pbNewCat = "event"; const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } });
+
+// "Other guardrail" rules (kind guard, Brandon 2026-12-03): limits that win over every price step; the owner minimum still wins over a cap
+function pbGuardTxt(a) { const m = x => "$" + Math.round(+x), L = [];
+  if (a.floor_amt != null) L.push(`never under ${m(a.floor_amt)} a night`); if (a.cap_amt != null) L.push(`never over ${m(a.cap_amt)} a night`);
+  if (a.comp_under != null) L.push(`never more than ${+a.comp_under}% under the comps`); if (a.comp_over != null) L.push(`never more than ${+a.comp_over}% over the comps`); return L; }
+function pbGuardForm(a) { const v = x => x != null ? x : "", hs = a.homes || [];
+  return `<div class="pbgform" data-gid="${a.id || ""}">
+    <label class="pfl">Name <input type="text" class="gN" value="${escH(a.name || "")}" placeholder="e.g. Christmas cap for PL studios" autocomplete="off" data-lpignore="true"></label>
+    <div class="pfl">Limits <small class="muted">(fill in any you want, leave the rest blank)</small></div>
+    <div class="pbglim"><label>Never under $<input type="number" class="gF" min="0" value="${v(a.floor_amt)}"> a night</label><label>Never over $<input type="number" class="gC" min="0" value="${v(a.cap_amt)}"> a night</label>
+      <label>Never more than <input type="number" class="gU" min="0" max="90" value="${v(a.comp_under)}">% under the comps' average</label><label>Never more than <input type="number" class="gO" min="0" max="300" value="${v(a.comp_over)}">% over the comps' average</label></div>
+    <div class="pfl">Dates <small class="muted">(blank = all year)</small></div>
+    <div class="pbglim"><label>Starts <input type="date" class="gS" value="${v(a.from_day)}"></label><label>Ends <input type="date" class="gE" value="${v(a.to_day)}"></label><label><input type="checkbox" class="gY"${a.yearly ? " checked" : ""}> Every year</label></div>
+    <div class="pfl">Homes: <b>${hs.length ? escH(hs.map(srName).join(", ")) : "every home on our pricing"}</b> <small class="muted">${a.id ? "" : "(pick certain homes in step 1 to limit it)"}</small></div>
+    <p class="small muted">Wins over every pricing rule. The owner minimum still wins over a cap. Starts at the next morning re-price.</p>
+    <button type="button" class="ovbtn dygo gSave">Save guardrail</button></div>`; }
+function pbGuardRow(a) { const L = pbGuardTxt(a), w = a.from_day ? `${srFd(a.from_day, 1)} – ${srFd(a.to_day, 1)}${a.yearly ? " every year" : ""}` : "all year";
+  return `<details class="pbrd" data-pbf="ours" data-cat="guard" data-on="1"><summary class="pbsr">${pbBadge("other")}<div class="pbsrt"><b>${escH(a.name)}</b> <span class="pbsrk">Guardrail</span>
+      <div class="pbsrr"><small>If</small> ${escH(w + " · " + (a.homes ? a.homes.map(srName).join(", ") : "every home"))} <small>then</small> <b>${escH(L.join(" · "))}</b></div></div><span class="pbchev">▾</span></summary>
+    <div class="pbrdb"><div class="pbrdk"><b>📋 What it does</b><ul class="pbul">${L.map(x => `<li>The price is ${escH(x)}.</li>`).join("")}<li>Dates: ${escH(w)}.</li><li>Homes: ${escH(a.homes ? a.homes.map(srName).join(", ") : "every home on our pricing")}.</li><li>Wins over every pricing rule; the owner minimum still wins over a cap.</li></ul></div>
+      <div class="pbrdk"><b>✏️ Edit this guardrail</b>${pbGuardForm(a)}</div>
+      <div class="pbrdx"><button type="button" class="pbdelb" data-pbgdel="${a.id}">🗑 Delete this guardrail</button><span class="small muted">Kept in the history after it's deleted.</span></div></div></details>`; }
+document.addEventListener("click", async e => {
+  const d = e.target.closest("[data-pbgdel]");
+  if (d) { const a = (ST.adjG || []).find(x => x.id == d.dataset.pbgdel); if (!a) return; if (!(await mmConfirm(`Remove "${a.name}"?\n\nIt stops limiting prices from the next morning re-price.`, { title: "Delete this guardrail?", yes: "Yes, remove it", danger: true }))) return;
+    const r = await sb.rpc("rates_adj_off", { p_id: a.id, p_why: "Removed on Pricing strategy" }); if (r.error) return await mmAlert("Not removed: " + niceE(r.error)); return loadStrategy(); }
+  const b = e.target.closest(".gSave"); if (!b) return; const f = b.closest(".pbgform"), q = c => f.querySelector(c).value.trim(), id = f.dataset.gid ? +f.dataset.gid : null;
+  const old = id ? (ST.adjG || []).find(x => x.id == id) : null;
+  const p = { kind: "guard", name: q(".gN"), floor_amt: q(".gF"), cap_amt: q(".gC"), comp_under: q(".gU"), comp_over: q(".gO"), from_day: q(".gS") || null, to_day: q(".gE") || null, yearly: f.querySelector(".gY").checked,
+    homes: old ? old.homes : (ST.pbScope === "some" ? (ST.pbHomes || []) : null) };
+  if (!p.name) return mmAlert("Give it a name."); if (!p.floor_amt && !p.cap_amt && !p.comp_under && !p.comp_over) return mmAlert("Fill in at least one limit.");
+  if (!!p.from_day !== !!p.to_day) return mmAlert("Pick both a start and an end date, or neither.");
+  const why = await stWhy(`Save the guardrail "${p.name}"? Why? (saved with it)`, { title: "Save this guardrail" }); if (why == null) return;
+  const r = await sb.rpc("rates_adj_save", { p_id: id, p, p_why: String(why).trim() }); if (r.error) return await mmAlert("Not saved: " + niceE(r.error));
+  ST.pbNewCat = null; loadStrategy(); });
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
