@@ -665,6 +665,7 @@ function drawLead(l){
       <span class="tname">${esc(l.name || "No name yet")}</span><span class="pill ${l.status}">${esc(STGN[stOf(l)])}</span>${chPill(l)}${l.est_value ? `<span class="pill">${money(l.est_value)}</span>` : ""}
       ${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}" title="Call">📞 ${esc(l.phone)}</a><a class="btn sm" href="sms:${esc(l.phone)}" title="Text">💬</a>` : ""}
       <button class="btn sm" data-a="guest">👤 Guest page</button>
+      ${siteLink(l) ? `<a class="btn sm" href="${esc(siteLink(l).url)}" target="_blank" rel="noopener" title="${siteLink(l).exact ? "Opens this guest's conversation" : "Opens that site's inbox: find the guest there"}">${esc(siteLink(l).label)}</a>` : ""}
       <span style="flex:1"></span>
       ${tl ? `<a class="btn sm" href="https://moosemanagement.trackhs.com/crm/leads/#!/leads/${tl.id}" target="_blank" rel="noopener" title="Track lead #${tl.id}: ${esc(tl.status)}${tl.agent ? " · " + esc(tl.agent) : ""}">Track lead · ${esc(tl.status)} ↗</a>` : ""}
       ${l.contact_id ? `<a class="btn sm" href="${TRACKC(l.contact_id)}" target="_blank" rel="noopener">View contact ↗</a>` : ""}
@@ -732,6 +733,9 @@ ${esc(t.text || "")}<small>${esc(fmtDT(t.at))}</small></li>`).join("")}</ul></de
       const a = b.dataset.a; if(!a) return;
       if(a === "close"){ const dl = document.getElementById("ldlg"); if(dl && dl.open && S.dlgLead === l.id){ dl.close(); return; } S.open = null; render(); return; }
       if(a === "guest") return guestPage(l.id);
+      if(a === "abcopy"){ const body = (document.getElementById("dbody") || {}).value || ""; const w = window.open(siteLink(l).url, "_blank", "noopener");
+        try { await navigator.clipboard.writeText(body); toast("Copied. Paste it in Airbnb, then press Send there."); } catch(e){ toast("Copy didn't work: select the text and copy it."); }
+        await sb.rpc("lead_note", { p_id:l.id, p_text:"✉️ Reply written in the hub and pasted into Airbnb:\n" + body.slice(0, 1500) }).catch(() => null); return; }
       if(a === "discask"){ const pct = +document.getElementById("dpct").value, why = document.getElementById("dwhy").value.trim();
         if(!why){ toast("Say what it will take to get the booking"); return; }
         const r = await sb.rpc("lead_discount_ask", { p_lead:l.id, p_pct:pct, p_why:why }); if(r.error){ toast(niceErr(r.error)); return; }
@@ -808,7 +812,17 @@ function fullMsg(t){
     : `<div class="fullmsg"><span class="fl">${lbl}</span><div>${esc(b)}</div></div>`;
 }
 /* where a reply goes (same rules as the leads function's routeOf) */
+/* where the guest wrote, opened straight from the hub (Brandon 2026-12-03: "click straight to it from the hub").
+   Airbnb inquiries carry their exact conversation link; Vrbo sometimes; the others open that site's inbox. */
+function siteLink(l){
+  const d = l.data || {}, ch = chOf(l);
+  if(d.site_link) return { url:d.site_link, label:"Open in " + (ch === "Airbnb" ? "Airbnb" : ch === "Vrbo" ? "Vrbo" : ch) + " ↗", exact:true };
+  const inbox = { "Airbnb":"https://www.airbnb.com/hosting/messages", "Vrbo":"https://www.vrbo.com/supply/inbox", "Furnished Finder":"https://www.furnishedfinder.com/members/tenant-message",
+    "Zillow":"https://www.zillow.com/rental-manager/lead-management" }[ch];
+  return inbox ? { url:inbox, label:ch + " inbox ↗", exact:false } : null;
+}
 function routeOf(l){
+  if(chOf(l) === "Airbnb" && !String(l.email || "").includes("@reply.airbnb.com")) return { mode:"airbnb", via:"Airbnb", to:"" };
   const em = String(l.email || "").toLowerCase(), dom = em.split("@")[1] || "", ph = String(l.phone || "").replace(/\D/g, "");
   if(dom.endsWith("leads.furnishedfinder.com")) return { mode:"ff", via:"Furnished Finder messages", to:em, icon:"furnishedfinder.com" };
   if(dom === "messages.homeaway.com") return { mode:"vrbo", via:"Vrbo messages", to:em, icon:"vrbo.com" };
@@ -843,7 +857,7 @@ function replyCenter(l, dr){
   const card = (k, icon, title, sub, ok, why) => `<div class="rcard${ok ? "" : " off"}"><div class="rci">${icon}</div><div style="flex:1"><b>${title}</b><div class="muted" style="font-size:13px">${sub}</div>
       ${ok ? `<div class="acts" style="margin:8px 0 0"><button class="btn sm primary" data-a="draft" data-kind="${k}">✨ Write it for me</button><button class="btn sm" data-a="blank" data-kind="${k}">Write my own</button></div>` : `<div class="muted" style="font-size:12.5px;margin-top:6px">${why}</div>`}</div></div>`;
   return `<div class="sec" style="margin-top:4px">What kind of reply?</div><div class="rcards">
-    ${card("msg", "✉️", "Message / email", r.mode === "airbnb" ? "Airbnb guest: write it here, then copy it into Airbnb (its emails can't take replies)." : msgOk ? `Goes to <b>${esc(r.via)}</b>${r.mode === "email" ? " (" + esc(r.to) + ")" : ""}, where they wrote to us.` : "", msgOk || r.mode === "airbnb", r.mode === "sms" ? "They wrote by text, so reply with a text." : "No email or site address for them yet. Add their email on the left.")}
+    ${card("msg", "✉️", "Message / email", r.mode === "airbnb" ? `Airbnb guest: write it here, then <b>Copy & open Airbnb</b> takes you straight to their conversation to paste it.` : msgOk ? `Goes to <b>${esc(r.via)}</b>${r.mode === "email" ? " (" + esc(r.to) + ")" : ""}, where they wrote to us.` : "", msgOk || r.mode === "airbnb", r.mode === "sms" ? "They wrote by text, so reply with a text." : "No email or site address for them yet. Add their email on the left.")}
     ${card("text", "💬", "Text", tt ? `Goes to <b>${esc(prettyPh(tt.split("@")[0]))}</b> as a text through TextBetter. Short, under 300 characters.` : "", !!tt, "No phone number for them yet. Add it on the left.")}</div>
     <p class="muted" style="margin:8px 0 0;font-size:12.5px">Nothing goes out until you press Send.</p>`;
 }
@@ -882,7 +896,7 @@ function draftBox(l, dr){
     : `<label>To<input id="dto" value="${esc(dr.to || "")}" placeholder="their email"></label>
     <label>Subject<input id="dsub" value="${esc(dr.subject || "")}"></label>
     <label>Message (edit anything)<textarea id="dbody" style="min-height:260px">${esc(dr.body || "")}</textarea></label>`}
-    <div class="acts">${dr.kind !== "text" && (routeOf(l).mode === "airbnb" || routeOf(l).mode === "none") ? "" : live ? `<button class="btn primary" data-a="send">📤 ${dr.kind === "text" ? "Send the text" : "Send through " + esc(routeOf(l).via)}</button>` : `<span class="muted" style="align-self:center">Sending from the hub turns on after Brandon OKs it. For now: copy it.</span>`}
+    <div class="acts">${dr.kind !== "text" && routeOf(l).mode === "airbnb" && siteLink(l) ? `<button class="btn primary" data-a="abcopy">📋 Copy & open Airbnb ↗</button>` : ""}${dr.kind !== "text" && (routeOf(l).mode === "airbnb" || routeOf(l).mode === "none") ? "" : live ? `<button class="btn primary" data-a="send">📤 ${dr.kind === "text" ? "Send the text" : "Send through " + esc(routeOf(l).via)}</button>` : `<span class="muted" style="align-self:center">Sending from the hub turns on after Brandon OKs it. For now: copy it.</span>`}
       <button class="btn" data-a="insquote">💲 Insert quote</button><button class="btn" data-a="copy">📋 Copy</button><button class="btn" data-a="copied">✓ I sent it myself</button><button class="btn" data-a="draft">✨ Write it again</button><button class="btn ghost" data-a="discard">Discard</button></div></div>`;
 }
 async function set(id, p){
