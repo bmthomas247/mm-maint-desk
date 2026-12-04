@@ -7964,7 +7964,7 @@ const PB_TYPES = [
     ["other|ahead", "Ahead of last year", "Homes booking faster than last year: raise by % for the dates you pick."],
     ["other", "Other data rule", "Pick the homes and dates, then raise or lower by % when our own numbers say a home should move."]]],
   ["date", "📅", "Date-based", "days of the week, date ranges", [["day", "Day of the week", "Raise or lower by % on the weekdays you tick (e.g. Fri + Sat), all year or for dates you pick."], ["week", "Week or date range", "Raise or lower by % on a stretch of dates (e.g. a slow week in May), once or every year."]]],
-  ["hol", "🎉", "Holiday & Event", "holidays, events, busy dates", [["event", "Holiday price rule", "Raise or lower by % around holidays: on them, the Thu–Sat before or the Mon–Wed after."], ["@ev", "New holiday or event (dates)", "Add the dates of a holiday or event. It then shows on Holiday & Event with its own extra % and minimum nights."]]],
+  ["hol", "🎉", "Holiday & Event", "holidays, events, busy dates", [["event|pick", "Holiday price rule", "Pick the holiday or event, then raise or lower its nights by % (or the Thu–Sat before / Mon–Wed after every big holiday)."], ["@ev", "New holiday or event (dates)", "Add the dates of a holiday or event. It then shows on Holiday & Event with its own extra % and minimum nights."]]],
   ["min", "🌙", "Min Stay", "nights a guest must book", [["min", "Minimum stay rule", "Set how many nights a guest must book on the days, dates and homes you pick."]]],
   ["rev", "⭐", "Review", "reviews, staff votes", [["reviews", "Reviews", "Raise or lower by % for homes whose reviews beat or trail their comps."], ["staff", "Staff votes", "Raise or lower by % for the homes the team rated high or low in the Home Rater."]]],
   ["guard", "🛡", "Guardrails", "limits, owner minimums", [["@own", "Owner minimum", "The nightly rent never goes under the owner's number (higher in peak season if they ask)."], ["@floor", "Date-range floor", "The lowest a night can go on certain dates (Set floors)."]]]];
@@ -7973,17 +7973,22 @@ function pbNewHtml0() { const [cat, pre] = ST.pbNewCat ? String(ST.pbNewCat).spl
   if (!cat && !ST.pbScope) return pbScopeHtml();
   if (!cat && ST.pbScope === "pick") return pbScopePick();
   if (!cat && ty && ty[0] === "home") return pbAmenPick();
+  if (ST.pbNewCat === "event|pick") { const L = evList();
+    return `<div class="pbnew"><div class="pbnewh"><b>🎉 Pick the holiday or event</b><button type="button" class="ovbtn" data-pbstart="">← Back</button></div>
+      <div class="pbamgrid">${L.map((e, i) => `<button type="button" class="pbamb" data-pbevpick="${i}"><b>${escH(e.name)}</b><small>${srFd(e.from)}${e.to !== e.from ? " – " + srFd(e.to) : ""}${e.priced ? "" : " · label only"}</small></button>`).join("")}
+      <button type="button" class="pbamb" data-pbevpick="any"><b>Around every big holiday</b><small>the Thu–Sat before or the Mon–Wed after, any date</small></button></div></div>`; }
   if (!cat) { if (!ty) return `<div class="pbtiles sm">${PB_TYPES.map(([k, ic, l, d]) => `<button type="button" class="pbtile" data-pbtype="${k}"><span class="pbbadge">${ic}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>`;
     return `<div class="pbnew"><div class="pbnewh"><b>${ty[1]} ${ty[2]} rules: how they're made</b><button type="button" class="ovbtn" data-pbtype="">← Rule types</button></div>
       <div class="pbhow">${ty[4].map(([k, l, d]) => `<button type="button" class="pbhowc" ${k[0] === "@" ? `data-stadd="${k.slice(1)}"` : `data-pbstart="${k}"`}><b>${l} →</b><small>${d}</small></button>`).join("")}</div></div>`; }
   const mode = cat === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: cat };
   if (cat === "other" && ST.pbAmen) Object.assign(a, ST.pbAmen); pbScopeApply(a);
   if (cat === "booking") { a.day_type = pre === "gap" ? "gap" : pre === "new" ? "after_booking" : pre === "pct" ? null : "midweek_after_stay"; if (pre === "pct") { a.booked_min = 60; a.pct = 5; } }
+  if (cat === "event" && ST.pbEv) { a.day_type = null; a.from_day = ST.pbEv.from; a.to_day = ST.pbEv.to; a.name = ST.pbEv.name; }
   const PRE = { "compset|up": [5, "Raise our ranking vs comps"], "compset|down": [-5, "Lower our ranking vs comps"], "other|views": [-5, "Views but no bookings"], "other|rank": [-5, "Low Airbnb ranking"], "other|pace": [-5, "Behind last year"], "other|ahead": [5, "Ahead of last year"] }[ST.pbNewCat];
   if (PRE) { a.pct = PRE[0]; a.name = a.name || PRE[1]; } if (cat === "event") a.day_type = "post_hol"; if (cat === "day") a.dows = [5, 6];
   const nm = (ty && (ty[4].find(x => x[0] === ST.pbNewCat || x[0] === cat) || [])[1]) || PB_CAT[cat][3];
   return `<div class="pbnew"><div class="pbnewh"><b>${ty ? ty[1] : pbBadge(cat)} New ${escH(String(nm).toLowerCase())}</b><button type="button" class="ovbtn" data-pbstart="">← Back</button></div><div id="pbNewForm" data-cat="${cat}">${pbFormHtml(a, mode, null)}</div></div>`; }
-document.addEventListener("click", e => { const b = e.target.closest("[data-pbtype]"); if (!b) return; ST.pbType = b.dataset.pbtype || null; ST.pbNewCat = null; ST.pbAmen = null; ST.amenList = null; ST.amenGroup = null;
+document.addEventListener("click", e => { const b = e.target.closest("[data-pbtype]"); if (!b) return; ST.pbType = b.dataset.pbtype || null; ST.pbNewCat = null; ST.pbAmen = null; ST.pbEv = null; ST.amenList = null; ST.amenGroup = null;
   const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } });
 function pbEngine() { const O = ST.ov || {}, A = (ST.adj2 || []), nOn = PB_BUILTIN.filter(b => pbIsOn(b[0])).length + A.filter(a => !a.paused).length, live = (ST.homes || []).filter(stLive).length;
   try { ST._C = stAdjCalc(); } catch (e) { ST._C = {}; }
@@ -8675,6 +8680,9 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-pbam
   const g = (ST.amenList || []).find(x => x.amenity === ST.amenGroup); if (!g) return; const k = b.dataset.pbamk, kk = g.kinds.find(x => x.amenity === k);
   ST.pbAmen = k === "*" ? { amenity: g.amenity + " (any kind)", homes: g.codes, name: g.amenity } : { amenity: kk.amenity, homes: kk.codes, name: /garage/i.test(g.amenity) ? kk.label + " parking" : kk.label };
   ST.amenGroup = null; ST.pbNewCat = "other"; re_(); });
+
+document.addEventListener("click", e => { const b = e.target.closest("[data-pbevpick]"); if (!b) return; const v = b.dataset.pbevpick, x = v === "any" ? null : evList()[+v];
+  ST.pbEv = x ? { from: x.from, to: x.to, name: x.name } : null; ST.pbNewCat = "event"; const n = $("pbNew"); if (n) { n.innerHTML = pbNewHtml(); pbEngWire(); } });
 
 function stWire() { const out = $("stOut");
   out.querySelectorAll("[data-stm]").forEach(b => b.onclick = () => { const v = b.dataset.stm; if (v === "t") ST.m0 = stT0().slice(0, 7); else { const [y, m] = ST.m0.split("-").map(Number), d = new Date(y, m - 1 + +v, 1, 12); ST.m0 = iso(d).slice(0, 7); } stDraw(); });
