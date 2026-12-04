@@ -306,6 +306,26 @@ function sortCard(key, merchant, done){
     if(r.error){ await mmAlert("Not saved: " + err(r.error)); return; } d.remove(); done && done(); };
 }
 
+function explainCard(l, done){   // sort one charge + say what it was (Brandon 2026-12-04: "a shell for the truck")
+  const d = document.createElement("div"); d.className = "acdlg";
+  const base = String(l.merchant).replace(/[#*]?\s*\d[\d\-]*.*$/, "").trim() || l.merchant;
+  d.innerHTML = `<div class="box"><h3 style="margin:0 0 4px">What was this?</h3><p class="note" style="margin:0 0 10px">${H(l.day)} · ${H(l.who || "")} · ${H(l.merchant)} · <b>${$0(l.amt)}</b></p>
+    <label>What it was<textarea id="ce_n" rows="2" placeholder="Shell (topper) for the white F-150"></textarea></label>
+    <div class="frm" style="margin-top:8px"><label>Department<select id="ce_d">${DEPTS.map(([k, t]) => `<option value="${k}" ${l.dept === k ? "selected" : ""}>${H(t)}</option>`).join("")}</select></label>
+      <label>P&amp;L line<input id="ce_l" value="${H(l.line && !/not sorted/i.test(l.line) ? l.line : "")}" placeholder="Truck shell, Fuel, Supplies…"></label>
+      <label>Spread the cost over<select id="ce_m"><option value="">this month only</option>${[3,6,12,24,36,60].map(n => `<option value="${n}">${n} months</option>`).join("")}</select></label></div>
+    <p class="note" style="margin:6px 0 0">Spread big one-off buys (a truck shell, a yearly policy) so one month's P&amp;L doesn't take the whole hit.</p>
+    <label class="note" style="display:flex;gap:6px;align-items:center;margin:10px 0"><input type="checkbox" id="ce_all" style="width:auto;min-height:0"> Also sort every charge whose name starts with "<b>${H(base)}</b>" this way</label>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn2" id="ce_x">Cancel</button><button type="button" class="btn2 pri" id="ce_ok">Save</button></div></div>`;
+  document.body.appendChild(d);
+  d.querySelector("#ce_x").onclick = () => d.remove(); d.onclick = e => { if(e.target === d) d.remove(); };
+  d.querySelector("#ce_ok").onclick = async () => { const note = d.querySelector("#ce_n").value.trim(), line = d.querySelector("#ce_l").value.trim(), m = d.querySelector("#ce_m").value;
+    if(!note){ await mmAlert("Say what it was."); return; } if(!line){ await mmAlert("Type the P&L line (what kind of cost it is)."); return; }
+    const r = await sb.rpc("acct_card_explain", { p_key:l.key, p_dept:d.querySelector("#ce_d").value, p_line:line, p_note:note, p_months:m ? +m : null,
+      p_rule:d.querySelector("#ce_all").checked ? base.replace(/[%_]/g, "") + "%" : null });
+    if(r.error){ await mmAlert("Not saved: " + err(r.error)); return; } d.remove(); done && done(); };
+}
+
 // ---------------- Card watch ----------------
 function csvRows(t){   // keeps every field's text exactly (the line key depends on it)
   const out = []; let row = [], f = "", q = false;
@@ -357,13 +377,14 @@ async function watchView(v, body){
       ${rows.slice(0, 400).map(l => `<tr><td>${H(l.day)}</td><td>${H(l.who)}</td><td>${H(l.merchant)}<span class="sw">${H(l.place || "")}${l.line ? " · " + H(l.line) : ""}</span></td><td class="n">${$0(l.amt)}</td>
         <td>${l.flags.map(f => `<span class="pill o" title="${H(FLAGS[f] ? FLAGS[f][2] : f)}">${FLAGS[f] ? FLAGS[f][0] + " " + FLAGS[f][1] : H(f)}</span>`).join(" ")}
           ${l.review ? `<div class="note">${l.review === "ok" ? "✓ OK" : l.review === "ask" ? "❓ Asked them" : "💸 Personal"}${l.note ? ": " + H(l.note) : ""} <span class="sw">${H(l.rby || "")} · ${l.rat ? new Date(l.rat).toLocaleDateString() : ""}</span></div>` : ""}</td>
-        <td class="noprint" style="white-space:nowrap">${["ok","ask","personal"].map(k => `<button type="button" class="btn2 sm" data-cwr="${H(l.key)}|${k}" title="${k === "ok" ? "This is fine" : k === "ask" ? "Ask them about it" : "Personal: they should pay it back"}">${k === "ok" ? "✓" : k === "ask" ? "❓" : "💸"}</button>`).join(" ")}${l.review ? ` <button type="button" class="lnk" data-cwr="${H(l.key)}|">undo</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="note">Nothing to check here.</td></tr>`}
+        <td class="noprint" style="white-space:nowrap"><button type="button" class="btn2 sm" data-cwe="${H(l.key)}" title="Sort it and say what it was">🏷 What was it?</button> ${["ok","ask","personal"].map(k => `<button type="button" class="btn2 sm" data-cwr="${H(l.key)}|${k}" title="${k === "ok" ? "This is fine" : k === "ask" ? "Ask them about it" : "Personal: they should pay it back"}">${k === "ok" ? "✓" : k === "ask" ? "❓" : "💸"}</button>`).join(" ")}${l.review ? ` <button type="button" class="lnk" data-cwr="${H(l.key)}|">undo</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="note">Nothing to check here.</td></tr>`}
       </tbody></table></div>${rows.length > 400 ? `<p class="note">First 400 shown.</p>` : ""}
       <p class="src">Card lines from Capital One (loaded through ${H(x.loaded_to || "–")}). Shift check uses hub clock-ins and Moose Time / Hubstaff days from ${H(x.shift_from || "–")}; people who don't clock in (salaried) aren't shift-checked. Receipt check uses Breezeway receipt photos from ${H(x.rcpt_from || "–")}.
       The hub never contacts anyone: "❓ Ask them" only notes that you will.</p></div>`;
   el.querySelectorAll("[data-cww]").forEach(b => b.onclick = () => { CW.who = CW.who === b.dataset.cww ? "" : b.dataset.cww; watchView(v, body); });
   el.querySelectorAll("[data-cwf]").forEach(b => b.onclick = () => { CW.flag = CW.flag === b.dataset.cwf ? "" : b.dataset.cwf; watchView(v, body); });
   el.querySelectorAll("[data-cws]").forEach(b => b.onclick = () => { CW.show = b.dataset.cws; watchView(v, body); });
+  el.querySelectorAll("[data-cwe]").forEach(b => b.onclick = () => { const l = L.find(z => z.key === b.dataset.cwe); if(l) explainCard(l, () => { P.cache = {}; watchView(v, body); }); });
   el.querySelectorAll("[data-cwr]").forEach(b => b.onclick = async () => { const [key, k] = b.dataset.cwr.split("|"); let note = null;
     if(k === "ask" || k === "personal"){ note = await mmAsk(k === "ask" ? "What do you want to ask them?" : "Why is it personal? (amount to pay back, etc.)"); if(!note) return; }
     const rr = await sb.rpc("acct_card_review", { p_key:key, p_review:k || null, p_note:note }); if(rr.error){ await mmAlert("Not saved: " + err(rr.error)); return; }
