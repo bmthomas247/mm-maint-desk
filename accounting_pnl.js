@@ -575,5 +575,114 @@ async function leaseView(v, body){
     if(rr.error){ await mmAlert("Not saved: " + err(rr.error)); return; } leaseView(v, body); };
 }
 
-window.acctPnl = { tech:techStack, tabs:["pnl", "budgets", "lease", "upcharges", "cards", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "lease" ? leaseView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
+// ---------------- 🧾 Invoice check (Brandon 2026-12-04: Safely + "all other invoices and stuff with other vendors") ----------------
+const INV = { open:null, data:null, pre:null };
+const FLAG = { owner_stay:["Owner stay","Owner stays shouldn't be billed"], bad_type:["Lease / 2nd home","This kind of stay shouldn't be billed"],
+  cancelled:["Cancelled","The stay was cancelled in Track"], not_found:["Not in Track","No Track reservation with this number"],
+  billed_twice:["Billed twice","The same reservation is on another invoice from this vendor"], bad_home:["Lease / 2nd-home unit","This home shouldn't be billed"],
+  inactive_home:["Home not active","This home isn't active with Moose"], other_home:["Wrong home","The invoice home doesn't match Track's"] };
+function invLoadXlsx(){ return window.XLSX ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script");
+  s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; s.onload = ok; s.onerror = () => no(new Error("Couldn't load the spreadsheet reader")); document.head.appendChild(s); }); }
+const invGuess = (hdr, re) => hdr.findIndex(h => re.test(String(h || "")));
+async function invRead(file){
+  await invLoadXlsx();
+  const wb = XLSX.read(await file.arrayBuffer(), { type:"array", cellDates:true });
+  let best = null;
+  for(const name of wb.SheetNames){ const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header:1, raw:false, defval:"" });
+    let hi = rows.findIndex(r => r.filter(c => String(c).trim()).length >= 3 && r.some(c => /res|reserv|confirm|booking|unit|property|amount|premium|fee|total/i.test(c)));
+    if(hi < 0) hi = 0; const body = rows.slice(hi + 1).filter(r => r.some(c => String(c).trim()));
+    if(!best || body.length > best.body.length) best = { sheet:name, hdr:rows[hi] || [], body }; }
+  return best;
+}
+const invDay = s => { if(!s) return ""; const t = String(s).trim(); let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return m[0];
+  m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if(m){ const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`; }
+  const d = new Date(t); return isNaN(d) ? "" : d.toISOString().slice(0, 10); };
+async function invView(v, body){
+  body.innerHTML = `<div class="note">Loading…</div>`;
+  const r = await sb.rpc("acct_invoices_list"); if(!body.isConnected) return;
+  if(r.error){ body.innerHTML = `<div class="bad">${H(err(r.error))}</div>`; return; }
+  const L = r.data, R = L.rules || [], I = L.invoices || [];
+  body.innerHTML = `<div class="card"><h3 style="margin-top:0">🧾 Check a vendor's invoice against Track</h3>
+    <p class="note" style="margin-top:0">Drop in the invoice detail (Excel or CSV) from Safely, Beyond, Autohost, Breezeway, Brivo, Track or any vendor that bills per stay or per home. The hub matches every line to Track and flags owner stays, leases, 2nd-home stays, cancelled stays, stays it can't find, the same stay billed twice, and homes that aren't active. Nothing is sent to the vendor.</p>
+    <div class="row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+      <label>Vendor<br><select id="ivv">${R.map(x => `<option ${x.vendor === "Safely" ? "selected" : ""}>${H(x.vendor)}</option>`).join("")}</select></label>
+      <label>Invoice #<br><input id="ivn" placeholder="INV041479" style="width:130px"></label>
+      <label>Covers from<br><input type="date" id="ivf"></label><label>to<br><input type="date" id="ivt"></label>
+      <label>File<br><input type="file" id="ivfile" accept=".xlsx,.xls,.csv"></label></div>
+    <div id="ivrule" class="note" style="margin-top:8px"></div><div id="ivmap"></div></div>
+    <div id="ivres"></div>
+    <div class="card"><h3 style="margin-top:0">Invoices checked</h3>${I.length ? `<div class="tw"><table><thead><tr><th>Vendor</th><th>Invoice</th><th>Covers</th><th class="n">Lines</th><th class="n">Total</th><th>Status</th><th>Uploaded</th></tr></thead><tbody>
+      ${I.map(i => `<tr class="click" data-iv="${i.id}"><td><b>${H(i.vendor)}</b></td><td>${H(i.invoice_no || i.file_name || "")}</td><td>${H(i.period_from || "")} – ${H(i.period_to || "")}</td><td class="n">${i.lines}</td><td class="n">${$0(i.total)}</td>
+        <td>${H({ new:"To look at", looked:"Looked at", disputed:"Disputed", ok:"OK" }[i.status] || i.status)}${i.status_note ? `<span class="sw">${H(i.status_note)}</span>` : ""}</td><td>${H(i.uploaded_by || "")}<span class="sw">${H(String(i.uploaded_at).slice(0,10))}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="note">None yet.</p>`}</div>
+    <details class="card"><summary><b>What each vendor's check looks for</b></summary><div class="tw"><table><thead><tr><th>Vendor</th><th>Bills per</th><th>Flags</th><th>Card check</th><th>Note</th></tr></thead><tbody>
+      ${R.map(x => `<tr><td><b>${H(x.vendor)}</b>${x.confirmed ? "" : ` <span class="warn">not confirmed</span>`}</td><td>${x.bills === "home" ? "home" : "stay"}</td>
+        <td>${[x.bad_owner && x.bills === "stay" ? "owner stays" : "", x.bad_types ? "types: " + x.bad_types : "", x.bad_cancelled ? "cancelled" : "", x.bad_homes ? "homes: " + x.bad_homes : "", x.bills === "home" ? "inactive homes" : "", "billed twice"].filter(Boolean).map(H).join(", ")}</td>
+        <td>${H(x.card_match || "–")}</td><td class="note">${H(x.note || "")}${x.source ? `<span class="src">${H(x.source)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div></details>`;
+  const rule = () => R.find(x => x.vendor === body.querySelector("#ivv").value) || {};
+  const showRule = () => { const x = rule(); body.querySelector("#ivrule").innerHTML = x.vendor ? `Bills per <b>${x.bills === "home" ? "home" : "stay"}</b>. ${H(x.note || "")}${x.confirmed ? "" : ` <span class="warn">These rules aren't confirmed with the vendor yet.</span>`}` : ""; };
+  body.querySelector("#ivv").onchange = showRule; showRule();
+  body.querySelector("#ivfile").onchange = async e => {
+    const f = e.target.files[0], box = body.querySelector("#ivmap"); if(!f) return; box.innerHTML = `<p class="note">Reading ${H(f.name)}…</p>`;
+    let s; try { s = await invRead(f); } catch(x){ box.innerHTML = `<p class="bad">${H(err(x))}</p>`; return; }
+    if(!s || !s.body.length){ box.innerHTML = `<p class="bad">No rows found in that file.</p>`; return; }
+    const hdr = s.hdr.map((h, i) => String(h || "").trim() || `Column ${i + 1}`);
+    const g = { res:invGuess(hdr, /reserv|res\s*(id|#|no)|confirm|booking\s*(id|#)/i), home:invGuess(hdr, /unit|property|listing|home/i),
+      day:invGuess(hdr, /arriv|check.?in|start|date/i), amount:invGuess(hdr, /premium|amount|fee|charge|total|price|cost/i), descr:invGuess(hdr, /product|plan|desc|type|coverage/i) };
+    const pick = (k, label) => `<label>${label}<br><select data-ivc="${k}"><option value="-1">(none)</option>${hdr.map((h, i) => `<option value="${i}" ${g[k] === i ? "selected" : ""}>${H(h)}</option>`).join("")}</select></label>`;
+    box.innerHTML = `<div class="card" style="background:var(--soft,#f6f7f2);margin-top:10px"><b>${H(f.name)}</b> · sheet ${H(s.sheet)} · ${s.body.length} rows. Check which column is which:
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">${pick("res","Reservation #")}${pick("home","Home / unit")}${pick("day","Date")}${pick("amount","Amount billed")}${pick("descr","Description")}</div>
+      <div class="tw" style="margin-top:8px"><table><thead><tr>${hdr.slice(0, 8).map(h => `<th>${H(h)}</th>`).join("")}</tr></thead><tbody>${s.body.slice(0, 4).map(r => `<tr>${hdr.slice(0, 8).map((h, i) => `<td>${H(r[i])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <button type="button" class="btn" id="ivgo" style="margin-top:8px">Check this invoice</button> <span id="ivmsg" class="note"></span></div>`;
+    box.querySelector("#ivgo").onclick = async () => {
+      const col = {}; box.querySelectorAll("[data-ivc]").forEach(x => col[x.dataset.ivc] = +x.value);
+      if(col.res < 0 && col.home < 0){ box.querySelector("#ivmsg").textContent = "Pick the reservation # or the home column."; return; }
+      const val = (r, k) => col[k] >= 0 ? String(r[col[k]] ?? "").trim() : "";
+      const lines = s.body.map(r => ({ res:val(r, "res"), home:val(r, "home"), day:invDay(val(r, "day")), amount:val(r, "amount"), descr:val(r, "descr"),
+        raw:Object.fromEntries(hdr.map((h, i) => [h, r[i]]).filter(([h, x]) => String(x).trim() !== "").slice(0, 25)) })).filter(l => l.res || l.home || l.amount);
+      const days = lines.map(l => l.day).filter(Boolean).sort();
+      box.querySelector("#ivmsg").textContent = "Saving and checking…";
+      const sv = await sb.rpc("acct_invoice_save", { p:{ vendor:body.querySelector("#ivv").value, invoice_no:body.querySelector("#ivn").value,
+        from:body.querySelector("#ivf").value || days[0] || "", to:body.querySelector("#ivt").value || days[days.length - 1] || "", file:f.name, lines } });
+      if(sv.error){ box.querySelector("#ivmsg").textContent = err(sv.error); return; }
+      INV.open = sv.data; invView(v, body);
+    };
+  };
+  body.querySelectorAll("[data-iv]").forEach(t => t.onclick = () => { INV.open = +t.dataset.iv; invShow(v, body); });
+  if(INV.open) invShow(v, body);
+}
+async function invShow(v, body){
+  const box = body.querySelector("#ivres"); if(!box) return; box.innerHTML = `<div class="card note">Checking…</div>`;
+  const r = await sb.rpc("acct_invoice_check", { p_id:INV.open }); if(!box.isConnected) return;
+  if(r.error){ box.innerHTML = `<div class="card bad">${H(err(r.error))}</div>`; return; }
+  const x = r.data, i = x.invoice, c = x.counts, bf = x.by_flag || {}, ls = x.lines || [];
+  INV.f = INV.f || "bad";
+  const show = ls.filter(l => INV.f === "all" ? true : INV.f === "bad" ? l.flags.length : l.flags.includes(INV.f));
+  box.innerHTML = `<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">${H(i.vendor)} ${H(i.invoice_no || "")}</h3>
+      <span class="note">${H(i.period_from || "")} – ${H(i.period_to || "")} · ${H(i.file_name || "")}</span><span style="flex:1"></span>
+      <button type="button" class="btn2" data-ivs="looked">✓ Looked at</button><button type="button" class="btn2" data-ivs="disputed">⚠️ Disputed</button><button type="button" class="btn2" data-ivs="ok">👍 All fine</button><button type="button" class="btn2" data-ivs="off">✕ Take it off</button></div>
+    <div class="tiles" style="margin-top:10px">
+      <button type="button" class="tile ${INV.f === "all" ? "on" : ""}" data-ivf="all"><b>${c.lines}</b><span>Lines · ${$0(c.total)}</span></button>
+      <button type="button" class="tile ${INV.f === "bad" ? "on" : ""}" data-ivf="bad"><b class="${c.flagged ? "neg" : "pos"}">${c.flagged}</b><span>Shouldn't be billed? · ${$0(c.flagged_amt)}</span></button>
+      ${Object.entries(bf).map(([k, o]) => `<button type="button" class="tile ${INV.f === k ? "on" : ""}" data-ivf="${k}"><b>${o.n}</b><span>${H((FLAG[k] || [k])[0])} · ${$0(o.amt)}</span></button>`).join("")}
+      ${x.card ? `<div class="tile"><b>${$0(x.card.amt)}</b><span>Paid on the card ${H(x.card.from)} – ${H(x.card.to)}</span></div>` : ""}</div>
+    ${!x.rule?.confirmed ? `<p class="warn">${H(x.rule?.vendor || "")}'s rules aren't confirmed with the vendor yet, so check the flags before asking for money back.</p>` : ""}
+    <div class="tw"><table><thead><tr><th>#</th><th>Reservation</th><th>Home</th><th>Stay (Track)</th><th>Type / status (Track)</th><th class="n">Billed</th><th>Why it's flagged</th></tr></thead><tbody>
+      ${show.slice(0, 500).map(l => `<tr><td>${l.n}</td><td>${l.res ? `<a href="https://moosemanagement.trackhs.com/pms/reservations/view/${H(String(l.res).replace(/\D/g, ""))}/" target="_blank" rel="noopener">${H(l.res)}</a>` : "–"}</td><td>${H(l.home || "")}</td>
+        <td>${l.arrive ? `${H(l.arrive)} – ${H(l.depart || "")}` : H(l.day || "")}</td><td>${H(l.rtype || "")}${l.status ? `<span class="sw">${H(l.status)}</span>` : ""}</td><td class="n">${$0(l.amount)}</td>
+        <td>${l.flags.map(f => `<span class="pill" title="${H((FLAG[f] || [f, f])[1])}">${H((FLAG[f] || [f])[0])}</span>`).join(" ") || `<span class="pos">OK</span>`}</td></tr>`).join("")}</tbody></table></div>
+    ${show.length > 500 ? `<p class="note">Showing the first 500 of ${show.length}. Download the CSV for all.</p>` : ""}
+    <p><button type="button" class="btn2" id="ivcsv">⬇ Download flagged lines (CSV)</button></p>
+    <p class="src">Track reservations the hub keeps (3 years + upcoming). Rules: ${H(x.rule?.source || "not confirmed")}.</p></div>`;
+  box.querySelectorAll("[data-ivf]").forEach(t => t.onclick = () => { INV.f = t.dataset.ivf; invShow(v, body); });
+  box.querySelectorAll("[data-ivs]").forEach(t => t.onclick = async () => {
+    const st = t.dataset.ivs; const note = st === "ok" ? "" : await (window.mmAsk ? mmAsk(st === "off" ? "Why take this invoice off?" : "Add a note (optional)") : prompt("Note"));
+    if(st === "off" && !note) return;
+    const q = await sb.rpc("acct_invoice_set", { p_id:i.id, p_status:st, p_note:note || "" }); if(q.error){ window.mmAlert ? mmAlert(err(q.error)) : alert(err(q.error)); return; }
+    if(st === "off") INV.open = null; invView(v, body); });
+  box.querySelector("#ivcsv").onclick = () => {
+    const rows = [["line","reservation","home","arrive","depart","track_type","track_status","billed","flags"]].concat(ls.filter(l => l.flags.length).map(l => [l.n, l.res, l.home, l.arrive, l.depart, l.rtype, l.status, l.amount, l.flags.map(f => (FLAG[f] || [f])[0]).join("; ")]));
+    const csv = rows.map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" })); a.download = `${i.vendor} ${i.invoice_no || i.id} flagged lines.csv`; a.click(); };
+}
+window.acctPnl = { tech:techStack, tabs:["pnl", "budgets", "lease", "upcharges", "invoices", "cards", "setup"], fill(v, body, tab){ css(); return tab === "invoices" ? invView(v, body) : tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "lease" ? leaseView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
 })();
