@@ -386,5 +386,108 @@ async function upView(v, body){
     </tbody></table></div><p class="src">Track ledger in the hub: ${H(r.data.ledger.first || "–")} – ${H(r.data.ledger.last || "–")}; card: ${H(r.data.card.first || "–")} – ${H(r.data.card.last || "–")}. Charged = Track charges minus voids (Track's "bills" on those accounts pay the money out to Moose, so they're left out).</p></div>`;
 }
 
-window.acctPnl = { tabs:["pnl", "budgets", "upcharges", "cards", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
+// ---------------- Leasing ----------------
+const LZ = { pre:"ty", show:"" };
+const LRATE = 70;   // Advantage's own labor rate to owners (management contract 3.1: "$70 per hour")
+const dIn = (s, f, t) => { const a = pd(s < f ? f : s), b = pd(t); return Math.max(0, Math.round((b - a) / 864e5) + 1); };
+function leaseFee(h, f, t, deal){   // Moose's money from one home between f and t (both inclusive), by the deal periods
+  if(!h.rent) return 0; let tot = 0;
+  for(const d of deal){ const a = [f, d.starts, h.starts || "2000-01-01"].sort().pop(), b = [t, d.ends || "9999-12-31", h.ends || "9999-12-31"].sort()[0];
+    if(a > b) continue; tot += h.rent * (h.pct || 10) / 100 * 12 / 365 * dIn(a, a, b) * d.moose_share / 100; }
+  return tot;
+}
+async function leaseView(v, body){
+  const y = new Date().getFullYear(), f = y + "-01-01", t = today();
+  body.innerHTML = `<div id="lzb" class="card note">Adding it up…</div>`;
+  let r, pn;
+  try { [r, pn] = await Promise.all([sb.rpc("acct_lease_report", { p_from:f, p_to:t }), getPnl(f, t, "year")]); }
+  catch(e){ body.querySelector("#lzb").innerHTML = `<span class="bad">${H(err(e))}</span>`; return; }
+  if(r.error){ body.querySelector("#lzb").innerHTML = `<span class="bad">${H(err(r.error))}</span>`; return; }
+  const el = body.querySelector("#lzb"); if(!el) return; el.className = "";
+  const D = r.data, deal = D.deal || [], now = deal.find(d => t >= d.starts && t <= (d.ends || "9999-12-31")) || deal[0], next = deal.find(d => d.starts > t);
+  const HM = (D.homes || []).filter(h => h.rent), live = HM.filter(h => !h.ends || h.ends >= t);
+  const rentMo = sum(live, h => h.rent), feeMo = sum(live, h => h.rent * (h.pct || 10) / 100);
+  const nowMo = feeMo * (now ? now.moose_share : 100) / 100, nextMo = next ? feeMo * next.moose_share / 100 : nowMo;
+  const ytdFee = sum(HM, h => leaseFee(h, f, t, deal));
+  const LS = D.long_stays || [], lsFee = sum(LS, s => s.fee);
+  const leasingRows = (pn.rows || []).filter(x => x.dept === "leasing");
+  const labor = -sum(leasingRows.filter(x => x.src === "labor"), x => x.amt), card = -sum(leasingRows.filter(x => x.src === "card"), x => x.amt);
+  const W = D.work || [], unb = W.filter(w => !["owner","tenant","courtesy"].includes(w.bill)), unbH = sum(unb, w => w.mins) / 60;
+  const insp = W.filter(w => w.dept === "inspection"), inspUnb = insp.filter(w => !["owner","tenant"].includes(w.bill));
+  const newLeases = HM.filter(h => h.starts && h.starts >= add(t, -365)).length, renewSoon = live.filter(h => h.ends && h.ends <= add(t, 120));
+  // quarters: what our model says Advantage should have paid vs what they did
+  const Q = {}; for(const p of D.payouts || []) Q[p.quarter] = p;
+  const qs = []; for(let yy = 2026; yy <= y; yy++) for(let q = 1; q <= 4; q++){ const qf = `${yy}-${String(q * 3 - 2).padStart(2, "0")}-01`; if(qf > t) break;
+    const qt = add(iso(new Date(yy, q * 3, 1)), -1), key = `${yy} Q${q}`; qs.push({ key, exp:sum(HM, h => leaseFee(h, qf, qt, deal)), ls:sum(LS.filter(s => s.departure >= qf && s.departure <= qt), s => s.fee), p:Q[key] }); }
+  // money on the table (each with where the number comes from)
+  const IDEAS = [
+    { t:"Bring leasing in house (January)", amt:(nextMo - nowMo) * 12 + lsFee, how:`We keep the whole 10% instead of half: +${$0(nextMo - nowMo)} a month on today's ${live.length} leases, and the $100 Advantage fee on 30+ night stays stops (${$0(lsFee)} so far this year).`, src:"Brandon 2026-12-03; Advantage pay-outs + Kim's long-stay report", done:true },
+    { t:"Charge a leasing fee on each new lease", amt:newLeases * 500, how:`${newLeases} lease${newLeases === 1 ? "" : "s"} started in the last 12 months and we charged nothing for finding the tenant. Utah managers charge a flat $450–$765 or 35% of a month's rent ($500 minimum). Sized at $500 each.`, src:"KNK Property Management, Property Alliance, Key Property Solutions pricing pages; bestutahrealestate.com (Nov 2026)" },
+    { t:"Charge a renewal fee", amt:live.length * 200, how:`Every lease renews or ends once a year (${live.length} today; ${renewSoon.length} end in the next 4 months). Market $150–$250 a renewal; sized at $200.`, src:"Ziprent ($250), Key Property Solutions ($150), TurboTenant Utah guide (25–50% of a month's rent)" },
+    { t:"Bill crew work at lease homes", amt:unbH * LRATE, how:`${unb.length} Breezeway jobs and cleans at lease homes this year aren't marked for the owner or the tenant (${unbH.toFixed(1)} timed hours; ${unb.filter(w => !w.mins).length} had no timer). Billed at Advantage's own $${LRATE}/hour.`, src:"Breezeway tasks at L- homes; Advantage contract 3.1 labor rate" },
+    { t:"Bill the twice-a-year inspections", amt:live.length * 2 * LRATE, how:`The owner contract says semi-annual inspections are at owner cost ($${LRATE}/hour). We did ${insp.length} inspection${insp.length === 1 ? "" : "s"} this year and billed ${insp.length - inspUnb.length}. Sized at 2 × 1 hour × ${live.length} homes.`, src:"Advantage contract 1.2 C ('Semi-annual inspections will be completed at owner cost of $70/hour')" },
+    { t:"Keep the late fees", amt:null, how:"Advantage's contract takes 10% of rents AND all late fees. Once Moose PM collects rent in Buildium, set a late fee in each lease (Utah lets it be in the lease) and it stays with us.", src:"Advantage contract 3.1; Buildium late fee settings" },
+    { t:"New-owner setup fee", amt:null, how:"Advantage charges owners a one-time $50 setup fee and bills photos to the owner. We do the walk-through, photos and listing. A $250 setup fee is normal (Evolve charges $250).", src:"Advantage contract 3.6; Pyper to Jackie Allen 2026-12-02 (photos billed through Advantage)" } ];
+  const tot = sum(IDEAS.filter(i => i.amt && !i.done), i => i.amt);
+  el.innerHTML = `<div class="tiles"><div class="tile"><b>${live.length}</b><span>Lease homes with a lease today</span></div>
+      <div class="tile"><b>${$0(rentMo)}</b><span>Rent a month</span></div>
+      <div class="tile"><b>${$0(nowMo)}</b><span>Ours a month now (${now ? now.moose_share * 10 / 100 : 10}% of rent)</span></div>
+      <div class="tile"><b class="pos">${$0(nextMo)}</b><span>Ours a month ${next ? "from " + fper(next.starts, "month") : ""} (10%)</span></div>
+      <div class="tile"><b>${$0(ytdFee - lsFee - labor - card)}</b><span>Leasing kept this year after costs</span></div></div>
+
+    <div class="card"><h3 style="margin-top:0">How the money moves</h3><div class="frm" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start">
+      ${deal.map(d => `<div class="card" style="margin:0"><b>${d.ends ? "Now – " + fper(d.ends, "day") + ", " + pd(d.ends).getFullYear() : "From " + fper(d.starts, "day") + ", " + pd(d.starts).getFullYear()}: ${H(d.who_collects)} collects the rent</b>
+        <p style="margin:6px 0">${H(d.note)}</p><p class="note" style="margin:0">Moose keeps ${d.moose_share}% of the fee${d.long_stay_fee ? ` · we pay $${d.long_stay_fee} per 30+ night guest stay` : ""}</p><p class="src">${H(d.source)}</p></div>`).join("")}
+    </div></div>
+
+    <div class="card"><h3 style="margin-top:0">💡 Money on the table <span class="note" style="text-transform:none;letter-spacing:0">about ${$0(tot)} a year on top of moving in house</span></h3>
+      <div class="tw"><table><thead><tr><th>Idea</th><th class="n">A year</th><th>Why</th></tr></thead><tbody>
+      ${IDEAS.map(i => `<tr><td><b>${H(i.t)}</b>${i.done ? ` <span class="pill">happening in January</span>` : ""}</td><td class="n"><b>${i.amt ? $0(i.amt) : "–"}</b></td><td>${H(i.how)}<span class="sw">Source: ${H(i.src)}</span></td></tr>`).join("")}
+      </tbody></table></div>
+      <p class="note">What we charge owners is right where the market is: 10% of rent, against 8–12% for Park City / Utah managers (condos often higher). The money is in the fees around it, not the percent.</p>
+      <p class="src">Market: <a href="https://golocalvr.com/blog/park-city-property-management-cost-2026" target="_blank" rel="noopener">Go Local VR</a> · <a href="https://parkerproperties.com/blog/park-city-property-management-effortless-ownership" target="_blank" rel="noopener">Parker Properties</a> · <a href="https://www.knkpropertymanagement.com/long-term-rental-management-heber-park-city" target="_blank" rel="noopener">KNK</a> · <a href="https://keypropertysolutions.com/pricing" target="_blank" rel="noopener">Key Property Solutions</a> · <a href="https://ziprent.com/utah-property-management-fees/" target="_blank" rel="noopener">Ziprent</a> · <a href="https://www.turbotenant.com/property-management/fees-utah/" target="_blank" rel="noopener">TurboTenant</a> · <a href="https://bestutahrealestate.com/news/7-top-salt-lake-property-managers-to-shortlist-in-2026" target="_blank" rel="noopener">Best Utah Real Estate</a></p></div>
+
+    <div class="card"><h3 style="margin-top:0">🏠 Each lease home</h3><div class="tw"><table><thead><tr><th>Home</th><th>Tenant</th><th class="n">Rent</th><th>Lease</th><th class="n">Ours now</th><th class="n">Ours from Jan</th><th class="n">This year</th></tr></thead><tbody>
+      ${(D.homes || []).map(h => { const left = h.ends ? Math.round((pd(h.ends) - pd(t)) / 864e5) : null;
+        return `<tr><td><b>${H(h.home)}</b></td><td>${H(h.tenant || "–")}</td><td class="n">${h.rent ? $0(h.rent) : `<span class="warn">no rent</span>`}</td>
+        <td>${h.starts ? fper(h.starts, "day") + " – " + (h.ends ? fper(h.ends, "day") + " " + pd(h.ends).getFullYear() : "") : "–"}${left != null && left >= 0 && left <= 120 ? ` <span class="pill">ends in ${left} days</span>` : ""}</td>
+        <td class="n">${h.rent ? $0(h.rent * (h.pct || 10) / 100 * (now ? now.moose_share : 100) / 100) : "–"}</td><td class="n">${h.rent ? $0(h.rent * (h.pct || 10) / 100 * (next ? next.moose_share : 100) / 100) : "–"}</td>
+        <td class="n">${$0(leaseFee(h, f, t, deal))}</td></tr>`; }).join("")}
+      </tbody></table></div><p class="note">Rents come from Buildium's rent roll (Accounting ▸ Costs setup ▸ Lease homes). A home with no rent counts as $0 until it's typed in.</p></div>
+
+    <div class="card"><h3 style="margin-top:0">💵 What Advantage paid us, against what we expect</h3><div class="tw"><table><thead><tr><th>Quarter</th><th class="n">We expect</th><th class="n">30+ night fees owed</th><th class="n">Paid</th><th>Note</th></tr></thead><tbody>
+      ${qs.map(q => `<tr><td>${H(q.key)}</td><td class="n">${$0(q.exp)}</td><td class="n">${q.ls ? "-" + $0(q.ls) : "–"}</td><td class="n">${q.p ? $0(q.p.amount) : `<span class="warn">not recorded</span>`}</td>
+        <td class="note">${q.p ? H((q.p.long_stay_minus ? "Advantage took off $" + q.p.long_stay_minus + " for long stays. " : (q.ls ? "No long-stay fees taken off yet. " : "")) + (q.p.note || "")) : ""}</td></tr>`).join("")}
+      </tbody></table></div>
+      <p class="note">"We expect" = only the homes in the rent list, so quarters with leases that have since ended run low. Advantage pays about a quarter late.</p>
+      <form class="frm noprint" id="lzpf"><label>Quarter<input id="lz_q" placeholder="2026 Q4"></label><label>Paid on<input type="date" id="lz_d"></label><label>Amount<input type="number" step="0.01" id="lz_a"></label>
+        <label>Long stays taken off<input type="number" step="1" id="lz_m" value="0"></label><label>Where it came from<input id="lz_s" placeholder="Advantage email date / bank deposit"></label><button class="btn2">Add a pay-out</button></form></div>
+
+    <div class="card"><h3 style="margin-top:0">🛏 Guest stays of 30+ nights (Advantage gets $100 each until January)</h3>
+      <p class="note">${LS.length} this year = ${$0(lsFee)}. Kim's Q2 report counted 5 ($500), which Advantage took off the Q2 pay-out.</p>
+      <div class="tw det"><table><thead><tr><th>Check-out</th><th>Home</th><th class="n">Nights</th><th>Booked on</th><th class="n">Fee</th></tr></thead><tbody>
+      ${LS.slice().reverse().map(s => `<tr><td>${H(s.departure)}</td><td>${H(s.home)}</td><td class="n">${s.nights}</td><td>${H(s.channel || "")}</td><td class="n">${s.fee ? $0(s.fee) : "–"}</td></tr>`).join("") || `<tr><td colspan="5" class="note">None.</td></tr>`}
+      </tbody></table></div></div>
+
+    <div class="card"><h3 style="margin-top:0">🔧 Work at lease homes this year</h3>
+      <div class="dch">${[["", "All " + W.length], ["un", "Not billed " + unb.length], ["owner", "Billed to owner " + W.filter(w => w.bill === "owner").length], ["tenant", "Billed to tenant " + W.filter(w => w.bill === "tenant").length]].map(([k, l]) => `<button type="button" data-lzs="${k}" class="${LZ.show === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="tw det"><table><thead><tr><th>Done</th><th>Home</th><th>Job</th><th class="n">Timer</th><th>Billed to</th></tr></thead><tbody>
+      ${W.filter(w => !LZ.show || (LZ.show === "un" ? unb.includes(w) : w.bill === LZ.show)).slice(0, 300).map(w => `<tr><td>${H(w.done)}</td><td>${H(w.home)}</td><td>${H(w.name)}<span class="sw">${H(w.dept)}</span></td><td class="n">${w.mins ? (w.mins / 60).toFixed(1) + " h" : "–"}</td><td>${w.bill === "owner" ? "Owner" : w.bill === "tenant" ? "Tenant" : `<span class="warn">not yet</span>`}</td></tr>`).join("")}
+      </tbody></table></div><p class="note">Bill these in Maintenance ▸ Expenses &amp; Time (Bill to: Owner or Lease tenant). Until January the bill goes to Advantage, who charges the owner or tenant.</p></div>
+
+    <div class="card"><h3 style="margin-top:0">🧾 What leasing costs us this year</h3><div class="tw"><table><tbody>
+      <tr><td>Staff time (leasing team clock-ins)</td><td class="n">${$0(labor)}</td></tr>
+      ${leasingRows.filter(x => x.src === "card").map(x => `<tr><td>${H(x.line)} (card)</td><td class="n">${$0(-x.amt)}</td></tr>`).join("")}
+      <tr><td>Advantage $100 per 30+ night stay</td><td class="n">${$0(lsFee)}</td></tr>
+      <tr><td><b>Lease fees earned (our share)</b></td><td class="n"><b>${$0(ytdFee)}</b></td></tr></tbody></table></div>
+      <p class="note">From January we also do what Advantage did: collect rent, keep the trust account, send owner statements and 1099s, handle late notices and evictions. Buildium is about $178 a month (Dec 2026 invoice). Utah needs a licensed property manager or broker for this (R162-2f-401j).</p>
+      <p class="src">Buildium invoice INV03027131 (13-Vendors/Buildium); <a href="https://www.law.cornell.edu/regulations/utah/Utah-Admin-Code-R162-2f-401j" target="_blank" rel="noopener">Utah Admin. Code R162-2f-401j</a></p></div>`;
+  el.querySelectorAll("[data-lzs]").forEach(b => b.onclick = () => { LZ.show = b.dataset.lzs; leaseView(v, body); });
+  el.querySelector("#lzpf").onsubmit = async e => { e.preventDefault(); const g = id => el.querySelector(id).value;
+    if(!g("#lz_q") || !g("#lz_a") || !g("#lz_s").trim()){ await mmAlert("Fill in the quarter, the amount and where it came from."); return; }
+    const rr = await sb.rpc("acct_lease_payout_add", { p_quarter:g("#lz_q").trim(), p_paid_on:g("#lz_d") || null, p_amount:Number(g("#lz_a")), p_minus:Number(g("#lz_m") || 0), p_note:null, p_source:g("#lz_s").trim() });
+    if(rr.error){ await mmAlert("Not saved: " + err(rr.error)); return; } leaseView(v, body); };
+}
+
+window.acctPnl = { tabs:["pnl", "budgets", "lease", "upcharges", "cards", "setup"], fill(v, body, tab){ css(); return tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "lease" ? leaseView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
 })();
