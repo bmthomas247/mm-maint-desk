@@ -1037,7 +1037,7 @@ async function card(v, res){
   if($("#rx_hold_s")) $("#rx_hold_s").onclick = async () => { if(await set({ p_hold:$("#rx_hold").value })) msg("Saved ✓"); };
   if($("#rx_hold_t")) $("#rx_hold_t").onclick = () => { const n = ntState(s.res); n.nw = { id:null, text:$("#rx_hold").value, expect:null, st:"" }; ntSave(s.res, "nw"); ntDraw(s.res); };
   ntDraw(s.res); if(!ntState(s.res).loaded) ntLoad(s.res);
-  $("#rx_h").ontoggle = async () => { if(!$("#rx_h").open) return;
+  if($("#rx_h")) $("#rx_h").ontoggle = async () => { if(!$("#rx_h").open) return;
     const r = await sb.rpc("res_history", { p_res:s.res }); const h = r.data || { ticks:[], log:[] };
     const all = [...h.ticks.map(t => ({ at:t.at, t:`${t.d ? "Ticked" : "Unticked"} “${t.label || t.step}”`, by:t.by, src:t.src })),
                  ...h.log.map(l => ({ at:l.at, t:{ stage:"Stage → " + (STAGE[l.text] || l.text), waiting:"Waiting on: " + (l.text || "nothing"), extending:"Extending " + l.text, hold:"Note: " + (l.text || "(cleared)"), note:"Note: " + l.text, import:l.text }[l.kind] || l.text, by:l.by, src:l.src }))]
