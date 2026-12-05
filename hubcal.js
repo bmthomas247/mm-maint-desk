@@ -869,7 +869,7 @@ document.addEventListener("keydown", e => {
   const t = T(k), V = { d:"day", w:"week", m:"month", a:"list", x:"work", s:"seven", "7":"seven" };
   if(e.key === "ArrowLeft" || e.key === "ArrowRight"){ e.preventDefault(); stepSel(k, e.key === "ArrowLeft" ? -1 : 1); go(k); }
   else if(e.key === "t" || e.key === "T"){ go(k, today()); }
-  else if(V[e.key.toLowerCase()]){ const nv = V[e.key.toLowerCase()]; C.prefs.view[k] = nv; savePrefs(); go(k, null, nv); }
+  else if(V[String(e.key||"").toLowerCase()]){ const nv = V[String(e.key||"").toLowerCase()]; C.prefs.view[k] = nv; savePrefs(); go(k, null, nv); }
   else if((e.key === "n" || e.key === "N") && canAddOn(k)){ e.preventDefault(); quick(k, null, C.v.querySelector("[data-new]")); }
   else if(e.key === "/"){ e.preventDefault(); findBox(k, C.v.querySelector("[data-find]")); }
 });
