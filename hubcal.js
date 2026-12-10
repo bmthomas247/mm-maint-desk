@@ -928,7 +928,7 @@ function staffPeek(k, x, el){
     ${mv ? `<div class="pl"><i>↪</i><span>Moved from ${html(fday(mv.from))}${mv.note ? " · " + html(mv.note) : ""}</span></div>` : ""}
     ${(x.people || []).length ? `<div class="pl"><i>👥</i><span>${html(x.people.map(nameOf).join(", "))}</span></div>` : ""}
     <div class="pl" style="font-size:12px;color:var(--muted)"><i></i><span>A regular staff meeting. Its usual time is set under Calendar ▸ Meetings.</span></div>
-    <div class="pa">${x.join ? `<a class="btn small primary" href="${html(x.join)}" target="_blank" rel="noopener noreferrer">▶ Join</a>` : ""}${x.meet && m.open !== false ? `<a class="btn small" href="#/${html(x.meet)}">Open the agenda</a>` : ""}${ME && ME.admin && x.meet && m.dow != null ? `<button class="btn small" data-smv>Move or skip this one</button>` : ""}</div></div>`, el, "c-mt");
+    <div class="pa">${x.join ? `<a class="btn small primary" href="${html(x.join)}" target="_blank" rel="noopener noreferrer">▶ Join</a>` : ""}${x.meet && m.open !== false ? `<a class="btn small" href="#/${html(x.meet)}">Open the agenda</a>` : ""}${(ME && (ME.admin || (ME.teams||[]).some(t => /^(maint_manager|office_manager|hk_manager|owner_relations)$/.test(t)))) && x.meet && m.dow != null ? `<button class="btn small" data-smv>Move or skip this one</button>` : ""}</div></div>`, el, "c-mt");
   p.querySelectorAll("a[href^='#/']").forEach(a => a.addEventListener("click", popGo));
   const b = p.querySelector("[data-smv]"); if(b) b.onclick = () => { popClose(); moveOne(k, m, (mv && mv.from) || x.day); };
 }
