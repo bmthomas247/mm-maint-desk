@@ -255,8 +255,8 @@ async function findHubs(){
   const box = $("#findbox"); if(!box) return;
   clearTimeout(timer);
   try{
-    const [wait, office] = await Promise.all([ rpc("lock_hubs_waiting"),
-      q("lock_hubs", "id,name,last_seen,version,claimed_at", x => x.eq("property_id", OFFICE).eq("active", true)) ]);
+    const [wait, office, elsewhere] = await Promise.all([ rpc("lock_hubs_waiting"),
+      q("lock_hubs", "id,name,last_seen,version,claimed_at", x => x.eq("property_id", OFFICE).eq("active", true)), rpc("lock_hubs_waiting_elsewhere").catch(() => 0) ]);
     const hs = await homes();
     const opts = hs.map(h => `<option value="${esc(h.id)}">${esc(h.code)}${h.taken ? " (has a hub, this replaces it)" : ""}</option>`).join("");
     const live = ts => ts && (Date.now()-new Date(ts)) < 5*6e4;
@@ -269,7 +269,12 @@ async function findHubs(){
           <button class="btn go wide" data-office="${h.id}">🧪 Test it here at the office</button>
           <label>…or send it straight to a home</label><select data-home="${h.id}"><option value="">Pick the home</option>${opts}</select>
           <button class="btn wide" data-claim="${h.id}">Add it to that home</button></div>`).join("")
-        : `<p class="muted">No new hub yet. Finished step ${STEPS.length-1}? Give it 1–2 minutes after the restart; this checks every 10 seconds.</p>`}
+        : `<p class="muted">No new hub on this internet yet. Finished step ${STEPS.length-1}? Give it 1–2 minutes after the restart; this checks every 10 seconds.</p>`}
+      <div class="card" style="margin-top:8px"><b>Hub somewhere else?</b>
+        <div class="muted small">For safety this list only shows hubs on the same internet as this phone or computer${+elsewhere ? ` (${+elsewhere} new hub${+elsewhere>1?"s are":" is"} waiting on another internet)` : ""}. Type the 6-digit code from the hub (Home Assistant ▸ Notifications).</div>
+        <input id="pcx" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="off">
+        <select id="pcxh"><option value="">Pick the home (or the office test bench)</option><option value="${OFFICE}">🧪 Office test bench</option>${opts}</select>
+        <button class="btn wide" id="pcxgo">Add it</button></div>
       ${office.length ? `<div class="card" style="margin-top:8px"><b>🧪 On the office test bench</b>
           ${office.map(h => `<div style="margin-top:8px"><span class="pill ${live(h.last_seen)?"g":"r"}">${live(h.last_seen) ? "Online" : "Offline · "+ago(h.last_seen)}</span> ${esc(h.name||"Hub")}
             <div class="muted small">Want to test a lock first? Pair it in <a href="locks.html#/install/${OFFICE}" target="_top">Locks · Field ▸ Moose company</a>, then remove it there before the hub leaves.</div>
@@ -283,6 +288,11 @@ async function findHubs(){
       ${MOVED ? `<div class="card ok" style="margin-top:8px"><b>✓ Hub is now on ${esc(MOVED.code)}</b><div class="muted small">Write "${esc(MOVED.code)}" on it, plug it in at the home, then:</div>
           <a class="btn go wide" href="locks.html#/install/${esc(MOVED.id)}" target="_top">Open ${esc(MOVED.code)} ▸ Install</a></div>` : ""}`;
     $$("[data-office]").forEach(b => b.onclick = () => claim(b.dataset.office, OFFICE, "Office test hub"));
+    const gx = $("#pcxgo"); if(gx) gx.onclick = async () => { const pc = ($("#pcx").value||"").replace(/\D/g,""), pid = $("#pcxh").value;
+      if(pc.length !== 6) return toast("Type the 6-digit code"); if(!pid) return toast("Pick the home first");
+      const c = pid === OFFICE ? "Office" : (HOMES.find(h => h.id === pid) || {}).code;
+      try{ await addHome(pid); await rpc("lock_claim_hub", { p_hub: null, p_pair: pc, p_property: pid, p_name: pid === OFFICE ? "Office test hub" : "Hub " + c });
+        if(pid !== OFFICE) MOVED = { id: pid, code: c }; HOMES = null; DONE.find = true; saveDone(); toast("Added ✓"); hubView(); }catch(e){ fail(e); } };
     $$("[data-claim]").forEach(b => b.onclick = () => { const s = $(`[data-home="${b.dataset.claim}"]`); if(!s.value) return toast("Pick the home first");
       const c = (HOMES.find(h => h.id === s.value) || {}).code; claim(b.dataset.claim, s.value, "Hub " + c); });
     $$("[data-move]").forEach(b => b.onclick = async () => { const s = $(`[data-move-home="${b.dataset.move}"]`); if(!s.value) return toast("Pick the home first");
@@ -293,7 +303,7 @@ async function findHubs(){
         MOVED = { id: s.value, code: c }; HOMES = null; toast(`Hub moved to ${c} ✓`); DONE.find = true; saveDone(); hubView(); }catch(e){ fail(e); } });
     if(wait.some(h => live(h.last_seen))) { /* keep checking so the pill stays honest */ }
   }catch(e){ box.innerHTML = `<p class="muted">Couldn't check: ${esc(e.message||e)}</p>`; }
-  timer = setTimeout(() => { if(TAB === "hub" && $("#findbox") && !document.activeElement.closest?.("#findbox select")) findHubs(); }, 10000);
+  timer = setTimeout(() => { if(TAB === "hub" && $("#findbox") && !document.activeElement.closest?.("#findbox select, #findbox input")) findHubs(); }, 10000);
 }
 // Puts a home on our lock system (Locks managers/admins) when it isn't yet, so its Install checklist + guest codes start.
 async function addHome(pid){
