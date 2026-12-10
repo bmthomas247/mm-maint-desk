@@ -137,7 +137,7 @@ async function pnlView(v, body){
       </tbody></table></div></div>`;
   }
   // the grid
-  const grp = (kind, title) => { const ls = L.filter(o => o.kind === kind).sort((a, b) => Math.abs(b.tot) - Math.abs(a.tot)); if(!ls.length) return "";
+  const grp = (kind, title) => { const ls = L.filter(o => o.kind === kind).sort((a, b) => String(a.line||"").localeCompare(String(b.line||""), undefined, { sensitivity:"base", numeric:true }) || String(a.src||"").localeCompare(String(b.src||""))); if(!ls.length) return "";   // ABC (Brandon 2026-12-10)
     return `<tr class="hd"><td class="l">${title}</td>${cols.map(() => "<td></td>").join("")}<td></td><td></td></tr>` + ls.map(o => {
       const sgn = kind === "cost" ? -1 : 1, op = P.open[o.k];
       return `<tr class="ln" data-pline="${H(o.k)}"><td class="l">${op ? "▾" : "▸"} ${H(o.line)}${P.dept ? "" : ` <span class="pill">${H(DI[o.dept] || "")} ${H(DN[o.dept] || o.dept)}</span>`}<span class="sw">${H(SRC[o.src] || o.src)}</span></td>
