@@ -1103,7 +1103,7 @@ function quick(k, at, el){
     $q("#qa_go").disabled = true; $q("#qa_m").textContent = "Saving…";
     const c = calNow(), me = myId();
     const r = await saveEv(k, null, { cal:c, kind:"event", title:title.slice(0, 200), day:Dd.value, end_day:null, start:S.value || null, end:S.value ? E.value || null : null, location:"", notes:"",
-      attendees:c === "office" ? [] : null, virtual:!!x.link, link:x.link || null, remind:S.value && c === "personal" ? [15] : [], rule:null }, "one");
+      attendees:c === "office" ? [] : null, virtual:!!x.link, link:x.link || null, remind:S.value && (c === "personal" || (c === "office" && x.link)) ? [15] : [], rule:null }, "one");
     if(r.error){ $q("#qa_go").disabled = false; return $q("#qa_m").textContent = "Couldn't save: " + nice(r.error); }
     if(c === "personal" && lvlQ() !== "private"){ const br = await sb.rpc("cal_event_show", { p_id:r.data, p_level:lvlQ(), p_scope:"one" }); if(br.error){ $q("#qa_go").disabled = false; return $q("#qa_m").textContent = "Saved, but not who sees it: " + nice(br.error); } }
     popClose(); toast(`Added “${title}” · ${fday(Dd.value)}${S.value ? " " + ftime(S.value) : ""}`, async () => { await saveEv(k, { id:r.data }, null, "one", true); afterSave(k); });
@@ -1289,7 +1289,7 @@ async function editor(k, e, pre){
     : l === "busy" ? "The Office calendar shows “" + nm + " – Busy” at this time. No title, place or notes." : l === "show" ? "The Office calendar shows “" + nm + ": <title>” and the place, so the office knows where you are. Your notes stay private. Only you can change it." : "Only you see it."; };
   box.querySelectorAll("[name=ev_cal]").forEach(r => r.addEventListener("change", () => { box.querySelectorAll("[name=ev_cal]").forEach(x => x.closest(".chip") && x.closest(".chip").classList.toggle("on", x.checked)); calHint(); })); calHint();
   box.querySelectorAll("[name=ev_cal]").forEach(r => r.addEventListener("change", () => { const a = q("#ev_attw"); if(a) a.style.display = calNow() === "office" ? "grid" : "none"; remDraw(); }));
-  box.querySelectorAll("[name=ev_v]").forEach(r => r.addEventListener("change", () => { const on = r.value === "1" && r.checked; if(!r.checked) return; q("#ev_vbox").style.display = on ? "block" : "none"; q("#ev_l").style.display = on ? "none" : "block"; if(on && q("#ev_link")) q("#ev_link").focus(); }));
+  box.querySelectorAll("[name=ev_v]").forEach(r => r.addEventListener("change", () => { const on = r.value === "1" && r.checked; if(!r.checked) return; q("#ev_vbox").style.display = on ? "block" : "none"; q("#ev_l").style.display = on ? "none" : "block"; if(on && q("#ev_link")) q("#ev_link").focus(); remDraw(); }));
   const unwrap = u => { try { const x = new URL(u); if(/(^|\.)google\.[a-z.]+$/i.test(x.hostname) && x.pathname === "/url"){ const v2 = x.searchParams.get("q") || x.searchParams.get("url"); if(v2 && /^https:\/\//i.test(v2)) return v2; } } catch(_){} return u; };
   if(q("#ev_link")) q("#ev_link").onchange = () => { q("#ev_link").value = unwrap(q("#ev_link").value.trim()); };
   if(q("#ev_zoom")) q("#ev_zoom").onclick = async () => { const zb = q("#ev_zoom"), zm = q("#ev_zm"), dd = q("#ev_d").value; if(!dd) return zm.textContent = "Pick the day first.";
@@ -1298,7 +1298,7 @@ async function editor(k, e, pre){
     zb.disabled = true; zm.textContent = "Making the Zoom meeting…";
     const r = await fnCall("meet", { action:"event_zoom", title:q("#ev_t").value.trim(), day:dd, start:st || "", minutes:len > 0 ? len : 60 }); zb.disabled = false;
     if(!r || !r.ok || !r.join) return zm.textContent = "Couldn't make it: " + ((r && r.error) || "no answer");
-    q("#ev_link").value = r.join; zm.textContent = "✓ Zoom link added (host: " + (r.host || "Zoom") + "). Press Save to keep it."; };
+    q("#ev_link").value = r.join; zm.textContent = "✓ Zoom link added (host: " + (r.host || "Zoom") + "). Press Save to keep it."; remDraw(); };
   // time + length
   const S = q("#ev_s"), F = q("#ev_f");
   const lenNow = () => S.value && F.value ? toMin(F.value) - toMin(S.value) : 60;
@@ -1332,12 +1332,18 @@ async function editor(k, e, pre){
   q("#ev_d").addEventListener("change", () => rDraw());
   // reminders (up to 3)
   let rems = rem0.slice();
+  // Jeff 2026-12-10: a new office Zoom (virtual) meeting with a start time reminds everyone 15 min before, unless the person changes it
+  let remTouched = !!(e || pre.remind || ro), remAuto = false;
+  const virtNow = () => { const vr = box.querySelector("[name=ev_v]:checked"); return !!(vr && vr.value === "1"); };
   const remDraw = () => { const bx = q("#ev_rems"); if(!bx) return;
+    if(!remTouched){ const want = calNow() === "office" && virtNow() && !!S.value;
+      if(want && !rems.includes(15)){ rems.push(15); rems.sort((a, c) => a - c); remAuto = true; }
+      else if(!want && remAuto){ rems = rems.filter(m => m !== 15); remAuto = false; } }
     bx.innerHTML = rems.map((m, i) => `<span class="chip on" style="cursor:default">🔔 ${html(remTxt(m))} <button type="button" data-rx="${i}" aria-label="Remove reminder" style="border:0;background:none;color:#fff;cursor:pointer;font-weight:800;padding:0 0 0 4px">✕</button></span>`).join("")
       + (rems.length < 3 ? `<select id="ev_ra" style="min-height:34px;border-radius:999px;padding:0 10px;font-size:13px"><option value="">+ Add a reminder</option>${REM.filter(x => !rems.includes(x[0])).map(([m, l]) => `<option value="${m}">${l}</option>`).join("")}</select>` : "");
-    bx.querySelectorAll("[data-rx]").forEach(x => x.onclick = () => { rems.splice(+x.dataset.rx, 1); remDraw(); });
-    const ra = bx.querySelector("#ev_ra"); if(ra) ra.onchange = () => { if(ra.value !== ""){ rems.push(+ra.value); rems.sort((a, c) => a - c); remDraw(); } };
-    const h = q("#ev_remh"); if(h) h.textContent = !rems.length ? "No reminder." : (calNow() === "office" ? "Goes to the people on it (or to you if nobody is picked)" : "Goes to you") + " in the 🔔 bell" + (S.value ? "" : "; all-day events count from 8 am") + "."; };
+    bx.querySelectorAll("[data-rx]").forEach(x => x.onclick = () => { remTouched = true; remAuto = false; rems.splice(+x.dataset.rx, 1); remDraw(); });
+    const ra = bx.querySelector("#ev_ra"); if(ra) ra.onchange = () => { if(ra.value !== ""){ remTouched = true; remAuto = false; rems.push(+ra.value); rems.sort((a, c) => a - c); remDraw(); } };
+    const h = q("#ev_remh"); if(h) h.textContent = !rems.length ? "No reminder." : (calNow() === "office" ? "Goes to the people on it (or to you if nobody is picked)" : "Goes to you") + " in the 🔔 bell" + (S.value ? "" : "; all-day events count from 8 am") + "." + (remAuto ? " Zoom meetings get 15 minutes by themselves; tap ✕ to take it off." : ""); };
   remDraw();
   // save
   const go = async () => {
