@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261211acctupd">
+<meta name="mm-build" content="20261211faster">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -1083,7 +1083,7 @@ function bellSetup(){
   document.querySelectorAll(".mboard").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const q = $("#boardpop"); $("#bellpop").classList.remove("on"); if($("#findpop")) $("#findpop").classList.remove("on");
     if(q.classList.contains("on")) return q.classList.remove("on");
     place(b, q); boardDraw(); q.classList.add("on"); });
-  findSetup(); hudSetup(); setTimeout(() => boardLoad(true), 3000); setInterval(() => { if(!document.hidden && ME && !BOARD.off) boardLoad(true); }, 5 * 60 * 1000);   /* 2026-12-03: not while hidden or signed out */ BELL.at = Date.now(); setTimeout(() => { BELL.at = 0; bellLoad(true); }, 2500);   // 2026-11-29: page data first, bell 2.5 s later (tapping the bell still loads it at once)
+  findSetup(); hudSetup(); setTimeout(() => boardLoad(true), 3000); setInterval(() => { if(!document.hidden && ME && !BOARD.off) boardLoad(true); }, 5 * 60 * 1000);   /* 2026-12-03: not while hidden or signed out */ BELL.at = Date.now(); BELL.first = new Promise(res => setTimeout(() => { BELL.at = 0; bellLoad(true).then(res, res); }, 2500)).then(() => { BELL.firstDone = true; });   // 2026-11-29: page data first, bell 2.5 s later (tapping the bell still loads it at once)
 }
 /* 💬 Messages (Brandon 2026-12-02: "when we send a message through the hub to someone it should also populate here in the hub
    for them"): every Slack DM the hub sends is copied to the person it went to (hub_inbox.sql). The button opens the newest 5;
@@ -2439,17 +2439,19 @@ const TD_T = { rates_hold:["💲", n => `Price changes held at ${n} homes`], res
   arrival_balance:["💳", n => `${n} arrivals still owe a balance`], license_before_stay:["📜", n => `${n} homes have a guest coming and an expired license`],
   guest_report:["🛠️", n => `${n} guest reports from the QR magnets`], card_watch:["💳", n => `${n} card charge checks`] };
 const TD_FIRST = 5;
-async function todayCard(el){
+let TD_CACHE = null;   /* 2026-12-11 Jeff "hub running slow": Your day no longer starts the bell's reads during start-up */
+async function todayCard(el, again){
   if(!el) return;
   const has = k => DESKS.some(x => x.key === k), today = new Date().toLocaleDateString("en-CA");
-  try { await bellLoad(true); } catch(e){}
+  if(!again && BELL.first && !BELL.firstDone) BELL.first.then(() => { if(el.isConnected) todayCard(el, true); });
+  else if(!again){ try { await bellLoad(); } catch(e){} }
   if(!el.isConnected) return;
   const skip = new Set(["bell_tips","bell_checks"]);
   const flat = []; (BELL.items || []).forEach(x => (x.kids || [x]).forEach(y => { if(!skip.has(y.k) && !/clocked in/i.test(y.t || "")) flat.push(y); }));
   let leads = [], tips = [];
   const jobs = [ sb.from("penny_tips").select("id, rule, title, link, due, created_at").eq("active", true).eq("status", "new").order("created_at", { ascending:false }).limit(400) ];
   if(has("guest_leads")) jobs.push(sb.rpc("leads_list", { p_days:60 }));   /* 2026-12-11: hub_leads has no table grants (was a 403 for everyone) */
-  try { const [t, l] = await Promise.all(jobs); tips = (t && t.data) || []; const me = (ME && ME.name) || "";
+  try { const fresh = TD_CACHE && Date.now() - TD_CACHE.at < 60000; const [t, l] = fresh ? TD_CACHE.r : await Promise.all(jobs); if(!fresh) TD_CACHE = { at:Date.now(), r:[t, l] }; tips = (t && t.data) || []; const me = (ME && ME.name) || "";
     leads = (((l && l.data) || {}).leads || []).filter(x => !x.off && x.owner_name === me && !/^(booked|lost|not_lead)$/.test(x.status || "") && (x.stage === "new" || (x.next_due && x.next_due <= today))); } catch(e){}
   if(!el.isConnected) return;
   const G = {}, R = {}; tips.forEach(t => { const k = t.rule || ("tip" + t.id); const box = TD_REPORT.has(k) ? R : G; (box[k] = box[k] || []).push(t); });
