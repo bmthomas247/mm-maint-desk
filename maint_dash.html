@@ -114,6 +114,12 @@ body.inhub .wrap{padding-top:10px}
 .t2{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
 .t2 b{display:block;font-size:26px;font-weight:800;line-height:1.1} .t2 span{font-size:12.5px;color:var(--muted);font-weight:700}
 .t2.warn b{color:var(--red)}
+button.t2{font:inherit;color:var(--ink);text-align:left;cursor:pointer;width:100%} button.t2:hover{border-color:var(--moose)}
+button.t2 span::after{content:" ›";font-weight:800}
+.tlrow{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.tlrow .g{flex:1;min-width:200px}.tlrow .g b{font-size:14px}.tlrow .muted{font-size:12.5px}
+.tlpill{border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:800;background:#eee;color:#555;white-space:nowrap}
+.tlpill.prog{background:#e3edf8;color:#2463a0}.tlpill.done{background:var(--moose-soft);color:var(--moose-ink)}.tlpill.hi{background:#fde8e3;color:#a63c22}
 .dg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 @media (max-width:820px){ .dg{grid-template-columns:1fr} }
 .cd{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;position:relative;min-width:0}
@@ -234,11 +240,11 @@ function cardBody(k){
 }
 function tiles(){
   const D = S.D, T = D.team || {}, M = D.mine || {};
-  const t = (n, l, warn) => `<div class="t2 ${warn ? "warn" : ""}"><b>${esc(n)}</b><span>${esc(l)}</span></div>`;
+  const t = (n, l, warn, k) => `<button class="t2 ${warn ? "warn" : ""}" data-tl="${k}" title="Show the list"><b>${esc(n)}</b><span>${esc(l)}</span></button>`;
   if(D.me.mgr){ const crew = D.crew || [], inN = crew.filter(c => c.in_at).length;
-    return t(T.urgent, "Urgent & high jobs", T.urgent > 0) + t(`${T.today_done} / ${T.today_total}`, "Tasks done today") + t(T.past_due, "Past due", T.past_due > 0) + t(`${inN} of ${crew.length}`, "Techs clocked in"); }
+    return t(T.urgent, "Urgent & high jobs", T.urgent > 0, "urgent") + t(`${T.today_done} / ${T.today_total}`, "Tasks done today", false, "today") + t(T.past_due, "Past due", T.past_due > 0, "past") + t(`${inN} of ${crew.length}`, "Techs clocked in", false, "crew"); }
   const mt = M.today || [];
-  return t(mt.length, "Your tasks today") + t(mt.filter(x => x.done).length, "Done") + t(`${M.hours_7} h`, "Your hours, last 7 days") + t(`${T.today_done} / ${T.today_total}`, "Team tasks done today");
+  return t(mt.length, "Your tasks today", false, "mine") + t(mt.filter(x => x.done).length, "Done", false, "minedone") + `<div class="t2"><b>${esc(M.hours_7)} h</b><span>Your hours, last 7 days</span></div>` + t(`${T.today_done} / ${T.today_total}`, "Team tasks done today", false, "today");
 }
 function draw(){
   const D = S.D;
@@ -246,7 +252,7 @@ function draw(){
   $("#sub").textContent = S.edit ? "Drag a card to move it (or use ↑ ↓), ✕ to hide it, or add one below." : `${dLabel(D.today)} · your cards, your order`;
   $("#cz").textContent = S.edit ? "✓ Done" : "✎ Customize"; $("#cz").classList.toggle("primary", S.edit);
   $("#cz").style.display = S.tab === "dash" ? "" : "none";
-  $("#sw").innerHTML = D.me.jobs ? [["dash","📊 Dashboard"],["jobs","🔧 Jobs"],["projects","🏗 Projects"]].map(([k, l]) => `<button class="chip ${S.tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("") : "";
+  $("#sw").innerHTML = "";   /* Brandon 2026-12-11: no Jobs / Projects switches (Projects = its own drop-down line) */
   if(S.tab === "jobs" || S.tab === "projects"){
     const src = S.tab === "jobs" ? "desk.html?split=1" : "desk.html?only=projects";
     if(!$("#out iframe") || $("#out iframe").dataset.src !== src) $("#out").innerHTML = `<iframe class="jobs" data-src="${src}" src="${src}"></iframe>`;
@@ -289,6 +295,28 @@ $("#cz").onclick = () => { S.edit = !S.edit; draw(); };
   load();
   setInterval(() => { if(!S.edit && S.tab === "dash" && document.visibilityState === "visible") load(); }, 5 * 60 * 1000);
 })();
+
+/* clickable tiles (Brandon 2026-12-11): each tile opens its list; Janae's favorite Housekeeping desk look (home, task, status, who, Breezeway) */
+function tileList(k){
+  const D = S.D, L = D.lists || {}, me = (D.mine || {}).today || [];
+  const nm = s => String(s || "").replace(/^\d+\s*-\s*/, "");
+  const pill = x => x.stage === "finished" || x.done ? `<span class="tlpill done">Done</span>` : x.stage === "in_progress" ? `<span class="tlpill prog">In progress</span>` : `<span class="tlpill">Not started</span>`;
+  const row = x => `<div class="tlrow"><div class="g"><b>${esc(x.home || "No home")}</b> · ${esc(nm(x.name))} ${pill(x)}${x.pri === "urgent" || x.pri === "high" ? ` <span class="tlpill hi">${esc(x.pri)}</span>` : ""}
+      <div class="muted">${x.date ? esc(new Date(x.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday:"short", month:"short", day:"numeric", timeZone:"UTC" })) : "No date"}${(x.who || []).length ? " · " + esc((x.who || []).join(", ")) : x.who ? "" : ""}</div></div>
+      ${x.id ? `<a class="btn sm" href="https://app.breezeway.io/task/${x.id}" target="_blank" rel="noopener">Open in Breezeway ↗</a>` : ""}</div>`;
+  let title, body;
+  if(k === "crew"){ title = "Techs today";
+    body = (D.crew || []).map(c => `<div class="tlrow"><div class="g"><b>${esc(c.name)}</b><div class="muted">${c.in_at ? "Clocked in " + esc(new Date(c.in_at).toLocaleTimeString("en-US", { timeZone:"America/Denver", hour:"numeric", minute:"2-digit" })) : c.out_today ? "Clocked out" : "Not clocked in today"} · ${c.done || 0} of ${c.total || 0} tasks done</div></div>
+      <span class="tlpill ${c.in_at ? "done" : ""}">${c.in_at ? "In" : "Out"}</span></div>`).join(""); }
+  else { const src = k === "mine" ? me : k === "minedone" ? me.filter(x => x.done) : (L[k] || []);
+    title = { urgent:"Urgent & high jobs", today:"Tasks today", past:"Past due (oldest first)", mine:"Your tasks today", minedone:"Your tasks done today" }[k];
+    body = src.map(row).join(""); }
+  let d = $("#tldlg"); if(!d){ d = document.createElement("dialog"); d.id = "tldlg"; document.body.appendChild(d); d.addEventListener("click", e => { if(e.target === d) d.close(); }); }
+  d.style.maxWidth = "760px";
+  d.innerHTML = `<div class="dbody"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1">${esc(title)}</h3><button class="btn sm" id="tlx">✕</button></div>${body || `<p class="muted">Nothing here right now.</p>`}</div>`;
+  d.querySelector("#tlx").onclick = () => d.close(); if(!d.open) d.showModal();
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-tl]"); if(b){ e.preventDefault(); tileList(b.dataset.tl); } });
 </script>
 </body>
 </html>
