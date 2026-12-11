@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Owner profiles</title>
+<link rel="icon" href="moose-logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Owners ▸ Owner profiles (hub key 'own_profiles'; hub_owner_profiles.sql, Brandon 2026-12-11).
+     One profile per owner, written by Claude from every email, call, Asana task, hub note, owner stay and booking we have on them
+     (owner_research.py + owner_profiles_build.py on the office PC -> Edge Function owner-profile). Access is enforced in Supabase:
+     owner_profile_ok() = owner communication or owner notes people. Read only page. -->
+<style>
+:root{--moose-soft:#eef5e0;--moose-ink:#2f4710;--forest:#3c5f12;--forest-2:#5b8a1e;--ground:#f5f7f0;--card:#fff;--ink:#15201a;--ink-2:#3d4a42;
+  --muted:#6b776f;--line:#e1e7de;--line-2:#cfd8cb;--red:#c8382b;--red-soft:#fbe7e4;--amber:#b5770a;--amber-soft:#fbf0d9;--blue:#2463a0;--blue-soft:#e3edf8;
+  --shadow:0 1px 2px rgba(20,40,25,.06),0 4px 14px rgba(20,40,25,.06);font-family:"Manrope",system-ui,sans-serif;color:var(--ink);background:var(--ground)}
+@media (prefers-color-scheme: dark){:root{--ground:#0d1410;--card:#151f19;--ink:#e8efe9;--ink-2:#b8c6bc;--muted:#8a998f;--line:#223028;--line-2:#2c3c33;
+  --moose-soft:#1e2a10;--moose-ink:#cfe79a;--red-soft:#3a1714;--amber-soft:#33270c;--blue-soft:#13283d}}
+*{box-sizing:border-box} body{margin:0;line-height:1.5}
+.wrap{max-width:1300px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:800} h3{margin:0 0 6px;font-size:15px}
+.muted{color:var(--muted);font-size:13px}
+.tiles{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.tile{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:8px 14px;cursor:pointer;font:inherit;color:inherit;text-align:left;box-shadow:var(--shadow)}
+.tile b{display:block;font-size:20px} .tile.on{outline:2px solid var(--forest-2)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+input,select{font:inherit;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;background:var(--card);color:var(--ink)}
+input#q{flex:1;min-width:220px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:var(--shadow);cursor:pointer}
+.card:hover{border-color:var(--forest-2)}
+.pill{display:inline-block;font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:999px;background:var(--line);color:var(--ink-2);margin:2px 3px 0 0}
+.pill.good{background:var(--moose-soft);color:var(--moose-ink)} .pill.bad{background:var(--red-soft);color:var(--red)} .pill.mid{background:var(--amber-soft);color:var(--amber)}
+.pill.topic{background:var(--blue-soft);color:var(--blue)}
+.hl{font-size:13.5px;color:var(--ink-2);margin:6px 0}
+dialog{border:0;border-radius:18px;padding:0;width:min(1100px,96vw);max-height:92vh;box-shadow:0 20px 60px rgba(0,0,0,.3);background:var(--ground);color:var(--ink)}
+dialog::backdrop{background:rgba(10,20,15,.45)}
+.dh{position:sticky;top:0;background:var(--forest);color:#fff;padding:12px 16px;display:flex;gap:10px;align-items:center;z-index:2}
+.dh h2{margin:0;font-size:18px;flex:1} .dh button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:10px;padding:6px 12px;font:inherit;font-weight:800;cursor:pointer}
+.db{padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:800px){.db{grid-template-columns:1fr}}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.box.wide{grid-column:1/-1}
+.box ul{margin:4px 0 0;padding-left:18px} .box li{margin:3px 0;font-size:13.5px}
+.box p{margin:4px 0;font-size:13.5px}
+.src{color:var(--muted);font-size:12px}
+.empty{color:var(--muted);font-size:13px;font-style:italic}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">Loading…</p></div>
+<dialog id="dlg"></dialog>
+<script src="confirm.js?v=20261120"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const S = { list: [], q: "", f: "all" };
+const LV = { "very happy":"good", "happy":"good", "neutral":"", "mixed":"mid", "unhappy":"bad", "at risk of leaving":"bad", "leaving or left":"bad", "too little to tell":"" };
+// Freshdesk ticket numbers in the text become links
+const link = s => esc(s).replace(/Freshdesk #(\d{4,7})/g, (m, n) => `<a href="https://moosemanagement.freshdesk.com/a/tickets/${n}" target="_blank" rel="noopener">Freshdesk #${n}</a>`);
+const lvl = p => (p && p.relationship_level) || (p && p.relationship && p.relationship.level) || "";
+const TILES = [["all","Everyone"],["risk","At risk or unhappy"],["revenue","Care most about revenue"],["home care","Care most about home care"],["using the home themselves","Use the home a lot"],["thin","Little on file"]];
+function match(o){
+  const p = o.profile || {}, w = o.wants || [], L = o.relationship ? (o.relationship.level || o.relationship) : "";
+  if(S.f === "risk" && !/unhappy|risk|leaving|mixed/.test(L)) return false;
+  if(S.f === "thin" && !/too little/.test(L)) return false;
+  if(!["all","risk","thin"].includes(S.f) && !w.includes(S.f)) return false;
+  if(S.q){ const t = (o.name + " " + (o.homes || []).join(" ") + " " + (o.headline || "")).toLowerCase(); if(!S.q.toLowerCase().split(/\s+/).every(x => t.replace(/ /g,"").includes(x.replace(/ /g,"")) || t.includes(x))) return false; }
+  return true;
+}
+function render(){
+  const L = S.list.map(o => ({ ...o, relationship: typeof o.relationship === "string" ? o.relationship : (o.relationship || "") }));
+  const cnt = k => L.filter(o => { const s = S.f; S.f = k; const r = match({ ...o }); S.f = s; return r; }).length;
+  const rows = L.filter(match);
+  $("#app").innerHTML = `<h1>Owner profiles</h1>
+    <div class="muted">What each owner loved, didn't like, when they visit, what matters to them and how we can help. Built from their emails, calls, Asana, hub notes, stays and bookings. Every point says where it came from.</div>
+    <div class="tiles">${TILES.map(([k, t]) => `<button class="tile ${S.f === k ? "on" : ""}" data-f="${k}"><b>${cnt(k)}</b>${t}</button>`).join("")}</div>
+    <div class="bar"><input id="q" placeholder="Find an owner or home (e.g. Lowell, ML 5)" value="${esc(S.q)}"></div>
+    <div class="grid">${rows.map(o => `<div class="card" data-o="${o.owner_id}">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.name)}</b><span class="muted">${esc((o.homes || []).join(", "))}</span></div>
+      <div class="hl">${esc(o.headline || "")}</div>
+      <div>${o.relationship ? `<span class="pill ${LV[o.relationship] || ""}">${esc(o.relationship)}</span>` : ""}${(o.wants || []).map(w => `<span class="pill topic">${esc(w)}</span>`).join("")}</div>
+      <div class="src" style="margin-top:6px">${o.stats ? `${o.stats.emails || 0} email threads · ${o.stats.calls || 0} calls · ${o.stats.owner_stays || 0} owner stays · ${o.stats.asana || 0} Asana` : ""}</div></div>`).join("") || `<p class="empty">No owners match.</p>`}</div>`;
+}
+const ul = (a, empty) => (a && a.length) ? `<ul>${a.map(x => `<li>${link(x)}</li>`).join("")}</ul>` : `<p class="empty">${empty || "Nothing on file."}</p>`;
+async function openOwner(id){
+  const d = $("#dlg"); d.innerHTML = `<div class="dh"><h2>Loading…</h2><button data-close>✕</button></div>`; d.showModal();
+  const r = await sb.rpc("owner_profile_get", { p_owner: id });
+  const o = (r.data || [])[0]; if(r.error || !o){ d.innerHTML = `<div class="dh"><h2>Couldn't load</h2><button data-close>✕</button></div>`; return; }
+  const p = o.profile || {}, st = o.stats || {};
+  d.innerHTML = `<div class="dh"><h2>${esc(o.name)} · ${esc((o.homes || []).join(", "))}${o.plan ? ` · ${esc(o.plan)}` : ""}</h2><button data-close>✕</button></div>
+  <div class="db">
+    <div class="box wide"><p style="font-size:15px"><b>${esc(p.headline || "")}</b></p>
+      <p><span class="pill ${LV[lvl(p)] || ""}">${esc(lvl(p))}</span> ${esc(p.relationship_why || "")}</p>
+      <p>${(p.what_matters_most || []).map(w => `<span class="pill topic">${esc(w)}</span>`).join("")}</p></div>
+    <div class="box wide"><h3>🤝 How we can help</h3>${ul(p.how_to_help)}</div>
+    <div class="box"><h3>💚 Loved</h3>${ul(p.loved)}</div>
+    <div class="box"><h3>😠 Frustrations</h3>${ul(p.frustrations)}</div>
+    <div class="box"><h3>🎯 What they care about</h3>${ul(p.priorities)}</div>
+    <div class="box"><h3>⚠️ Risks</h3>${ul(p.risks, "None found.")}</div>
+    <div class="box"><h3>🏔 When they visit</h3><p>${link(p.visits || "")}</p>${(p.usual_months || []).length ? `<p class="src">Usual months: ${esc(p.usual_months.join(", "))}</p>` : ""}</div>
+    <div class="box"><h3>💬 How to talk with them</h3><p>${link(p.communication || "")}</p>${ul(p.comm_tips, "")}</div>
+    <div class="box"><h3>💲 Revenue</h3><p>${link(p.revenue || "")}</p></div>
+    <div class="box"><h3>🧹 Home care</h3><p>${link(p.home_care || "")}</p>${ul(p.standing_requests, "No standing requests on file.")}</div>
+    <div class="box"><h3>📌 Still open</h3>${ul(p.open_items, "Nothing open.")}</div>
+    <div class="box"><h3>👥 People</h3>${ul(p.people)}</div>
+    <div class="box wide"><h3>🗓 Timeline</h3>${ul(p.timeline)}</div>
+    <div class="box wide"><h3>❓ What we don't know yet</h3>${ul(p.gaps, "")}
+      <p class="src">Read: ${st.emails || 0} Freshdesk email threads (${st.email_msgs || 0} messages), ${st.calls || 0} phone calls, ${st.asana || 0} Asana tasks, ${st.slack || 0} Slack posts, ${st.owner_stays || 0} owner stays. Built ${new Date(o.built_at).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" })} by Claude. Emails to staff's own inboxes (not Freshdesk) and texts aren't included.</p></div>
+  </div>`;
+}
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-f]"); if(f){ S.f = f.dataset.f; render(); return; }
+  const c = e.target.closest("[data-o]"); if(c){ openOwner(+c.dataset.o); return; }
+  if(e.target.closest("[data-close]")) $("#dlg").close();
+});
+$("#dlg").addEventListener("click", e => { if(e.target.id === "dlg") e.target.close(); });
+document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; render(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
+(async function boot(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ $("#app").innerHTML = `<h1>Please sign in</h1><p><a href="hub.html" target="_top">Go to the Moose Hub</a></p>`; return; }
+  const r = await sb.rpc("owner_profiles_list");
+  if(r.error){ if(/Not allowed/.test(r.error.message)){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
+    $("#app").innerHTML = `<h1>Owner profiles</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
+  S.list = r.data || [];
+  const h = new URLSearchParams(location.search).get("home"); if(h) S.q = h;
+  render();
+  const one = S.list.filter(match); if(h && one.length === 1) openOwner(one[0].owner_id);
+})();
+</script>
+</body>
+</html>
