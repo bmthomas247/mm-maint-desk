@@ -112,7 +112,7 @@ body.inhub .wrap{padding-top:10px}
 </style>
 </head>
 <body>
-<div class="mmptabs" style="display:flex;gap:6px;max-width:1800px;margin:10px auto 0;padding:0 16px"><a href="crew_plan.html" style="text-decoration:none;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px;background:#3c5f12;color:#fff;border:1px solid #3c5f12">👷 Crew</a><a href="inspections.html" style="text-decoration:none;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px;background:#fff;color:#15201a;border:1px solid #cfd8cb">🔎 Inspections</a></div><!-- Brandon 2026-12-11: Crew planner + Inspection planner = one Planner with two tabs -->
+<div class="mmptabs" style="display:flex;gap:6px;max-width:1800px;margin:10px auto 0;padding:0 16px"><a href="crew_plan.html" style="text-decoration:none;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px;background:#3c5f12;color:#fff;border:1px solid #3c5f12">👷 Crew</a><a href="inspections.html" style="text-decoration:none;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px;background:#fff;color:#15201a;border:1px solid #cfd8cb">🔎 Inspections</a><a href="inspections.html#auto" style="text-decoration:none;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px;background:#fff;color:#15201a;border:1px solid #cfd8cb">⚙️ Automations</a></div><!-- Brandon 2026-12-11: Crew planner + Inspection planner = one Planner with two tabs -->
 <div class="wrap" id="app"><p class="muted">Loading…</p></div>
 <dialog id="dlg"></dialog>
 <script src="confirm.js?v=20261120c"></script>
@@ -135,7 +135,7 @@ const TODAY = pcDay();
 const OFFICE = [40.6889, -111.5517];   // Moose office, Bear Hollow (5519 Lillehammer Ln) - start of each day's route estimate
 const DEF_MIN = 45;                    // planning guess per task when the template has no finished time on record
 
-const S = { start: sunday(TODAY), days: 7, side: "hand", q: "", B: null, pend: {}, err: "", view: "tech" };
+const S = { start: TODAY, showDone: {}, days: 7, side: "hand", q: "", B: null, pend: {}, err: "", view: "tech" };
 try { S.view = localStorage.getItem("mm_cp_view") === "home" ? "home" : "tech"; } catch(_){}
 
 async function load(quiet){
@@ -269,8 +269,9 @@ function openFillList(){
   const fq = $("#fq", d); if(fq && S._fqf){ fq.focus(); fq.setSelectionRange(fq.value.length, fq.value.length); }
 }
 
-function shiftOf(c, day){ const s = (S.B.shifts || []).filter(x => x.uid === c.uid && x.day === day);
-  if(!s.length) return null; return s.map(x => x.s + "–" + x.e).join(", "); }
+function shiftOf(c, day){ const s = (S.B.shifts || []).filter(x => x.uid === c.uid && x.day === day && x.s && x.e);
+  const h = v => { const [hh, mm] = String(v).split(":").map(Number); const k = hh % 12 || 12; return k + (mm ? ":" + String(mm).padStart(2, "0") : ""); };
+  if(!s.length) return null; return s.map(x => h(x.s) + "–" + h(x.e)).join(", "); }
 function shiftHrs(c, day){ return (S.B.shifts || []).filter(x => x.uid === c.uid && x.day === day).reduce((a, x) => {
   const m = v => { const [h, mm] = String(v).split(":").map(Number); return h * 60 + (mm || 0); }; let d = m(x.e) - m(x.s); if(d <= 0) d += 1440; return a + d / 60; }, 0); }
 function isOff(c, day){ return (S.B.off || []).some(o => o.uid === c.uid && o.from <= day && day <= (o.to || o.from)); }
@@ -316,7 +317,7 @@ function render(){
       <div class="right"><span class="seg"><button data-view="tech" class="${S.view === "tech" ? "on" : ""}">By tech</button><button data-view="home" class="${S.view === "home" ? "on" : ""}">By home</button></span>
       <button class="btn sm" data-nav="-7">‹</button><button class="btn sm" data-nav="0">This week</button><button class="btn sm" data-nav="7">›</button>
       <button class="btn sm" data-days="${S.days === 7 ? 14 : 7}">${S.days === 7 ? "Show 2 weeks" : "Show 1 week"}</button><button class="btn sm" data-act="reload">↻</button></div></div>
-    <div class="sub">${esc(dLabel(S.start))} – ${esc(dLabel(to))} · ${S.B.canAct ? "drag a task onto a tech and a day, or tap it" : "tap a task to see it"} · Breezeway copy updated ${esc(pulled)}</div>
+    <div class="sub">${esc(dLabel(S.start))} – ${esc(dLabel(to))} · ${S.B.canAct ? "drag a task onto a tech and a day, or tap it" : "tap a task to see it"} · <span style="display:inline-block;background:rgba(255,255,255,.16);border-radius:999px;padding:1px 9px;font-weight:800">⇄ Synced with Breezeway both ways</span> · updated ${esc(pulled)}</div>
     <div class="tiles">
       <button class="tile${S.side === "hand" ? " on" : ""}" data-side="hand"><b>${handList.length}</b><span>Not handed out yet</span></button>
       <button class="tile${S.side === "week" ? " on" : ""}" data-side="week"><b>${weekOpen.length}</b><span>Open tasks this ${S.days === 7 ? "week" : "2 weeks"}</span></button>
@@ -347,7 +348,7 @@ function render(){
         h += `<td class="${d === TODAY ? "today" : ""}" data-cell="home|${esc(hm)}|${d}" style="height:auto">${st ? `<div class="shift"><span class="tg stay">${st.owner ? "owner in" : st.lease ? "tenant" : "guest in"}</span></div>` : ""}${ts.map(t => chip(t, { home: true })).join("")}</td>`; });
       h += `</tr>`; });
     if(!hs.length) h += `<tr><td colspan="${days.length + 1}" class="empty">No tasks in these days.</td></tr>`;
-  } else techs.forEach(c => {
+  } else techs.filter(c => c.bw).forEach(c => {
     const canGet = !!c.bw;
     h += `<tr><th class="who">${esc(c.first)}<small>${canGet ? esc(c.bwName || "") : "not in Breezeway yet"}</small></th>`;
     days.forEach(d => {
@@ -356,7 +357,10 @@ function render(){
       const over = shH && mins / 60 > shH;
       h += `<td class="${d === TODAY ? "today" : ""}${off ? " off" : ""}" data-cell="${c.uid}|${d}" ${canGet ? "" : "data-nodrop=1"}>
         <div class="shift"><span>${off ? "Time off" : sh ? esc(sh) : '<span title="No hub shift set">—</span>'}</span>${ts.length ? `<span class="load${over ? " over" : ""}" title="Planned time (finished tasks of the same kind; ${DEF_MIN} min when unknown)">${(mins / 60).toFixed(1)} h${shH ? " / " + shH.toFixed(0) : ""}</span>` : ""}</div>
-        ${ts.map(t => chip(t, { tech: c.bwName })).join("")}
+        ${(() => { const op = ts.filter(t => t.stage !== "finished"), dn = ts.filter(t => t.stage === "finished"), k = c.uid + "|" + d, all6 = S.showDone[k + "|all"];
+          return (dn.length ? (S.showDone[k] ? dn.map(t => chip(t, { tech: c.bwName })).join("") + `<button class="nearbtn" data-dn="${esc(k)}">Hide done</button>` : `<button class="nearbtn" data-dn="${esc(k)}" title="Show the finished tasks">✓ ${dn.length} done</button>`) : "")
+            + (all6 ? op : op.slice(0, 6)).map(t => chip(t, { tech: c.bwName })).join("")
+            + (op.length > 6 && !all6 ? `<button class="nearbtn" data-dn="${esc(k)}|all">+ ${op.length - 6} more</button>` : ""); })()}
         ${d >= TODAY && canGet && !off ? (n => n.length ? `<button class="nearbtn" data-near="${esc(c.uid)}|${d}" title="Fill-in inspections at or next to this tech's homes that day">+ ${n.length} fill-in${n.length === 1 ? "" : "s"} nearby</button>` : "")(nearFor(c, d)) : ""}
         ${mi != null && ts.length ? `<div class="mi" title="Straight line from the office through each home, x1.3 for roads - an estimate">≈ ${Math.round(mi)} mi · ${new Set(ts.map(t => t.home)).size} home${new Set(ts.map(t => t.home)).size === 1 ? "" : "s"}</div>` : ""}</td>`;
     });
@@ -444,7 +448,8 @@ document.addEventListener("click", async e => {
     S.side = "fill"; S.fnear = { label: `Fill-ins near ${c.first}'s homes ${day === TODAY ? "today" : dLabel(day)}`, list: nearFor(c, day), uid, day }; render(); return; }
   if(b.dataset.fk != null){ S.fkind = b.dataset.fk; render(); return; }
   if(b.classList.contains("chip")){ if(b.closest("td[data-cell]") || b.closest("#side")) open(task(+b.dataset.t)); return; }
-  if(b.dataset.nav != null){ const n = +b.dataset.nav; S.start = n ? addDays(S.start, n) : sunday(TODAY); S.B = S.B && Object.assign({}, S.B); load(); return; }
+  if(b.dataset.dn != null){ S.showDone[b.dataset.dn] = !S.showDone[b.dataset.dn]; render(); return; }
+  if(b.dataset.nav != null){ const n = +b.dataset.nav; S.start = n ? addDays(S.start, n) : TODAY; S.B = S.B && Object.assign({}, S.B); load(); return; }
   if(b.dataset.view){ S.view = b.dataset.view; try { localStorage.setItem("mm_cp_view", S.view); } catch(_){} render(); return; }
   if(b.dataset.days){ S.days = +b.dataset.days; load(); return; }
   if(b.dataset.side){ S.side = b.dataset.side; S.fnear = null; render(); return; }
