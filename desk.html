@@ -1905,6 +1905,10 @@ function coStaff(){ if(D._staff || D._staffAsk) return D._staff||[]; D._staffAsk
       if(!r.start){ W[n].off="Time off today"; W[n].shift=""; } else W[n].part="Off "+h12(r.start)+(r.end?"–"+h12(r.end):""); });
     D._who=W; schedule(); }catch(e){} }).catch(function(){});
   return []; }
+document.addEventListener("input", function(e){ var t=e.target; if(!t||!t.matches||!t.matches("[data-empq]")) return; S.ui.empQ=t.value;
+  var qs=t.value.toLowerCase().split(/\s+/).filter(Boolean), tb=document.querySelector("[data-emptbl]"); if(!tb) return;
+  tb.querySelectorAll("tbody tr").forEach(function(r){ var q=r.getAttribute("data-q")||""; var ok=qs.every(function(w){ return q.indexOf(w)>=0; }); r.style.display=ok?"":"none"; }); });
+window.addEventListener("storage", function(e){ if(e.key==="mm_co_emp" && e.newValue && typeof render==="function") render(); });
 function coWho(n){ var w=(D._who||{})[n]; if(!w) return "";
   if(w.off && !w.clocked) return ' <span class="pill" style="background:#fde2e1;color:#9b1c1c" title="'+esc(w.off)+'">Off today · don\'t call</span>';
   if(w.clocked) return ' <span class="pill" style="background:#e3f3df;color:#2f6b1f">Working now</span>';
@@ -2011,7 +2015,9 @@ function companyDetail(code){ var allc=(D.byProp[code]||[]), pe=coEdits(), t=tod
   var st=coStaff(), ti=pe.co_titles||{};
   var emp='<div class="coact"><button class="btn sm ghost" data-co="titles">Edit titles &amp; roles</button></div>'+
     (!D._staff?'<div class="note">'+(window.MM_SB?'Loading…':'Sign in to see the team.')+'</div>':
-    '<table class="t"><thead><tr><th>Name</th><th>Cell</th><th>Ext.</th><th>Title</th><th>What they handle</th><th>Hub teams</th></tr></thead><tbody>'+st.map(function(p){ var hd=(pe.co_handles||{})[p.name]; var ex=(pe.co_ext||{})[p.name], cl=(pe.co_cell||{})[p.name], off=((D._who||{})[p.name]||{}).off && !((D._who||{})[p.name]||{}).clocked; return '<tr'+(off?' style="opacity:.75"':'')+'><td>'+esc(p.name)+coWho(p.name)+'</td><td class="mono">'+(cl?(off?'<span title="Off today">'+esc(cl)+'</span>':'<a href="tel:'+esc(cl.replace(/[^\d+]/g,""))+'">'+esc(cl)+'</a>'):'<span class="muted">—</span>')+'</td><td class="mono">'+(ex?esc(ex):'<span class="muted">—</span>')+'</td><td>'+(ti[p.name]?esc(ti[p.name]):'<span class="muted">—</span>')+'</td><td>'+(hd?esc(hd):'<span class="muted">—</span>')+'</td><td>'+esc((p.teams||[]).join(", "))+'</td></tr>'; }).join("")+'</tbody></table>'+
+    '<input data-empq type="search" placeholder="Find someone: name, title, team or phone" value="'+esc(S.ui.empQ||"")+'" style="width:100%;max-width:420px;margin:2px 0 8px">'+
+    '<table class="t" data-emptbl><thead><tr><th>Name</th><th>Cell</th><th>Ext.</th><th>Title</th><th>What they handle</th><th>Hub teams</th></tr></thead><tbody>'+st.map(function(p){ var hd=(pe.co_handles||{})[p.name]; var ex=(pe.co_ext||{})[p.name], cl=(pe.co_cell||{})[p.name], off=((D._who||{})[p.name]||{}).off && !((D._who||{})[p.name]||{}).clocked; var qq=[p.name,ti[p.name],hd,(p.teams||[]).join(" "),cl,ex].join(" ").toLowerCase(), qs=(S.ui.empQ||"").toLowerCase().split(/\s+/).filter(Boolean), hide=qs.length&&!qs.every(function(w){ return qq.indexOf(w)>=0; });
+      return '<tr data-q="'+esc(qq)+'"'+(off||hide?' style="'+(off?'opacity:.75;':'')+(hide?'display:none':'')+'"':'')+'><td>'+esc(p.name)+coWho(p.name)+'</td><td class="mono">'+(cl?(off?'<span title="Off today">'+esc(cl)+'</span>':'<a href="tel:'+esc(cl.replace(/[^\d+]/g,""))+'">'+esc(cl)+'</a>'):'<span class="muted">—</span>')+'</td><td class="mono">'+(ex?esc(ex):'<span class="muted">—</span>')+'</td><td>'+(ti[p.name]?esc(ti[p.name]):'<span class="muted">—</span>')+'</td><td>'+(hd?esc(hd):'<span class="muted">—</span>')+'</td><td>'+esc((p.teams||[]).join(", "))+'</td></tr>'; }).join("")+'</tbody></table>'+
     
     (Object.keys(pe.co_ext_lines||{}).length?'<div class="lbl" style="margin-top:10px">Other phone lines</div>'+Object.keys(pe.co_ext_lines).sort().map(function(k){ return '<div class="qrow"><span class="mono" style="min-width:44px;display:inline-block">'+esc(k)+'</span> '+esc(pe.co_ext_lines[k])+'</div>'; }).join(""):''));
   // logos & colors
@@ -2031,6 +2037,7 @@ function companyDetail(code){ var allc=(D.byProp[code]||[]), pe=coEdits(), t=tod
     ["brand","\ud83c\udfa8","Logos & colors",n(cols.length,"color","colors")+" \u00b7 "+n(CO_FACTS.logos.length-1,"logo file","logo files"),['<div class="cosw">'+cols.slice(0,8).map(function(c){ return '<span style="background:'+esc(c.hex)+'"></span>'; }).join("")+'</div>'],brand],
     ["social","\ud83c\udf10",CO_TITLES.social,"website, Facebook, Instagram\u2026",[ws],coBlock("social")],
     ["general","\ud83d\udccb",CO_TITLES.general,"legal names, licenses, service area",[lg],coBlock("general")]];
+  try { var em=localStorage.getItem("mm_co_emp"); if(em){ localStorage.removeItem("mm_co_emp"); S.ui.coTile="emp"; S.ui.empQ=em; setTimeout(function(){ var p=document.getElementById("copanel"); if(p&&p.scrollIntoView) p.scrollIntoView({behavior:"smooth",block:"start"}); },80); } } catch(e){}
   var op2=S.ui.coTile||"", cur=T.filter(function(t){ return t[0]===op2; })[0];
   var ofc=CO_FIELDS.office.map(function(f){ var x=coVal("office",f[0]); if(!x.v) return ""; var tel=f[0]==="phone", em=f[0]==="email";
       var v=esc(x.v).replace(/\n/g,"<br>"); if(em) v=v.replace(/([\w.+-]+@[\w-]+\.[\w.]+)/g,'<a href="mailto:$1">$1</a>'); if(tel) v=v.replace(/(\d{3}[-. ]\d{3}[-. ]\d{4})/g,function(m){ return '<a href="tel:'+m.replace(/\D/g,"")+'">'+m+'</a>'; });
