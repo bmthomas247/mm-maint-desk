@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261211homesimple">
+<meta name="mm-build" content="20261211oneday">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -968,7 +968,7 @@ async function bellLoad(force){
     if(cn && cn.team && !cn.in){
       if(cn.shift_start && cn.late_min >= 10) it.unshift({ ic:"🕒", t:"You're not clocked in", s:`Your shift started at ${clk12(cn.shift_start)}. Tap to clock in on Home.`, href:"#/home" });
       else if(CLK.used) it.unshift({ ic:"🕒", t:"You're not clocked in", s:"You've been using the hub. If you're working, clock in on Home.", href:"#/home" }); } } catch(e){}
-  if(tips.count) it.push({ ic:"💡", t:`Penny has ${tips.count} tip${tips.count === 1 ? "" : "s"} for you`, s:(tips.data || []).map(x => x.title).slice(0, 2).join(" · "), href:"#/home", k:"bell_tips" });
+  if(false && tips.count) it.push({ ic:"💡", t:`Penny has ${tips.count} tip${tips.count === 1 ? "" : "s"} for you`, s:(tips.data || []).map(x => x.title).slice(0, 2).join(" · "), href:"#/home", k:"bell_tips" });
   const open = (chk.data || []).filter(c => !c.run || !["ok","done"].includes(c.run.status));
   if(open.length) it.push({ ic:"☑️", t:`${open.length} check${open.length === 1 ? "" : "s"} to do${open.some(c => c.overdue) ? " (overdue)" : " today"}`, s:open.map(c => c.title).slice(0, 2).join(" · "), href:"#/home", k:"bell_checks" });
   const myId = ((ppl.data || []).find(p => ME && p.name === ME.name) || {}).id, nWait = (off.data || []).filter(r => r.user_id !== myId).length;
@@ -2419,6 +2419,19 @@ async function homeClock(el){
 /* ☀️ Your day (Brandon 2026-12-11, "Making the Moose Hub simple" step 1): the top of Home = what needs you now, your leads to
    follow up, and your shortcuts. "Needs you" reuses the bell's items (bellLoad), minus the ones Home already shows below
    (Penny's tips, your checks, clock in). Reads nothing new except your own open leads. */
+/* ☀️ Your day = the ONE to-do list on Home (Brandon 2026-12-11: "too much info can be a bad thing"; Penny never more than 5).
+   Bell items + Penny's tips (one line per kind) + leads, most urgent first, 5 showing, "See all" for the rest.
+   A Penny line opens its tips in place (Done / Slack / Note). Good-to-know tips (TD_REPORT) go in a folded summary, not the list. */
+const TD_REPORT = new Set(["fee_change","comp_dead","comp_match","photo_copy","home_photo","home_stale","beyond_watch","rates_size","hub_usage_week"]);
+const TD_URG = { check_engine:1, superhost_risk:1, arrival_balance:1, arrival_open_job:1, license_before_stay:1, rates_health:1, insp_plan:1, lead_task:1, claim_task:1, lead_disc:1,
+  owner_lead:3, owner_lead_mail:3, scorecard_alert:3, trash_done:3, crew_done:3, payroll_ready:3, acct_health:3 };
+const TD_T = { rates_hold:["💲", n => `Price changes held at ${n} homes`], res_mgr:["✅", n => `${n} check lists need a manager`], owner_lead:["🏡", n => `${n} owner leads to follow up`],
+  owner_lead_mail:["✉️", n => `${n} owner lead emails to look at`], scorecard_alert:["📋", n => `${n} scorecard alerts`], superhost_risk:["⭐", n => `${n} stays to make perfect`],
+  check_engine:["🔧", n => `Check engine light on ${n} vehicles`], trash_done:["🗑️", n => `${n} trash routes done`], payroll_ready:["💵", n => `Payroll hours ready (${n})`],
+  lead_due:["📞", n => `${n} lead reminders`], lead_task:["📌", n => `${n} lead tasks due`], claim_due:["🛡️", n => `${n} damage claims to follow up`], claim_task:["🛡️", n => `${n} claim tasks due`],
+  arrival_balance:["💳", n => `${n} arrivals still owe a balance`], license_before_stay:["📜", n => `${n} homes have a guest coming and an expired license`],
+  guest_report:["🛠️", n => `${n} guest reports from the QR magnets`], card_watch:["💳", n => `${n} card charge checks`] };
+const TD_FIRST = 5;
 async function todayCard(el){
   if(!el) return;
   const has = k => DESKS.some(x => x.key === k), today = new Date().toLocaleDateString("en-CA");
@@ -2426,26 +2439,44 @@ async function todayCard(el){
   if(!el.isConnected) return;
   const skip = new Set(["bell_tips","bell_checks"]);
   const flat = []; (BELL.items || []).forEach(x => (x.kids || [x]).forEach(y => { if(!skip.has(y.k) && !/clocked in/i.test(y.t || "")) flat.push(y); }));
-  let leads = [];
-  if(has("guest_leads")){ try { const r = await sb.from("hub_leads").select("id,name,stage,status,next_due,arrive,channel").eq("off", false).eq("owner_name", ME.name || "")
-      .not("status", "in", "(booked,lost,not_lead)").order("next_due", { ascending:true, nullsFirst:true }).limit(40);
-    leads = (r.data || []).filter(l => l.stage === "new" || (l.next_due && l.next_due <= today)); } catch(e){} }
+  let leads = [], tips = [];
+  const jobs = [ sb.from("penny_tips").select("id, rule, title, link, due, created_at").eq("active", true).eq("status", "new").order("created_at", { ascending:false }).limit(400) ];
+  if(has("guest_leads")) jobs.push(sb.from("hub_leads").select("id,name,stage,status,next_due,arrive,channel").eq("off", false).eq("owner_name", ME.name || "")
+      .not("status", "in", "(booked,lost,not_lead)").order("next_due", { ascending:true, nullsFirst:true }).limit(40));
+  try { const [t, l] = await Promise.all(jobs); tips = (t && t.data) || []; leads = ((l && l.data) || []).filter(x => x.stage === "new" || (x.next_due && x.next_due <= today)); } catch(e){}
   if(!el.isConnected) return;
+  const G = {}, R = {}; tips.forEach(t => { const k = t.rule || ("tip" + t.id); const box = TD_REPORT.has(k) ? R : G; (box[k] = box[k] || []).push(t); });
+  const rows = [];
+  flat.forEach(x => rows.push({ ic:x.ic || "🔔", t:x.t, s:x.s, href:x.href || "#", u:2, bell:x }));
+  Object.entries(G).forEach(([k, ts]) => { const d = TD_T[k], tg = TIP_GROUP[k], n = ts.length;
+    const t = n === 1 ? ts[0].title : d ? d[1](n) : tg ? tg.t(n) : `${ts[0].title} (+${n - 1} more)`;
+    rows.push({ ic:d ? d[0] : "💡", t, s:n > 1 ? "Newest: " + ts[0].title : "", u:TD_URG[k] || 2, rule:k, n }); });
+  if(leads.length){ const nw = leads.filter(l => l.stage === "new").length;
+    rows.push({ ic:nw ? "🔥" : "📞", t:`${leads.length} lead${leads.length === 1 ? "" : "s"} to ${nw ? "answer or " : ""}follow up today`, s:leads.slice(0, 3).map(l => l.name || "A possible guest").join(" · "), href:"#/guest_leads", u:nw ? 1 : 2 }); }
+  rows.sort((a, b) => a.u - b.u);
+  const all = !!el._all, show = all ? rows : rows.slice(0, TD_FIRST);
   const FAV = (PREFS.desk_order || []).filter(k => /^fav:/.test(k)).map(k => k.slice(4)).filter(has);
   const DEF = ["reservations","staffing","cal_office","homes_str","locks_office","locks_field","trash","housekeeping","licensing","maintenance","guest_leads","rates_set"];
   const sc = (FAV.length ? FAV : DEF.filter(has)).slice(0, 6);
   const lab = k => { const d = DESKS.find(x => x.key === k) || {}; return String(d.label || k).replace(/^.*·\s*/, ""); };
-  const dd = d => new Date(d + "T12:00").toLocaleDateString(undefined, { month:"short", day:"numeric" });
-  const row = (i, x) => `<a class="tdrow" href="${x.href || "#"}" data-td="${i}"><span class="tdi">${x.ic || "•"}</span><span><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ""}</span><span class="tdgo">›</span></a>`;
-  const need = flat.slice(0, 8);
-  const L = leads.slice(0, 5);
-  el.innerHTML = `<div class="tdhd"><b style="font-size:17px">☀️ Your day</b><span class="muted">${need.length || L.length ? "Most important first. Tap one to do it." : ""}</span></div>
-    <div class="tdsec"><h4>Needs you now</h4>${need.length ? need.map((x, i) => row(i, x)).join("") : `<p class="muted tdnone">Nothing waiting for you. 🎉</p>`}${flat.length > 8 ? `<p class="muted" style="margin:6px 2px 0;font-size:13px">${flat.length - 8} more in the 🔔 bell</p>` : ""}</div>
-    ${has("guest_leads") ? `<div class="tdsec"><h4>Your leads to follow up</h4>${L.length ? L.map(l => `<a class="tdrow" href="#/guest_leads"><span class="tdi">${l.stage === "new" ? "🔥" : "📅"}</span><span><b>${esc(l.name || "A possible guest")}</b><small>${l.stage === "new" ? "Nobody has answered yet" : "Follow up today"}${l.arrive ? " · arriving " + dd(l.arrive) : ""}${l.channel ? " · " + esc(l.channel) : ""}</small></span><span class="tdgo">›</span></a>`).join("") + (leads.length > 5 ? `<p class="muted" style="margin:6px 2px 0;font-size:13px">${leads.length - 5} more in Leads</p>` : "") : `<p class="muted tdnone">None due today.</p>`}</div>` : ""}
-    ${sc.length ? `<div class="tdsec"><h4>${FAV.length ? "Your favorites" : "Jump to"}</h4><div class="tdsc">${sc.map(k => `<a class="btn small" href="#/${esc(k)}">${esc(lab(k))}</a>`).join("")}</div>${FAV.length ? "" : `<p class="muted" style="font-size:12px;margin:6px 2px 0">Tip: tap the ☆ next to any page in the sidebar to put it here.</p>`}</div>` : ""}`;
-  el.querySelectorAll("[data-td]").forEach(a => a.onclick = e => { const x = need[+a.dataset.td];
-    if(x.penny){ e.preventDefault(); pennyOpen(true); }
-    if(x.mr || x.rs || x.hn || x.cr){ bellSeen(x); if(x.quiet){ e.preventDefault(); todayCard(el); } setTimeout(() => bellLoad(true), 300); } });
+  const dot = u => u === 1 ? `<span title="Today" style="width:8px;height:8px;border-radius:50%;background:#d8402c;flex:none"></span>` : "";
+  const row = (x, i) => `<a class="tdrow" href="${x.rule ? "#" : esc(x.href)}" data-td="${i}"><span class="tdi">${x.ic}</span><span style="flex:1;min-width:0"><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ""}</span>${dot(x.u)}<span class="tdgo">${x.rule ? "▾" : "›"}</span></a>${x.rule ? `<div class="tdtips" data-tdt="${i}" style="display:none;margin:0 0 6px 34px"></div>` : ""}`;
+  const RK = Object.keys(R);
+  el.innerHTML = `<div class="tdhd"><b style="font-size:17px">☀️ Your day</b>${rows.length ? `<span class="pill">${rows.length > TD_FIRST && !all ? TD_FIRST + " of " + rows.length : rows.length}</span><span class="muted">Most important first. Tap one to do it.</span>` : ""}</div>
+    <div class="tdsec">${rows.length ? show.map(row).join("") : `<p class="muted tdnone">Nothing waiting for you. 🎉</p>`}
+      ${rows.length > TD_FIRST ? `<p style="margin:6px 2px 0"><a href="#" id="tdall">${all ? "Show less" : "See all " + rows.length + " →"}</a></p>` : ""}
+      ${rows.some(x => x.rule) ? `<p class="muted" style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin:8px 2px 0"><img src="penny-face.png" alt="" style="width:20px;height:20px;border-radius:50%">Penny put these together. Mark one Done and it goes away.</p>` : ""}</div>
+    ${RK.length ? `<details class="tdsec tdgood"><summary style="cursor:pointer;font-weight:700">📋 Good to know <span class="muted" style="font-weight:400">${RK.length} thing${RK.length === 1 ? "" : "s"}, no rush</span></summary>
+      ${RK.map(k => `<a class="tdrow" href="${esc(R[k][0].link || "#")}"><span class="tdi">💡</span><span><b>${esc(R[k][0].title)}</b>${R[k].length > 1 ? `<small>+${R[k].length - 1} more like it</small>` : ""}</span><span class="tdgo">›</span></a>`).join("")}</details>` : ""}
+    ${sc.length ? `<div class="tdsec"><h4>${FAV.length ? "Your favorites" : "Jump to"}</h4><div class="tdsc">${sc.map(k => `<a class="btn small" href="#/${esc(k)}">${esc(lab(k))}</a>`).join("")}</div></div>` : ""}`;
+  const a = el.querySelector("#tdall"); if(a) a.onclick = e => { e.preventDefault(); el._all = !el._all; todayCard(el); };
+  el.querySelectorAll("[data-td]").forEach(b => b.onclick = e => { const x = show[+b.dataset.td]; if(!x) return;
+    if(x.rule){ e.preventDefault(); const box = el.querySelector(`[data-tdt="${b.dataset.td}"]`); if(!box) return;
+      const open = box.style.display !== "none"; box.style.display = open ? "none" : "block"; b.querySelector(".tdgo").textContent = open ? "▾" : "▴";
+      if(!open && !box.dataset.done){ box.dataset.done = "1"; box.innerHTML = `<p class="muted">Loading…</p>`; pennyTips(box, { rule:x.rule }); } return; }
+    const y = x.bell; if(!y) return;
+    if(y.penny){ e.preventDefault(); pennyOpen(true); }
+    if(y.mr || y.rs || y.hn || y.cr){ bellSeen(y); if(y.quiet){ e.preventDefault(); todayCard(el); } setTimeout(() => bellLoad(true), 300); } });
 }
 /* ℹ️ Home ▸ Information (Brandon 2026-12-11). ONE list: every item is a note that can carry a link and/or a file, marked 🔒 Just me
    (only the writer reads it, not even admins) or 👥 Everyone. After saving, the hub reads the note + link + file (note-route) and suggests
@@ -2662,7 +2693,6 @@ async function homeView(v){
     <div id="chk"></div>
     <div id="mtk"></div>
     <div id="ona"></div>
-    <div id="ptips"></div>
     ${DESKS.some(x => x.key === "cal_me") ? `<div class="card" id="mywk"><b style="font-size:17px">🗓️ Your week</b><p class="muted">Loading…</p></div>` : ""}
     <div id="bdays"></div>
     <div class="card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:17px">🎉 News &amp; shout-outs</b><span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${ME.canNews ? `<button class="btn small" id="nwadd">Post news</button>` : ""}<button class="btn small" id="soadd">Give a shout-out</button></span></div>
@@ -2681,7 +2711,7 @@ async function homeView(v){
   if(window.calHomeCard && $("#mywk")) calHomeCard($("#mywk"));   // calendar.js (2026-10-29)
   homeClock($("#hclk"));   // 2026-11-06 (Brandon): clock in/out right on Home
   loadStays(); loadBirthdays();   /* 2026-12-11 (Brandon): daily joke/quote, Slack mentions and Park City news taken off Home */
-  pennyHello(); pennyTips($("#ptips")); homeQuick($("#hq"));
+  pennyHello(); homeQuick($("#hq"));   /* Penny's tips now live inside ☀️ Your day (2026-12-11) */
   if(window.checksHome) checksHome($("#chk"));
   if(window.meetTasksHome) meetTasksHome($("#mtk"));
   if(window.OwnerNotes) OwnerNotes.homeCard($("#ona"));   // owner_notes.js: owner meetings on my calendar that ended (build list jg2)   // meetings.js: tasks given to me in a meeting (2026-11-10)   // checks.js: my checks + issues warning (Brandon 2026-10-29)
@@ -3153,9 +3183,11 @@ async function homeQuick(el){
     $("#hqmore").onclick = () => homeQuick(el); };
   draw();
 }
-async function pennyTips(box){
-  if(!box) return;
-  const r = await sb.from("penny_tips").select("id, key, rule, title, body, source, link, due, signal_id, action_label").eq("active", true).eq("status", "new").order("due", { ascending:true, nullsFirst:false }).limit(60);
+async function pennyTips(box, opt){
+  if(!box) return; opt = opt || {};
+  let q = sb.from("penny_tips").select("id, key, rule, title, body, source, link, due, signal_id, action_label").eq("active", true).eq("status", "new");
+  if(opt.rule){ const m = /^tip(\d+)$/.exec(opt.rule); q = m ? q.eq("id", +m[1]) : q.eq("rule", opt.rule); }
+  const r = await q.order("due", { ascending:true, nullsFirst:false }).limit(opt.rule ? 40 : 60);
   const T = r.data || []; if(!T.length){ box.innerHTML = ""; return; }
   // Brandon 2026-10-31: "next to the tips, we want the ability to slack a certain person or add notes to the hub" (hub_tip_notes.sql:
   // notes belong to the tip's key, so everyone who got the same tip sees them; Slack = the person's own message from the Moose Hub bot)
@@ -3179,7 +3211,8 @@ async function pennyTips(box){
         ${g.tips.map(t => `<div style="border-left:3px solid var(--line);padding:4px 0 4px 10px;margin:6px 0"><b style="font-size:13px">${esc(t.title)}</b><p style="margin:2px 0;font-size:13px">${esc(gist(t.body))}</p><div data-notes="${t.id}">${noteList(t)}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${t.signal_id && t.action_label ? `<button class="btn primary small" data-do="${t.id}">✅ ${esc(t.action_label)}</button>` : ""}${/^https?:/.test(t.link || "") ? `<a class="btn small" href="${esc(t.link)}" target="_blank" rel="noopener">Open</a>` : ""}${talk(t.id)}</div><div data-box="${t.id}"></div></div>`).join("")}
         <p class="muted" style="font-size:12px;margin:4px 0 6px">Source: ${esc(srcs)}</p>${fbk}</details></div>`; };
-  box.innerHTML = `<div class="card"><div class="shead"><span style="width:30px;height:30px;border-radius:50%;overflow:hidden;background:#eef5e0;flex:none;display:inline-block;margin-right:8px"><img src="penny-face.png" alt="Penny" style="width:100%;height:100%;object-fit:cover;display:block"></span><b style="font-size:17px">Penny's tips for you</b><span class="muted" style="margin-left:auto">${G.length}</span></div>
+  if(opt.rule){ box.innerHTML = T.map(one).join("") + (T.length >= 40 ? `<p class="muted" style="font-size:12.5px">Showing the newest 40.</p>` : ""); }
+  else box.innerHTML = `<div class="card"><div class="shead"><span style="width:30px;height:30px;border-radius:50%;overflow:hidden;background:#eef5e0;flex:none;display:inline-block;margin-right:8px"><img src="penny-face.png" alt="Penny" style="width:100%;height:100%;object-fit:cover;display:block"></span><b style="font-size:17px">Penny's tips for you</b><span class="muted" style="margin-left:auto">${G.length}</span></div>
     ${G.slice(0, 8).map(g => g.tips.length > 1 ? bunch(g) : one(g.tips[0])).join("")}</div>`;
   box.querySelectorAll("[data-mk]").forEach(b => b.onclick = async () => { const row = b.closest("[data-tip]"); b.disabled = true;
     const ids = row.dataset.tip.split(",").map(Number); let err = null;
