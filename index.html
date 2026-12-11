@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261210qafix">
+<meta name="mm-build" content="20261211beta">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -668,7 +668,7 @@ async function boot(){
   const [nw, d, mm, mp, mt, pf] = await sixP;
   ME.canNews = !!nw.data; DESKS = d.data || []; { const dcb = DESKS.find(x => x.key === "damage_claims"); if(dcb && !/beta/i.test(dcb.label)) dcb.label += " (beta)"; }   /* Brandon 2026-12-03: beta tags */
   const ex = { maint_money: !!mm.data, perf: !!((mp.data || []).length || (mt.data || []).length) };
-  addDerived(DESKS, ex);
+  addDerived(DESKS, ex); betaTrim(DESKS, !!ME.admin);
   if(pf.data) PREFS = Object.assign(PREFS, pf.data);
   PREFS.desk_order = fixOrder(PREFS.desk_order);
   shell(); pennyMount(); route();
@@ -676,6 +676,10 @@ async function boot(){
   else if(!OFFLINE) mtAuto();
 }
 const fixOrder = o => (o || []).map(k => k === "maintenance" ? "g:maint" : k === "licensing" ? "g:lic" : k === "property_setup" ? "g:own" : k === "g:psu" ? "g:own" : k === "g:competitor" ? "g:own" : k);   // Property Set Up moved into Owners 2026-11-02   // Maintenance + Licensing became drop-downs 2026-10-28; keep each person's order
+/* Beta pages (Brandon 2026-12-11): no staff member opened these Nov 23 - Dec 11, so staff don't see them (sidebar, search, links);
+   admins keep them, tagged (beta). To give one back to staff, take its key out of BETA_HIDE. */
+const BETA_HIDE = ["adv_owners","adv_guest","adv_realtor","adv_general","own_flyer","own_campaigns","own_listings","competitor","competitor_add","property_setup","psu_desc","tools_listing","tools_guestbook","psu_photos","psu_qr","season_photos","rev_superhost","rev_alerts","reviews","rev_patterns","rev_improve","rev_listing","hk_routines","lic_lease","field_gps"];
+const betaTrim = (D, admin) => { if(admin) return D; for(let i = D.length - 1; i >= 0; i--) if(BETA_HIDE.includes(D[i].key)) D.splice(i, 1); return D; };
 /* Desks made in the page from a parent desk (no DB rows). ex = { maint_money, perf } worked out for the person (View as passes another person's). */
 function addDerived(DESKS, ex){
   // Property Details drop-down (Brandon 2026-11-04: "under property details it has: STR, Lease, 2nd-Home, HOA"): each opens desk.html on its
@@ -781,7 +785,7 @@ function noAccess(err){
 function sideNav(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){
   const FAV = (ORD || []).filter(k => /^fav:/.test(k)).map(k => k.slice(4));   // ★ Favorites (Brandon 2026-11-23, Porsha #64): saved in desk_order as "fav:<key>"
   const star = k => noStar ? "" : `<span class="fstar${FAV.includes(k) ? " on" : ""}" role="button" tabindex="0" data-fav="${esc(k)}" title="${FAV.includes(k) ? "Take out of Favorites" : "Add to Favorites"}" aria-label="${FAV.includes(k) ? "Take out of Favorites" : "Add to Favorites"}">${FAV.includes(k) ? "★" : "☆"}</span>`;
-  if(!admin) DESKS = DESKS.filter(x => x.status === "live");   // Brandon 2026-11-03: staff don't see "Coming soon" desks; admins still preview them
+  if(!admin) DESKS = DESKS.filter(x => x.status === "live" && !BETA_HIDE.includes(x.key));   // beta pages: admins only (2026-12-11)   // Brandon 2026-11-03: staff don't see "Coming soon" desks; admins still preview them
   if(DESKS.some(x => x.key === "competitor" && x.status === "live")) DESKS = DESKS.filter(x => x.key !== "competitor_add");   // Brandon 2026-11-02: Add competitor intel is a button in the playbook; front desk (add only) keeps the sidebar entry
   // Analytics lives inside Reports (Brandon 2026-10-28), so it gets no sidebar entry of its own
   const INFO = ["home","homes","vendors"], FOOT = ["reports","freshdesk","rates_memory","rates_rank","rates_pulls","rates_pulse","rates_hotels","rates_pacing","rates_managers","revenue","inventory","inventory_edit","maint_weather","maint_improve","maint_recalls","hk_improve","team_ratings","pto_reports","work_check","staff_calls","guest_followups","sync","daily_checks","analytics","advertising","patrick_log","patrick_fix","calendar","meet_maint","meet_or","meet_bd","meet_kd","meet_beyond","meet_mgr","meet_fd","meet_track","meet_trackmk","config","build"];   // meetings open from Calendar ▸ Meetings tiles (2026-10-29)   // advertising shows as its Owners · Guest drop-down; Ask Patrick lives in Reports (Brandon 2026-10-28)
@@ -809,6 +813,7 @@ function sideNav(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){
                    stf:{ label:"Staffing", icon:"clock", kids:{ staffing:"Clock In / Clock Out", stf_sched:"Schedule", cal_off:"Request Time Off", stf_perf:"My performance", payroll:"Payroll", staff_scorecard:"Scorecard", stf_perks:"Perks (beta)", field_gps:"Phone GPS" } } };   // Brandon 2026-10-29: Staffing drop-down   // Brandon 2026-10-29: the Meetings drop-down moved into Calendar ▸ Meetings (tiles)
   // Damage claims + Vehicles sit under Maintenance (still "soon", Brandon 2026-10-28) only for people who also have Maintenance; others keep them on their own
   if(DESKS.some(x => x.key === "maintenance")) Object.assign(GROUPS.maint.kids, { vehicles:"Vehicles", trash:"Trash" });   /* Damage claims = its own desk since 2026-11-30 (Brandon) */   // crew without Maintenance see Trash on its own
+  if(admin) Object.values(GROUPS).forEach(G => Object.keys(G.kids).forEach(k => { if(BETA_HIDE.includes(k) && !/\(beta\)/.test(G.kids[k])) G.kids[k] += " (beta)"; }));
   const grouped = k => Object.keys(GROUPS).find(g => GROUPS[g].kids[k]);
   const soonTag = `<span class="soon">soon</span>`;
   const navList = (list, isSoon) => { const done = {}; return list.map(x => { const g = grouped(x.key);
