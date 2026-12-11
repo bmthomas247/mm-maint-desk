@@ -212,6 +212,7 @@ const SORTS = {
 function stOf(r){ if(isBooked(r)) return "booked"; if(!r.onList) return "off"; if(r.over >= 0) return "now"; if(r.over > -7) return "week"; return "ok"; }
 S.sel = new Set();
 function render(){
+  tabsBar(); if(S.mode !== "homes") return planRender();
   const a = $("#app");
   if(S.err){ a.innerHTML = `<div class="hero"><h1>Inspection planner</h1></div><p class="err">Couldn't load: ${esc(S.err)}</p>`; return; }
   if(!S.rows){ return; }
@@ -220,7 +221,7 @@ function render(){
   a.innerHTML = `
   <div class="hero"><div class="top"><div><h1>🔎 Inspection planner</h1>
     <div class="sub">Someone in every home at least once every 2 weeks: a cleaning, a job, a vendor, an inspection or a stay all count.</div></div>
-    <div class="right">${canAct && dueNot.length ? `<button class="btn" id="planall" style="background:#fff;color:var(--forest);border-color:#fff">📋 Plan all ${dueNot.length} due homes</button>` : ""}<a class="btn" href="crew_plan.html">Crew planner →</a><button class="btn" id="rl">↻</button></div></div>
+    <div class="right">${canAct && dueNot.length ? `<button class="btn" id="planall" style="background:#fff;color:var(--forest);border-color:#fff">📋 Plan all ${dueNot.length} due homes</button>` : ""}<a class="btn" href="#plan">← Inspection plan</a><button class="btn" id="rl">↻</button></div></div>
     <div class="tiles">${TILES.map(t => { const n = S.rows.filter(t[3]).length;
       return `<button class="tile ${t[4]}${S.tile === t[0] ? " on" : ""}" data-tile="${t[0]}"><b>${n}</b><span>${esc(t[1])}</span><span style="display:block;font-weight:600">${esc(t[2])}</span></button>`; }).join("")}</div></div>
   <div class="bar">
@@ -445,13 +446,195 @@ document.addEventListener("change", e => {
   if(e.target.id === "days"){ S.days = +e.target.value; load(); }
 });
 
+/* ===== Inspection plan to approve + Automations (2026-12-11, Brandon: trash days / jobs nearby / owner arrivals, Chris approves daily).
+   Data: insp_plan() (made by insp_recommend.py every morning + hourly). Approve/change/skip/undo: insp_rec_decide. Switches: insp_auto_set. */
+S.mode = /auto/.test(location.hash) ? "auto" : /homes/.test(location.hash) ? "homes" : "plan";
+S.P = null; S.perr = ""; S.ptile = "all";
+const REC = { owner:["🏠","Owner arriving","w-owner"], trash:["🗑","Trash day","w-trash"], near:["📍","Already next door","w-near"],
+  group:["📦","One trip","w-group"], area:["🧭","Working nearby","w-area"], trip:["🚗","Own trip","w-trip"] };
+const KSHORT = k => k === "owner" ? "Owner arrival check" : ((S.P && (S.P.kinds || []).find(x => x.key === k)) || {}).short || k;
+(function(){ const st = document.createElement("style"); st.textContent = `
+.why{border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;white-space:nowrap}
+.w-owner{background:#fde8e3;color:#a63c22}.w-trash{background:#e3edf8;color:#2463a0}.w-near,.w-group{background:#eef5e0;color:#2f4710}
+.w-area{background:#fbf0d9;color:#b5770a}.w-trip{background:#eee;color:#555}
+.dayblk{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:12px;box-shadow:var(--shadow)}
+.dayblk .dh{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--moose-soft);font-weight:800;flex-wrap:wrap}
+.dayblk .dh span{flex:1}
+.ap{display:flex;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.ap .g{flex:1;min-width:220px}.ap .g b{font-size:14px}.ap .g .muted{font-size:12.5px}
+.ap .mins{font-weight:800;font-size:12.5px;color:var(--muted);min-width:58px;text-align:right}
+.ap ul{margin:5px 0 0 18px;padding:0;font-size:12.5px}.ap .err{color:var(--red);font-size:12.5px;font-weight:700}
+.howbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:12px;font-size:13px}
+.howbox summary{font-weight:800;cursor:pointer}
+.syncb{display:inline-block;background:rgba(255,255,255,.16);border-radius:999px;padding:2px 10px;font-weight:800;font-size:12px;margin-left:6px}
+.asec{font-weight:800;font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 0 8px}
+.au{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px;margin-bottom:8px;flex-wrap:wrap}
+.au .g{flex:1;min-width:220px}.au .g b{font-size:14.5px}.au .g .muted{font-size:12.5px}
+.swi{width:44px;height:24px;border-radius:999px;background:#cfd8cb;position:relative;flex:none;border:0;cursor:pointer;padding:0}
+.swi::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+.swi.on{background:var(--forest-2)}.swi.on::after{left:23px}.swi:disabled{opacity:.55;cursor:default}
+.tg{border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;background:var(--moose-soft);color:var(--moose-ink);white-space:nowrap}
+.ifthen{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--moose-soft);border:1px dashed var(--moose);border-radius:14px;padding:12px;margin-bottom:8px}
+.ifthen>div{background:var(--card);border-radius:10px;padding:10px;font-size:13px}.ifthen b.h{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:5px}
+.chp{display:inline-block;border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:800;margin:2px;cursor:pointer;color:var(--ink)}
+.chp.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+@media (max-width:700px){ .ifthen{grid-template-columns:1fr} }
+`; document.head.appendChild(st); })();
+
+function tabsBar(){
+  const t = (href, label, on) => `<a href="${href}" style="text-decoration:none;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px;${on ? "background:#3c5f12;color:#fff;border:1px solid #3c5f12" : "background:#fff;color:#15201a;border:1px solid #cfd8cb"}">${label}</a>`;
+  const el = $(".mmptabs"); if(!el) return;
+  el.innerHTML = t("crew_plan.html", "👷 Crew", false) + t("inspections.html#plan", "🔎 Inspections", S.mode !== "auto") + t("inspections.html#auto", "⚙️ Automations", S.mode === "auto");
+}
+async function planLoad(){
+  const r = await sb.rpc("insp_plan");
+  if(r.error){ S.perr = errText(r.error); } else { S.P = r.data; S.perr = ""; }
+  if(S.mode !== "homes") render();
+}
+const hrs = m => (Math.round(m / 6) / 10) + " h";
+function planRender(){
+  tabsBar();
+  const a = $("#app");
+  if(S.perr){ a.innerHTML = `<div class="hero"><h1>🔎 Inspection plan</h1></div><p class="err">Couldn't load: ${esc(S.perr)}</p>`; return; }
+  if(!S.P){ a.innerHTML = `<div class="empty">Loading…</div>`; return; }
+  return S.mode === "auto" ? autoRender(a) : recsRender(a);
+}
+function recsRender(a){
+  const P = S.P, ed = P.canEdit && P.bwOn, all = (P.recs || []).filter(r => r.status === "new");
+  const pend = all.filter(r => S.ptile === "all" || (S.ptile === "close" ? ["near","group","area"].includes(r.rec) : r.rec === S.ptile));
+  const cnt = k => all.filter(r => k === "close" ? ["near","group","area"].includes(r.rec) : r.rec === k).length;
+  const saved = all.reduce((s, r) => s + Math.max(0, 45 - (r.mins || 45)), 0);
+  const made = P.made ? new Date(P.made).toLocaleString("en-US", { timeZone:"America/Denver", weekday:"short", hour:"numeric", minute:"2-digit" }) : "not yet";
+  const T = [["all", all.length, "Recommended"], ["owner", cnt("owner"), "🏠 Owner arriving"], ["trash", cnt("trash"), "🗑 On trash days"],
+    ["close", cnt("close"), "📍 Next to other work / one trip"], ["trip", cnt("trip"), "🚗 Need their own trip"]];
+  const groups = {};
+  pend.forEach(r => { const k = (r.day || "9999") + "|" + (r.tech || ""); (groups[k] = groups[k] || []).push(r); });
+  const row = r => {
+    const w = REC[r.rec] || REC.trip, ck = (r.checklist || []);
+    const sub = r.rec === "owner" ? esc(r.why) : `${esc(r.why)}${r.last_visit ? ` · last someone was in ${esc(ago(r.last_visit))} (${esc(WHAT[r.last_what] || r.last_what || "a visit")})` : ""}${r.due ? ` · due ${esc(dLabel(r.due))}` : ""}`;
+    return `<div class="ap"><div class="g"><b>${esc(r.code)}</b> · ${esc(KSHORT(r.kind))}<div class="muted">${sub}</div>
+      ${ck.length ? `<ul>${ck.map(c => `<li>${esc(c.what)} <span class="muted">(${esc(c.src)})</span></li>`).join("")}</ul>` : r.rec === "owner" ? `<div class="muted">Nothing logged about this owner yet.</div>` : ""}
+      ${r.err ? `<div class="err">Couldn't send: ${esc(r.err)}</div>` : ""}</div>
+      <span class="why ${w[2]}">${w[0]} ${w[1]}</span><span class="mins">~${r.mins || 30} min</span>
+      ${ed ? `<button class="btn sm primary" data-pa="${r.id}" ${!r.day || !r.user_id ? "disabled title='Pick a day and tech first'" : ""}>✓</button><button class="btn sm" data-pc="${r.id}">Change</button><button class="btn sm" data-ps="${r.id}">Skip</button>` : ""}</div>`;
+  };
+  const blocks = Object.keys(groups).sort().map(k => { const L = groups[k], r0 = L[0];
+    const head = r0.day ? `${esc(dLabel(r0.day))} · ${esc(r0.tech || "No tech yet")} · ${L.length} home${L.length > 1 ? "s" : ""} · about ${hrs(L.reduce((s, r) => s + (r.mins || 30), 0))}` : `Needs a day and a tech (${L.length})`;
+    return `<div class="dayblk"><div class="dh"><span>${head}</span>${ed && r0.day && r0.user_id ? `<button class="btn sm primary" data-pday="${esc(k)}">✓ Approve this day</button>` : ""}</div>${L.map(row).join("")}</div>`; }).join("");
+  const done = (P.recs || []).filter(r => r.status !== "new" && r.status !== "gone").sort((x, y) => String(y.decided_at).localeCompare(String(x.decided_at)));
+  a.innerHTML = `
+  <div class="hero"><div class="top"><div><h1>🔎 Inspection plan to approve</h1>
+    <div class="sub">Made ${esc(made)} · someone in every home at least every 2 weeks <span class="syncb">⇄ Approved ones go to Breezeway in about a minute</span></div></div>
+    <div class="right">${ed && pend.length ? `<button class="btn" id="papall" style="background:#fff;color:var(--forest);border-color:#fff">✓ Approve all ${pend.filter(r => r.day && r.user_id).length}</button>` : ""}<a class="btn" href="#homes">🏠 All homes</a><button class="btn" id="prl">↻</button></div></div>
+    <div class="tiles">${T.map(t => `<button class="tile${S.ptile === t[0] ? " on" : ""}" data-ptile="${t[0]}"><b>${t[1]}</b><span>${t[2]}</span></button>`).join("")}
+      <div class="tile" style="cursor:default"><b>~${Math.round(saved / 60)} h</b><span>Driving saved vs one trip each</span></div></div></div>
+  ${P.canEdit && !P.bwOn ? `<p class="err">Sending to Breezeway from the hub is switched off right now, so nothing can be approved.</p>` : ""}
+  <details class="howbox"><summary>How the hub picks the day</summary>
+    <p style="margin:6px 0 0">1. 🏠 <b>Owner arriving</b>: an owner stay in the next 2 weeks with no Owner Next Inspection booked gets one the last empty day before they arrive, with the things this owner has brought up (owner notes, owner feedback, owner calls, repeat guest complaints) on the task.<br>
+    2. 🗑 <b>Trash day</b>: the home is on that day's trash route, so the tech is already there.<br>3. 📍 <b>Already next door</b>: a tech has a Breezeway job within 0.3 mi that day.<br>
+    4. 📦 <b>One trip</b>: homes close together go to one tech on one day.<br>5. 🧭 <b>Working nearby</b>: a tech is within 1.5 mi that day.<br>
+    6. 🚗 <b>Own trip</b>: no cheaper day, so it waits for the last day it can (a cheaper day may still turn up).<br>
+    Never on a night someone is staying, at most 3 days past the 2-week mark, about 4 hours of inspections a tech a day. Rebuilt every morning and every hour during the day.</p></details>
+  ${blocks || `<div class="dayblk"><div class="dh"><span>Nothing to approve${S.ptile !== "all" ? " in this group" : " right now"}.</span></div></div>`}
+  ${done.length ? `<details class="howbox" style="margin-top:14px"><summary>Decided in the last 2 weeks (${done.length})</summary>
+    ${done.map(r => `<div class="ap"><div class="g"><b>${esc(r.code)}</b> · ${esc(KSHORT(r.kind))}<div class="muted">${r.status === "approved" ? `✓ Approved${r.how === "auto" ? " by the automation" : r.decided_by ? " by " + esc(r.decided_by) : ""} for ${esc(dLabel(r.day))} · ${esc(r.tech || "")}` : r.status === "skipped" ? `Skipped by ${esc(r.decided_by || "")}: ${esc(r.skip_why || "")}` : esc(r.status)}</div></div>
+      ${ed && r.status === "approved" ? `<button class="btn sm" data-pu="${r.id}">Undo</button>` : ed && r.status === "skipped" ? `<button class="btn sm" data-pb="${r.id}">Put back</button>` : ""}</div>`).join("")}</details>` : ""}`;
+}
+async function pdo(ids, act, day, user, why){
+  const r = await sb.rpc("insp_rec_decide", { p_ids:ids, p_act:act, p_day:day || null, p_user:user || null, p_why:why || null });
+  if(r.error){ await mmAlert("Couldn't save: " + errText(r.error)); return; }
+  const bad = (r.data || []).filter(x => x && x.ok === false), notes = (r.data || []).map(x => x && x.note).filter(Boolean);
+  if(bad.length) await mmAlert(bad.length + " couldn't be sent: " + bad.map(x => x.err).join("; "));
+  if(notes.length) await mmAlert(notes.join("\n"));
+  await planLoad();
+}
+function changeDlg(id){
+  const r = S.P.recs.find(x => x.id === id); if(!r) return;
+  const days = Array.from({ length:14 }, (_, i) => addDays(TODAY, i));
+  const d = document.createElement("dialog"); d.style.cssText = "border:0;border-radius:16px;padding:18px;max-width:420px;width:92vw";
+  d.innerHTML = `<h3 style="margin:0 0 10px">Change ${esc(r.code)}</h3>
+    <label style="display:block;font-weight:800;font-size:13px">Day<select id="cd" style="width:100%;margin-top:4px">${days.map(x => `<option value="${x}"${x === r.day ? " selected" : ""}>${esc(dLabel(x))}</option>`).join("")}</select></label>
+    <label style="display:block;font-weight:800;font-size:13px;margin-top:10px">Tech<select id="cu" style="width:100%;margin-top:4px">${(S.P.people || []).map(p => `<option value="${p.id}"${p.id === r.user_id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+    <p class="muted" style="font-size:12.5px">Saving approves it for that day and tech and sends it to Breezeway.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="cx">Cancel</button><button class="btn primary" id="co">✓ Approve</button></div>`;
+  document.body.appendChild(d); d.showModal();
+  d.querySelector("#cx").onclick = () => { d.close(); d.remove(); };
+  d.querySelector("#co").onclick = async () => { const day = d.querySelector("#cd").value, u = d.querySelector("#cu").value; d.close(); d.remove(); await pdo([id], "change", day, u); };
+}
+function autoRender(a){
+  const P = S.P, ed = P.canEdit, au = P.auto || { on:false, cfg:{} }, cfg = Object.assign({ recs:["owner","trash","near"], days:1, cap:240 }, au.cfg || {});
+  S.acfg = S.acfg || JSON.parse(JSON.stringify(cfg));
+  const c = S.acfg, F = P.flags || {};
+  const sw = (key, on, dis) => `<button class="swi${on ? " on" : ""}" data-asw="${key}" ${!ed || dis ? "disabled" : ""} title="${on ? "On" : "Off"}"></button>`;
+  const A = (key, on, title, sub, tags, dis) => `<div class="au">${sw(key, on, dis)}<div class="g"><b>${title}</b><div class="muted">${sub}</div></div>${(tags || []).map(t => `<span class="tg">${t}</span>`).join("")}</div>`;
+  const recCh = Object.keys(REC).map(k => `<button class="chp${c.recs.includes(k) ? " on" : ""}" data-arec="${k}" ${ed ? "" : "disabled"}>${REC[k][0]} ${REC[k][1]}</button>`).join("");
+  const dCh = [[1,"tomorrow"],[2,"next 2 days"],[7,"this week"]].map(x => `<button class="chp${+c.days === x[0] ? " on" : ""}" data-aday="${x[0]}" ${ed ? "" : "disabled"}>${x[1]}</button>`).join("");
+  const capCh = [120,180,240,300].map(x => `<button class="chp${+c.cap === x ? " on" : ""}" data-acap="${x}" ${ed ? "" : "disabled"}>${x / 60} h</button>`).join("");
+  const changed = JSON.stringify(c) !== JSON.stringify(cfg);
+  const kinds = (P.kinds || []).map(k => `<div class="au"><button class="swi${k.off ? "" : " on"}" disabled title="${k.off ? "Off" : "On"}"></button><div class="g"><b>${esc(k.short)}</b><div class="muted">${k.key === "biweekly" ? "Someone in every home every 14 days: any visit counts (cleaning, job, vendor, stay)" : k.from ? `Only ${esc(k.from)} to ${esc(k.to)}` : k.off ? "Waiting on a Breezeway template" : "In the rotation"}</div></div>
+    <span class="tg">${k.off ? "Off" : "Every " + k.every + " days"}</span>${ed && !k.off ? `<button class="btn sm" data-akind="${esc(k.key)}">Edit</button>` : ""}</div>`).join("");
+  const hist = [...(P.log || []).map(l => ({ at:l.at, t:`${l.what === "switch" ? `Switch ${esc(l.data && l.data.key)} turned ${l.data && l.data.on ? "on" : "off"}` : `${esc(l.what)} · plan #${l.rec}`}`, by:l.by })),
+    ...(P.fills || []).filter(f => f.how !== "plan").map(f => ({ at:f.at, t:`Fill-in: ${esc(f.code)} ${esc(KSHORT(f.kind))} for ${esc(f.who)} (${esc(dLabel(f.day))})${f.why ? " · " + esc(f.why) : ""}`, by:f.by }))]
+    .sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 25);
+  a.innerHTML = `
+  <div class="hero"><div class="top"><div><h1>⚙️ Inspection automations</h1>
+    <div class="sub">What the hub can hand out by itself. Everything goes to Breezeway in about a minute and shows in the history below.</div></div></div></div>
+  ${!ed ? `<p class="muted">Only managers can change these.</p>` : ""}
+  <div class="asec">✨ Approve the plan by itself</div>
+  <div class="ifthen"><div><b class="h">When the morning plan has</b>${recCh}</div>
+    <div><b class="h">Then</b>Hand it out to the suggested tech for ${dCh}, at most ${capCh} of inspections a tech a day. The rest waits for Chris to approve.
+    ${ed && changed ? `<div style="margin-top:8px"><button class="btn sm primary" id="asave">Save these settings</button></div>` : ""}</div></div>
+  ${A("plan", au.on, "Approve the plan by itself every morning", `At 7 AM${au.by_name ? " · last changed by " + esc(au.by_name) : ""}. Chris gets a bell with what was handed out and can undo any of it on the Inspections tab.`, ["7 AM", c.recs.length + " kinds"])}
+  <div class="asec">🔁 Already running in the hub</div>
+  ${A("crew_fill_auto", F.crew_fill_auto === "on", "Fill-ins when a tech is done early", "When a tech finishes today's Breezeway work 90+ min before the shift ends (or trash is done), hand out the nearest due inspection. At most 2 a day, one open at a time.", ["Every 10 min", "7 AM–4 PM"])}
+  ${A("crew_done_dm", F.crew_done_dm === "on", "Tell Chris when a tech is done for the day", "Bell + Slack DM: who finished and what fill-ins they got.", ["Slack + bell"])}
+  ${A("wp129", true, "WP 129 guest check-in / check-out inspections", "Made for Lindsi in Breezeway for every stay at White Pine 129. Ask Brandon to change it.", ["Every 2 h"], true)}
+  ${A("insp1", true, "$1 line on the owner statement after every home check", "Lets the owner know we were in the home. Ask Brandon to change it.", ["Hourly"], true)}
+  <div class="asec">📋 What counts as due (the rotation)</div>${kinds}
+  <div class="asec">🕘 Lately</div>
+  ${hist.length ? hist.map(h => `<div class="au"><div class="g"><b>${h.t}</b><div class="muted">${esc(new Date(h.at).toLocaleString("en-US", { timeZone:"America/Denver", weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }))}${h.by ? " · " + esc(h.by) : ""}</div></div></div>`).join("") : `<p class="muted">Nothing yet.</p>`}
+  <p class="muted" style="font-size:12.5px">Approved plan items can be undone on the Inspections tab (Decided in the last 2 weeks).</p>`;
+}
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button,[data-ptile]"); if(!t || S.mode === "homes") return;
+  const d = t.dataset;
+  if(t.id === "prl"){ planLoad(); return; }
+  if(d.ptile){ S.ptile = d.ptile; render(); return; }
+  if(d.pa){ await pdo([+d.pa], "approve"); return; }
+  if(d.pc){ changeDlg(+d.pc); return; }
+  if(d.ps){ const w = await mmAsk("Why isn't this one needed?", { placeholder:"e.g. owner said no visits this month" }); if(w) await pdo([+d.ps], "skip", null, null, w); return; }
+  if(d.pu){ if(await mmConfirm("Undo this one? If it hasn't reached Breezeway yet it won't be sent.")) await pdo([+d.pu], "undo"); return; }
+  if(d.pb){ await pdo([+d.pb], "back"); return; }
+  if(d.pday){ const L = S.P.recs.filter(r => r.status === "new" && ((r.day || "9999") + "|" + (r.tech || "")) === d.pday);
+    if(await mmConfirm(`Approve all ${L.length} for this day? They go to Breezeway in about a minute.`)) await pdo(L.map(r => r.id), "approve"); return; }
+  if(t.id === "papall"){ const L = S.P.recs.filter(r => r.status === "new" && r.day && r.user_id);
+    if(await mmConfirm(`Approve all ${L.length} recommended inspections? They go to Breezeway in about a minute.`)) await pdo(L.map(r => r.id), "approve"); return; }
+  if(d.arec){ const c = S.acfg, k = d.arec; c.recs = c.recs.includes(k) ? c.recs.filter(x => x !== k) : [...c.recs, k]; render(); return; }
+  if(d.aday){ S.acfg.days = +d.aday; render(); return; }
+  if(d.acap){ S.acfg.cap = +d.acap; render(); return; }
+  if(t.id === "asave"){ const r = await sb.rpc("insp_auto_set", { p_key:"plan", p_on:!!(S.P.auto || {}).on, p_cfg:S.acfg });
+    if(r.error) await mmAlert("Couldn't save: " + errText(r.error)); S.acfg = null; await planLoad(); return; }
+  if(d.asw){ const on = !t.classList.contains("on");
+    const msg = d.asw === "plan" ? (on ? "Turn on: every morning at 7 AM the hub hands out these recommendations by itself and sends them to Breezeway?" : "Turn off automatic approval? Everything will wait for a person again.")
+      : (on ? "Turn this on?" : "Turn this off?");
+    if(!await mmConfirm(msg)) return;
+    const r = await sb.rpc("insp_auto_set", { p_key:d.asw, p_on:on, p_cfg:d.asw === "plan" ? S.acfg : null });
+    if(r.error) await mmAlert("Couldn't save: " + errText(r.error)); S.acfg = null; await planLoad(); return; }
+  if(d.akind){ const k = S.P.kinds.find(x => x.key === d.akind); const v = await mmAsk(`${k.short}: every how many days?`, { value:String(k.every) });
+    if(!v) return; const n = parseInt(v, 10); if(!(n >= 7 && n <= 365)){ await mmAlert("Pick 7 to 365 days."); return; }
+    const full = (S.F && S.F.kinds || []).find(x => x.key === d.akind) || {};
+    const r = await sb.rpc("crew_fill_kind_set", { p_kind:d.akind, p_every:n, p_minutes:full.minutes || 30 });
+    if(r.error) await mmAlert("Couldn't save: " + errText(r.error)); await planLoad(); return; }
+});
+window.addEventListener("hashchange", () => { S.mode = /auto/.test(location.hash) ? "auto" : /homes/.test(location.hash) ? "homes" : "plan"; tabsBar(); render(); });
+
 (async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ $("#app").innerHTML = `<h1>Please sign in</h1><p><a class="btn primary" href="hub.html" target="_top">Go to the Moose Hub</a></p>`; return; }
   const ok = await sb.rpc("crew_plan_ok");
   if(ok.error){ $("#app").innerHTML = `<h1>Inspection planner</h1><p class="muted">Couldn't load. Check your signal and try again.</p>`; return; }
   if(ok.data !== true){ location.replace("hub.html#/home"); return; }
-  load();
+  planLoad(); load();
 })();
 window.__ip = { S, render, build };
 </script>
