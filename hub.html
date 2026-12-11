@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261211beta">
+<meta name="mm-build" content="20261211today">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -318,6 +318,17 @@ body.ordrag{user-select:none;cursor:grabbing}
 .bellpop .bn.bkid{margin-left:22px;padding-top:6px;padding-bottom:6px}.bellpop .bn.bkid small{font-size:11px}
 .bellpop .bcar{margin-left:auto;color:#6b7a5e;font-size:13px;padding-left:6px}
 .bellpop .bgact{display:flex;gap:14px;justify-content:flex-end;padding:2px 12px 8px;font-size:12px}.bellpop .bgact a{color:#3c5f12;font-weight:600;text-decoration:none}
+/* ☀️ Your day (2026-12-11) */
+#today{border:2px solid var(--green,#3c5f12)}
+#today .tdhd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+#today .tdsec{margin-top:10px}#today .tdsec h4{margin:0 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.7}
+#today .tdrow{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;text-decoration:none;color:inherit}
+#today .tdrow:hover{background:rgba(60,95,18,.08)}#today .tdrow small{display:block;opacity:.7;font-size:12.5px;margin-top:1px}
+#today .tdi{font-size:18px;width:24px;text-align:center;flex:none}#today .tdgo{margin-left:auto;opacity:.45;font-size:20px}
+#today .tdsc{display:flex;flex-wrap:wrap;gap:6px}#today .tdnone{margin:2px 2px 0}
+details.hmore{margin-top:14px}details.hmore>summary{cursor:pointer;list-style:none;padding:12px 16px;border-radius:14px;background:rgba(0,0,0,.04);font-weight:700}
+details.hmore>summary::-webkit-details-marker{display:none}details.hmore>summary .muted{font-weight:400;font-size:13px;margin-left:6px}
+details.hmore[open]>summary{margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -2316,6 +2327,37 @@ async function homeClock(el){
       navigator.geolocation.getCurrentPosition(p => go(p.coords.latitude, p.coords.longitude, Math.round(p.coords.accuracy)), () => go(null, null, null), { enableHighAccuracy:true, timeout:10000, maximumAge:60000 }); };
   }catch(e){ el.innerHTML = ""; }
 }
+/* ☀️ Your day (Brandon 2026-12-11, "Making the Moose Hub simple" step 1): the top of Home = what needs you now, your leads to
+   follow up, and your shortcuts. "Needs you" reuses the bell's items (bellLoad), minus the ones Home already shows below
+   (Penny's tips, your checks, clock in). Reads nothing new except your own open leads. */
+async function todayCard(el){
+  if(!el) return;
+  const has = k => DESKS.some(x => x.key === k), today = new Date().toLocaleDateString("en-CA");
+  try { await bellLoad(true); } catch(e){}
+  if(!el.isConnected) return;
+  const skip = new Set(["bell_tips","bell_checks"]);
+  const flat = []; (BELL.items || []).forEach(x => (x.kids || [x]).forEach(y => { if(!skip.has(y.k) && !/clocked in/i.test(y.t || "")) flat.push(y); }));
+  let leads = [];
+  if(has("guest_leads")){ try { const r = await sb.from("hub_leads").select("id,name,stage,status,next_due,arrive,channel").eq("off", false).eq("owner_name", ME.name || "")
+      .not("status", "in", "(booked,lost,not_lead)").order("next_due", { ascending:true, nullsFirst:true }).limit(40);
+    leads = (r.data || []).filter(l => l.stage === "new" || (l.next_due && l.next_due <= today)); } catch(e){} }
+  if(!el.isConnected) return;
+  const FAV = (PREFS.desk_order || []).filter(k => /^fav:/.test(k)).map(k => k.slice(4)).filter(has);
+  const DEF = ["reservations","staffing","cal_office","homes_str","locks_office","locks_field","trash","housekeeping","licensing","maintenance","guest_leads","rates_set"];
+  const sc = (FAV.length ? FAV : DEF.filter(has)).slice(0, 6);
+  const lab = k => { const d = DESKS.find(x => x.key === k) || {}; return String(d.label || k).replace(/^.*·\s*/, ""); };
+  const dd = d => new Date(d + "T12:00").toLocaleDateString(undefined, { month:"short", day:"numeric" });
+  const row = (i, x) => `<a class="tdrow" href="${x.href || "#"}" data-td="${i}"><span class="tdi">${x.ic || "•"}</span><span><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ""}</span><span class="tdgo">›</span></a>`;
+  const need = flat.slice(0, 8);
+  const L = leads.slice(0, 5);
+  el.innerHTML = `<div class="tdhd"><b style="font-size:17px">☀️ Your day</b><span class="muted">${need.length || L.length ? "Most important first. Tap one to do it." : ""}</span></div>
+    <div class="tdsec"><h4>Needs you now</h4>${need.length ? need.map((x, i) => row(i, x)).join("") : `<p class="muted tdnone">Nothing waiting for you. 🎉</p>`}${flat.length > 8 ? `<p class="muted" style="margin:6px 2px 0;font-size:13px">${flat.length - 8} more in the 🔔 bell</p>` : ""}</div>
+    ${has("guest_leads") ? `<div class="tdsec"><h4>Your leads to follow up</h4>${L.length ? L.map(l => `<a class="tdrow" href="#/guest_leads"><span class="tdi">${l.stage === "new" ? "🔥" : "📅"}</span><span><b>${esc(l.name || "A possible guest")}</b><small>${l.stage === "new" ? "Nobody has answered yet" : "Follow up today"}${l.arrive ? " · arriving " + dd(l.arrive) : ""}${l.channel ? " · " + esc(l.channel) : ""}</small></span><span class="tdgo">›</span></a>`).join("") + (leads.length > 5 ? `<p class="muted" style="margin:6px 2px 0;font-size:13px">${leads.length - 5} more in Leads</p>` : "") : `<p class="muted tdnone">None due today.</p>`}</div>` : ""}
+    ${sc.length ? `<div class="tdsec"><h4>${FAV.length ? "Your favorites" : "Jump to"}</h4><div class="tdsc">${sc.map(k => `<a class="btn small" href="#/${esc(k)}">${esc(lab(k))}</a>`).join("")}</div>${FAV.length ? "" : `<p class="muted" style="font-size:12px;margin:6px 2px 0">Tip: tap the ☆ next to any page in the sidebar to put it here.</p>`}</div>` : ""}`;
+  el.querySelectorAll("[data-td]").forEach(a => a.onclick = e => { const x = need[+a.dataset.td];
+    if(x.penny){ e.preventDefault(); pennyOpen(true); }
+    if(x.mr || x.rs || x.hn || x.cr){ bellSeen(x); if(x.quiet){ e.preventDefault(); todayCard(el); } setTimeout(() => bellLoad(true), 300); } });
+}
 async function homeView(v){
   const first = (ME.name||"").split(" ")[0];
   // 2026-10-28 (Brandon): weather sits next to the greeting; click it for the full forecast + snow report
@@ -2326,15 +2368,17 @@ async function homeView(v){
       <div id="wxbody"><p class="muted">Loading…</p></div></div></div>
     <div id="msoon"></div>
     <div id="hclk"></div>
-    <div id="bdays"></div>
+    <div class="card" id="today"><b style="font-size:17px">☀️ Your day</b><p class="muted">Loading…</p></div>
     <div id="chk"></div>
     <div id="mtk"></div>
     <div id="ona"></div>
     <div id="ptips"></div>
+    ${DESKS.some(x => x.key === "cal_me") ? `<div class="card" id="mywk"><b style="font-size:17px">🗓️ Your week</b><p class="muted">Loading…</p></div>` : ""}
+    <details class="hmore" id="hmore"${(() => { try { return localStorage.getItem("mm_home_more") === "1" ? " open" : ""; } catch(e){ return ""; } })()}><summary>🌲 Around Moose <span class="muted">shout-outs, news, who's in house, events, birthdays, Slack mentions</span></summary>
+    <div id="bdays"></div>
     <div id="hq"></div>
     <div class="card daily" id="daily"></div>
     <div class="card" id="ment"><b style="font-size:17px">🔔 Your Slack mentions</b><p class="muted">Loading…</p></div>
-    ${DESKS.some(x => x.key === "cal_me") ? `<div class="card" id="mywk"><b style="font-size:17px">🗓️ Your week</b><p class="muted">Loading…</p></div>` : ""}
     <div class="card" id="stays"><b style="font-size:17px">🏠 Who's in house · next 14 days</b><p class="muted">Loading…</p></div>
     <div class="card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:17px">🎉 Shout-outs</b><button class="btn small" style="margin-left:auto" id="soadd">Give a shout-out</button></div>
       <div id="soform" style="display:none"><label class="field"><span>Who?</span><input id="soabout" placeholder="Example: Dave"></label>
@@ -2344,7 +2388,9 @@ async function homeView(v){
       <div id="nwform" style="display:none"><label class="field"><span>Headline</span><input id="nwtitle"></label><label class="field"><span>Details</span><textarea id="nwbody" style="min-height:80px"></textarea></label>
       <button class="btn primary" id="nwsend">Post</button> <span class="muted" id="nwmsg"></span></div><div id="nwlist"></div></div>
     <details class="card acc" name="pcacc"><summary><b style="font-size:17px">📅 This week in Park City</b><span class="muted" id="evn"></span></summary><div id="evlist"><p class="muted">Loading events…</p></div></details>
-    <details class="card acc" name="pcacc"><summary><b style="font-size:17px">🗞️ Park City news</b><span class="muted" id="pcn"></span></summary><div id="pclist"><p class="muted">Loading headlines…</p></div></details></div>`;
+    <details class="card acc" name="pcacc"><summary><b style="font-size:17px">🗞️ Park City news</b><span class="muted" id="pcn"></span></summary><div id="pclist"><p class="muted">Loading headlines…</p></div></details></details></div>`;
+  { const hm = $("#hmore"); if(hm) hm.addEventListener("toggle", () => { try { localStorage.setItem("mm_home_more", hm.open ? "1" : "0"); } catch(e){} }); }
+  todayCard($("#today"));   // ☀️ Your day (Brandon 2026-12-11: simplify plan step 1)
   if(window.calSoonCard) calSoonCard($("#msoon"));   // calendar.js: meeting starting in 15 min = Join from Home (Brandon 2026-11-19)
   if(window.calHomeCard && $("#mywk")) calHomeCard($("#mywk"));   // calendar.js (2026-10-29)
   homeClock($("#hclk"));   // 2026-11-06 (Brandon): clock in/out right on Home
