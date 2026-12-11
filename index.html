@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261211seasonal">
+<meta name="mm-build" content="20261211info4">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -2467,17 +2467,36 @@ async function infoView(v){
     INFOPG.items = a.data || []; return true;
   }
   const folders = () => Object.keys(INFOPG.items.filter(x => !x.private).reduce((o, x) => (o[x.folder] = 1, o), { General:1 })).sort((a, b) => a.localeCompare(b));
+  /* Asana-style notes (Brandon 2026-12-11): Asana's own formatting (html_notes) kept in hub_info_items.html, shown through a whitelist */
+  const OKTAG = /^(STRONG|B|EM|I|U|S|CODE|PRE|OL|UL|LI|A|H1|H2|H3|HR|BLOCKQUOTE|TABLE|TBODY|THEAD|TR|TD|TH|BR|P|SPAN)$/;
+  function safeHtml(h){
+    const doc = new DOMParser().parseFromString(`<div>${String(h).replace(/(<\/(ul|ol|h1|h2|table)>|<hr>)\n/g, "$1")}</div>`, "text/html"), root = doc.body.firstChild;
+    const walk = el => [...el.childNodes].forEach(n => {
+      if(n.nodeType !== 1) return;
+      if(n.tagName === "IMG"){ const a = doc.createElement("span"); a.className = "iimg"; a.textContent = "🖼️ Picture (open the Asana task to see it)"; n.replaceWith(a); return; }
+      if(!OKTAG.test(n.tagName)){ n.replaceWith(...n.childNodes); return walk(el); }
+      [...n.attributes].forEach(at => { if(!(n.tagName === "A" && at.name === "href")) n.removeAttribute(at.name); });
+      if(n.tagName === "A"){ if(!/^https?:\/\//.test(n.getAttribute("href") || "")) n.removeAttribute("href"); else { n.target = "_blank"; n.rel = "noopener"; } }
+      walk(n); });
+    walk(root); return root.innerHTML;
+  }
+  const plain = x => (x.html ? new DOMParser().parseFromString(x.html, "text/html").body.textContent : (x.note || "")).replace(/\(From Pyper's Asana[^)]*\)/, "").replace(/\s+/g, " ").trim();
   function itemHtml(x){
     const can = mine(x) || (mgr && !x.private), open = INFOPG.open === x.id;
     if(INFOPG.edit === x.id) return `<div class="irow ion" data-iid="${x.id}">${formHtml(x)}</div>`;
-    const long = (x.note || "").length > 280;
-    return `<div class="irow${open ? " ion" : ""}" data-iid="${x.id}"><span class="iic">${x.private ? "🔒" : x.path ? fIc(x.mime) : x.url ? "🔗" : "📝"}</span><div style="flex:1;min-width:0">
-      <a href="#" class="ititle" data-itog="${x.id}">${esc(x.title)}</a>${x.pinned ? " 📌" : ""} <span class="ipill${x.private ? " ipriv" : ""}">${x.private ? "Just me" : esc(x.folder)}</span>
-      ${x.note && !(x.note.trim() === x.title.trim()) ? `<div class="inote">${linkify(open || !long ? x.note : x.note.slice(0, 280) + "…")}</div>` : ""}
-      <div class="iatt">${x.url ? `<a class="iatt1" href="${esc(x.url)}" target="_blank" rel="noopener">🔗 ${esc(x.url.replace(/^https:\/\/(www\.)?/, "").slice(0, 60))}</a>` : ""}${x.path ? `<a class="iatt1" href="#" data-ifile="${x.id}">${fIc(x.mime)} ${esc(x.path.split("/").pop().replace(/^\d+-/, ""))}${x.size ? " · " + fmtSize(x.size) : ""}</a>` : ""}</div>
-      <div class="imeta">${x.private ? "Only you can see this" : esc(x.by_name || "Someone")} · ${fmtDay(x.updated_at || x.at)}${(x.routed || []).length ? ` · ↗ also put in ${(x.routed || []).map(r => esc(r.label)).join(", ")}` : ""}</div>
-      ${INFOPG.route[x.id] ? `<div class="iroute" data-rbox="${x.id}">${INFOPG.route[x.id]}</div>` : ""}</div>
-      <div class="ibtns">${mine(x) ? `<button class="btn small ghost" data-iroute="${x.id}" title="Where else does this go? The hub reads the note, link and file">✨</button>` : ""}${can ? `<button class="btn small ghost" data-iedit="${x.id}" title="Change">✎</button><button class="btn small ghost" data-ioff="${x.id}" title="Take it off">✕</button>` : ""}</div></div>`;
+    const pv = plain(x), asana = (x.src || "").startsWith("asana:") ? `https://app.asana.com/0/1201535612695807/${x.src.slice(6)}` : "";
+    const body = x.html ? `<div class="inote iasana">${safeHtml(x.html)}</div>`
+      : (x.note && x.note.trim() !== x.title.trim() ? `<div class="inote">${linkify(x.note.replace(/\n*\(From Pyper's Asana[^)]*\)\s*$/, ""))}</div>` : "");
+    return `<div class="irow iacc${open ? " ion" : ""}" data-iid="${x.id}">
+      <div class="ihead" data-itog="${x.id}" role="button" tabindex="0" aria-expanded="${open}"><span class="iic">${x.private ? "🔒" : x.path ? fIc(x.mime) : x.url ? "🔗" : "📝"}</span>
+        <div class="ihl"><div><b class="ititle">${esc(x.title)}</b>${x.pinned ? " 📌" : ""} <span class="ipill${x.private ? " ipriv" : ""}">${x.private ? "Just me" : esc(x.folder)}</span>${x.path ? " 📎" : ""}${x.url ? " 🔗" : ""}</div>
+          ${!open && pv && pv !== x.title ? `<div class="ipv">${esc(pv.slice(0, 220))}</div>` : ""}</div>
+        <span class="idate">${fmtDay(x.updated_at || x.at)}</span><span class="ichev">${open ? "▾" : "▸"}</span></div>
+      ${open ? `<div class="ibody">${body}
+        <div class="iatt">${x.url ? `<a class="iatt1" href="${esc(x.url)}" target="_blank" rel="noopener">🔗 ${esc(x.url.replace(/^https:\/\/(www\.)?/, "").slice(0, 60))}</a>` : ""}${x.path ? `<a class="iatt1" href="#" data-ifile="${x.id}">${fIc(x.mime)} ${esc(x.path.split("/").pop().replace(/^\d+-/, ""))}${x.size ? " · " + fmtSize(x.size) : ""}</a>` : ""}</div>
+        <div class="ifoot"><div class="imeta">${x.private ? "Only you can see this" : "Added by " + esc(x.by_name || "someone")} · ${fmtDay(x.updated_at || x.at)}${asana ? ` · <a href="${asana}" target="_blank" rel="noopener">Open in Asana ↗</a>` : ""}${(x.routed || []).length ? ` · ↗ also put in ${(x.routed || []).map(r => esc(r.label)).join(", ")}` : ""}</div>
+          <div class="ibtns">${mine(x) ? `<button class="btn small ghost" data-iroute="${x.id}" title="Where else does this go? The hub reads the note, link and file">✨ Where else?</button>` : ""}${can ? `<button class="btn small ghost" data-iedit="${x.id}" title="Change">✎ Edit</button><button class="btn small ghost" data-ioff="${x.id}" title="Take it off">✕</button>` : ""}</div></div>
+        ${INFOPG.route[x.id] ? `<div class="iroute" data-rbox="${x.id}">${INFOPG.route[x.id]}</div>` : ""}</div>` : ""}</div>`;
   }
   function formHtml(x){
     const priv = x ? x.private : (localStorage.getItem("mm_info_priv") !== "0");
@@ -2502,7 +2521,13 @@ async function infoView(v){
     const fl = folders().filter(n => all.some(x => !x.private && x.folder === n));
     v.innerHTML = `<style>
       .ichips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.ichip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;cursor:pointer;font-size:13px}.ichip.on{background:#2f4a14;color:#fff;border-color:#2f4a14;font-weight:700}.ict{opacity:.7;font-size:12px}
-      .irow{display:flex;gap:10px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid var(--line)}.irow:last-child{border-bottom:0}.irow.ion{background:#fafcf6}.iic{font-size:21px;line-height:1.2;width:26px;text-align:center}
+      .irow{padding:0;border-bottom:1px solid var(--line)}.irow:last-child{border-bottom:0}.irow.ion{background:#fafcf6;border-radius:12px}
+      .ihead{display:flex;gap:10px;align-items:flex-start;padding:12px 6px;cursor:pointer}.ihead:hover{background:#f6f9f1;border-radius:12px}.ihl{flex:1;min-width:0}
+      .ipv{font-size:13px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.idate{font-size:12px;color:var(--muted);white-space:nowrap;margin-top:3px}.ichev{color:var(--muted);margin-top:1px;width:14px}
+      .ibody{padding:0 12px 14px 42px}.ifoot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:10px}
+      .iasana{white-space:pre-wrap;line-height:1.5;font-size:14px}.iasana ul,.iasana ol{margin:4px 0 4px 6px;padding-left:20px;white-space:normal}.iasana li{margin:2px 0;white-space:pre-wrap}
+      .iasana h1,.iasana h2{font-size:15px;margin:10px 0 4px;white-space:normal}.iasana hr{border:0;border-top:1px solid var(--line);margin:12px 0}.iasana code{background:#f1f1ee;border-radius:4px;padding:0 4px}
+      .iasana table{border-collapse:collapse;white-space:normal}.iasana td,.iasana th{border:1px solid var(--line);padding:4px 8px;vertical-align:top}.iasana a{color:#2f6db5}.iimg{display:inline-block;font-size:12.5px;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:3px 8px}.iic{font-size:21px;line-height:1.2;width:26px;text-align:center}
       .ititle{font-weight:700;color:inherit;text-decoration:none}.ititle:hover{text-decoration:underline}.ipill{font-size:11.5px;background:#eef2e8;border-radius:999px;padding:2px 8px;margin-left:4px;white-space:nowrap}.ipill.ipriv{background:#f3ecdc}
       .inote{font-size:13.5px;margin-top:3px;word-break:break-word}.imeta{font-size:12px;color:var(--muted);margin-top:3px}.ibtns{display:flex;gap:4px;flex:none}
       .iatt{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.iatt1{font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:3px 8px;text-decoration:none;color:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2554,7 +2579,7 @@ async function infoView(v){
       }
       if(!x){ form.querySelector(".fnote").value = ""; form.querySelector(".furl").value = ""; }
       await load(); draw(); savedTip("Saved ✓");
-      if(routeId){ const it = byId(routeId); if(it && ((it.note || "").length >= 20 || it.url || it.path)) routeRun(it, []); }
+      if(routeId){ INFOPG.open = routeId; draw(); const it = byId(routeId); if(it && ((it.note || "").length >= 20 || it.url || it.path)) routeRun(it, []); }
     } catch(e){ msg(niceErr(e)); btn.disabled = false; }
   }
   /* ✨ Where else does this go? note-route reads the note + link + file and what this person can open; nothing moves until they tap. */
@@ -2599,7 +2624,9 @@ async function infoView(v){
       form.querySelector("[data-fsave]").onclick = () => save(form, x);
       const c = form.querySelector("[data-fcancel]"); if(c) c.onclick = () => { INFOPG.edit = null; draw(); };
     });
-    v.querySelectorAll("[data-itog]").forEach(a => a.onclick = e => { e.preventDefault(); INFOPG.open = INFOPG.open === +a.dataset.itog ? null : +a.dataset.itog; draw(); });
+    v.querySelectorAll("[data-itog]").forEach(a => { const go = () => { INFOPG.open = INFOPG.open === +a.dataset.itog ? null : +a.dataset.itog; draw();
+        const el = v.querySelector(`[data-iid="${INFOPG.open}"]`); if(el) el.scrollIntoView({ block:"nearest" }); };
+      a.onclick = e => { if(e.target.closest("a")) return; e.preventDefault(); go(); }; a.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } }; });
     v.querySelectorAll("[data-iedit]").forEach(b => b.onclick = () => { INFOPG.edit = +b.dataset.iedit; draw(); });
     v.querySelectorAll("[data-iroute]").forEach(b => b.onclick = () => routeRun(byId(b.dataset.iroute), []));
     wireClose(v);
