@@ -151,6 +151,7 @@ dialog{max-width:860px}
 .buckets{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 12px} @media (max-width:760px){.buckets{grid-template-columns:1fr}}
 .bucket{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:2px solid var(--line-2);background:var(--card);border-radius:16px;padding:14px 16px;cursor:pointer;text-align:left}
 .bucket b{font-size:32px;line-height:1} .bucket .bt{font-weight:800;font-size:16px} .bucket .bs{font-size:12.5px;color:var(--muted)}
+.latestx{font-size:13px;color:var(--red);margin-top:3px;font-weight:600} .nextx{font-size:13px;color:var(--forest);margin-top:3px}
 .bucket.answer b{color:var(--red)} .bucket.due b{color:var(--amber)} .bucket.waiting b{color:var(--muted)} .bucket.on{border-color:var(--forest);box-shadow:0 0 0 2px var(--forest) inset}
 .bar #q{flex:1;min-width:220px;font-size:15px} details.filt{position:relative} details.filt summary{cursor:pointer;border:1px solid var(--line-2);border-radius:10px;padding:8px 12px;list-style:none;background:var(--card);font-weight:700}
 details.filt .fbody{position:absolute;right:0;z-index:20;background:var(--card);border:1px solid var(--line-2);border-radius:12px;padding:10px;width:min(560px,90vw);box-shadow:0 8px 24px rgba(0,0,0,.12);display:grid;gap:8px}
@@ -258,12 +259,17 @@ const recent = l => l.booked_at && (Date.now() - new Date(l.booked_at)) / 864e5 
 /* Simple Leads (Brandon 2026-12-03: "simple and super easy ... anyone can teach themselves ... see everything they need easily").
    The page answers one question: who do I answer next? Three buckets, one next step per guest, everything about them in one place. */
 const isNewL = l => OPEN.has(l.status) && stOf(l) === "new";
+/* they wrote back after our last answer (the leads job reads every reply: Freshdesk, Airbnb + Vrbo messages from Track) - 2026-12-11 */
+const TEAMK = ["email_out", "fd_reply", "text_out", "call_out"];
+const BR = l => l.brief || (l.data || {}).brief || {};
+const owed = l => { const b = BR(l), lt = l.last_touch || (l.touch_list || [])[0];
+  return OPEN.has(l.status) && !isNewL(l) && !!b.reply_owed && !(lt && TEAMK.includes(lt.kind) && String(lt.at) > String(b.owed_since || "")); };
 const quietDays = l => (Date.now() - new Date(l.last_contact || l.last_in || l.first_at)) / 864e5;
 const isQuiet = l => OPEN.has(l.status) && !isNewL(l) && (quietDays(l) > 14 || (l.arrive && l.arrive < S.d.today));
 const BUCKETS = {
-  answer:["🔥 Answer now", "Nobody has answered them yet", l => isNewL(l)],
-  due:["📅 Follow up today", "We talked; today is the day to check in", l => OPEN.has(l.status) && !isNewL(l) && !isQuiet(l) && isDue(l)],
-  waiting:["⏳ Waiting on them", "Ball is in their court until the next follow-up", l => OPEN.has(l.status) && !isNewL(l) && !isQuiet(l) && !isDue(l)] };
+  answer:["🔥 Answer now", "Nobody has answered yet, or they wrote back", l => isNewL(l) || owed(l)],
+  due:["📅 Follow up today", "We talked; today is the day to check in", l => OPEN.has(l.status) && !isNewL(l) && !owed(l) && !isQuiet(l) && isDue(l)],
+  waiting:["⏳ Waiting on them", "Ball is in their court until the next follow-up", l => OPEN.has(l.status) && !isNewL(l) && !owed(l) && !isQuiet(l) && !isDue(l)] };
 const MOREF = {
   all:["Everyone open", l => OPEN.has(l.status)],
   quiet:["😴 Gone quiet (no contact in 14+ days or their dates passed)", l => isQuiet(l)],
@@ -273,6 +279,7 @@ const TOOLS = [["calls", "📞 Tag my calls"], ["missed", "☎️ Missed calls"]
 function nextLabel(l){
   if(!OPEN.has(l.status)) return l.status === "booked" ? `<span class="nx done">✅ Booked</span>` : `<span class="nx done">Closed</span>`;
   if(isNewL(l)) return `<span class="nx hot">Answer now ›</span>`;
+  if(owed(l)) return `<span class="nx hot">They wrote back ›</span>`;
   if(isQuiet(l)) return `<span class="nx wait">Gone quiet</span>`;
   if(isDue(l)) return `<span class="nx due">Follow up ${l.next_due && l.next_due < S.d.today ? "(late) " : ""}›</span>`;
   return `<span class="nx wait">Waiting · ${esc(fmtDs(l.next_due))}</span>`;
@@ -356,6 +363,7 @@ function card(l){
       <div class="c1">${chPill(l)}<div class="it">${esc(l.name || l.email || l.phone || "No name yet")}</div>
         <div class="sub">${l.arrive ? `<b>${esc(fmtDs(l.arrive))} – ${esc(fmtDs(l.depart))}</b>` : `No dates yet`}${group(l) ? " · " + esc(group(l)) : ""}</div></div>
       <div class="c2"><div class="sumx">${esc(l.summary || [...(l.homes_asked || []), ...(l.wants || [])].join(" · ") || "")}</div>
+        ${owed(l) && BR(l).latest ? `<div class="latestx">💬 ${esc(BR(l).latest)}</div>` : OPEN.has(l.status) && BR(l).next_step ? `<div class="nextx">👉 ${esc(BR(l).next_step)}</div>` : ""}
         <div class="pl">${tags.map(m => tagPill(m)).join("")}${discPill(l)}${l.trust && TRUSTC[l.trust.level] ? `<span class="pill ${l.trust.level === "warn" ? "due" : "working"}" title="${esc((l.trust.flags || []).join(" · "))}">${TRUSTC[l.trust.level]}</span>` : ""}${l.past_stays ? `<span class="pill">↩ stayed ${l.past_stays}× before</span>` : ""}</div></div>
       <div class="c3">${nextLabel(l)}<div class="who">${l.owner_name ? "👤 " + esc(l.owner_name) : "👤 Nobody yet"} · ${esc(fmtDs(lastAt(l)))}</div></div></button>
     ${S.open === l.id ? `<div class="lbody" id="lb-${l.id}"><p class="muted">Loading…</p></div>` : ""}</div>`;
@@ -712,10 +720,16 @@ function drawLead(l){
     if(!OPEN.has(l.status)) return `<div class="nextb done"><b>Closed:</b> ${esc(l.lost_why || (l.status === "not_lead" ? "not a guest" : ""))} <button class="btn sm" data-a="reopen">Open it again</button></div>`;
     const btns = `<button class="btn primary" data-ct="email">↩️ Reply to ${esc(first)}</button>${l.phone ? `<a class="btn" href="tel:${esc(l.phone)}">📞 Call ${esc(prettyPh(l.phone))}</a>` : ""}`;
     if(isNewL(l)) return `<div class="nextb hot"><div class="nt">👉 Next step: answer ${esc(first)}</div>They ${lastIn ? (lastIn.kind === "call_in" ? "called" : "wrote") + " " + ago(lastIn.at) : "reached out"}${siteLink(l) ? " through " + esc(chOf(l)) : ""} and nobody has answered yet. The sooner the better: most guests book with whoever answers first.<div class="acts">${btns}</div></div>`;
+    const b = BR(l), oq = (b.open_questions || []).filter(Boolean);
+    const brief = (b.next_step ? `<div style="margin-top:6px"><b>What to do:</b> ${esc(b.next_step)}</div>` : "") + (oq.length ? `<div style="margin-top:4px"><b>Still unanswered:</b><ul style="margin:2px 0 0 18px">${oq.map(q => `<li>${esc(q)}</li>`).join("")}</ul></div>` : "")
+      + (b.read_at ? `<div class="muted" style="font-size:12px;margin-top:4px">The hub read the whole conversation ${esc(ago(b.read_at))}.</div>` : "");
+    if(owed(l)){ const site = chOf(l);
+      return `<div class="nextb hot"><div class="nt">👉 Next step: ${esc(first)} wrote back ${esc(ago(b.owed_since))}</div>${b.latest ? `“${esc(b.latest)}”` : "Their newest message is in the conversation below."}${brief}
+      <div class="acts">${btns}<button class="btn" data-a="answered">✓ I already answered on ${esc(site)}</button></div></div>`; }
     if(isQuiet(l)) return `<div class="nextb wait"><div class="nt">😴 ${esc(first)} has gone quiet</div>${l.arrive && l.arrive < S.d.today ? "Their dates have passed." : "No contact in " + Math.round(quietDays(l)) + " days."} Send one last friendly note, or close it with ✕ Not booking.<div class="acts">${btns}<button class="btn lose" data-a="lost">✕ Not booking</button></div></div>`;
-    if(isDue(l)) return `<div class="nextb due"><div class="nt">👉 Next step: follow up ${l.next_due < S.d.today ? "(it's late)" : "today"}</div>${step ? `The plan says: <b>${esc(PK[step.kind] || step.kind)}</b> · ${esc(step.title)}<br><span class="muted">${esc(step.words || "")}</span>` : `Check in with ${esc(first)}: are they still looking? Anything we can help with?`}
+    if(isDue(l)) return `<div class="nextb due"><div class="nt">👉 Next step: follow up ${l.next_due < S.d.today ? "(it's late)" : "today"}</div>${step ? `The plan says: <b>${esc(PK[step.kind] || step.kind)}</b> · ${esc(step.title)}<br><span class="muted">${esc(step.words || "")}</span>` : `Check in with ${esc(first)}: are they still looking? Anything we can help with?`}${brief}
       <div class="acts">${btns}${step ? `<button class="btn" data-a="stepdone">✓ I did it</button>` : ""}<button class="btn ghost" data-ct="later">Later…</button></div></div>`;
-    return `<div class="nextb wait"><div class="nt">⏳ Waiting on ${esc(first)}</div>Nothing to do until <b>${esc(fmtD(l.next_due))}</b>. The hub will put them back in 📅 Follow up today then.<div class="acts"><button class="btn" data-ct="email">↩️ Reply anyway</button><button class="btn ghost" data-ct="later">Change the date</button></div></div>`;
+    return `<div class="nextb wait"><div class="nt">⏳ Waiting on ${esc(first)}</div>Nothing to do until <b>${esc(fmtD(l.next_due))}</b>. The hub will put them back in 📅 Follow up today then (or in 🔥 Answer now the moment they write back).${brief}<div class="acts"><button class="btn" data-ct="email">↩️ Reply anyway</button><button class="btn ghost" data-ct="later">Change the date</button></div></div>`;
   })();
   const ask = [l.arrive ? `<div><small>Dates</small><b>${esc(fmtD(l.arrive))} – ${esc(fmtD(l.depart))}</b> · ${Math.round((new Date(l.depart) - new Date(l.arrive)) / 864e5)} nights</div>` : `<div><small>Dates</small>Not given yet</div>`,
     `<div><small>Group</small>${esc(group(l) || "Not given")}</div>`,
@@ -752,7 +766,7 @@ function drawLead(l){
     <div class="ctabs">${acts.map(([k, t]) => `<button data-ct="${k}" class="${ct === k ? "on" : ""}">${t}</button>`).join("")}</div>
     <div class="cbox">${box}</div>
     <div class="h2" style="margin-top:14px">Conversation <span class="muted" style="font-weight:400">(newest first: every call, email, text and note)</span></div>
-    <ul class="chat">${msgs.map(t => `<li class="${mine(t) ? "us" : "them"} ${esc(t.kind)}"><div class="who2">${esc(TK[t.kind] || t.kind)}${t.by_name ? " · " + esc(t.by_name) : ""} · ${esc(fmtDT(t.at))}${t.fd_ticket ? ` · <a href="${FD(t.fd_ticket)}" target="_blank" rel="noopener">#${t.fd_ticket}</a>` : ""}</div>${esc(t.text || "")}${fullMsg(t)}</li>`).join("") || `<li class="muted">Nothing yet.</li>`}</ul>
+    <ul class="chat">${msgs.map(t => `<li class="${mine(t) ? "us" : "them"} ${esc(t.kind)}"><div class="who2">${esc(/^trk:/.test(t.ref || "") ? (mine(t) ? "💬 We replied on " : "💬 They wrote on ") + ((t.text || "").startsWith("Vrbo") ? "Vrbo" : "Airbnb") : TK[t.kind] || t.kind)}${t.by_name ? " · " + esc(t.by_name) : ""} · ${esc(fmtDT(t.at))}${t.fd_ticket ? ` · <a href="${FD(t.fd_ticket)}" target="_blank" rel="noopener">#${t.fd_ticket}</a>` : ""}</div>${esc(t.text || "")}${fullMsg(t)}</li>`).join("") || `<li class="muted">Nothing yet.</li>`}</ul>
     <details class="more"><summary>More about this lead (details, tags, stage, plan, tasks, links)</summary>
       <div class="facts" style="grid-template-columns:1fr 1fr">
         <div><small>Arrive</small><input type="date" id="ea" value="${esc(l.arrive || "")}"></div>
@@ -801,6 +815,7 @@ ${esc(t.text || "")}<small>${esc(fmtDT(t.at))}</small></li>`).join("")}</ul>` : 
       if(a === "setvalue"){ const v = await mmAsk("Deal value in dollars (what this stay is worth). Leave blank to use the hub's estimate.", l.value_how === "set" ? String(l.est_value || "") : ""); if(v === null) return;
         const n = v.trim() === "" ? null : +String(v).replace(/[^0-9.]/g, ""); const r = await sb.rpc("lead_value_set", { p_id:l.id, p_value:n }); if(r.error) throw r.error; toast("Saved ✓"); await load(); return; }
       if(a === "autovalue"){ const r = await sb.rpc("lead_value_set", { p_id:l.id, p_value:null }); if(r.error) throw r.error; await load(); return; }
+      if(a === "answered"){ const r = await sb.rpc("lead_note", { p_id:l.id, p_text:"Answered them on " + chOf(l) + " (outside the hub)", p_kind:"email_out" }); if(r.error) throw r.error; toast("Saved ✓"); await load(); return; }
       if(a === "stepdone" || a === "stepskip"){ const r = await sb.rpc("lead_plan_step", { p_id:l.id, p_skip:a === "stepskip" }); if(r.error) throw r.error; toast("Saved ✓"); await load(); return; }
       if(a === "planemail"){ S.ctab[l.id] = "email"; drawLead(l); const bt = document.querySelector(`#lb-${l.id} [data-a="draft"]`); if(bt) bt.click(); return; }
       if(a === "insquote"){ const qs = (((S.guestData || {})[l.id] || {}).quotes || []).filter(q => q.lead_id === l.id); if(!qs.length) return err("Make a quote first."); const t = $("#dbody"); t.value = t.value.replace(/\s*$/, "") + "\n\n" + quoteText(qs[0]); readDraft(l); return; }
@@ -861,6 +876,7 @@ ${esc(t.text || "")}<small>${esc(fmtDT(t.at))}</small></li>`).join("")}</ul>` : 
 function fullMsg(t){
   const b = (t.body || "").replace(/%opentrack%/g, "").replace(/\[?\s*https?:\/\/\S+\s*\]?/g, "").replace(/[ \t\u200a]+\n/g, "\n").replace(/\n\s*\n+/g, "\n").trim(); if(!b || b === (t.text || "").trim()) return "";
   const lbl = t.kind === "fd_reply" ? "Our full reply" : "Their full message";
+  if(/^trk:/.test(t.ref || "") && (t.body || "").length <= 540) return "";   // short Airbnb/Vrbo message: already shown whole
   return b.length > 900 ? `<details class="fullmsg"><summary>${lbl}: ${esc(b.slice(0, 140).replace(/\s+/g, " "))}… (tap to read it all)</summary><div>${esc(b)}</div></details>`
     : `<div class="fullmsg"><span class="fl">${lbl}</span><div>${esc(b)}</div></div>`;
 }
