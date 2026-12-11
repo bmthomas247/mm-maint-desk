@@ -1471,6 +1471,29 @@ function homeTile(p){ var c=p.code, os=ownerStay(c), occ=os&&os.in<=today(), q=h
 /* Heads-up (Brandon 2026-10-28): big open/recent problems + active projects at this home, from hub_home_alerts (hub_penny_3.sql).
    Same list Penny and the reservation check list use. Loaded once, then the page redraws. */
 /* 2026-12-03: damage claims per 100 guest stays (claim_home_rates) + who can start a claim (Damage claims desk) */
+/* Brandon 2026-12-11: the owner's profile in the Owner box (hub_owner_profiles.sql, owner_profiles.html). Only people who can open
+   owner communication / owner notes get it (owner_profile_get refuses the rest, so nothing shows). */
+function opfHtml(code){ var sb=window.MM_SB; if(!sb) return ""; D._opf=D._opf||{};
+  if(D._opf[code]===undefined){ D._opf[code]=null; sb.rpc("owner_profile_get",{p_home:code}).then(function(r){ D._opf[code]=(r&&!r.error&&r.data)||[]; schedule(); }); return ""; }
+  var L=D._opf[code]; if(!L||!L.length) return "";
+  var lc={"very happy":"#e3f1d0","happy":"#e3f1d0","mixed":"#fbf0d9","unhappy":"#fbe7e4","at risk of leaving":"#fbe7e4","leaving or left":"#fbe7e4"};
+  var li=function(a,n){ a=(a||[]).slice(0,n); return a.length?'<ul style="margin:2px 0 0;padding-left:18px">'+a.map(function(x){ return '<li style="margin:2px 0">'+esc(String(x).replace(/\s*\[[^\]]*\]\s*$/,"").replace(/\s*\((Freshdesk|Call|Asana|Owner|Hub)[^)]*\)\s*$/,""))+'</li>'; }).join("")+'</ul>':'<div class="muted">Nothing on file.</div>'; };
+  return L.map(function(o){ var p=o.profile||{}, lv=p.relationship_level||"";
+    return '<div class="opf" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line-2)">'+
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><b>📇 Owner profile'+(L.length>1?' · '+esc(o.name||""):'')+'</b>'+
+      (lv?'<span class="tag" style="background:'+(lc[lv]||"var(--line-2)")+'">'+esc(lv)+'</span>':'')+
+      (p.what_matters_most||[]).map(function(w){ return '<span class="tag">'+esc(w)+'</span>'; }).join("")+
+      '<a class="btn sm" style="margin-left:auto" href="owner_profiles.html?home='+encodeURIComponent(code)+'" target="_blank" rel="noopener">Full profile ↗</a></div>'+
+      '<div style="margin:6px 0">'+esc(p.headline||"")+'</div>'+
+      (p.relationship_why?'<div class="muted" style="margin-bottom:6px">'+esc(p.relationship_why)+'</div>':'')+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 16px">'+
+        '<div><b>🤝 How we can help</b>'+li(p.how_to_help,4)+'</div>'+
+        '<div><b>📌 Still open</b>'+li(p.open_items,4)+'</div>'+
+        '<div><b>💚 Loved</b>'+li(p.loved,3)+'</div>'+
+        '<div><b>😠 Frustrations</b>'+li((p.frustrations||[]).slice().reverse(),3)+'</div>'+
+        '<div><b>🏔 When they visit</b><div style="margin-top:2px">'+esc(p.visits||"")+'</div></div>'+
+        '<div><b>💬 Talking with them</b><div style="margin-top:2px">'+esc(p.communication||"")+'</div>'+li(p.comm_tips,3)+'</div>'+
+      '</div><div class="muted" style="margin-top:6px;font-size:12px">Written by Claude from their emails, calls, Asana, Slack, notes, stays and Track money, '+esc(new Date(o.built_at).toLocaleDateString("en-US",{month:"short",day:"numeric"}))+'. Sources and the timeline are in the full profile.</div></div>'; }).join(""); }
 function claimRate(code){ var sb=window.MM_SB; if(!sb) return "";
   if(!D._crates){ if(!D._cratesAsk){ D._cratesAsk=1; sb.rpc("claim_home_rates").then(function(r){ D._crates=(r&&r.data)||{homes:{}}; schedule(); }); } return ""; }
   var h=(D._crates.homes||{})[code]; if(!h) return "";
@@ -2080,7 +2103,7 @@ function quickView(code,p){ var pe=pedit(code), o=ownerOf(code), hi=homeInfo(cod
   var q=homeQuick(code,p), qs=function(k,rx){ var s0=q.src[k]; return {v:q[k],s:s0==="Asana"?asana(rx).s:s0==="Hub edit"?"Edited in the hub"+(pe.qBy?" by "+esc(nameFor(pe.qBy)):""):s0?"From "+esc(s0):""}; };
   var wifi=qs("wifi",/^(wifi|wi-fi|stay[- ]?fi)/i), entry=qs("entry",/^lockout info/i), garage=(function(g){ g.v=parkFix(g.v); return g; })(qs("garage",/^parking\/? ?garage info$|^parking$/i)), closet=q.closet?{v:q.closet,s:"From Track"}:pick(pe.ownerCloset,/^owner closet info$/i);
   var own=!o.can?'':'<div class="qv owner"><div class="qvh">Owner'+(canEntry()?' <button class="btn sm ghost" data-act="editowners" data-code="'+esc(code)+'" style="margin-left:6px">✎ Edit owners</button>':'')+(o.hub?' <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">edited in the hub</span>':'')+'</div>'+(!o.can?'':
-    (o.list.length?o.list.map(function(x){ return '<div class="qvt qown"><b class="qname">'+esc(x.name||"")+'</b>'+(x.plan?'<span><span class="muted">Contract</span> '+esc(x.plan)+'</span>':'')+(x.phone?'<span>'+ocon("tel",x.phone)+'</span>':'')+(x.email?'<span>'+ocon("mail",x.email)+'</span>':'')+(x.notes?'<span class="muted">'+esc(x.notes)+'</span>':'')+'</div>'; }).join(""):'<div class="muted">No owner in Track for this home yet.</div>'))+emergHtml(p)+'</div>';
+    (o.list.length?o.list.map(function(x){ return '<div class="qvt qown"><b class="qname">'+esc(x.name||"")+'</b>'+(x.plan?'<span><span class="muted">Contract</span> '+esc(x.plan)+'</span>':'')+(x.phone?'<span>'+ocon("tel",x.phone)+'</span>':'')+(x.email?'<span>'+ocon("mail",x.email)+'</span>':'')+(x.notes?'<span class="muted">'+esc(x.notes)+'</span>':'')+'</div>'; }).join(""):'<div class="muted">No owner in Track for this home yet.</div>'))+emergHtml(p)+opfHtml(code)+'</div>';
   return '<style>.quick .qv.water{border-left:4px solid var(--info)}.quick .qv.owner{grid-column:1/-1}.qown{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 26px}.qown+.qown{margin-top:6px;padding-top:6px;border-top:1px solid var(--line-2)}.quick .qgrid{align-items:start}</style><div class="block quick"><h4>Quick view <button class="btn sm ghost" data-act="editquick" data-code="'+esc(code)+'">✎ Edit codes & owner</button></h4><div class="qgrid">'+own+(window.OwnerNotes?OwnerNotes.html(code,render):'')+tnCard(code)+hfCard(code)+
     /* Brandon 2026-11-17 (Kim #49, Cheree #55): a home with no Wi-Fi had no Wi-Fi card at all, so nobody found where to add it */
     (function(){ var we=wifiNoteEl(p), pen=infoPen(code,we?we.cat:"WIFI Info",we&&we.archived,"Edit the WIFI Info note below");
