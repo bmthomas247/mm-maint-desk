@@ -416,7 +416,7 @@ async function watchView(v, body){
 async function healthStrip(el){
   const r = await sb.rpc("acct_health"); if(!el || !el.isConnected || r.error) return;
   const h = r.data, t = today(), age = s => s.last ? Math.round((pd(t) - pd(s.last)) / 864e5) : null;
-  el.innerHTML = `<div class="card" style="padding:12px 16px"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b style="margin-right:6px">Up to date?</b>
+  el.innerHTML = `<div class="card" style="padding:12px 16px"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b style="margin-right:6px">Up to date?</b><button type="button" class="btn2 sm" style="margin-right:6px" onclick="window.acctPnl && acctPnl.update()">📥 Update missing data</button>
     ${h.sources.map(s => { const a = age(s), ok = a != null && a <= s.max_days;
       return `<span class="pill" title="${H(s.how)}" style="background:${ok ? "#e7f3e3" : "#fdecea"};color:${ok ? "#1e5a24" : "#9b1c1c"}">${ok ? "✓" : "⚠"} ${H(s.name)}: ${s.last ? fper(s.last, "day") : "none"}</span>`; }).join("")}</div>
     ${(h.todo || []).length ? `<details style="margin-top:8px"${(h.todo || []).length ? "" : ""}><summary><b>${h.todo.length} thing${h.todo.length === 1 ? "" : "s"} to keep the numbers right</b></summary><ul class="smart" style="margin:6px 0 0;padding-left:20px">
@@ -810,5 +810,93 @@ async function overhead(){
   dlg.querySelectorAll("[data-ohg]").forEach(b => b.onclick = () => { const g = b.dataset.ohg; OH.open[g] = !OH.open[g]; overhead(); });
 }
 
-window.acctPnl = { tech:techStack, overhead, tabs:["pnl", "budgets", "lease", "upcharges", "invoices", "cards", "setup"], fill(v, body, tab){ css(); return tab === "invoices" ? invView(v, body) : tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "lease" ? leaseView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
+
+// ---------------- Update missing data (Brandon 2026-12-11: one button for what pulls miss or we must upload) ----------------
+const UPD = { tab:"" };
+async function updateData(){
+  let dlg = document.getElementById("upddlg");
+  if(!dlg){ dlg = document.createElement("dialog"); dlg.id = "upddlg"; dlg.className = "acct"; dlg.style.cssText = "max-width:980px;width:95vw;border:none;border-radius:16px;padding:0";
+    document.body.appendChild(dlg); dlg.addEventListener("click", e => { if(e.target === dlg) dlg.close(); }); }
+  if(!dlg.open) dlg.showModal();
+  dlg.innerHTML = `<div style="padding:18px 20px" class="note">Checking what's missing…</div>`;
+  const [h, ln, up] = await Promise.all([sb.rpc("acct_health"), sb.rpc("acct_loans_list"), sb.rpc("acct_uploads_list")]);
+  if(h.error){ dlg.innerHTML = `<div style="padding:18px 20px" class="bad">${H(err(h.error))}</div>`; return; }
+  const t = today(), age = s => s.last ? Math.round((pd(t) - pd(s.last)) / 864e5) : null;
+  const src = h.data.sources || [], todo = h.data.todo || [], loans = ln.data || [], ups = up.data || [];
+  const card = src.find(s => s.key === "card") || {};
+  const stale = s => { const a = age(s); return a == null || a > s.max_days; };
+  const box = (icon, title, state, inner, bad) => `<div class="card" style="margin:0 0 10px;padding:12px 14px;border-left:4px solid ${bad ? "#c0392b" : "#3c7d3c"}">
+      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b>${icon} ${title}</b><span class="note">${state}</span></div>${inner}</div>`;
+  dlg.innerHTML = `<div style="padding:18px 20px;max-height:86vh;overflow:auto">
+    <div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0;flex:1">📥 Update missing data</h3><button type="button" class="btn2" id="updx">✕</button></div>
+    <p class="note" style="margin:4px 0 14px">What the hub can't pull by itself. Upload it here and the P&amp;L picks it up right away (files in the last box wait for Claude to read them in).</p>
+    <h4 style="margin:6px 0">Pulled by the hub</h4>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${src.map(s => `<span class="pill" title="${H(s.how)}" style="background:${stale(s) ? "#fdecea" : "#e7f3e3"};color:${stale(s) ? "#9b1c1c" : "#1e5a24"}">${stale(s) ? "⚠" : "✓"} ${H(s.name)}: ${s.last ? fper(s.last, "day") : "none"}</span>`).join("")}</div>
+    <h4 style="margin:6px 0">Upload or type in</h4>
+    ${box("💳", "Capital One card", "Last charge in the hub: " + (card.last ? fper(card.last, "day") : "none"),
+      `<p class="note" style="margin:6px 0">Capital One ▸ Transactions ▸ Download ▸ CSV (pick dates from the last charge above to today).</p>
+       <label class="btn2" style="cursor:pointer">⬆ Upload the card CSV<input type="file" id="updcard" accept=".csv,text/csv" style="display:none"></label>`, stale(card))}
+    ${box("🏦", "Chase bank accounts", "Business checking, office, Moose PM",
+      `<p class="note" style="margin:6px 0">Chase ▸ the account ▸ Download account activity ▸ CSV. Same lines never load twice.</p>
+       <select id="updacct" style="width:auto;display:inline-block;min-height:36px"><option value="">Which account?</option>${[["1895","VRPC Business (operating)"],["1005","Moose 1101 (office)"],["6039","Moose PM Business"],["0776","VRPC Client Trust"],["3612","VRPC RE Trust"],["7572","Moose PM Trust"]].map(([k, l]) => `<option value="${k}">…${k} ${l}</option>`).join("")}</select>
+       <label class="btn2" style="cursor:pointer">⬆ Upload the bank CSV<input type="file" id="updbank" accept=".csv,text/csv" style="display:none"></label>`)}
+    ${loans.map(l => box("🏛", H(l.name), l.how === "statement" ? `Balance ${$0(l.balance)} on ${fper(l.as_of, "day")} (from a statement)` : "Balance is an estimate: type the real one from the statement",
+      `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><input id="ulb_${H(l.key)}" type="number" step="0.01" placeholder="Balance owed" style="width:160px"><input id="uld_${H(l.key)}" type="date" style="width:160px">
+       <input id="uls_${H(l.key)}" placeholder="Where from (e.g. SBA statement Dec 2026)" style="width:280px"><button type="button" class="btn" data-ulsave="${H(l.key)}">Save</button></div>`, l.how !== "statement")).join("")}
+    ${box("🔑", "Advantage lease pay-out", "Type each quarter's pay-out when it arrives",
+      `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><input id="upq" placeholder="2026 Q4" style="width:100px"><input id="upa" type="number" step="0.01" placeholder="Amount paid" style="width:130px">
+       <input id="upm" type="number" step="0.01" placeholder="Long-stay fees taken off" style="width:190px"><input id="upd" type="date" style="width:150px"><input id="ups" placeholder="Where from (email, report)" style="width:220px">
+       <button type="button" class="btn" id="upsave">Save</button></div>`)}
+    ${box("📎", "Other files", "Payroll reports, loan statements, vendor invoices, Amazon orders, anything else",
+      `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><select id="ufk" style="width:auto;min-height:36px">${["Payroll report","Loan statement","Vendor invoice","Bank / card statement","Amazon orders","Lease / Advantage report","Other"].map(x => `<option>${x}</option>`).join("")}</select>
+       <input id="ufn" placeholder="What is it? (optional)" style="width:260px"><label class="btn2" style="cursor:pointer">⬆ Upload a file<input type="file" id="uff" style="display:none"></label></div>
+       ${ups.length ? `<table style="margin-top:8px"><thead><tr><th>File</th><th>What</th><th>By</th><th>Status</th><th></th></tr></thead><tbody>${ups.slice(0, 12).map(u => `<tr><td>${H(u.name || "")}<span class="sw">${H(String(u.at).slice(0, 10))}</span></td><td>${H(u.kind)}${u.note ? `<span class="sw">${H(u.note)}</span>` : ""}</td><td>${H(u.by_name || "")}</td>
+         <td>${u.status === "new" ? `<span class="pill o">Waiting to be read in</span>` : u.status === "done" ? "✓ In the hub" : "Not needed"}${u.done_note ? `<span class="sw">${H(u.done_note)}</span>` : ""}</td>
+         <td><button type="button" class="lnk" data-ufo="${H(u.path)}">Open</button>${u.status === "new" ? ` <button type="button" class="lnk" data-ufd="${u.id}">Mark read in</button>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}`)}
+    ${todo.length ? `<h4 style="margin:12px 0 6px">Still to fix</h4><ul class="smart" style="margin:0;padding-left:20px">${todo.map(x => `<li><b>${H(x.what)}</b> <span class="note">${H(x.why)}</span>${x.go ? ` <a href="${H(x.go)}" data-updgo>Fix it →</a>` : ""}</li>`).join("")}</ul>` : ""}
+  </div>`;
+  const re = () => { P.cache = {}; updateData(); };
+  dlg.querySelector("#updx").onclick = () => dlg.close();
+  dlg.querySelectorAll("[data-updgo]").forEach(a => a.onclick = () => dlg.close());
+  dlg.querySelector("#updcard").onchange = async e => { const f = e.target.files[0]; if(!f) return;
+    const rows = csvRows(await f.text()); const hd = rows.shift() || [];
+    const ix = n => hd.findIndex(c => c.trim().toLowerCase() === n);
+    const I = { td:ix("transaction date"), pd:ix("posted date"), card:ix("card no."), desc:ix("description"), cat:ix("category"), debit:ix("debit"), credit:ix("credit") };
+    if(Object.values(I).some(i => i < 0)){ await mmAlert("That doesn't look like a Capital One transaction download. In Capital One: Transactions ▸ Download ▸ CSV."); e.target.value = ""; return; }
+    const out = rows.filter(r => r.length >= hd.length - 1 && r[I.td]).map(r => Object.fromEntries(Object.entries(I).map(([k, i]) => [k, r[i] ?? ""])));
+    const rr = await sb.rpc("acct_card_upload", { p_rows:out, p_file:f.name }); e.target.value = "";
+    if(rr.error){ await mmAlert("Not loaded: " + err(rr.error)); return; }
+    await mmAlert(`Loaded ${rr.data.new} new charge${rr.data.new === 1 ? "" : "s"} (${rr.data.rows} in the file, ${rr.data.from} – ${rr.data.to}). Lines already in the hub were skipped.`); re(); };
+  dlg.querySelector("#updbank").onchange = async e => { const f = e.target.files[0]; if(!f) return;
+    let acct = dlg.querySelector("#updacct").value; const m = f.name.match(/Chase(\d{4})_Activity/i); if(!acct && m) acct = m[1];
+    if(!acct){ await mmAlert("Pick which Chase account the file is from first."); e.target.value = ""; return; }
+    const rows = csvRows(await f.text()); const hd = rows.shift() || [];
+    const ix = n => hd.findIndex(c => c.trim().toLowerCase() === n);
+    const I = { day:ix("posting date"), desc:ix("description"), amount:ix("amount"), type:ix("type"), balance:ix("balance"), details:ix("details"), check:ix("check or slip #") };
+    if(I.day < 0 || I.desc < 0 || I.amount < 0){ await mmAlert("That doesn't look like a Chase activity download (needs Posting Date, Description, Amount)."); e.target.value = ""; return; }
+    const out = rows.filter(r => r[I.day]).map(r => Object.fromEntries(Object.entries(I).map(([k, i]) => [k, i < 0 ? "" : (r[i] ?? "").trim()])));
+    const rr = await sb.rpc("acct_bank_upload", { p_rows:out, p_acct:acct, p_file:f.name }); e.target.value = "";
+    if(rr.error){ await mmAlert("Not loaded: " + err(rr.error)); return; }
+    await mmAlert(`Loaded ${rr.data.new} new bank line${rr.data.new === 1 ? "" : "s"} for …${acct} (${rr.data.rows} in the file, ${rr.data.from} – ${rr.data.to}). Lines already in the hub were skipped.`); re(); };
+  dlg.querySelectorAll("[data-ulsave]").forEach(b => b.onclick = async () => { const k = b.dataset.ulsave;
+    const bal = +dlg.querySelector("#ulb_" + k).value, d = dlg.querySelector("#uld_" + k).value, s = dlg.querySelector("#uls_" + k).value.trim();
+    if(!bal || !d || !s){ await mmAlert("Type the balance, its date and where it came from."); return; }
+    const rr = await sb.rpc("acct_loan_set", { p_key:k, p_balance:bal, p_as_of:d, p_source:s }); if(rr.error){ await mmAlert("Not saved: " + err(rr.error)); return; } re(); });
+  dlg.querySelector("#upsave").onclick = async () => { const q = dlg.querySelector("#upq").value.trim(), a = +dlg.querySelector("#upa").value, s = dlg.querySelector("#ups").value.trim();
+    if(!/^\d{4} Q[1-4]$/.test(q) || !a || !s){ await mmAlert("Type the quarter like 2026 Q4, the amount and where it came from."); return; }
+    const rr = await sb.rpc("acct_lease_payout_add", { p_quarter:q, p_paid_on:dlg.querySelector("#upd").value || null, p_amount:a, p_minus:+dlg.querySelector("#upm").value || 0, p_note:null, p_source:s });
+    if(rr.error){ await mmAlert("Not saved: " + err(rr.error)); return; } re(); };
+  dlg.querySelector("#uff").onchange = async e => { const f = e.target.files[0]; if(!f) return;
+    const me = (await sb.auth.getUser()).data.user; const path = `${me ? me.id : "x"}/${Date.now()}-${f.name.replace(/[^\w.\-]+/g, "_")}`;
+    const st = await sb.storage.from("acct-uploads").upload(path, f); e.target.value = "";
+    if(st.error){ await mmAlert("Not uploaded: " + err(st.error)); return; }
+    const rr = await sb.rpc("acct_upload_add", { p_kind:dlg.querySelector("#ufk").value, p_note:dlg.querySelector("#ufn").value.trim() || null, p_path:path, p_name:f.name });
+    if(rr.error){ await mmAlert("Not saved: " + err(rr.error)); return; }
+    await mmAlert("Uploaded. Brandon gets a heads-up to have Claude read it into the hub."); re(); };
+  dlg.querySelectorAll("[data-ufo]").forEach(b => b.onclick = async () => { const r = await sb.storage.from("acct-uploads").createSignedUrl(b.dataset.ufo, 600); if(r.data) window.open(r.data.signedUrl, "_blank"); });
+  dlg.querySelectorAll("[data-ufd]").forEach(b => b.onclick = async () => { const n = await mmAsk("What did it update? (optional)"); if(n === null) return;
+    const rr = await sb.rpc("acct_upload_set", { p_id:+b.dataset.ufd, p_status:"done", p_note:n || null }); if(rr.error){ await mmAlert("Not saved: " + err(rr.error)); return; } re(); });
+}
+
+window.acctPnl = { tech:techStack, overhead, update:updateData, tabs:["pnl", "budgets", "lease", "upcharges", "invoices", "cards", "setup"], fill(v, body, tab){ css(); return tab === "invoices" ? invView(v, body) : tab === "pnl" ? pnlView(v, body) : tab === "budgets" ? budView(v, body) : tab === "lease" ? leaseView(v, body) : tab === "upcharges" ? upView(v, body) : tab === "cards" ? watchView(v, body) : setView(v, body); } };
 })();
