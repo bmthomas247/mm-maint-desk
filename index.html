@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261211today">
+<meta name="mm-build" content="20261211nav2">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -329,6 +329,8 @@ body.ordrag{user-select:none;cursor:grabbing}
 details.hmore{margin-top:14px}details.hmore>summary{cursor:pointer;list-style:none;padding:12px 16px;border-radius:14px;background:rgba(0,0,0,.04);font-weight:700}
 details.hmore>summary::-webkit-details-marker{display:none}details.hmore>summary .muted{font-weight:400;font-size:13px;margin-left:6px}
 details.hmore[open]>summary{margin-bottom:10px}
+.gbox .subs .sgh{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:800;opacity:.5;margin:8px 0 2px 40px}
+.gbox .subs .sgh:first-child{margin-top:2px}body.mini .gbox .subs .sgh{display:none}
 </style>
 </head>
 <body>
@@ -792,8 +794,71 @@ function noAccess(err){
     <button class="btn wide" id="out">Sign out</button><p class="muted">${esc(err)}</p></div>`;
   $("#out").onclick = async () => { await sb.auth.signOut(); loginView(); };
 }
+/* ✨ New menu (Brandon 2026-12-11, "Making the Moose Hub simple" step 2): 7 work areas, plain names, two levels at most.
+   Opt-in per device while people try it (localStorage mm_nav_new = "1"; the switch sits at the bottom of the sidebar).
+   Every page keeps its key and link; only where it sits and what it's called change. A page not listed in NAV2 still shows, under "More". */
+const navNew = () => { try { return localStorage.getItem("mm_nav_new") === "1"; } catch(e){ return false; } };
+const NAV2 = [
+  { g:"n_guest", label:"Guests & stays", icon:"calendar", secs:[
+    ["Reservations", { reservations:"Check lists", guest_leads:"Leads (beta)", cal_res:"Reservations calendar", damage_claims:"Damage claims (beta)", res_report:"Report a problem with a stay" }],
+    ["Guest care", { guest_desk:"Guest messages", call_review:"Call review", lost_found:"Lost & found (beta)", breezeway_assist:"Breezeway Assist" }],
+    ["Reviews", { rev_respond:"Respond to reviews", rev_alerts:"Review alerts", rev_superhost:"Superhost", reviews:"All reviews", rev_patterns:"Patterns", rev_improve:"Improvements", rev_listing:"Listing ideas" }] ] },
+  { g:"n_homes", label:"Homes", icon:"home", secs:[
+    ["Property details", { homes_str:"Nightly rentals", homes_lease:"Lease homes", homes_2h:"2nd homes", homes_hoa:"HOAs", homes_co:"Moose Office", homes:"Property details", vendors:"Vendors" }],
+    ["Locks", { locks_office:"Locks", locks_field:"My lock jobs", locks_setup:"Hub setup", locks_reports:"Lock reports", locks_rules:"Lock rules" }],
+    ["Licensing", { licensing:"Licenses", lic_fire:"Fire suppression", lic_lease:"Lease licenses" }] ] },
+  { g:"n_field", label:"Field work", icon:"wrench", secs:[
+    ["Maintenance", { maintenance:"Maintenance jobs", maint_plan:"Crew planner (beta)", maint_insp:"Inspections (beta)", maint_projects:"Projects", trash:"Trash", maint_routines:"Seasonal & yearly", maint_inv:"Inventory", vehicles:"Vehicles", maint_money:"Expenses & time" }],
+    ["Housekeeping", { housekeeping:"Today's cleans", hk_routines:"Seasonal & yearly (housekeeping)", hk_inv:"Inventory (housekeeping)", linen_calc:"Linen calculator" }] ] },
+  { g:"n_owners", label:"Owners", icon:"key", secs:[
+    ["", { owner_calls:"Owner messages", owner_leads:"Owner leads", property_setup:"New home setup", own_campaigns:"Owner campaigns", own_flyer:"Monthly flyer", own_listings:"Listing outreach", competitor:"Competitor playbook", competitor_add:"Add competitor intel" }],
+    ["Advertising", { adv_owners:"Ads for owners", adv_guest:"Ads for guests", adv_realtor:"Ads for realtors", adv_general:"General ads" }] ] },
+  { g:"n_price", label:"Pricing", icon:"chart", secs:[
+    ["", { rates:"Pricing overview", rates_set:"Set rates", rates_strategy:"Pricing rules", rates_floors:"Floors", rates_promos:"Promotions" }],
+    ["Market", { rates_compsets:"Comparable homes", rates_market:"Market data", rates_fees:"Fees & payouts", rates_score:"Us vs Beyond", rates_beyond:"Beyond check", rates_home_rater:"Home Rater", rates_report:"Report a rate problem" }] ] },
+  { g:"n_team", label:"Team", icon:"clock", secs:[
+    ["", { staffing:"Clock in / out", stf_sched:"Schedule", cal_off:"Time off & shift changes", stf_perf:"My performance", stf_perks:"Perks (beta)" }],
+    ["Calendar", { cal_office:"Office calendar", cal_me:"My calendar", cal_meet:"Meetings" }],
+    ["Managers", { payroll:"Payroll", staff_scorecard:"Scorecard", field_gps:"Phone GPS", accounting:"Accounting" }] ] },
+  { g:"n_tools", label:"Tools", icon:"grid", secs:[
+    ["", { psu_desc:"AI description writer", tools_listing:"Listing writer", tools_guestbook:"Guest books", psu_photos:"Photo compressor", psu_qr:"QR code maker", season_photos:"Seasonal photos", tools_revenue:"Revenue estimator", tools_report:"Report a problem (other)" }] ] } ];
+const NAV2_NAME = {}; NAV2.forEach(A => A.secs.forEach(s => Object.assign(NAV2_NAME, s[1])));
+function sideNav2(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){
+  const FAV = (ORD || []).filter(k => /^fav:/.test(k)).map(k => k.slice(4));
+  const star = k => noStar ? "" : `<span class="fstar${FAV.includes(k) ? " on" : ""}" role="button" tabindex="0" data-fav="${esc(k)}" title="${FAV.includes(k) ? "Take out of Favorites" : "Add to Favorites"}" aria-label="${FAV.includes(k) ? "Take out of Favorites" : "Add to Favorites"}">${FAV.includes(k) ? "★" : "☆"}</span>`;
+  if(!admin) DESKS = DESKS.filter(x => x.status === "live" && !BETA_HIDE.includes(x.key));
+  if(DESKS.some(x => x.key === "competitor" && x.status === "live")) DESKS = DESKS.filter(x => x.key !== "competitor_add");
+  const FOOT = ["home","reports","freshdesk","rates_memory","rates_rank","rates_pulls","rates_pulse","rates_hotels","rates_pacing","rates_managers","revenue","inventory","inventory_edit","maint_weather","maint_improve","maint_recalls","hk_improve","team_ratings","pto_reports","work_check","staff_calls","guest_followups","sync","daily_checks","analytics","advertising","patrick_log","patrick_fix","calendar","meet_maint","meet_or","meet_bd","meet_kd","meet_beyond","meet_mgr","meet_fd","meet_track","meet_trackmk","config","build","stf_sched_x"];
+  const has = k => DESKS.find(x => x.key === k);
+  const pdKids = ["homes_str","homes_lease","homes_2h","homes_hoa","homes_co"].some(k => has(k));
+  const soonTag = `<span class="soon">soon</span>`;
+  const nm = (k, d) => { let n = NAV2_NAME[k] || d.label; if(admin && BETA_HIDE.includes(k) && !/\(beta\)/.test(n)) n += " (beta)"; return n; };
+  const item = (k, label, icon, extra="") => `<a class="dk" data-k="${k}" href="#/${k}" title="${esc(label)}"><span class="ic">${ICON[icon]||ICON.grid}</span><span class="lb">${esc(label)}</span>${extra}${star(k)}</a>`;
+  const used = new Set(FOOT);
+  const area = A => { const secs = A.secs.map(([h, m]) => [h, Object.keys(m).filter(k => has(k) && !(k === "homes" && pdKids))]).filter(s => s[1].length);
+    secs.forEach(s => s[1].forEach(k => used.add(k)));
+    const all = secs.flatMap(s => s[1]); if(!all.length) return "";
+    if(all.length === 1){ const d = has(all[0]); return item(d.key, nm(d.key, d), A.icon, d.status !== "live" ? soonTag : ""); }
+    const many = secs.length > 1;
+    return `<div class="gbox" data-g="${A.g}"><a class="dk par" href="#" data-g="${A.g}" title="${esc(A.label)}"><span class="ic">${ICON[A.icon]||ICON.grid}</span><span class="lb">${esc(A.label)}</span><span class="chev">${ICON.chev}</span></a>
+      <div class="subs">${secs.map(([h, ks]) => (many && h ? `<div class="sgh">${esc(h)}</div>` : "") + ks.map(k => { const d = has(k);
+        return `<a class="dk sub" data-k="${k}" href="#/${k}" title="${esc(A.label + " ▸ " + nm(k, d))}"><span class="lb">${esc(nm(k, d))}</span>${d.status !== "live" ? soonTag : ""}${star(k)}</a>`; }).join("")).join("")}</div></div>`; };
+  const areas = NAV2.map(area).join("");
+  ["homes"].forEach(k => used.add(k));
+  const rest = DESKS.filter(x => !used.has(x.key));
+  const more = rest.length ? `<div class="gbox" data-g="n_more"><a class="dk par" href="#" data-g="n_more" title="More"><span class="ic">${ICON.grid}</span><span class="lb">More</span><span class="chev">${ICON.chev}</span></a><div class="subs">${rest.map(d => `<a class="dk sub" data-k="${d.key}" href="#/${d.key}" title="${esc(d.label)}"><span class="lb">${esc(d.label)}</span>${d.status !== "live" ? soonTag : ""}${star(d.key)}</a>`).join("")}</div></div>` : "";
+  const homeD = has("home");
+  const favList = FAV.map(k => has(k)).filter(Boolean);
+  const favBlock = favList.length ? `<div class="grp">★ Favorites</div>` + favList.map(d => item(d.key, nm(d.key, d), d.icon || "grid")).join("") : "";
+  const repD = has("reports"), anD = has("analytics");
+  const nav = `${homeD ? item("home", "Today", homeD.icon) : ""}${favBlock}<div class="grp">Work</div>${areas}${more}`;
+  return { nav, foot: (repD ? item("reports", anD ? "Reports & Analytics" : repD.label, repD.icon || "chart") : "")
+    + (has("build") ? item("build", "Build list", "list") : "")
+    + (has("config") ? item("config", "Configuration", "gear") : "") };
+}
+function sideNav(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){ return navNew() ? sideNav2(DESKS, ORD, admin, noStar) : sideNavOld(DESKS, ORD, admin, noStar); }
 /* The sidebar's desk list for a desk list + saved order (shell() uses the signed-in person's; View as uses another person's) */
-function sideNav(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){
+function sideNavOld(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){
   const FAV = (ORD || []).filter(k => /^fav:/.test(k)).map(k => k.slice(4));   // ★ Favorites (Brandon 2026-11-23, Porsha #64): saved in desk_order as "fav:<key>"
   const star = k => noStar ? "" : `<span class="fstar${FAV.includes(k) ? " on" : ""}" role="button" tabindex="0" data-fav="${esc(k)}" title="${FAV.includes(k) ? "Take out of Favorites" : "Add to Favorites"}" aria-label="${FAV.includes(k) ? "Take out of Favorites" : "Add to Favorites"}">${FAV.includes(k) ? "★" : "☆"}</span>`;
   if(!admin) DESKS = DESKS.filter(x => x.status === "live" && !BETA_HIDE.includes(x.key));   // beta pages: admins only (2026-12-11)   // Brandon 2026-11-03: staff don't see "Coming soon" desks; admins still preview them
@@ -1074,6 +1139,8 @@ function wireNav(root){
 /* "Saved ✓" note that pops up bottom-right when a setting saves on its own (Brandon 2026-11-03: all settings auto save) */
 function savedTip(t, bad){ let e = $("#savedtip"); if(!e){ e = document.createElement("div"); e.id = "savedtip"; document.body.appendChild(e); }
   e.textContent = t || "Saved ✓"; e.className = bad ? "bad on" : "on"; clearTimeout(savedTip.t); savedTip.t = setTimeout(() => e.className = bad ? "bad" : "", bad ? 6000 : 1800); }
+document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("#navswap"); if(!a) return; e.preventDefault();
+  try { localStorage.setItem("mm_nav_new", navNew() ? "0" : "1"); } catch(er){} location.reload(); });
 function shell(){
   const SN = sideNav(DESKS, PREFS.desk_order || []);
   const teams = (ME.teams||[]).map(t => t.replace(/_/g," ")).join(" · ");
@@ -1092,6 +1159,7 @@ function shell(){
       </nav>
       <div class="foot">
         ${SN.foot}
+        <a class="dk" href="#" id="navswap" title="${navNew() ? "Go back to the old menu" : "Try the new, simpler menu"}"><span class="ic">${ICON.spark || ICON.grid}</span><span class="lb">${navNew() ? "↩ Back to the old menu" : "✨ Try the new menu"}</span></a>
         <a class="dk" href="#" id="fbopen"><span class="ic">${ICON.bug}</span><span class="lb">Report a Bug / Upgrade</span></a>
       </div>
     </aside>
@@ -1189,7 +1257,7 @@ function route(){
   document.querySelectorAll(".mgear").forEach(g => g.classList.toggle("on", k === "settings"));
   document.querySelectorAll(".gbox").forEach(g => { const on = !!g.querySelector(`.dk.sub[data-k="${hk}"]`); g.querySelector(".par").classList.toggle("on", on); g.classList.toggle("open", on); });   // opening another tab closes the other drop-downs
   const v = $("#view"), d = DESKS.find(x => x.key === k);
-  $("#ttl").textContent = $("#utl").textContent = d ? d.label : (k === "feedback" ? "Bugs & Upgrades" : k === "settings" ? "My settings" : "Moose Hub");
+  $("#ttl").textContent = $("#utl").textContent = d ? ((navNew() && (k === "home" ? "Today" : NAV2_NAME[k])) || d.label) : (k === "feedback" ? "Bugs & Upgrades" : k === "settings" ? "My settings" : "Moose Hub");
   if(window.MMOFF){ MMOFF.reset(); MMOFF.scope(OFFK.includes(k)); if((OFFLINE || MMOFF.isOff()) && !OFFK.includes(k)) return offPage(v); }   // offline.js (2026-10-30)
   document.querySelectorAll(".mjoin").forEach(x => x.remove());
   if(k === "meet_maint" && d && window.meetJoin) meetJoin(k);   // Monday meeting Join button in the banner (meetings.js, 2026-10-29)
