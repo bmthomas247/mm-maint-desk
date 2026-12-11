@@ -110,7 +110,7 @@ const tile = (big, label, small = "", k = "") => k ? `<button type="button" clas
 // a check line can be [filter key, html]: tapping it shows only those rows in the table below (tap again for all)
 const checks = items => `<div class="card"><h3 style="margin-top:0">Check these</h3><ul class="checks" style="margin:0;padding-left:20px">${
   items.length ? items.map(x => Array.isArray(x) ? `<li><button type="button" class="ckb${A.tf === x[0] ? " on" : ""}" data-tf="${x[0]}" title="Show only these (tap again for all)">${x[1]}</button></li>` : `<li>${x}</li>`).join("") : `<li class="ok">Nothing to check. Everything lines up.</li>`}</ul></div>`;
-const tfNote = (n, what) => `<p class="note tfnote noprint">Showing ${n} ${n === 1 ? what.replace(/^(stay|cost|service|booking|cancellation)s/, "$1").replace(/ (stays|costs|services|bookings)/, m => m.slice(0, -1)).replace(/^cancellations$/, "cancellation") : what} · <a href="#" data-tf="">show all</a></p>`;
+const tfNote = (n, what) => `<p class="note tfnote noprint">Showing ${n} ${n === 1 ? what.replace(/^(stay|cost|service|booking|cancellation)s\b/, "$1").replace(/ (stays|costs|services|bookings)\b/, m => m.slice(0, -1)).replace(/^cancellations$/, "cancellation") : what} · <a href="#" data-tf="">show all</a></p>`;
 const BSUB = { b_out:"depart", b_bk:"booked", b_cn:"cancel", b_owed:"depart", b_cnpaid:"cancel" };
 
 async function load(tab){
