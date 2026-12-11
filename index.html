@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261211leadsfix">
+<meta name="mm-build" content="20261211bellnew">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -1051,8 +1051,12 @@ function bellDraw(){
   const row = (x, kid) => { const i = flat.push(x) - 1, op = x.grp && BELL.open.has(x.gk);
     return `<a class="bn${kid ? " bkid" : ""}${x.grp ? " bgrp" : ""}" href="${x.grp ? "#" : (x.href || "#")}" data-bn="${i}"><span class="bi">${x.ic}</span><span><b>${esc(x.t)}</b>${x.s && !op ? `<small>${esc(x.s)}</small>` : ""}</span>${x.grp ? `<span class="bcar">${op ? "▾" : "▸"}</span>` : ""}</a>`
       + (op ? x.kids.map(y => row(y, true)).join("") + `<div class="bgact">${x.href ? `<a href="${x.href}" data-bgo="${esc(x.gk)}">Open</a>` : ""}<a href="#" data-bgr="${esc(x.gk)}">Mark all read</a></div>` : ""); };
-  p.innerHTML = `<h4>Notifications</h4>` + (BELL.items.length ? BELL.items.map(x => row(x)).join("")
-    : `<div class="bnone">You're all caught up. 🎉</div>`);
+  /* Brandon 2026-12-11 "clean up the bell": the bell lists only what's NEW since you last opened it; everything still waiting is on Home ▸ ☀️ Your day */
+  const S = BELL.seenAt || new Set(), isNew = x => (x.kids || [x]).some(y => !S.has((y.k || "") + "|" + y.t));
+  const fresh = BELL.items.filter(isNew), rest = BELL.items.length - fresh.length;
+  const home = rest ? `<a class="bn" href="#/home" data-bhome="1"><span class="bi">☀️</span><span><b>${fresh.length ? rest + " more waiting" : rest + " thing" + (rest === 1 ? "" : "s") + " waiting for you"}</b><small>On Home ▸ Your day</small></span></a>` : "";
+  p.innerHTML = `<h4>${fresh.length ? "New for you" : "Notifications"}</h4>` + (fresh.length ? fresh.map(x => row(x)).join("") : `<div class="bnone">Nothing new since you last looked. 🎉</div>`) + home;
+  p.querySelectorAll("[data-bhome]").forEach(a => a.onclick = () => { p.classList.remove("on"); if(location.hash === "#/home" || location.hash === "" ) setTimeout(() => { const t = $("#today"); if(t) t.scrollIntoView({ behavior:"smooth", block:"start" }); }, 50); });
   const grpOf = g => BELL.items.find(y => y.gk === g && y.grp);
   p.querySelectorAll("[data-bgr]").forEach(a => a.onclick = e => { e.preventDefault(); const g = grpOf(a.dataset.bgr); if(!g) return;
     g.kids.forEach(bellSeen); BELL.open.delete(g.gk); setTimeout(() => bellLoad(true), 100); });
@@ -1074,6 +1078,7 @@ function bellSetup(){
   const place = (b, p) => { const r = b.getBoundingClientRect(); p.style.top = (r.bottom + 8) + "px"; const pw = Math.min(360, window.innerWidth - 24); p.style.right = Math.max(12, Math.min(window.innerWidth - r.right - 8, window.innerWidth - pw - 12)) + "px"; };
   document.querySelectorAll(".mbell").forEach(b => b.onclick = e => { e.stopPropagation(); const p = $("#bellpop"); $("#boardpop").classList.remove("on"); if($("#findpop")) $("#findpop").classList.remove("on"); if($("#hudpop")) $("#hudpop").classList.remove("on");
     if(p.classList.contains("on")) return p.classList.remove("on");
+    { let sn = []; try { sn = JSON.parse(localStorage.getItem("mm_bell_seen") || "[]"); } catch(er){} BELL.seenAt = new Set(sn); }
     place(b, p); bellDraw(); p.classList.add("on"); bellMarkOpened(); bellLoad(true).then(bellMarkOpened); });
   document.querySelectorAll(".mboard").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const q = $("#boardpop"); $("#bellpop").classList.remove("on"); if($("#findpop")) $("#findpop").classList.remove("on");
     if(q.classList.contains("on")) return q.classList.remove("on");
