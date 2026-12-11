@@ -1891,7 +1891,25 @@ function coVehicles(){ var ed=coEdits().co_vehicles||{}, seen={}, out=[];
   Object.keys(ed).forEach(function(k){ if(!seen[k]) out.push(Object.assign({id:k},ed[k])); });
   return out; }
 function coStaff(){ if(D._staff || D._staffAsk) return D._staff||[]; D._staffAsk=1; var sb=window.MM_SB; if(!sb) return [];
-  sb.rpc("hub_staff_directory").then(function(r){ D._staff=(r&&r.data)||[]; schedule(); }); return []; }
+  sb.rpc("hub_staff_directory").then(function(r){ D._staff=(r&&r.data)||[]; schedule(); });
+  /* 2026-12-11 (Brandon): show who's off today so nobody calls them on their day off */
+  var pc=function(d){ return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); }, t0=new Date(), t1=new Date(Date.now()+13*864e5), td=pc(t0);
+  Promise.all([sb.rpc("cal_people"), sb.rpc("cal_office",{p_from:td,p_to:pc(t1)}), sb.rpc("timeoff_calendar",{p_from:td,p_to:td})]).then(function(a){ try{
+    var pl=(a[0]&&a[0].data)||[]; if(Array.isArray(pl[0])) pl=pl[0]; var o=(a[1]&&a[1].data)||{}, W={}, ids={};
+    pl.forEach(function(x){ ids[x.id]=x.name; W[x.name]={clocked:!!x.clocked}; });
+    var sch={}, tod={}; (o.shifts||[]).forEach(function(s){ sch[s.user_id]=1; if(s.day===td) (tod[s.user_id]=tod[s.user_id]||[]).push(s); });
+    var h12=function(t){ var h=+t.slice(0,2), m=t.slice(3,5); return ((h%12)||12)+(m!=="00"?":"+m:"")+(h<12?"a":"p"); };
+    Object.keys(ids).forEach(function(id){ var n=ids[id], w=W[n]; if(tod[id]) w.shift=tod[id].map(function(s){ return h12(s.start)+"–"+h12(s.end); }).join(", "); else if(sch[id]) w.off="Not on today's schedule"; });
+    (o.off||[]).forEach(function(f){ var n=ids[f.user_id]||f.name; if(!n||!W[n]) return; if((f.day||f.from||td)<=td && (f.day||f.to||td)>=td){ W[n].off="Time off today"; W[n].shift=""; } });
+    ((a[2]&&a[2].data)||[]).forEach(function(r){ var n=ids[r.user_id]; if(!n||!W[n]||r.status!=="approved"||r.day>td||(r.end_day||r.day)<td) return;
+      if(!r.start){ W[n].off="Time off today"; W[n].shift=""; } else W[n].part="Off "+h12(r.start)+(r.end?"–"+h12(r.end):""); });
+    D._who=W; schedule(); }catch(e){} }).catch(function(){});
+  return []; }
+function coWho(n){ var w=(D._who||{})[n]; if(!w) return "";
+  if(w.off && !w.clocked) return ' <span class="pill" style="background:#fde2e1;color:#9b1c1c" title="'+esc(w.off)+'">Off today · don\'t call</span>';
+  if(w.clocked) return ' <span class="pill" style="background:#e3f3df;color:#2f6b1f">Working now</span>';
+  var pt=w.part?' <span class="pill" style="background:#fff1d6;color:#8a5a00">'+esc(w.part)+' · don\'t call then</span>':'';
+  if(w.shift) return ' <span class="pill" style="background:#eef2f7;color:#334">Working '+esc(w.shift)+'</span>'+pt; return pt; }
 /* Vehicles as drawn tiles; click one for its info + Breezeway tasks (Brandon 2026-10-28). Task scheduling is only for people who
    can open the Maintenance desk: desk_docs 'vehtasks' is RLS-gated (hub_vehicle_tasks.sql); vehicle_tasks.py makes the Breezeway task. */
 var CO_BODY=[["suv","SUV"],["pickup","Pickup"],["van","Minivan"],["car","Car"]];
@@ -1993,7 +2011,7 @@ function companyDetail(code){ var allc=(D.byProp[code]||[]), pe=coEdits(), t=tod
   var st=coStaff(), ti=pe.co_titles||{};
   var emp='<div class="coact"><button class="btn sm ghost" data-co="titles">Edit titles &amp; roles</button></div>'+
     (!D._staff?'<div class="note">'+(window.MM_SB?'Loading…':'Sign in to see the team.')+'</div>':
-    '<table class="t"><thead><tr><th>Name</th><th>Ext.</th><th>Title</th><th>What they handle</th><th>Hub teams</th></tr></thead><tbody>'+st.map(function(p){ var hd=(pe.co_handles||{})[p.name]; var ex=(pe.co_ext||{})[p.name]; return '<tr><td>'+esc(p.name)+'</td><td class="mono">'+(ex?esc(ex):'<span class="muted">—</span>')+'</td><td>'+(ti[p.name]?esc(ti[p.name]):'<span class="muted">—</span>')+'</td><td>'+(hd?esc(hd):'<span class="muted">—</span>')+'</td><td>'+esc((p.teams||[]).join(", "))+'</td></tr>'; }).join("")+'</tbody></table>'+
+    '<table class="t"><thead><tr><th>Name</th><th>Cell</th><th>Ext.</th><th>Title</th><th>What they handle</th><th>Hub teams</th></tr></thead><tbody>'+st.map(function(p){ var hd=(pe.co_handles||{})[p.name]; var ex=(pe.co_ext||{})[p.name], cl=(pe.co_cell||{})[p.name], off=((D._who||{})[p.name]||{}).off && !((D._who||{})[p.name]||{}).clocked; return '<tr'+(off?' style="opacity:.75"':'')+'><td>'+esc(p.name)+coWho(p.name)+'</td><td class="mono">'+(cl?(off?'<span title="Off today">'+esc(cl)+'</span>':'<a href="tel:'+esc(cl.replace(/[^\d+]/g,""))+'">'+esc(cl)+'</a>'):'<span class="muted">—</span>')+'</td><td class="mono">'+(ex?esc(ex):'<span class="muted">—</span>')+'</td><td>'+(ti[p.name]?esc(ti[p.name]):'<span class="muted">—</span>')+'</td><td>'+(hd?esc(hd):'<span class="muted">—</span>')+'</td><td>'+esc((p.teams||[]).join(", "))+'</td></tr>'; }).join("")+'</tbody></table>'+
     
     (Object.keys(pe.co_ext_lines||{}).length?'<div class="lbl" style="margin-top:10px">Other phone lines</div>'+Object.keys(pe.co_ext_lines).sort().map(function(k){ return '<div class="qrow"><span class="mono" style="min-width:44px;display:inline-block">'+esc(k)+'</span> '+esc(pe.co_ext_lines[k])+'</div>'; }).join(""):''));
   // logos & colors
@@ -2028,13 +2046,13 @@ function companyDetail(code){ var allc=(D.byProp[code]||[]), pe=coEdits(), t=tod
     (cur?'<section class="copanel" id="copanel"><div class="cophd"><span style="font-size:20px">'+cur[1]+'</span><b>'+esc(cur[2])+'</b><button class="btn sm ghost" data-cotile="'+cur[0]+'">\u2715 Close</button></div>'+cur[5]+'</section>':'')+coInfoHtml();
   return h+'</div>'; }
 function mCo(sec){ var pe=coEdits();
-  if(sec==="titles"){ var st=D._staff||[], ti=pe.co_titles||{}, hd=pe.co_handles||{}, ex=pe.co_ext||{};
+  if(sec==="titles"){ var st=D._staff||[], ti=pe.co_titles||{}, hd=pe.co_handles||{}, ex=pe.co_ext||{}, ce=pe.co_cell||{};
     // "What they handle" teaches Ask Penny who to send people to (Brandon 2026-10-28)
-    return openModal("Employee titles",'<div class="hint" style="margin-bottom:8px">Title, and what each person handles (e.g. "licenses and renewals", "owner stays and owner questions"). Ask Penny uses this to point people to the right person.</div><div class="fields">'+st.map(function(p,i){ return fld("cot_"+i,p.name+" · title",ti[p.name]||"")+fld("coe_"+i,p.name+" · phone ext.",ex[p.name]||"")+fld("coh_"+i,p.name+" · what they handle",hd[p.name]||""); }).join("")+'</div>'+area("co_lines","Other phone lines, one per line (extension - what it is)",Object.keys(pe.co_ext_lines||{}).sort().map(function(k){ return k+" - "+pe.co_ext_lines[k]; }).join("\n"),"106 - BHL Office front desk phone"),
-      function(){ var t2=Object.assign({},ti), h2=Object.assign({},hd), e2=Object.assign({},ex), ec=false; st.forEach(function(p,i){ t2[p.name]=fv("cot_"+i); h2[p.name]=fv("coh_"+i); var v=fv("coe_"+i); if(v!==(ex[p.name]||"")) ec=true; e2[p.name]=v; });
+    return openModal("Employee titles",'<div class="hint" style="margin-bottom:8px">Title, and what each person handles (e.g. "licenses and renewals", "owner stays and owner questions"). Ask Penny uses this to point people to the right person.</div><div class="fields">'+st.map(function(p,i){ return fld("cot_"+i,p.name+" · title",ti[p.name]||"")+fld("coe_"+i,p.name+" · phone ext.",ex[p.name]||"")+fld("coc_"+i,p.name+" · cell phone",ce[p.name]||"")+fld("coh_"+i,p.name+" · what they handle",hd[p.name]||""); }).join("")+'</div>'+area("co_lines","Other phone lines, one per line (extension - what it is)",Object.keys(pe.co_ext_lines||{}).sort().map(function(k){ return k+" - "+pe.co_ext_lines[k]; }).join("\n"),"106 - BHL Office front desk phone"),
+      function(){ var t2=Object.assign({},ti), h2=Object.assign({},hd), e2=Object.assign({},ex), c2=Object.assign({},ce), ec=false; st.forEach(function(p,i){ t2[p.name]=fv("cot_"+i); h2[p.name]=fv("coh_"+i); var v=fv("coe_"+i); if(v!==(ex[p.name]||"")) ec=true; e2[p.name]=v; c2[p.name]=fv("coc_"+i); });
         var ln={}; fv("co_lines").split("\n").forEach(function(l){ var m=/^\s*(\d{2,5})\s*[-–:]?\s*(.*)$/.exec(l); if(m) ln[m[1]]=m[2].trim(); });
         if(JSON.stringify(ln)!==JSON.stringify(pe.co_ext_lines||{})) ec=true;
-        var pt={co_titles:t2,co_handles:h2,co_titles_by:S.me,co_ext:e2,co_ext_lines:ln}; if(ec) pt.co_ext_src="edited in the hub by "+nameFor(S.me)+", "+today();
+        var pt={co_titles:t2,co_handles:h2,co_titles_by:S.me,co_ext:e2,co_cell:c2,co_ext_lines:ln}; if(ec) pt.co_ext_src="edited in the hub by "+nameFor(S.me)+", "+today();
         return coPut(pt); },"Save"); }
   if(sec==="brand") return openModal("Logos & colors",area("co_colors","Brand colors, one per line",pe.co_colors||CO_FACTS.colors.map(function(c){ return c.hex+" "+(c.name||""); }).join("\n"),"#1B3A2F Moose green")+area("co_logos","Logo notes",pe.co_logos||"","Which logo to use where"),
       function(){ return coPut({co_colors:fv("co_colors"),co_logos:fv("co_logos"),co_brand_by:S.me}); },"Save");
