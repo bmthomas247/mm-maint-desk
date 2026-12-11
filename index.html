@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261211navsecs2">
+<meta name="mm-build" content="20261211soon">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -818,11 +818,11 @@ const NAV2 = [
     ["Market", "chart", { rates_compsets:"Comp sets", rates_market:"Market data", rates_fees:"Fees & payouts", rates_score:"Us vs Beyond", rates_beyond:"Beyond check", rates_home_rater:"Home Rater", rates_report:"Report a rate problem" }] ] },
   { g:"n_team", label:"Team", icon:"clock", secs:[
     ["My time", "clock", { staffing:"Clock in / out", stf_sched:"Schedule", cal_off:"Time off & shift changes", stf_perf:"My performance", stf_perks:"Perks (beta)" }],
-    ["Calendar", "calendar", { cal_office:"Office calendar", cal_me:"My calendar", cal_meet:"Meetings" }],
     ["Managers", "badge", { payroll:"Payroll", staff_scorecard:"Scorecard", field_gps:"Phone GPS", accounting:"Accounting" }] ] },
   { g:"n_tools", label:"Tools", icon:"grid", secs:[
     ["Tools & reports", "grid", { psu_desc:"AI description writer", tools_listing:"Listing writer", tools_guestbook:"Guest books", psu_photos:"Photo compressor", psu_qr:"QR code maker", season_photos:"Seasonal photos", tools_revenue:"Revenue estimator", tools_report:"Report a problem (other)" }] ] } ];
-const NAV2_NAME = {}; NAV2.forEach(A => A.secs.forEach(s => Object.assign(NAV2_NAME, s[2])));
+const NAV2_TOP = ["Calendar", "calendar", { cal_office:"Office calendar", cal_me:"My calendar", cal_meet:"Meetings" }];   // Brandon 2026-12-11: Calendar stays at the top
+const NAV2_NAME = Object.assign({}, NAV2_TOP[2]); NAV2.forEach(A => A.secs.forEach(s => Object.assign(NAV2_NAME, s[2])));
 function sideNav2(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){
   const FAV = (ORD || []).filter(k => /^fav:/.test(k)).map(k => k.slice(4));
   const star = k => noStar ? "" : `<span class="fstar${FAV.includes(k) ? " on" : ""}" role="button" tabindex="0" data-fav="${esc(k)}" title="${FAV.includes(k) ? "Take out of Favorites" : "Add to Favorites"}" aria-label="${FAV.includes(k) ? "Take out of Favorites" : "Add to Favorites"}">${FAV.includes(k) ? "★" : "☆"}</span>`;
@@ -845,13 +845,18 @@ function sideNav2(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){
     return `<div class="grp">${esc(A.label)}</div>` + secs.map(([h, ic, ks], n) => box(A.g + "_" + n, h, ic, ks)).join(""); };
   const areas = NAV2.map(area).join("");
   ["homes"].forEach(k => used.add(k));
+  const calKs = Object.keys(NAV2_TOP[2]).filter(k => has(k)); calKs.forEach(k => used.add(k));
+  const calBox = calKs.length ? box("n_cal", "Calendar", "calendar", calKs) : "";
   const rest = DESKS.filter(x => !used.has(x.key));
-  const more = rest.length ? `<div class="gbox" data-g="n_more"><a class="dk par" href="#" data-g="n_more" title="More"><span class="ic">${ICON.grid}</span><span class="lb">More</span><span class="chev">${ICON.chev}</span></a><div class="subs">${rest.map(d => `<a class="dk sub" data-k="${d.key}" href="#/${d.key}" title="${esc(d.label)}"><span class="lb">${esc(d.label)}</span>${d.status !== "live" ? soonTag : ""}${star(d.key)}</a>`).join("")}</div></div>` : "";
+  /* Coming soon (Brandon 2026-12-11): the next 3 pages being rebuilt (build list beta-*, filled by soonFill), then the build list */
+  const more = `<div class="gbox" data-g="n_soon"><a class="dk par" href="#" data-g="n_soon" title="Coming soon"><span class="ic">${ICON.spark || ICON.grid}</span><span class="lb">Coming soon</span><span class="chev">${ICON.chev}</span></a><div class="subs"><div class="nsoon"><span class="dk sub muted"><span class="lb">Loading…</span></span></div>`
+    + (has("build") ? `<a class="dk sub" data-k="build" href="#/build" title="See the whole build list"><span class="lb">📋 See the build list</span></a>` : "")
+    + (rest.length ? `<div class="sgh">Other pages</div>` + rest.map(d => `<a class="dk sub" data-k="${d.key}" href="#/${d.key}" title="${esc(d.label)}"><span class="lb">${esc(d.label)}</span>${d.status !== "live" ? soonTag : ""}${star(d.key)}</a>`).join("") : "") + `</div></div>`;
   const homeD = has("home");
   const favList = FAV.map(k => has(k)).filter(Boolean);
   const favBlock = favList.length ? `<div class="grp">★ Favorites</div>` + favList.map(d => item(d.key, nm(d.key, d), d.icon || "grid")).join("") : "";
   const repD = has("reports"), anD = has("analytics");
-  const nav = `${homeD ? item("home", "Today", homeD.icon) : ""}${favBlock}${areas}${more}`;
+  const nav = `${homeD ? item("home", "Today", homeD.icon) : ""}${calBox}${favBlock}${areas}${more}`;
   return { nav, foot: (repD ? item("reports", anD ? "Reports & Analytics" : repD.label, repD.icon || "chart") : "")
     + (has("build") ? item("build", "Build list", "list") : "")
     + (has("config") ? item("config", "Configuration", "gear") : "") };
@@ -1128,7 +1133,17 @@ async function favToggle(k){
   const hk = current(); document.querySelectorAll(".dk[data-k]").forEach(a => a.classList.toggle("on", a.dataset.k === hk));
   savedTip(i >= 0 ? "Taken out of Favorites" : "Added to Favorites ★");
 }
+let SOON = null;
+async function soonFill(root){
+  const els = root.querySelectorAll(".nsoon"); if(!els.length) return;
+  if(!SOON){ try { const r = await sb.rpc("build_next_pages"); SOON = r.data || []; } catch(e){ SOON = []; } }
+  const html = SOON.length ? SOON.map(x => { const mine = DESKS.some(d => d.key === x.key);
+      return `<a class="dk sub" href="${mine ? "#/" + esc(x.key) : "#/build"}" title="${esc(x.name)}${x.who ? " · " + esc(x.who) + " is on it" : ""}"><span class="lb">${esc(x.name.replace(/^.*▸\s*/, ""))}</span><span class="soon">${x.status === "doing" ? "building" : x.status === "finishing" ? "almost" : "next"}</span></a>`; }).join("")
+    : `<span class="dk sub"><span class="lb muted">Nothing lined up yet</span></span>`;
+  els.forEach(e => e.innerHTML = html);
+}
 function wireNav(root){
+  setTimeout(() => soonFill(root), 0);
   root.querySelectorAll(".fstar").forEach(s => { const go = e => { e.preventDefault(); e.stopPropagation(); favToggle(s.dataset.fav); };
     s.onclick = go; s.onkeydown = e => { if(e.key === "Enter" || e.key === " ") go(e); }; });
   root.querySelectorAll(".dk.par").forEach(a => a.onclick = e => { e.preventDefault();
