@@ -1469,7 +1469,7 @@ const plural = (n, a, b) => `${(+n || 0).toLocaleString()} ${(+n === 1) ? a : (b
 
 /* ---------- loading: small things first, guests only after a search ---------- */
 async function gfBoot(){
-  const [fa, au, se, mo, tr, ca, ro, ne, tp] = await Promise.all([
+  const [fa, au, se, mo, tr, ca, ro, ne, tp, sbr] = await Promise.all([
     sb.rpc("mkt_guest_facets"), sb.from("mkt_audiences").select("*").eq("off", false).order("updated_at", { ascending:false }),
     sb.from("mkt_guest_sends").select("id,draft_id,kind,status,note,people,emailed,audience_name,subject,asked_name,asked_at,done_at,brevo_id,booked_after,booked_direct,booked_rent,results_at").order("asked_at", { ascending:false }).limit(100),
     sb.rpc("mkt_guest_mode"),
@@ -1477,9 +1477,10 @@ async function gfBoot(){
     sb.from("mkt_flight_cal").select("origin,market,state,depart,ret,price,low,prev_price,checked_at").gte("depart", today()).order("depart").limit(5000),
     sb.from("mkt_flight_routes").select("*").limit(2000),
     sb.from("serp_finds").select("key,title,data,first_seen").eq("kind", "slc_route_news").eq("off", false).order("first_seen", { ascending:false }).limit(20),
-    sb.from("mkt_search_topics").select("*").order("last_seen", { ascending:false }).limit(600)]);
+    sb.from("mkt_search_topics").select("*").order("last_seen", { ascending:false }).limit(600),
+    sb.rpc("school_breaks_list")]);
   GF.fac = fa.data || null; GF.aud = au.data || []; GF.sends = se.data || []; GF.mode = mo.data || null; GF.tr = tr.data || [];
-  GF.cal = ca.data || []; GF.routes = ro.data || []; GF.news = ne.data || []; GF.topics = tp.data || [];
+  GF.cal = ca.data || []; GF.routes = ro.data || []; GF.news = ne.data || []; GF.topics = tp.data || []; GF.sbr = (sbr && sbr.data) || [];   // 2026-12-12 school breaks where our guests live
   const nat = GF.tr.find(r => r.kind === "national" && r.key === "Park City Utah"); GF.trNat = nat ? nat.vs_ly_pct : null;
   GF.err = fa.error ? niceE(fa.error) : "";
   gfDraw(); const d = $("#gdata"); if(d) d.innerHTML = dataInner();
@@ -1497,6 +1498,7 @@ function gfParams(f, types, extra){   // filters + stacked renter types -> what 
   else if(a.startsWith("st:")){ p.area_kind = "states"; p.states = [a.slice(3)]; }
   else if(a === "intl" || a === "unknown") p.area_kind = a;
   if(a.startsWith("air:")) p.zip3 = zipsFor(a.slice(4));
+  if(a.startsWith("sb:")){ const b = (GF.sbr || []).find(x => String(x.id) === a.slice(3)); if(b) p.zip3 = b.zip3; }
   if(m.tyf && m.tyt){ p.md_from = md(m.tyf); p.md_to = md(m.tyt); }
   delete p.tyf; delete p.tyt;
   return Object.assign(p, extra || {});
@@ -1833,6 +1835,16 @@ function ideasBuild(){
       why:`Leaving ${fmtD(m.best.depart)}, back ${fmtD(m.best.ret)} (7 nights). The usual fare from ${m.origin} over the next 4 months is about $${Math.round(m.mid)}, so this is ${m.off}% under. Email ${area} guests who stayed with us around those dates in past years and tell them.`,
       src:`Google Flights via SerpApi, ${fmtD(m.checked)}; guests by ZIP code (Track)`, types:[], f, name:`${area} guests, around ${fmtD(m.best.depart).replace(/, \d{4}$/, "")} (cheap flights)`,
       start:() => START.flight(m.market, Math.round(m.best.price), m.best.depart, m.best.ret), ctx:fareCtx(m) }); });
+  // 0. Brandon 2026-12-12: a school district where our guests live has spring break coming (3-16 weeks out): email those families now
+  const d0 = new Date(), dd = x => Math.round((new Date(x + "T12:00:00") - d0) / 864e5);
+  (GF.sbr || []).filter(b => b.kind === "spring" && dd(b.start_day) >= 21 && dd(b.start_day) <= 112 && b.can_email >= 10)
+    .sort((x, y) => y.can_email - x.can_email).slice(0, 3).forEach(b => {
+    const dates = `${fmtD(b.start_day).replace(/, \d{4}$/, "")} – ${fmtD(b.end_day)}`;
+    I.push({ icon:"🏫", title:`Spring break for ${b.district}: ${dates}`,
+      why:`${b.can_email} past guests we can email live in that district's area (${b.winter_guests} of them have stayed with us in winter). Families plan spring break 1–3 months ahead, so this is the time to tell them about homes open those dates.`,
+      src:`${b.district} school calendar (${b.source}); guests by ZIP code (Track)`, types:[], f:{ area:"sb:" + b.id },
+      name:`${b.district} families (spring break ${dates})`, start:() => START.topic(`spring break (${dates})`),
+      ctx:{ topic:`Spring break for ${b.district} families, ${dates}. Suggest homes open those dates for families.` } }); });
   // 2. rising searches = topics
   const wk = GF.topics.reduce((m, t) => t.last_seen > m ? t.last_seen : m, "");
   const num = v => /breakout/i.test(v || "") ? 1e6 : +String(v || "").replace(/\D/g, "") || 0;
