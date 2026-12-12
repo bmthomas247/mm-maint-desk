@@ -181,12 +181,100 @@ window.marketWatchView = async function(v){
        <details><summary>Hotels in it</summary><p style="font-size:12px">${hc.map(r => esc((r.data || {}).name + " (" + (r.data || {}).area + ")")).join(" · ")}</p></details>`,
       "Google Hotels price calendar via SerpApi, weekly"));
   }
+  // 2026-12-12 (Brandon "build the new data sources into the hub"): data_more.py sources. Each row is gated to its desk in Supabase.
+  const csvDl = (name, rows) => { const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(x => x.map(q).join(",")).join(String.fromCharCode(10))], { type: "text/csv" }));
+    a.download = name; a.click(); };
+  const rlt = K("realtor_sale");
+  if(rlt.length){
+    out.push(section(`Every home for sale in Park City (${rlt.length})`, `Realtor.com, asking prices. Owner leads: someone selling near one of our homes may be buying another, or the buyer may want it managed. Price cuts since we first saw a listing are marked.`,
+      `<div id="rlttiles" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px"></div>
+       <p style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="rltq" placeholder="Find an address, broker or Moose home" style="max-width:320px"><button class="btn small ghost" id="rltcsv">⬇ CSV</button></p>
+       <div class="scroll" id="rltt"></div>`, "Realtor.com via SerpApi (engine=realtor), weekly"));
+  }
+  const apt = K("apt_rent");
+  if(apt.length){
+    out.push(section(`Apartment rents in Park City + Heber (${apt.length})`, "For lease pricing: what apartment buildings ask a month by size, and their move-in specials.",
+      `<div class="scroll"><table><tr><th>Building</th><th>City</th><th>Rent by size</th><th>Special</th><th>Phone</th></tr>${apt.sort((a, b) => String((a.data || {}).city).localeCompare(String((b.data || {}).city))).map(r => { const d = r.data || {};
+        return `<tr><td>${link(d.link, d.name || r.title)}<div class="muted" style="font-size:11px">${esc(d.address || "")}</div></td><td>${esc(d.city || "")}</td>
+          <td>${(d.by_size || []).map(s => `${esc(s.beds)}: ${esc(s.price)}`).join("<br>") || esc(d.price || "")}</td><td>${d.special ? `<span class="pill green">${esc(d.special)}</span>` : ""}</td><td>${esc(d.phone || "")}</td></tr>`; }).join("")}</table></div>`,
+      "Apartments.com via Apify (memo23/apartments-cheerio-ppe), weekly"));
+  }
+  const ut = K("utah_sales"), air = K("slc_airport");
+  if(ut.length || air.length){
+    const pct = x => x == null ? "" : `<b style="color:${x < 0 ? "#c62828" : "#2e7d32"}">${(x > 0 ? "+" : "") + x.toFixed(1)}%</b>`;
+    out.push(section("Is the area busier than last year?", "Two public numbers that come out monthly. Utah taxable sales: the Tax Commission publishes ~3 months behind; \"Taxable Services\" includes lodging (no lodging-only number is published). SLC airport: local arrivals = people ending their flight in Utah.",
+      `<div class="grid2">${ut.length ? `<div class="scroll"><table><tr><th>Month</th><th>County</th><th>All taxable sales</th><th>vs last year</th><th>Taxable services</th><th>vs last year</th></tr>${ut.sort((a, b) => String((b.data || {}).month).localeCompare(String((a.data || {}).month)) || String((a.data || {}).county).localeCompare(String((b.data || {}).county))).map(r => { const d = r.data || {};
+          return `<tr><td>${esc(d.month)}</td><td>${esc(d.county)}</td><td>${usd(d.sales)}</td><td>${pct(d.change * 100)}</td><td>${usd(d.services)}</td><td>${d.services_change != null ? pct(d.services_change * 100) : ""}</td></tr>`; }).join("")}</table></div>` : ""}
+       ${air.length ? `<div class="scroll"><table><tr><th>Month</th><th>Local arrivals</th><th>vs last year</th><th>All passengers</th><th>vs last year</th></tr>${air.sort((a, b) => String((b.data || {}).month).localeCompare(String((a.data || {}).month))).map(r => { const d = r.data || {};
+          return `<tr><td>${link(d.link, d.month)}</td><td>${Number(d.arrivals_local || 0).toLocaleString()}</td><td>${pct(d.arrivals_change)}</td><td>${Number(d.passengers || 0).toLocaleString()}</td><td>${pct(d.passengers_change)}</td></tr>`; }).join("")}</table></div>` : ""}</div>`,
+      "Utah State Tax Commission (files.tax.utah.gov) + Salt Lake City International Airport Air Traffic Statistics (slcairport.com)"));
+  }
+  const rd = K("road_closure");
+  if(rd.length) out.push(section(`Road closures near Park City (${rd.length})`, "Google Maps closures and incidents, checked every 2 hours. Use them to warn guests and crews.",
+    `<table><tr><th>What</th><th>Details</th><th>Closest Moose home</th><th>Updated</th></tr>${rd.map(r => { const d = r.data || {};
+      return `<tr><td>${link(d.map, d.title || r.title)}</td><td>${esc(d.description || (d.details || []).join(", "))}</td><td>${esc(d.near_home || "")}${d.miles != null ? ` <span class="muted">${d.miles} mi</span>` : ""}</td><td>${fday(d.updated)}</td></tr>`; }).join("")}</table>`,
+    "Google Maps traffic via SerpApi (engine=google_maps_traffic)"));
+  const tp = K("trustpilot");
+  if(tp.length){
+    const last = {}; tp.forEach(r => { const c = (r.data || {}).company; if(!last[c] || r.last_seen > last[c].last_seen) last[c] = r; });
+    out.push(section("Trustpilot: us vs. other managers", "Trustpilot rates whole companies. Our row is green.",
+      `<table><tr><th>Company</th><th>★</th><th>Reviews</th><th>Newest review</th></tr>${Object.values(last).map(r => { const d = r.data || {}, n = (d.newest || [])[0] || {};
+        return `<tr class="${d.ours ? "ours" : ""}"><td>${link(d.link, d.company)}</td><td>${d.rating ?? ""}</td><td>${d.reviews ?? ""}</td><td>${n.rating ? n.rating + "★ " : ""}${esc((n.title || n.text || "").slice(0, 120))} <span class="muted">${esc(n.date || "")}</span></td></tr>`; }).join("")}</table>`,
+      "Trustpilot via SerpApi (engine=trustpilot), weekly"));
+  }
+  const posts = K("gbp_post").concat(K("social_post"));
+  if(posts.length) out.push(section(`What competitors are posting (${posts.length})`, "Google Business posts, Instagram and Facebook. Ideas for our own posts and offers. Our posts are green.",
+    `<div class="scroll"><table><tr><th>Who</th><th>Where</th><th>When</th><th>Post</th><th>Likes</th></tr>${posts.sort((a, b) => String((b.data || {}).date || b.last_seen).localeCompare(String((a.data || {}).date || a.last_seen))).slice(0, 80).map(r => { const d = r.data || {};
+      return `<tr class="${d.ours ? "ours" : ""}"><td>${esc(d.company || d.name || d.who || "")}</td><td>${esc(d.site || "Google")}</td><td>${esc(String(d.date || "").slice(0, 10))}</td><td>${link(d.link || d.post_link, (d.text || "").slice(0, 220))}</td><td>${d.likes ?? ""}</td></tr>`; }).join("")}</table></div>`,
+    "Google Business Profile posts via SerpApi; Instagram + Facebook via Apify; weekly"));
+  const fp = K("forum_post");
+  if(fp.length) out.push(section(`People asking where to stay (${fp.length})`, "Reddit, Tripadvisor and other forum threads about where to stay in Park City. Topics for our website, emails and Penny.",
+    `<table><tr><th>Thread</th><th>Site</th><th>Activity</th></tr>${fp.map(r => { const d = r.data || {};
+      return `<tr><td>${link(d.link, d.title || r.title)}</td><td>${esc(d.site || "")}</td><td>${esc(d.meta || "")}</td></tr>`; }).join("")}</table>`,
+    "Google forum results via SerpApi (engine=google_forums), weekly"));
+  const cr = K("comp_review");
+  if(cr.length){
+    const recent = cr.filter(r => (r.data || {}).date >= new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10));
+    const low = recent.filter(r => (r.data || {}).rating && (r.data || {}).rating <= 3);
+    out.push(section(`What guests say about our comps (${cr.length} reviews)`, `Newest Airbnb reviews of the comps our homes on Moose pricing are priced against. ${low.length} of ${recent.length} in the last 4 months are 3★ or lower: what guests complain about at the homes we compete with.`,
+      `<p><input id="crq" placeholder="Find words, e.g. hot tub, parking, clean" style="max-width:320px"></p><div class="scroll" id="crt"></div>`,
+      "Airbnb reviews via Apify (tri_angle/airbnb-reviews-scraper), 150 comps a week"));
+  }
   $("#mwl").innerHTML = out.length ? out.join("") : `<div class="card"><p class="muted">Nothing found yet.</p></div>`;
   const draw = () => { const c = ($("#mwc") || {}).value || "", wk = Date.now() - 7 * 864e5;
     $("#mws").innerHTML = `<table><tr><th>Address</th><th>Price</th><th>Beds</th><th>Baths</th><th>Sq ft</th><th>Days on Zillow</th><th>Near our</th><th>Neighborhood</th></tr>${sale.filter(r => !c || r.community === c).map(r => { const d = r.data || {};
       return `<tr><td>${link(d.link, d.street || r.title)}${new Date(r.first_seen).getTime() > wk ? ` <span class="pill amber">new</span>` : ""}</td><td>${usd(d.price)}</td><td>${d.beds ?? ""}</td><td>${d.baths ?? ""}</td><td>${d.sqft ?? ""}</td>
         <td>${d.days_on_zillow ?? ""}</td><td>${esc(r.home || "")}${d.meters_to_ours != null ? ` <span class="muted">${d.meters_to_ours} m</span>` : ""}</td><td>${esc(r.community || "")}</td></tr>`; }).join("")}</table>`; };
   if($("#mws")){ draw(); $("#mwc").onchange = draw; }
+  if($("#rltt")){
+    const R = { f: "near" };
+    const base = () => { const q = $("#rltq").value.trim().toLowerCase();
+      return rlt.filter(r => !q || JSON.stringify([(r.data || {}).street, (r.data || {}).city, (r.data || {}).broker, (r.data || {}).near_home]).toLowerCase().includes(q)); };
+    const fil = a => a.filter(r => { const d = r.data || {};
+      return R.f === "all" ? true : R.f === "near" ? d.miles != null && d.miles <= 0.25 : R.f === "cut" ? !!(d.prev_price || d.price_cut) : R.f === "new" ? !!d.new : R.f === "condo" ? /condo|town/i.test(d.type || "") : true; });
+    const drawL = () => { const a = base(), list = fil(a).sort((x, y) => ((x.data || {}).miles ?? 99) - ((y.data || {}).miles ?? 99));
+      const cnt = k => { const s0 = R.f; R.f = k; const n = fil(a).length; R.f = s0; return n; };
+      const t = (k, label) => `<button class="btn small ${R.f === k ? "" : "ghost"}" data-rltf="${k}" style="min-width:120px;text-align:left"><b style="font-size:18px">${cnt(k)}</b><br><span style="font-size:12px">${label}</span></button>`;
+      $("#rlttiles").innerHTML = t("near", "Within ¼ mile of our homes") + t("cut", "Price cut") + t("new", "New listings") + t("condo", "Condos + townhomes") + t("all", "All for sale");
+      $("#rlttiles").querySelectorAll("[data-rltf]").forEach(b => b.onclick = () => { R.f = b.dataset.rltf; drawL(); });
+      $("#rltt").innerHTML = `<table><tr><th>Address</th><th>Asking</th><th>Home</th><th>Broker</th><th>Closest Moose home</th></tr>${list.slice(0, 400).map(r => { const d = r.data || {};
+        return `<tr><td>${link(d.link, (d.street || r.title) + (d.city ? ", " + d.city : ""))}${d.new ? ` <span class="pill amber">new</span>` : ""}${d.open_house ? ` <span class="pill">open house</span>` : ""}</td>
+          <td>${usd(d.price)}${d.prev_price ? `<div class="muted" style="font-size:11px">was ${usd(d.prev_price)} (${esc(d.price_changed || "")})</div>` : ""}</td>
+          <td>${esc([d.type, d.beds != null ? d.beds + "bd" : "", d.baths ? d.baths + "ba" : "", d.sqft ? d.sqft + " sq ft" : ""].filter(Boolean).join(" · "))}</td>
+          <td>${esc(d.broker || "")}</td><td>${esc(d.near_home || "")}${d.miles != null ? ` <span class="muted">${d.miles} mi</span>` : ""}</td></tr>`; }).join("")}</table>${list.length > 400 ? `<p class="muted">First 400 of ${list.length}: search or use the CSV.</p>` : ""}`; };
+    drawL(); $("#rltq").oninput = drawL;
+    $("#rltcsv").onclick = () => csvDl("realtor-for-sale-park-city.csv", [["address", "city", "zip", "asking", "was", "price changed", "type", "beds", "baths", "sqft", "broker", "new listing", "closest Moose home", "miles", "link"]]
+      .concat(fil(base()).map(r => { const d = r.data || {}; return [d.street, d.city, d.zip, d.price, d.prev_price, d.price_changed, d.type, d.beds, d.baths, d.sqft, d.broker, d.new ? "yes" : "", d.near_home, d.miles, d.link]; })));
+  }
+  if($("#crt")){
+    const drawC = () => { const q = $("#crq").value.trim().toLowerCase();
+      const list = cr.filter(r => !q || String((r.data || {}).text || "").toLowerCase().includes(q)).sort((a, b) => String((b.data || {}).date).localeCompare(String((a.data || {}).date)));
+      $("#crt").innerHTML = `<table><tr><th>When</th><th>Comp</th><th>★</th><th>What they said</th></tr>${list.slice(0, 150).map(r => { const d = r.data || {};
+        return `<tr><td>${esc(d.date || "")}</td><td>${link("https://www.airbnb.com/rooms/" + d.listing, d.comp_id || "")}</td><td>${d.rating ?? ""}</td><td>${esc((d.text || "").slice(0, 400))}</td></tr>`; }).join("")}</table>${list.length > 150 ? `<p class="muted">Newest 150 of ${list.length}.</p>` : ""}`; };
+    drawC(); $("#crq").oninput = drawC;
+  }
+
   if($("#rst")){
     const RS = { f: "" };   // clickable tiles filter the list (tap again = all)
     const when = d => d.sold_date || d.removed || "";
