@@ -4433,6 +4433,12 @@ async function loadPulse() {
     allRows(() => sb.from("phq_events_latest").select("*", { count: "exact" }).gte("start_local", today).lte("start_local", addD(today, 120)).neq("state", "deleted").order("start_local").order("id")),
     latestRun("predicthq_features").then(run => ms("predicthq_features", run))]);
   state.pulse.phq = pe.data || []; state.pulse.phqf = pf.data || [];
+  // Brandon 2026-12-12: lift ticket prices (read weekly in Chrome) + sold-out days (Deer Valley's site banner)
+  try {
+    const [lp, ls] = await Promise.all([sb.rpc("lift_prices_latest", { p_from: today, p_to: addD(today, 150) }),
+      sb.from("hub_lift_soldout").select("resort,day,what,first_seen,source").is("gone_at", null).gte("day", today).order("day")]);
+    state.pulse.lift = lp.data || []; state.pulse.liftSold = ls.data || [];
+  } catch (e) { state.pulse.lift = []; state.pulse.liftSold = []; }
   renderPulse();
 }
 const upDn = (p, digits = 1) => p == null || isNaN(p) ? `<span class="muted">—</span>` : `<b style="color:var(${p >= 0 ? "--green" : "--red"})">${p >= 0 ? "▲" : "▼"} ${Math.abs(p).toFixed(digits)}%</b>`;
@@ -4447,9 +4453,30 @@ const PULSE_AREAS = [
   { name: "Canyons · Kimball · Snyderville", county: "Summit County", re: /canyons|kimball|snyderville|jeremy ranch|pinebrook|summit county|i-80|parleys|silver creek|park west/i },
   { name: "Deer Valley East · Jordanelle · Heber", county: "Wasatch County", re: /deer valley|jordanelle|heber|kamas|wasatch county|mayflower|east village|midway|us-40|highway 40/i }];
 const NEWS_FLAG = /clos|storm|snow|opening|open(s|ing)? (day|date)|delay|fire|avalanche|crash|road|strike|lift|record|cancel|outage|evacuat|construction|price|sale|sold/i;
+// Brandon 2026-12-12: lift ticket prices by day (each resort's adult 1-day price) + sold-out days
+function liftHtml(P) {
+  const L = P.lift || [], S = P.liftSold || []; if (!L.length && !S.length) return "";
+  const NM = { pcm: "Park City Mountain", dv: "Deer Valley", ww: "Woodward" };
+  const by = {}; for (const r of L) (by[r.resort] ||= []).push(r);
+  const sold = new Set(S.map(r => r.resort + "|" + r.day));
+  let h = "";
+  for (const rs of Object.keys(by)) {
+    const rows = by[rs].sort((a, b) => a.day < b.day ? -1 : 1), ps = rows.filter(r => r.price != null).map(r => +r.price);
+    if (!ps.length) continue;
+    const mx = Math.max(...ps), mn = Math.min(...ps), w = Math.max(320, rows.length * 5), H = 70;
+    const bars = rows.map((r, i) => { const x = i * 5; if (r.sold_out || sold.has(rs + "|" + r.day) || r.price == null) return `<rect x="${x}" y="0" width="4" height="${H}" fill="var(--red)" opacity=".75"><title>${r.day}: sold out</title></rect>`;
+      const hh = 8 + (H - 8) * (+r.price - mn) / Math.max(1, mx - mn), c = r.vs_mid >= 8 ? "var(--red)" : r.vs_mid <= -8 ? "var(--green)" : "var(--muted)";
+      return `<rect x="${x}" y="${H - hh}" width="4" height="${hh}" fill="${c}"><title>${r.day}: $${(+r.price).toFixed(0)} (${r.vs_mid >= 0 ? "+" : ""}${r.vs_mid}% vs middle)</title></rect>`; }).join("");
+    const top = rows.filter(r => r.price != null).sort((a, b) => b.price - a.price).slice(0, 5).map(r => `${new Date(r.day + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric", weekday: "short" })} $${(+r.price).toFixed(0)}`).join(" · ");
+    h += `<div style="margin:6px 0 12px"><b>${escH(NM[rs] || rs)}</b> <span class="small muted">· $${mn}–$${mx} · read ${escH(rows[0].read_day)}</span><div style="overflow-x:auto"><svg width="${w}" height="${H}" viewBox="0 0 ${w} ${H}">${bars}</svg></div><div class="small muted">Priciest days: ${top}</div></div>`;
+  }
+  if (S.length) h += `<div class="small" style="margin:4px 0"><b style="color:var(--red)">Sold out:</b> ${S.map(r => `${escH(NM[r.resort] || r.resort)} ${new Date(r.day + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}`).join(" · ")}</div>`;
+  return `<h3>🎟️ Lift ticket prices <span class="small muted">· adult 1-day · red = 8%+ over the season middle or sold out, green = 8%+ under</span></h3>${h}<p class="small muted" style="margin:4px 0 0">Source: Park City Mountain + Deer Valley online lift ticket pages, read in Chrome each week; sold-out days from the banner on deervalley.com (twice a day). Our open nights follow these a little (Pricing strategy ▸ Data rules).</p>`;
+}
 function renderPulse() {
   const P = state.pulse; if (!P) return;
   const out = [pcmHtml()];
+  out.push(liftHtml(P));
   // --- Google Trends: last 4 weeks vs the same 4 weeks last year ---
   const T = {}; for (const r of P.trends) { (T[r.series] ||= []).push(r); }
   const geos = ["United States", "California", "Texas", "New York", "Australia"], qs = ["Park City", "Deer Valley", "Park City Mountain", "Park City lodging", "Park City ski"];
@@ -8210,6 +8237,8 @@ const PB_INFO = [   // Brandon 2026-12-03: "everything should be percentages or 
   ["i_trend", "data", `a night is ${srRule("trend_days", 120)}+ days out`, () => `move with Google searches for Park City vs last year (×${srRule("trend_k", 0.1)}, at most ±${srRule("trend_cap", 3)}%)`, () => ["Reads Google Trends weekly (US searches for \"Park City Utah\").", "Searches −20% vs last year = far-out nights −2%."], "always"],
   ["i_rank", "data", `an open night is inside ${srRule("rank_days", 60)} days and the home isn't in the top ${srRule("rank_top", 50)} in Airbnb or Vrbo search`, () => `-${srRule("rank_down_both", 4)}% if buried on both sites, -${srRule("rank_down_one", 2)}% if only one`, () => ["Reads where our homes show in Airbnb's search (AirROI) and Vrbo's search (SerpApi) twice a week.", "Comes back up once the home shows in the top again."], "always"],
   ["i_seo", "data", `Moose is near the top of Google / DuckDuckGo / Yahoo for the home's neighborhood, or not on page one at all`, () => `+${srRule("seo_up", 2)}% where strong (top ${srRule("seo_strong_top", 3)} on 2+ engines), -${srRule("seo_down", 2)}% where we don't show`, () => ["Searches \"<neighborhood> vacation rentals\" every Monday.", "Bing is left out until it indexes our site."], "always"],
+  ["i_lift", "data", `the resort's lift ticket price that day sits above or below its season middle`, () => `${srRule("lift_k", 0.15)}% per 1% off the middle, at most ±${srRule("lift_cap", 4)}% (open nights, not on priced holidays)`, () => ["Park City Mountain + Deer Valley adult 1-day prices, read from their ticket pages in Chrome each week.", "Resorts price tickets by how busy they expect each day to be.", "Holidays are left out: the holiday rule already prices them."], "always"],
+  ["i_soldout", "data", `a resort is sold out of single-day lift tickets that day`, () => `+${srRule("soldout_up", 5)}% on our open nights`, () => ["Read twice a day from the banner on Deer Valley's own site.", "Sold out means the area is full."], "always"],
   ["i_school", "data", `school is out for ${srRule("school_min_share", 8)}%+ of our winter guests (where they live)`, () => `up to +${srRule("school_up", 4)}% on open nights (full at ${srRule("school_full_share", 30)}%)`, () => ["Spring + February breaks for the 30 school districts where most of our winter guests live (from each district's calendar).", "Share = our past winter guests living in those districts, out of all winter guests with a known ZIP.", "The weekend before and after a break counts too."], "always"],
   ["i_area", "data", `a night is ${srRule("area_days", 90)}+ days out`, () => `move with how much busier Park City is than last year (×${srRule("area_k", 0.2)}, at most ±${srRule("area_cap", 2)}%)`, () => ["Busier = Summit + Wasatch county taxable sales (Utah Tax Commission) averaged with Salt Lake airport local arrivals, newest month vs the same month last year.", "Area +5% = far-out nights +1%."], "always"],
   ["i_econ", "data", `a night is ${srRule("econ_days", 90)}+ days out`, () => `move with the S&P 500 over ${srRule("econ_lookback", 30)} days (×${srRule("econ_k", 0.2)}, at most ±${srRule("econ_cap", 2)}%), only when the Dow and Nasdaq agree`, () => ["People travel more when the market is up.", "S&P +5% = far-out nights +1%."], "always"],
@@ -8220,7 +8249,7 @@ const PB_INFO = [   // Brandon 2026-12-03: "everything should be percentages or 
   ["i_owner", "guard", "the owner has a minimum price", () => "never under the owner's $ minimum a night", () => ["Owner minimums ($ a night, some higher in peak season) always win.", "See Owner minimum rules below."], "always"],
   ["i_hold", "guard", "10+ nights (or 10% of them) would move 25%+", () => "hold the send for a person to look at", () => ["If 10+ nights (or 10% of them) would move 25% or more vs Track, the send waits.", "Brandon, Kim and Jeff get a bell to check it on Set rates."], "always"],
   ["i_hand", "guard", "a person set a night's price by hand", () => "keep that $ price exactly", () => ["A price saved on Set rates always wins over every rule.", "The morning re-price still sends it to Track if Track differs."], "always"]];
-const PB_ISW = { i_vrbo: "rule_vrbo_on", i_asks: "rule_asks_on", i_ski: "rule_ski_on", i_trend: "rule_trend_on", i_rank: "rule_rank_on", i_seo: "rule_seo_on", i_area: "rule_area_on", i_school: "rule_school_on", i_econ: "rule_econ_on", i_hotel: "rule_hotel_on", i_nopets: "rule_nopets_on", i_evx: "rule_evx_on", i_hol: "rule_hol_on", i_xmas: "rule_xmas_on", i_rev: "rule_rev_on", i_revcount: "rule_revbonus_on", i_learn: "rule_learn_on", i_gap: "rule_gap_on", i_next: "rule_next_on", i_slide: "rule_slide_on", i_snow: "rule_snow_on", i_hottub: "rule_hottub_on", i_pets: "rule_pets_on", i_pool: "rule_pool_on", i_far: "rule_far_on", i_smooth: "rule_smooth_on", i_under: "rule_under_on", i_hold: "rule_hold_on" };   // Brandon 2026-12-03: "make these all sliders"
+const PB_ISW = { i_vrbo: "rule_vrbo_on", i_asks: "rule_asks_on", i_ski: "rule_ski_on", i_trend: "rule_trend_on", i_rank: "rule_rank_on", i_seo: "rule_seo_on", i_area: "rule_area_on", i_school: "rule_school_on", i_lift: "rule_lift_on", i_soldout: "rule_soldout_on", i_econ: "rule_econ_on", i_hotel: "rule_hotel_on", i_nopets: "rule_nopets_on", i_evx: "rule_evx_on", i_hol: "rule_hol_on", i_xmas: "rule_xmas_on", i_rev: "rule_rev_on", i_revcount: "rule_revbonus_on", i_learn: "rule_learn_on", i_gap: "rule_gap_on", i_next: "rule_next_on", i_slide: "rule_slide_on", i_snow: "rule_snow_on", i_hottub: "rule_hottub_on", i_pets: "rule_pets_on", i_pool: "rule_pool_on", i_far: "rule_far_on", i_smooth: "rule_smooth_on", i_under: "rule_under_on", i_hold: "rule_hold_on" };   // Brandon 2026-12-03: "make these all sliders"
 function pbInfoRow([id, cat, ifT, thenT, pts, where]) { thenT = typeof thenT === "function" ? thenT() : thenT; const p = typeof pts === "function" ? pts() : pts, sk = PB_ISW[id], on = sk ? !!srRule(sk, 1) : true;
   const sw = sk ? `<span class="pbcact"><button type="button" class="stsw pbsw${on ? " on" : ""}" data-pbisw="${sk}" data-pbiid="${id}" title="Switch it ${on ? "off" : "on"} for every home"><i></i></button></span>`
     : `<span class="pbcact"><button type="button" class="stsw pbsw on pblock" disabled title="This one can't be switched off: ${id === "i_start" ? "every price starts here" : id === "i_pctl" ? "set per home on Comp sets" : id === "i_owner" ? "owner minimums always win" : "a price a person sets always wins"}"><i></i></button></span>`;
@@ -8655,6 +8684,8 @@ const PB_WHY = {
   i_ski: "Early season with few runs open, last-minute skiers wait, so close-in nights need a lower price.",
   i_rank: "A home buried past page two gets few looks; a small cut helps it climb so guests see it (Brandon 2026-12-11).",
   i_seo: "Where guests find Moose first we can hold a bit more; where we don't show we price a bit lower until we grow there (Brandon 2026-12-11).",
+  i_lift: "Resorts set day ticket prices from how busy they expect each day; we follow them a little (Brandon 2026-12-12).",
+  i_soldout: "When a resort sells out of day tickets the area is full (Brandon 2026-12-12).",
   i_school: "Spring break dates for the school districts our guests live in, so March weeks price for the families who actually come (Brandon 2026-12-12).",
   i_area: "When more people come to Park City than last year, far-out nights can ask a little more (Brandon 2026-12-12).",
   i_econ: "When people have money they go on vacation (Brandon 2026-12-11).",
