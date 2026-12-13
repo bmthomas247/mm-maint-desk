@@ -865,7 +865,6 @@ function vToday(){
         '<div style="margin-top:6px"><a class="golink" href="'+esc(j.srcUrl)+'" target="_blank" rel="noopener">Open in Breezeway ↗</a></div></div>';
       return r+'</div>'; }).join(""):'<div class="empty">'+(bwReadAt()&&(Date.now()-bwReadAt())/36e5>=7?'Breezeway was last read '+esc(bwAgo(bwReadAt()))+' — today\'s new tasks show up after the next sync.':'Nothing created in Breezeway today yet.')+'</div>')+'</section>';
   h+=fuPanel(8);
-  if(false && bwDone.length) h+='<section class="panel"><div class="ph"><h3>Done in Breezeway — close here too</h3><span class="ct">'+bwDone.length+'</span></div><div class="pad note" style="padding-bottom:0">Sure matches close on their own with a reply in the Slack thread. Check these — close them (the reply goes in the thread) or say it\'s not the same job.</div>'+bwDone.slice(0,20).map(doneRow).join("")+'</section>';
   var closed=D.jobs.filter(function(j){ var e=S.edits[sid(j.id)]; return e&&e.autoClosed&&daysBetween(ymd(e.doneAt||0),t)<=3; });
   if(closed.length) h+='<section class="panel"><div class="ph"><h3>Closed from Breezeway (last 3 days)</h3><span class="ct">'+closed.length+'</span></div><div class="pad note" style="padding-bottom:0">Done in Breezeway, so the desk replied in the Slack thread and closed them. Wrong match? Open it and set the status back.</div>'+
     closed.slice(0,20).map(function(j){ var q=S.slackq[sid("close_"+j.id)]||{}; return '<div class="row" style="display:flex;gap:8px;align-items:center;padding:7px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap">'+propLink(j.prop)+'<a href="#" data-job="'+esc(j.id)+'" style="flex:1">'+esc(j.title)+'</a><span class="pill '+(q.status==="sent"?'done':'waiting')+'">'+(q.status==="sent"?'Replied in Slack':'Slack reply going out')+'</span></div>'; }).join("")+'</section>';
@@ -897,10 +896,6 @@ function pfOn(k){ return (S.ui.pf||{})[k]||""; }
 function pfBtn(k,v,txt){ var on=pfOn(k)===v; return '<button type="button" class="ctb'+(on?' on':'')+'" data-pfk="'+k+'" data-pf="'+v+'" title="'+(on?'Show everything':'Show only these (tap again for all)')+'">'+txt+'</button>'; }
 function pfNote(k,n,what,all){ return pfOn(k)?'<p class="muted pfnote">Showing '+n+' '+esc(what)+' · <a href="#" data-pfk="'+k+'" data-pf="">show all'+(all!=null?' '+all:'')+'</a></p>':''; }
 function stat(tab,n,label,ui,cls){ return '<button class="stat '+(cls||"")+'" data-go="'+tab+'" data-ui=\''+esc(JSON.stringify(ui||{}))+'\'><b>'+n+'</b><span>'+esc(label)+'</span></button>'; }
-function listPanel(title,rows,emptyMsg){
-  return '<section class="panel"><div class="ph"><h3>'+esc(title)+'</h3><span class="ct">'+rows.length+'</span></div><div class="rows">'+
-    (rows.length?rows.map(function(j){ return jobRow(j,false); }).join(""):'<div class="empty">'+esc(emptyMsg)+'</div>')+'</div></section>';
-}
 
 /* ================= JOBS ================= */
 function filtered(){
@@ -1377,11 +1372,9 @@ function homeQuick(code,p){ var pe=pedit(code), t=hqOf(code)||{}, a=function(rx)
   if(t.owner_garage_code){ r.entry=(r.entry?r.entry+"\n":"")+"Owner garage: "+t.owner_garage_code; r.src.entry=r.src.entry?r.src.entry+" + Track":"Track"; }
   r.ownerView=!!t.owner_hidden;
   /* guest door codes stay on the Locks desk, not Property Details (Brandon 2026-11-06) */
-  if(false && t.guest_code){ var inn=t.guest_in&&Date.parse(t.guest_in)<=Date.now(); r.guest="Guest door code: "+t.guest_code+"\n"+(inn?"In house until "+fmtD(t.guest_out):"Next stay "+fmtD(t.guest_in)+" – "+fmtD(t.guest_out)); r.src.guest="Locks"; }
   r.closet=t.owner_closet_code?"Owner closet: "+t.owner_closet_code:""; r.src.closet=r.closet?"Track":"";
   if(t.my_code){ r.mine="Your code: "+t.my_code+(t.my_code_label?"\n"+t.my_code_label:""); r.src.mine="Locks"; }
   return r; }
-function htLine(label,val,src){ return '<div class="hql"><div class="qvh">'+esc(label)+'</div>'+(val?qShort(val).html+(src?'<div class="hsrc">From '+esc(src)+'</div>':''):'<div class="muted">Not recorded</div>')+'</div>'; }
 /* the tile keeps only codes, log-ins and the owner: lines with a number from a note, cut short; the full notes stay in Home details */
 function codeLines(t,max){ var out=[]; String(t||"").replace(/<[^>]+>/g," ").split("\n").forEach(function(l){ l=l.replace(/\s+/g," ").trim();
     if(l && /\d{3,}|\d+#|[•]{3,}/.test(l) && out.length<max) out.push(l.length>70?l.slice(0,68)+"…":l); }); return out; }
@@ -1479,7 +1472,6 @@ function tileCells(c,p,q){ var t=hqOf(c)||{}, pe=pedit(c), o=ownerOf(c), cells=[
   cells.push(tCell("Wi-Fi",q.src.wifi,wifi,true));
   cells=cells.concat(lockSecs(c,t,q,p));
   /* paint stays in Home details only (Brandon 2026-11-03) */
-  if(false && t.guest_code){ var inn=t.guest_in&&Date.parse(t.guest_in)<=Date.now(); cells.push(tCell("Guest","Locks",["Door code: "+t.guest_code,inn?"In house until "+fmtD(t.guest_out):"Next stay "+fmtD(t.guest_in)])); }
   cells.push(hoaCell(c,p));
   if(o.can && o.list.length){ var w=o.list[0], ow=[], sh=o.list.slice(0,3);
     sh.forEach(function(x,i){ ow.push({html:'<div class="tl"'+(i?' style="margin-top:6px"':'')+' title="From '+(x.src==="Track"?"Track":"a hub edit")+'"><span class="ql">Name</span>'+esc(x.name||"")+(i===sh.length-1&&o.list.length>3?' <span class="muted">+'+(o.list.length-3)+' more</span>':'')+'</div>'});
@@ -1819,7 +1811,6 @@ function mCoCodes(place){ var cs=coCodes().filter(function(c){ return place==="a
         jobs.push(sb.rpc("office_code_set",{p_key:c.key,p_code:v===""?null:(v==="-"?"":v),p_teams:same?null:tm,p_note:null}).then(function(r){ if(r.error) throw r.error; })); });
       return Promise.all(jobs).then(function(){ D._ocodes=null; D._ocAsk=0; coCodes(); toast(jobs.length?"Saved":"Nothing changed"); closeModal(); })
         .catch(function(e){ toast((window.top&&top.niceErr?top.niceErr(e):(e.message||"Couldn't save"))); throw e; }); },"Save"); }
-function coGrp(x){ return x.grp==="none"?"":x.grp; }
 /* Vehicles = a quick look at the Vehicles desk (Brandon 2026-11-05): vehicles_quick() (hub_vehicles_quick.sql) gives every
    Property Details person the list; odometer / last seen / oil only to people with vehicle tracking; can_open = has the Vehicles desk. */
 function coVQ(){ if(D._vq || D._vqAsk) return D._vq||null; D._vqAsk=1; var sb=window.MM_SB; if(!sb) return null;
@@ -1878,13 +1869,8 @@ function coVal(sec,k){ var e=(coEdits()["co_"+sec]||{})[k], f=(CO_FACTS[sec]||{}
 function coRow(label,v,s){ return '<div style="display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:2px 12px;padding:5px 0;border-bottom:1px solid var(--line-2)"><span class="muted">'+esc(label)+'</span><span>'+(v?'<b>'+esc(v).replace(/\n/g,"<br>")+'</b>'+(s?'<div class="hint">'+coSrc(s)+'</div>':''):'<span class="muted">—</span>')+'</span></div>'; }
 /* Brandon 2026-11-05: "we can drop our sources from the pages" - sources stay in CO_FACTS, just not shown */
 function coSrc(s){ return ""; }
-function coSrcShown(s){ var m=/^Dropbox: (\/[^(]+?)(\s*\(.*\))?$/.exec(s||"");
-  return m?'From Dropbox · <a href="https://www.dropbox.com/home'+esc(encodeURI(m[1].trim()).replace(/#/g,"%23"))+'" target="_blank" rel="noopener" title="'+esc(m[1].trim())+'">'+esc(m[1].trim().split("/").pop())+' ↗</a>'+esc(m[2]||""):esc(s); }
 function coBlock(sec){ return '<div class="coact"><button class="btn sm ghost" data-co="'+sec+'">Edit</button></div>'+CO_FIELDS[sec].map(function(f){ var x=coVal(sec,f[0]); return coRow(f[1],x.v,x.s); }).join(""); }
 /* click-to-open sections (Brandon 2026-10-28); which ones are open is kept in S.ui.coOpen so a re-render doesn't close them */
-function coSec(key,title,sub,body){ var o=!!(S.ui.coOpen||{})[key];
-  return '<section class="cosec"><button class="cosech" data-cosec="'+key+'" aria-expanded="'+o+'"><span class="chev">'+(o?'▾':'▸')+'</span><b>'+esc(title)+'</b><span class="muted">'+esc(sub||"")+'</span></button>'+(o?'<div class="cosecb">'+body+'</div>':'')+'</section>'; }
-function coFilled(sec){ return CO_FIELDS[sec].filter(function(f){ return coVal(sec,f[0]).v; }).length; }
 function coVehicles(){ var ed=coEdits().co_vehicles||{}, seen={}, out=[];
   CO_FACTS.vehicles.forEach(function(v){ seen[v.id]=1; var e=ed[v.id]||{}, m=Object.assign({},v,{facts:v});
     Object.keys(e).forEach(function(k){ if(e[k]!=="" && e[k]!=null) m[k]=e[k]; }); out.push(m); });
@@ -2124,11 +2110,6 @@ function ownerOf(code){ var oc=(S.ownercontacts||{})[sid(code)]||{}, f=((S.feeds
   return {can:!!f||Object.keys(S.ownercontacts||{}).length>0, list:list}; }
 /* Quick view text, easy to scan (Brandon 2026-10-28): "Label: value" lines show the label small and the answer bold; codes/numbers get a highlight. */
 function qBold(x){ return esc(x).replace(/(\d[\d #*\-]{1,}\d#?|\d{3,}#?)/g,'<b class="qcode">$1</b>'); }
-function qFmt(val){ var lines=String(val||"").replace(/\r/g,"").split("\n").map(function(l){ return l.trim(); }).filter(Boolean);
-  var row=function(l){ var m=l.match(/^([^:]{2,40}?):\s*(.+)$/);
-    return m?'<div class="qrow"><span class="ql">'+esc(m[1])+'</span><span class="qa">'+qBold(m[2])+'</span></div>':'<div class="qrow"><span class="qa plain">'+qBold(l)+'</span></div>'; };
-  var top=lines.slice(0,5).map(row).join(""), rest=lines.slice(5);
-  return top+(rest.length?'<details class="qmore"><summary>'+rest.length+' more line'+(rest.length===1?'':'s')+'</summary>'+rest.map(row).join("")+'</details>':''); }
 /* Quick view = codes + the short answer only; the full note lives in Home information below (Brandon 2026-10-28) */
 var Q_KEY=/code|pass|network|wi-?fi|ssid|gate|door|lock|garage|key ?box|closet|#|\d{3,}/i;
 function qShort(val){ var lines=String(val||"").replace(/\r/g,"").split("\n").map(function(l){ return l.trim(); }).filter(Boolean);
@@ -2405,8 +2386,6 @@ function hoasFor(code,p){ hoaLoad(); if(!D._hoas) return []; var c=hoaComm(p), n
   var nb=C.filter(function(h){ return n && (h.neighborhoods||[]).indexOf(n)>-1; });
   return (own.length?own:com).concat(nb); }
 function hoaFlag(h){ return h.flag?' <span class="hoaflag">'+esc(h.flag)+'</span>':''; }
-function hoaPill(h){ return h.status==="verified"?'<span class="pill ok" title="'+esc("Contacted "+(h.verified_on||"")+(h.verified_by?" by "+h.verified_by:""))+'">Verified'+(h.verified_on?' '+esc(h.verified_on):'')+'</span>'
-  :h.status==="to_verify"?'<span class="pill waiting">To verify</span>':''; }
 function hoaCard(h,extra){
   return '<div class="hoacard hoaclick'+(h.status==="to_verify"?' tov':'')+'" data-hoapop="'+h.id+'" role="button" tabindex="0"><div class="hoah"><b>'+esc(h.name)+'</b>'+
       (D._hoaEdit?'<button class="btn sm ghost" data-act="hoaedit" data-id="'+h.id+'">Edit</button>':'')+'</div>'+(h.flag?'<div class="hoaflagl">⚠ '+esc(h.flag)+'</div>':'')+
@@ -2989,10 +2968,6 @@ function rvrCalc(i){
   else if(calls>=2) why.push(calls+" service calls on this in the last 12 months.");
   return {v:v,why:why,perRep:perRep,perNew:perNew,remain:remain};
 }
-function knownAppl(){ var out=[];
-  (D.homes||[]).forEach(function(p){ var code=p.code, pe=pedit(code); homeAppl(code,p).forEach(function(a){ if(!a||!a.key) return; var x=applianceView(code,a);
-    if(!(x.brand||x.model||x.serial||x.year)) return; out.push({code:code,x:x}); }); });
-  return out.sort(function(a,b){ var pa=a.x.age!=null?a.x.age/a.x.life:-1, pb=b.x.age!=null?b.x.age/b.x.life:-1; return pb-pa; }); }
 function vRvr(){ return '<div class="empty">Repair or replace is on each home\'s page now — open a home and press "Repair or replace?" next to an appliance.</div>'; }
 function rvrPanel(){ var i=S.ui.rvr, R=rates();
   if(!i.type){ i.type="Other"; } if(!i.life) i.life=R.life[i.type]||12;
@@ -3245,7 +3220,6 @@ function bwBilled(tid){ var x=OC.bw[tid]; if(!x) return 0; return (x.costs||[]).
 var OC_GUESS=[[/bulb|\bled\b/i,27],[/extinguish/i,28],[/smoke|carbon|\bco\b|detector/i,29],[/batter/i,30],[/filter/i,31],[/softener/i,32],[/vacuum/i,33],[/toaster/i,34],[/heater/i,35],
   [/keurig/i,37],[/coffee/i,36],[/mattress.*twin/i,39],[/mattress/i,38],[/fire ?stick/i,40],[/shovel/i,41],[/melt|ice salt/i,42],[/propane/i,22],[/\btv\b|television/i,73]];
 function ocHas(id){ return OC.items.some(function(x){ return x.id===id; }); }
-function ocGuess(w){ for(var i=0;i<OC_GUESS.length;i++) if(OC_GUESS[i][0].test(w||"")&&ocHas(OC_GUESS[i][1])) return OC_GUESS[i][1]; return 8; }
 /* 2026-12-02 (Brandon): Completed in Breezeway search runs as you type */
 document.addEventListener("input",function(ev){ var t=ev.target; if(!t||t.id!=="bwf_home2") return; S.ui.bwF=S.ui.bwF||{}; S.ui.bwF.home=t.value; clearTimeout(window.__bwQt);
   window.__bwQt=setTimeout(function(){ var pos=t.selectionStart; render(); var n=$("bwf_home2"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } },300); },true);
@@ -3269,11 +3243,6 @@ function ocPlan(tid){ var tb=S.taskbill[tid]||{}, j=D.byId["bw-"+tid]||{id:"bw-"
     title:title, sum:sum, hrs:hrs, dlv:dlv, fees:fees.map(function(l){ return l.what; }), quick:hrs>=1&&(+j.minutes||0)>0&&(+j.minutes||0)<50, labor:kind==="courtesy"?1:labor, parts:kind==="courtesy"?0:parts,
     detail:{hours:hrs, rate:rate, fees:fees, parts:taskBillParts(j,tb).map(function(p){ return {what:p.what, amount:p.amount}; }), billTo:kind, plan:planOf(tb.prop||j.prop)}}; }
 /* what the owner reads: what we did, then one short line with the two amounts */
-function ocMemo(p,labor,parts){ var did=(p.title+(p.sum&&p.sum.toLowerCase()!==p.title.toLowerCase()?". "+p.sum:"")).replace(/\s+/g," ").replace(/\.\.+/g,".").trim();
-  if(did&&!/[.!?]$/.test(did)) did+=".";
-  if(p.kind==="courtesy") return (did+" We took care of this at no charge.").trim().slice(0,600);
-  var bits=[]; if(labor>0) bits.push("Labor"+(p.hrs?" ("+(+p.hrs)+" h"+(p.quick?" + home inspection":"")+")":"")+" "+money2(labor)); if(parts>0) bits.push("Parts & materials "+money2(parts)); if(p.dlv>0) bits.push("Delivery "+money2(p.dlv));
-  return (did+(bits.length?" "+bits.join(" · ")+".":"")).trim().slice(0,600); }
 /* 2026-11-10 (Brandon): each charge = a Track work order: a short job title the owner reads (the hub writes it from Breezeway's notes with
    owner-text, editable), an optional explanation (empty unless Chris adds one), and Labor + Parts & materials. */
 /* 2026-11-23 (Brandon): job titles in Title Case ("Utility Room Inspection"); short words stay small, words already in capitals (BBQ, HVAC) stay */
@@ -3596,16 +3565,6 @@ document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.id) 
   var p={}; p[m[1]==="t"?"newTitle":"summary"]=t.value; if((old[m[1]==="t"?"newTitle":"summary"]||"")===t.value) return;
   put("taskbill",tid,p,old).then(function(){ toast(m[1]==="t"?"Title saved":"Summary saved"); }); },true);
 /* month done: every push landed in Breezeway → Export to Partner (Track) */
-function partnerBox(m,rows,toPush){ var q=S.bwq[sid("partner_"+m)], done=rows.filter(function(r){ return r.st&&r.st.k==="done"; }), wait=rows.filter(function(r){ return r.st&&r.st.k==="waiting"; });
-  var mn=new Date(m+"-15").toLocaleDateString(undefined,{month:"long"});
-  var h='<div class="pad" style="border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap">';
-  if(q&&q.status==="created") return h+'<span class="pill done">Exported to Partner</span><span class="note">'+(q.tasks||[]).length+' tasks sent to Track '+esc(ago(ymd(q.doneAt||q.at)))+'.</span></div>';
-  if(q&&q.status==="queued") return h+'<span class="pill waiting">Ready to push</span><span class="note">'+(q.tasks||[]).length+' tasks are queued. Export to Partner isn\'t automated yet, so run it in Breezeway.</span><button class="btn sm ghost" data-act="partnerundo">Undo</button></div>';
-  if(q&&q.status==="failed") h+='<span class="pill stop" title="'+esc(q.error||"")+'">Export failed</span>';
-  var ok=done.length&&!toPush.length&&!wait.length;
-  return h+'<button class="btn pri" data-act="partnerpush"'+(ok?'':' disabled')+'>✓ '+esc(mn)+' done — ready to push to Partner</button><span class="note">'+
-    (ok?done.length+' tasks are billed in Breezeway. This queues Breezeway\'s Bulk Actions → Export to Partner so they go to Track.':
-     toPush.length?'Push the '+toPush.length+' ready task'+(toPush.length===1?'':'s')+' first.':wait.length?wait.length+' still waiting on Breezeway — this unlocks once they\'re on the Cost tab in Breezeway.':'Nothing billed in Breezeway yet this month.')+'</span></div>'; }
 
 /* ---- receipts: picture + line items, check what goes on this job and how much ---- */
 function rcItems(e){ var it=(e.items&&e.items.length)?e.items:[{what:(e.note||"Receipt").replace(/ · from Breezeway$/,""),qty:1,amount:+e.amount||0}];
@@ -4688,10 +4647,6 @@ function usageOf(code){ var u=((S.feeds.usage||{}).units)||{}; return fromFeed(u
 function busyHome(code){ var u=usageOf(code); if(!u) return null; var n=u.n365!=null?u.n365:u.n180; return n>120?u:null; }
 function busyList(){ return D.homes.filter(function(h){ return !h.company && homeType(h.code)!=="lease" && busyHome(h.code); }).map(function(h){ var u=busyHome(h.code); return {code:h.code,u:u}; })
   .sort(function(a,b){ return b.u.n180-a.u.n180; }); }
-function busyPanel(){ var b=busyList(); if(!b.length) return ""; var paint=careItems().filter(function(c){ return c.k==="paint"; }), due={};
-  paint.forEach(function(c){ b.forEach(function(x){ var n=careNext(c,x.code); if(n.state==="due"||n.state==="soon") due[x.code]=c.name; }); });
-  return '<section class="panel" style="margin-bottom:14px"><div class="ph"><h3>Renting very well</h3><span class="ct">'+b.length+' homes</span><span class="note">50+ guest nights or 8+ stays in 180 days — expect dings and chips. Paint touch-ups go in spring and fall.</span></div><div class="pad" style="display:flex;flex-wrap:wrap;gap:6px">'+
-    b.slice(0,40).map(function(x){ return '<span class="chip" style="display:inline-flex;gap:6px;align-items:center">'+propLink(x.code)+'<span class="note">'+x.u.n180+' nights · '+x.u.s180+' stays'+(due[x.code]?' · <b>touch-ups due</b>':'')+'</span></span>'; }).join("")+'</div></section>'; }
 /* behind the scenes: tell Brandon and Chris once a year when a home passes 120 guest nights */
 var _busyQ=false;
 function autoBusyNote(){ if(_busyQ||!S.db||!S.me||!S.slackq||!S.feeds.usage||!S.config.slack) return; _busyQ=true; var y=today().slice(0,4);
@@ -4742,7 +4697,6 @@ function careNext(c,code){ var e=S.edits[sid("care_"+c.key+"|"+code)]||{}, t=tod
   return {state:due<=t?"due":(daysBetween(t,due)<=14?"soon":"ok"),last:last,due:due}; }
 function careBoard(){ return careItems().map(function(c){ var hs=careHomes(c).map(function(h){ return Object.assign({code:h.code},careNext(c,h.code)); });
   return {c:c,homes:hs,due:hs.filter(function(x){ return x.state==="due"; }),soon:hs.filter(function(x){ return x.state==="soon"; }),on:hs.filter(function(x){ return x.state==="on"; })}; }); }
-function careDueCount(){ return careBoard().reduce(function(a,b){ return a+b.due.length; },0); }
 function vCare(){
   var B=careBoard(), open=S.ui.careOpen||"", since=(S.feeds["bw-care"]||{}).since;
   var h='<div class="sechead"><h2>Home care</h2><p>Reminders, not a schedule: each home comes due from the last time Breezeway shows it done (a filter changed today comes back in 90 days). Plan the ones you want by community and they go to Breezeway spread over the days you pick.</p></div>';
@@ -5197,11 +5151,6 @@ function trackBlock(code){ trackLoad(code); var t=D._trk&&D._trk[code]; if(!t) r
   return h; }
 function paintLoad(){ var sb=window.MM_SB; if(!sb) return; if(D._paintP) return; D._paintP=sb.from("home_paint").select("home,inspected_on,report_url,photos,colors,notes,read_at")
     .order("read_at",{ascending:false}).limit(2000).then(function(r){ var m={}; ((r&&r.data)||[]).forEach(function(x){ var c=canon(x.home); if(!m[c]) m[c]=x; }); D._paint=m; schedule(); }); }
-function paintCell(code){ paintLoad(); var p=D._paint&&D._paint[canon(code)]; if(!p) return ""; var C=(p.colors||[]).filter(function(c){ return c.code||c.name; });
-  if(!C.length) return "";
-  var L=C.slice(0,2).map(function(c){ return (c.where?c.where.replace(/^interior /i,"")+": ":"")+[c.brand,c.code,c.name].filter(Boolean).join(" ")+(c.sure==="guess"?" (check)":""); });
-  if(C.length>2) L.push("+"+(C.length-2)+" more on Home details");
-  return tCell("Paint","can photos",L,true); }
 function paintBlock(code){ paintLoad(); if(!D._paint) return ""; var p=D._paint[canon(code)]; if(!p) return "";
   var sure={yes:"clear on the label",likely:"mostly readable",guess:"partly hidden - check"}, C=p.colors||[];
   return '<div class="block"><h4>Paint colors <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">read from the paint-can photos'+
@@ -5560,7 +5509,6 @@ var SLACK_CH=[["C063B9NQJQY","maintenance_action_items"],["C0BV3AUR422","mainten
 function slackChName(id){ var c=SLACK_CH.filter(function(x){ return x[0]===id; })[0]; return c?c[1]:id; }
 /* ---- project owner + followers ---- */
 function projPeople(){ return slackPeople(); }
-function projPeople0(){ var n={}; Object.keys(((S.config.slack||{}).people)||{}).forEach(function(k){ n[k]=1; }); (typeof ROSTER!=="undefined"?ROSTER:[]).forEach(function(r){ n[r[0]]=1; }); return Object.keys(n).sort(); }
 /* Brandon 2026-11-09: followers = type a name, search as you type, tap to add (chips with x). The hidden .p_fol boxes stay the saved data. */
 function projFollowBlock(p){ var f=(p.edit&&p.edit.followers)||[];
   return '<div class="f folwrap" style="grid-column:1/-1;position:relative"><span>Followers — get the Monday Slack update too</span>'+
@@ -5638,18 +5586,6 @@ function slackEditor(id,doc,after){ var k=doc.kind, ppl=slackPeople();
     d.status="queued"; closeModal();
     return qSlack(id,d).then(function(sent){ if(!sent) toast("Queued — goes out on the next Slack run"); if(after) return after(d); }); },"Send"); }
 /* waiting to go: everything queued or held for review — edit, send now, or hold */
-function slackOutbox(){ var q=S.slackq||{}, ks=Object.keys(q).filter(function(k){ var x=q[k]; return x.status==="queued"||x.status==="review"||x.status==="failed"; })
-    .sort(function(a,b){ return (q[b].at||0)-(q[a].at||0); });
-  if(!ks.length) return "";
-  var lab={close:"Thread reply",repeat:"Repeat problem → Chris + Jeff",bigcost:"Big cost → Jeff",followup:"Follow-up",projupdate:"Project update",projweekly:"Monday update"};
-  return '<section class="panel" style="margin-bottom:14px"><div class="ph"><h3>Slack messages waiting to go</h3><span class="ct">'+ks.length+'</span><span class="note">They go out on the next Slack run unless you send or hold them here.</span></div><div class="rows">'+
-    ks.slice(0,30).map(function(k){ var x=q[k], t=x.text||x.chris||x.jeff||"";
-      var ok="sq_"+k, op=!!(S.ui.xo||{})[ok], full=x.kind==="repeat"?[["To Chris",x.chris],["To Jeff",x.jeff]]:x.kind==="bigcost"?[["To Jeff",x.jeff]]:[[x.kind==="close"?"Thread reply":"To "+((x.to||[]).join(", ")||"—")+(x.channel?" + #maintenance_action_items":""),x.text]];
-      return '<div style="border-bottom:1px solid var(--line)"><div class="row" data-xo="'+esc(ok)+'" style="display:flex;gap:10px;align-items:center;padding:8px 14px;cursor:pointer">'+xcaret(op)+'<span class="pill '+(x.status==="failed"?"stop":x.status==="review"?"waiting":"scheduled")+'">'+esc(x.status==="review"?"needs a look":x.status)+'</span>'+
-        (x.prop?propLink(x.prop):'')+'<span style="flex:1;min-width:0"><b>'+esc(lab[x.kind]||x.kind)+'</b> <span class="note">'+esc(t.slice(0,110))+'</span></span>'+
-        '<button class="btn sm" data-slkedit="'+esc(k)+'">Edit & send</button><button class="btn sm ghost" data-slkhold="'+esc(k)+'">Don\'t send</button></div>'+
-        (op?'<div style="padding:0 14px 10px 36px">'+full.map(function(f){ return '<div class="lbl" style="margin-top:6px">'+esc(f[0])+'</div><div class="prose" style="white-space:pre-wrap;font-size:13px">'+linkify(f[1]||"")+'</div>'; }).join("")+
-          ((x.alsoTo||[]).length?'<div class="note">Also DM: '+esc(x.alsoTo.join(", "))+'</div>':'')+'<div class="note">Queued '+esc(x.at?new Date(x.at).toLocaleString():"")+(x.error?' · '+esc(x.error):'')+'</div></div>':'')+'</div>'; }).join("")+'</div></section>'; }
 
 /* ---- hand off to a vendor: off our plate, with a follow-up date to check back ---- */
 function handoffOf(j){ var e=S.edits[sid(j.id)]||{}; return e.handoff&&e.handoff.state==="waiting"?e.handoff:null; }
@@ -5747,16 +5683,6 @@ function askCtx(j){ var p=j.prop||"", L=[];
   if(vs.length) L.push("Our preferred vendors: "+vs.join(", "));
   return L.join("\n"); }
 function askList(k){ return ((S.asks||{})[k]||{}).items||[]; }
-function askBox(k,j){ var items=askList(k), op=!!(S.ui.xo||{})["ask_"+k];
-  var h='<div class="block" style="margin-top:12px"><div class="row" data-xo="ask_'+esc(k)+'" style="display:flex;gap:8px;align-items:center;cursor:pointer">'+xcaret(op)+'<h4 style="margin:0">Ask Claude</h4>'+(items.length?'<span class="ct">'+items.length+'</span>':'')+'<span class="note">troubleshooting, parts, how-to, what to try next</span></div>';
-  if(!op) return h+'</div>';
-  h+=items.map(function(it){ return '<div style="border:1px solid var(--line-2);border-radius:8px;padding:8px 10px;margin-top:8px"><div class="note"><b>'+esc(it.by||"")+'</b> · '+esc(fmtD(ymd(it.at)))+(it.mode==="web"?' · web research':'')+'</div><div style="margin-top:2px"><b>'+esc(it.q)+'</b></div>'+
-      (it.a?'<div class="prose" style="white-space:pre-wrap;margin-top:6px">'+linkify(it.a)+'</div>':'<div class="note" style="margin-top:6px">'+(it.status==="failed"?'Couldn\'t finish: '+esc(it.error||""):'Researching… the answer lands here (usually within the hour).')+'</div>')+'</div>'; }).join("");
-  h+='<label class="f" style="margin-top:8px"><span>Your question</span><textarea id="ask_q_'+esc(k)+'" style="min-height:60px" placeholder="e.g. What part number is the dishwasher door gasket? · Why would this keep tripping? · What should Chris check first?"></textarea></label>'+
-    '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center"><button class="btn sm pri" data-askq="'+esc(k)+'|'+esc(j.id)+'"'+(SMP?'':' disabled title="Ask Claude isn\'t available in this view"')+'>Ask now</button>'+
-    '<button class="btn sm" data-askweb="'+esc(k)+'|'+esc(j.id)+'">Research on the web</button><span class="note">Ask now uses what the desk knows about the home. Web research looks up manuals, part numbers and fixes.</span></div>'+
-    '<div id="ask_out_'+esc(k)+'" class="prose" style="white-space:pre-wrap;margin-top:8px"></div>';
-  return h+'</div>'; }
 function askSave(k,it){ var cur=(S.asks||{})[k], items=((cur||{}).items||[]).concat([it]);
   return S.db.doc("asks/"+k).set(Object.assign({},cur||{},{items:items.slice(-20),at:Date.now()})); }
 function askNow(k,jid){ var j=D.byId[jid]; if(!j||!need()||!SMP) return; var q=fv("ask_q_"+k); if(!q) return toast("Type a question");
