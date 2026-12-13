@@ -225,7 +225,6 @@ const TAGS = ["birthday", "anniversary", "honeymoon", "wedding", "bachelor", "ba
 const tagIc = k => MO[k] || (/reunion/.test(k) ? "👨‍👩‍👧‍👦" : /girls|guys/.test(k) ? "👯" : /ski/.test(k) ? "⛷️" : /work/.test(k) ? "💼" : "⭐");
 function tagsOf(a){ const seen = new Set(); return (a || []).filter(m => !m.off && !seen.has(m.kind) && seen.add(m.kind)); }
 const tagPill = (m, x) => `<span class="pill cel" title="${esc([m.on || m.on_date ? fmtD(m.on || m.on_date) : "", m.detail || ""].filter(Boolean).join(" · "))}">${tagIc(m.kind)} ${esc(m.kind)}${(m.on || m.on_date) ? " · " + esc(fmtDs(m.on || m.on_date)) : ""}${x ? `<button class="tagx" data-moff="${x}" title="Take this tag off">✕</button>` : ""}</span>`;
-const isCel = l => (l.moments || []).length || CEL.test((l.celebration || "") + " " + (l.celebration_detail || ""));
 /* All activity = contact, notes, quotes, bookings; stage changes, assigning and merges go to History (Brandon 2026-12-03) */
 const HISTK = new Set(["status", "claim"]);
 const TK = { call_in:"📞 They called", call_out:"📞 We called", email_in:"✉️ They emailed", email_out:"✉️ We emailed", vrbo_in:"Vrbo message", note:"📝 Note", status:"Status", booked:"✅ Booked", claim:"🙋 Claimed", text_out:"💬 We texted", fd_reply:"✉️ We replied (Freshdesk)" };
@@ -368,16 +367,6 @@ function card(l){
       <div class="c3">${nextLabel(l)}<div class="who">${l.owner_name ? "👤 " + esc(l.owner_name) : "👤 Nobody yet"} · ${esc(fmtDs(lastAt(l)))}</div></div></button>
     ${S.open === l.id ? `<div class="lbody" id="lb-${l.id}"><p class="muted">Loading…</p></div>` : ""}</div>`;
 }
-function renderMoments(){
-  const M = S.d.moments;
-  $("#tabbody").innerHTML = `<p class="muted">Birthdays, anniversaries and other big moments guests mentioned on calls and in emails. Use them to make a stay special or send a note.</p>
-    <div class="acts"><button class="btn sm" id="madd">+ Add a date</button></div>
-    ${M.length ? `<div class="grid">${M.map(m => `<div class="card" style="cursor:default"><div class="top"><span class="pill cel">${MO[m.kind] || "⭐"} ${esc(m.kind)}</span>${m.on ? `<span class="pill">${esc(fmtD(m.on))}</span>` : ""}
-      <button class="btn ghost sm" data-moff="${m.id}" style="margin-left:auto">✕</button></div><div class="it">${esc(m.name || "Guest")}</div>
-      <div class="ln">${esc(m.detail || "")}</div><div class="last">${esc(m.src || "")}</div>
-      ${m.lead ? `<p style="margin:6px 0 0"><button class="btn sm" data-id="${m.lead}">Open their lead</button></p>` : m.contact ? `<p style="margin:6px 0 0"><a class="btn sm" href="${TRACKC(m.contact)}" target="_blank" rel="noopener">Track contact ↗</a></p>` : ""}</div>`).join("")}</div>`
-      : `<div class="empty">No personal dates yet. They show up as Penny reads calls and emails.</div>`}`;
-}
 
 async function renderBoard(){
   const d = new Date(todayS() + "T12:00:00"), m0 = new Date(d.getFullYear(), d.getMonth(), 1), m1 = new Date(d.getFullYear(), d.getMonth() - 1, 1);
@@ -403,14 +392,7 @@ function whoSel(){
   return `<label>Whose <select id="whosel"><option value="all"${S.who === "all" ? " selected" : ""}>Everyone's leads</option><option value="me"${S.who === "me" ? " selected" : ""}>My leads</option>
     <option value="nobody"${S.who === "nobody" ? " selected" : ""}>Nobody's yet</option>${owners.filter(([id]) => id !== S.d.me).map(([id, n]) => `<option value="${id}"${S.who === id ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
 }
-const recentClosed = l => (Date.now() - new Date(l.updated_at || l.first_at)) / 864e5 <= 30;
 function boardLeads(L){ return L.filter(l => OPEN.has(l.status) && !["booked", "lost"].includes(stOf(l))); }
-function boardTiles(L){
-  const B = boardLeads(L.filter(whoOk)), open = B.filter(l => !["booked", "lost"].includes(stOf(l)));
-  const sum = a => a.reduce((x, l) => x + (+l.est_value || 0), 0);
-  return `<div class="tile" style="cursor:default"><b>${open.length}</b><span>Open leads</span></div><div class="tile" style="cursor:default"><b>${money(sum(open))}</b><span>Open deal value</span></div>
-    <div class="tile" style="cursor:default"><b>${money(sum(B.filter(l => stOf(l) === "quote")))}</b><span>In quotes out now</span></div>`;
-}
 function boardHtml(L){
   const B = boardLeads(L);
   return `<p class="showing">Drag a card to move it. Tap a card to open it. Booked leads leave the board (they're on Check lists); to close one as lost, open it.${S.who !== "all" ? " · " + esc(whoLabel()) : ""}</p><div class="board">${STG.filter(([k]) => !["booked", "lost"].includes(k)).map(([k, t]) => {
@@ -903,12 +885,6 @@ function routeOf(l){
   const us = ph.length === 11 && ph[0] === "1" ? ph : ph.length === 10 ? "1" + ph : "";
   if(us) return { mode:"sms", via:"a text message", to:us + "@textbetter.com" };
   return { mode:"none", via:"", to:"" };
-}
-function routeLine(l){
-  const r = routeOf(l);
-  if(r.mode === "airbnb") return `<div class="box" style="background:var(--amber-soft)"><b>Airbnb guest:</b> Airbnb's emails can't take replies, so answer in Airbnb (or Track's inbox). Write it here, copy it, then paste it there. <a href="https://www.airbnb.com/hosting/messages" target="_blank" rel="noopener">Open Airbnb messages ↗</a></div>`;
-  if(r.mode === "none") return `<div class="box" style="background:var(--amber-soft)">No email or phone for them yet, so a reply can't go anywhere. Add one in the details on the left.</div>`;
-  return `<div class="box" style="background:var(--moose-soft)">Your reply goes to <b>${esc(r.via)}</b>${r.mode === "email" ? ` (${esc(r.to)})` : ""}. ${({ ff:"Furnished Finder passes it to them in its messages.", abnb:"Airbnb passes it to them in its messages. No links or phone numbers.", vrbo:"Vrbo passes it to them in its messages. No links or phone numbers (Vrbo removes them).", zillow:"Zillow passes it to them in its messages.", sms:"Sent as a text through TextBetter (" + esc(r.to.split("@")[0]) + "). Keep it short.", email:"Sent from hello@ through Freshdesk." })[r.mode] || ""}</div>`;
 }
 const TRUSTC = { ok:"", check:"⚠️ Check who this is", warn:"🚩 Red flags" };
 function trustBox(t){ if(!t || !(t.flags || []).length) return "";
