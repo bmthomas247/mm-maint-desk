@@ -133,10 +133,6 @@ async function people(){
   try { const r = await sb.rpc("hub_staff_directory"); ST.people = (r.data || []).map(x => x.name).filter(Boolean).sort(); } catch(e){}
   return ST.people;
 }
-function linkHtml(u){
-  if(!u) return "";
-  return `<a class="muted" href="${esc(u)}" style="font-size:12.5px">Open ↗</a>`;
-}
 async function load(v, key){
   const r = await sb.rpc("meeting_agenda", { p_meet:key });
   if(r.error || !r.data){ v.innerHTML = `<div class="page"><div class="card"><p class="muted">Couldn't load the agenda${r.error ? ": " + esc(r.error.message) : ""}.</p></div></div>`; return null; }
