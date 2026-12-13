@@ -976,15 +976,6 @@ const countyOf = (name, set) => (set && set.county) || (nbOf(name) || [])[1] || 
 const codeOf = name => (nbOf(name) || [])[2] || "";
 // Full house code (Brandon 2026-10-21): "406" -> "PL 406" so a home is never just a number. Labels that already start with a word stay as they are.
 const houseName = (label, setName) => { const n = String(label || "").replace(/\s*\(.*?\)\s*$/, "").trim(), c = codeOf(setName || ""); return c && /^(\d|[A-Z]\d)/.test(n) ? `${c} ${n}` : n; };
-function filterSets() {
-  const q = $("setq").value.trim().toLowerCase(); let n = 0;
-  $("tabs").querySelectorAll("details.county").forEach(d => {
-    let any = 0;
-    d.querySelectorAll(".tgrp").forEach(el => { const hit = !q || q.split(/\s+/).every(w => el.dataset.key.includes(w)); el.style.display = hit ? "" : "none"; any += hit; });
-    d.style.display = any ? "" : "none"; if (q && any) d.open = true; n += any;
-  });
-  $("setqn").textContent = q ? `${n} neighborhood${n === 1 ? "" : "s"}` : "";
-}
 
 // Supabase sends at most 1,000 rows per request: fetch every page (in parallel after the first) so nothing past
 // the first ~1,000 stays gets cut off (fixed 2026-10-13: charts were stopping around Nov 9).
@@ -1161,7 +1152,6 @@ const RD = { _last: null, codes: [], days: 90, data: null, homes: null, busy: 0,
 try { const s = JSON.parse(localStorage.getItem("mm_rd") || "{}"); RD.codes = s.codes || []; RD.days = s.days || 90; } catch (e) {}
 RD._last = RD.codes.join();
 const rdSave = () => { try { localStorage.setItem("mm_rd", JSON.stringify({ codes: RD.codes, days: RD.days })); } catch (e) {} };
-const rdNum = v => v == null || isNaN(v) ? null : +v;
 const rdPc = v => v == null ? "—" : Math.round(v) + "%";
 const rdPts = v => v == null ? "" : `${v >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(v))} pts`;
 const rdMd = k => new Date(k + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -1790,12 +1780,6 @@ function srCtipWire() { let pop = document.getElementById("srCtip");
     td.addEventListener("mouseleave", e => { if (e.relatedTarget && pop.contains(e.relatedTarget)) return; hide = setTimeout(() => { if (!pop.matches(":hover")) pop.style.display = "none"; }, 150); });
     td.addEventListener("click", () => pop.style.display === "block" ? (pop.style.display = "none") : show(td)); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") pop.style.display = "none"; }); }
-function srCompTip(k) { const L = srCompList(k); if (!L.length) return "No comp calendars for this night.";
-  const op = L.filter(x => x.open && x.rate != null), bk = L.filter(x => !x.open);
-  return [`Comps open that night (${op.length}) · daily rate before cleaning + tax${op.some(x => x.tot) ? " · guest total per night on Airbnb" : ""}:`,
-    ...op.map(x => `${fmt(x.rate)}${x.tot ? "  (" + fmt(x.tot) + " total)" : ""}  ${x.name} · ${x.ch}`),
-    ...(bk.length ? [`Booked (${bk.length}): ${bk.map(x => x.name).join(", ")}`] : []),
-    "Source: Key Data Airbnb + Vrbo calendars (nightly); totals from Airbnb checkout quotes."].join("\n"); }
 // Brandon 2026-11-08: comps' averages leave out the highest and the lowest comp (outliers) when there are 5 or more
 const srTrim = (v, f = x => x) => v.length < 5 ? v : [...v].sort((a, b) => f(a) - f(b)).slice(1, -1);
 function srComp(k) {   // comps' average daily rate that night (same as the Desk calendar's ADR): open comps only, Airbnb else VRBO
@@ -2555,7 +2539,6 @@ function srRackFor(tot, nt) { const A = SR.fee?.Airbnb; if (!A || tot == null) r
 // What a guest pays a night at our rate, halfway between Airbnb and our site (Airbnb alone when we have no own-site quotes)
 function srGuestMid(rate) { const a = srGuest(rate, "Airbnb"), d = srGuest(rate, "Direct"); return a == null ? d : d == null ? a : (1 - SR_SPLIT) * a + SR_SPLIT * d; }
 // Guest bookings made in the last `days` days at this home (not owner stays, not cancelled)
-const srRecentBk = days => (SR.bk || []).filter(b => b.kind === "guest" && !/cancel/i.test(b.status || "") && b.booked_at && Date.now() - new Date(b.booked_at) <= days * 864e5);
 // AirROI's comp average for a night (open comps, 2+), shown next to the main (Key Data / Vrbo) number
 function srCompAir(k) { const v = []; let at = null;
   for (const n of Object.values(SR.air || {})) { const o = Math.round((new Date(k + "T12:00:00") - new Date(n.start_date + "T12:00:00")) / 864e5);
@@ -2566,7 +2549,6 @@ function srCompAir(k) { const v = []; let at = null;
 const srGrp = k => { const v = (SR.grp || []).map(b => { const off = Math.round((new Date(k + "T12:00:00") - new Date(b.start_date + "T12:00:00")) / 864e5); const p = b.price?.[off]; return p == null ? null : +p; }).filter(v => v != null && v > 0).sort((x, y) => x - y);
   return v.length ? { avg: v.reduce((x, y) => x + y, 0) / v.length, n: v.length, lo: v[0], hi: v[v.length - 1] } : null; };
 const srGrpName = () => `Our ${SR.grpPre || ""}${SR.grpTail ? " " + SR.grpTail : ""} homes`;
-const srBeyond = k => { const b = SR.beyond; if (!b) return null; const off = Math.round((new Date(k + "T12:00:00") - new Date(b.start_date + "T12:00:00")) / 864e5); const v = b.price?.[off]; return v == null ? null : +v; };
 // Our rate starts as Track's current rate (Brandon 2026-11-08); set = someone saved or typed a rate for that night.
 const srBkLbl = b => b.kind === "owner" ? "Owner stay" : b.kind === "block" ? `Blocked${b.ch ? " · " + b.ch : ""}` : `Booked${b.ch ? " · " + String(b.ch).replace(/^Guest\s*/i, "").replace(/^ABB$/i, "Airbnb").replace(/^MM$/i, "our site") || "" : ""}`;
 function srVal(k) { const B = SR.bkd?.[k]; if (B) return { rate: B.pn != null ? Math.round(B.pn) : null, min: null, changed: false, saved: false, set: true, booked: B };
@@ -2826,7 +2808,6 @@ function srFeeNote() {
 // ---- 🧮 The equation (2026-11-25) ----
 const SR_EQG = [["market", "1 · Market base", "what similar homes charge"], ["home", "2 · This home", "reviews, staff votes, what it has, vs its comps"], ["demand", "3 · Demand", "bookings, comps filling up, website views, snow"],
   ["timing", "4 · Timing", "days out, gaps, days of the week, holidays"], ["goal", "5 · Pricing strategy", "set by a person"], ["guard", "6 · Guardrails", "walk-away, never too far under the comps, bigger homes, owner minimum"], ["final", "= Price", ""]];
-function srEqOpen() { try { return localStorage.getItem("mm_sr_eq") !== "0"; } catch (e) { return true; } }
 function srEqSteps(b) { // parts -> rows with the $ change of each step
   let prev = null; const out = [];
   for (const p of b.parts || []) { if (p.g === "min") continue; const v = p.v != null ? +p.v : null; out.push({ ...p, d: prev != null && v != null ? v - prev : null }); if (v != null) prev = v; }
@@ -2918,25 +2899,6 @@ function srAutoBox(h) {
       ${h.auto_send ? (live ? (h.beyond_off ? "Changes go to Track right after the run." : "<b>Nothing goes to Track until Beyond is marked off for this home.</b>") : "<b>Track sending is switched off until go-live, so changes wait.</b>") : "Changes are saved as suggestions only; someone presses Send these dates to Track."}</div></div>`;
 }
 // Scoreboard vs Beyond (rates_set_scoreboard): the test home vs our other homes in its comp set, still priced by Beyond.
-function srScore() {
-  const S = SR.score; if (!S) return "";
-  if (S.err) return `<div class="ovc" style="margin-bottom:18px"><h3>Scoreboard vs Beyond</h3><p class="small up">Couldn't load: ${escH(S.err)}</p></div>`;
-  const m = (w, g) => (S.made || []).find(x => x.window === w && x.group === g) || {}, a = (d, g) => (S.ahead || []).find(x => x.days === d && x.group === g) || {};
-  const per = (x, k) => x.homes ? (x[k] || 0) / x.homes : null, f1 = v => v == null ? "—" : (Math.round(v * 10) / 10).toString();
-  const row = (lbl, t, c, fmtF) => `<tr><td>${lbl}</td><td><b>${fmtF(t)}</b></td><td>${fmtF(c)}</td><td>${t > 0 && c > 0 ? `<span class="ovpill ${t >= c ? "g" : "y"}">${(t >= c ? "+" : "") + Math.round((t / c - 1) * 100)}%</span>` : ""}</td></tr>`;
-  const started = !!S.started, w = started ? "since" : "before";
-  const sT = m(w, "test"), sC = m(w, "control");
-  const tbl = `<table class="srt sct"><tr><th></th><th>${escH(srName(SR.code))} (ours)</th><th>Beyond homes, per home</th><th></th></tr>` +
-    row("Bookings made", per(sT, "bookings"), per(sC, "bookings"), f1) + row("Nights booked", per(sT, "nights"), per(sC, "nights"), f1) +
-    row("Rent booked", per(sT, "rent"), per(sC, "rent"), fmt) + row("Avg rent / night", sT.adr != null ? +sT.adr : null, sC.adr != null ? +sC.adr : null, fmt) +
-    [30, 60, 90].map(d => row(`Booked, next ${d} nights`, a(d, "test").occ != null ? +a(d, "test").occ : null, a(d, "control").occ != null ? +a(d, "control").occ : null, v => v == null ? "—" : v + "%")).join("") + `</table>`;
-  const wk = (S.weeks || []).slice(-10), ctlN = sC.homes || 1;
-  const weeks = wk.length ? `<table class="srt sct" style="margin-top:12px"><tr><th>Week of</th><th>${escH(srName(SR.code))} bookings</th><th>Beyond homes, per home</th><th>${escH(srName(SR.code))} rent</th><th>Beyond rent, per home</th></tr>` +
-    wk.map(x => `<tr><td>${new Date(x.week + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</td><td>${x.test}</td><td>${f1(x.control / ctlN)}</td><td>${fmt(+x.test_rent)}</td><td>${fmt(+x.control_rent / ctlN)}</td></tr>`).join("") + `</table>` : "";
-  return `<div class="ovc" style="margin-bottom:18px"><h3>Scoreboard vs Beyond</h3>
-    <div class="cs">${started ? `Test started ${new Date(S.started).toLocaleDateString()}: bookings made since then` : `Test not started yet (it starts with the first send to Track, or when Beyond is marked off). Showing the last ${S.span_days} days as the baseline`} · ${escH(srName(SR.code))} vs our ${S.control_homes} other home${S.control_homes === 1 ? "" : "s"} in this comp set, still priced by Beyond</div>
-    ${tbl}${weeks}<div class="src">Per home so one test home compares fairly with ${S.control_homes}. Guest stays only (owner stays + blocks left out of "booked"). Source: ${escH(S.source || "")}, synced ${S.synced ? new Date(S.synced).toLocaleString() : "—"}.</div></div>`;
-}
 function srSvg(R) {
   const vals = R.flatMap(r => [r.v.rate, r.b, r.t ? +r.t.rate : null, r.c?.adr, r.s?.price]).filter(v => v != null);
   if (!vals.length) return `<div class="ovempty">No prices for these dates yet.</div>`;
@@ -2957,7 +2919,6 @@ function srChartInit(R) { const wrap = $("srChart"); if (!wrap) return; const n 
     const l = $("srZoomLbl"); if (l) l.textContent = b - a + 1 < n ? `Showing ${b - a + 1} of ${n} nights (${new Date(part[0].k + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${new Date(part[part.length - 1].k + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}) · drag to slide` : "Drag the chart to slide · use + Zoom in / − Zoom out"; };
   const set = (a, w) => { w = Math.max(MINW, Math.min(n, Math.round(w))); a = Math.max(0, Math.min(n - w, Math.round(a))); SR.cv = [a, a + w - 1]; draw(); };
   const zoom = (f, at) => { const [a, b] = SR.cv, w = b - a + 1, c = at ?? (a + b) / 2, nw = w * f; set(c - (c - a) * nw / w, nw); };
-  const idxAt = e => { const b = wrap.getBoundingClientRect(), [a, z] = SR.cv, fr = Math.max(0, Math.min(1, ((e.clientX - b.left) / b.width * 1000 - 56) / (1000 - 56 - 10))); return a + fr * (z - a); };
   if (!wrap.dataset.zw) { wrap.dataset.zw = 1;
     /* no mouse-wheel zoom (Brandon 2026-11-08): scrolling over the chart scrolls the page; use the Zoom buttons */
     let drag = null;
@@ -5756,8 +5717,7 @@ async function loadCompSets() {
   // Brandon 2026-11-20: pick Neighborhood, then Bedrooms, then Sleeping (each narrows the next) instead of one long list of comp sets
   const kind = h => h.live ? "Live" : h.test ? "Test" : "Beyond";
   const nbOf = x => String(x.grp).split(" · ")[0]; const layOf = x => String(x.grp).split(" · ")[1] || "";
-  const bdOf = x => layOf(x) ? "L:" + layOf(x) : x.beds; const bdOfOld = x => { const v = x.ours.map(h => h.beds).filter(n => n != null).map(Number); if (v.length) { const m = {}; v.forEach(n => m[n] = (m[n] || 0) + 1); return +Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]; }
-    const g = String(x.name).match(/(\d+)\s*BR/i); return g ? +g[1] : /studio/i.test(x.name) ? 0 : null; };
+  const bdOf = x => layOf(x) ? "L:" + layOf(x) : x.beds; 
   const slOf = x => "sleeps " + (x.sleeps ?? "?");
   const bdTxt = b => b == null ? "Size unknown" : typeof b === "string" && b.startsWith("L:") ? b.slice(2) : b === 0 ? "Studio" : b + " bedrooms";
   const liveN = x => x.ours.filter(h => h.live).length;
@@ -5770,7 +5730,6 @@ async function loadCompSets() {
   if (!bds.includes(CS.bd)) CS.bd = bds[0];
   const inBd = inNb.filter(x => bdOf(x) === CS.bd).sort((p, q) => (p.sleeps ?? 99) - (q.sleeps ?? 99));
   if (!inBd.some(x => x.id === CS.set) && inBd[0]) { CS.set = inBd[0].id; try { localStorage.setItem("mmCompSet", CS.set); } catch (e) {} }
-  const dupe = x => inBd.filter(y => slOf(y) === slOf(x)).length > 1;
   $("csCtl").innerHTML = `<div class="pcctl csctl">
     <label>Neighborhood<select id="csNb">${nbs.map(n => `<option${n === CS.nb ? " selected" : ""}>${pcEsc(n)}</option>`).join("")}</select></label>
     <label>Bedrooms<select id="csBd" style="min-width:150px">${bds.map(b => `<option value="${pcEsc(String(b ?? ""))}"${b === CS.bd ? " selected" : ""}>${bdTxt(b)}</option>`).join("")}</select></label>
@@ -7917,12 +7876,10 @@ function pbSideWire() { const box = document.querySelector(".pbside"); if (!box)
   box.querySelectorAll("[data-pbst]").forEach(b => b.onclick = () => { ST.pbSideTab = b.dataset.pbst; $("stSide").innerHTML = stSide(); $("stClr")?.addEventListener("click", () => { ST.sel = null; stDraw(); }); pbSideWire(); });
   pbFormWire(box.querySelector(".pbform"), {}, ST.pbSideTab || "price", ST.sel, ok => { if (ok) loadStrategy(); }); }
 // ---- the cards (inside the Adjustments groups) ----
-function pbCardsFor(g) { return (ST.adj2 || []).filter(a => a.min_nights == null && PB_GRP[a.kind] === g).map(pbOneCard).join(""); }
 function pbOneCard(a) { const by = a.edited_by || a.made_by, at = String(a.edited_at || a.made_at || "").slice(0, 10);
   return `<div class="sttog pbc${a.paused ? "" : " on"}"><button type="button" class="stsw" data-adjsw="${a.id}" title="${a.paused ? "Switch it on" : "Switch it off (kept, not used)"}"><i></i></button>
     <div><b>${escH(a.name)}</b><small><b class="${a.min_nights != null ? "" : +a.pct > 0 ? "pbup" : "pbdn"}">${escH(pbWhat(a))}</b> · ${escH(pbWhen(a))}</small><small class="sttogn">${escH(pbEffTxt(a))}${by ? " · " + escH(String(by).split(" ")[0]) + " " + srFd(at) : ""}</small></div>
     <span class="pbcact"><button type="button" class="pbed" data-pbed="${a.id}" title="Change it">✎</button><button type="button" class="pbx" data-pbdel="${a.id}" title="Remove it">✕</button></span></div>`; }
-function pbAddBtn(g) { return `<button type="button" class="pbadd" data-pbnew="${PB_GKIND[g] || "other"}">＋ Add</button>`; }
 // ---- minimum stays (own card) ----
 function pbMinCard() { const rv = k => { const r = ST_ADJ.find(x => x[0] === k); return `<div class="pbbi"><div><b>${escH(r ? r[1] : k)}</b></div><span class="pbval">${escH(String(stAdjV(k)) + " " + (r ? r[2] : ""))}</span><button class="ovbtn" data-pbrule="${k}">Change</button></div>`; };
   const M = (ST.adj2 || []).filter(a => a.min_nights != null);
@@ -7984,16 +7941,7 @@ function pbIf(a) { const bits = []; if (a.dows?.length) bits.push(a.dows.length 
   if (a.homes) bits.push(`at ${a.homes.length <= 3 ? a.homes.map(srName).join(", ") : a.homes.length + " homes"}`);
   return bits.length ? "it's " + bits.join(", ") : "any night"; }
 function pbThen(a) { return a.min_nights != null ? `Set a ${a.min_nights}-night minimum` : `${+a.pct < 0 ? "Lower" : "Raise"} the price ${Math.abs(+a.pct)}%`; }
-function pbRuleRow(cat, ifT, thenT, on, act, sub) { return `<div class="pbrule${on ? "" : " off"}">${pbBadge(cat)}<div class="pbif"><small>If</small><b>${escH(ifT)}</b>${sub ? `<em>${escH(sub)}</em>` : ""}</div><div class="pbthen"><small>Then</small>${pbThens(thenT)}</div>${act}</div>`; }
 function pbAdjAct(a) { return `<span class="pbcact"><button type="button" class="stsw pbsw${a.paused ? "" : " on"}" data-adjsw="${a.id}" title="${a.paused ? "Switch it on" : "Switch it off (kept)"}"><i></i></button><button type="button" class="pbed" data-pbed="${a.id}" title="Change it">✎</button><button type="button" class="pbx" data-pbdel="${a.id}" title="Remove it">✕</button></span>`; }
-function pbPicker() { const ov = document.createElement("div"); ov.className = "pbov";
-  ov.innerHTML = `<div class="pbdlg"><h3>Add a rule: pick a category</h3><div class="pbtiles">${[...PB_KINDS.map(x => x[0]), "min"].map(k => { const c = PB_CAT[k]; return `<button type="button" class="pbtile" data-pbcat="${k}">${pbBadge(k, 1)}<b>${c[3]}</b><small>${c[4]}</small></button>`; }).join("")}</div>
-    <div class="pfrow" style="justify-content:flex-end"><button type="button" class="ovbtn" id="pkX">Cancel</button></div></div>`;
-  document.body.appendChild(ov); ov.onclick = e => { if (e.target === ov) ov.remove(); }; ov.querySelector("#pkX").onclick = () => ov.remove();
-  ov.querySelectorAll("[data-pbcat]").forEach(b => b.onclick = () => { const k = b.dataset.pbcat, mode = k === "min" ? "min" : "price", a = mode === "min" ? {} : { kind: k };
-    if (k === "booking") a.day_type = "before_booking"; if (k === "event") a.day_type = "post_hol"; if (k === "day") a.dows = [5, 6];
-    const c = PB_CAT[k]; ov.querySelector(".pbdlg").innerHTML = `<h3>${pbBadge(k)} ${c[3]}</h3><p class="small muted">Tip: highlight nights on the calendar to add one for just those dates.</p>${pbFormHtml(a, mode, null)}<div class="pfrow" style="justify-content:flex-end"><button type="button" class="ovbtn" id="pkX2">Cancel</button></div>`;
-    ov.querySelector("#pkX2").onclick = () => ov.remove(); pbFormWire(ov, a, mode, null, ok => { ov.remove(); if (ok) loadStrategy(); }); }); }
 const PB_IN = [["compset", "🏷", "#fff1e6", "#d9640b", "Comp set prices", O => O.start_avg ? `comps' average ${pb$(Math.round(+O.start_avg))} a night now (next ${O.days || 60} nights)` : "the comps' prices each night"],
   ["event", "📅", "#e8f0ff", "#2f5fd0", "Calendar & holidays", () => { const big = pbBig().find(([a, z]) => z >= stT0()); return big ? `next big holiday: ${big[2]} (${srFd(big[0])})` : "holidays, events, days of the week"; }],
   ["booking", "📈", "#e7f7ee", "#1f8a4c", "Our bookings", () => "each home's own calendar: gaps, before / after a stay, how full the week is"],
@@ -8176,11 +8124,6 @@ const PB_HELP = {   // Brandon 2026-12-03: "a super simple breakdown for anyone 
   floor_bed_on: [["floor_per_bed", "floor_one_bed", "floor_star_pct"], () => [
     "The lowest a night can ever go.", `$${srRule("floor_per_bed", 25)} for each real bed ($${srRule("floor_one_bed", 35)} if the home has one bed).`, `Plus ${srRule("floor_star_pct", 10)}% for each hotel star of the area (set on Set floors).`, "Owner minimums still win."]] };
 const pbHelpTxt = k => (PB_HELP[k]?.[1]() || []).join(" ");
-function pbWhoRule(keys) { const R = Object.fromEntries((ST.rules || []).map(r => [r.key, r])), L = (ST.log || []).filter(l => keys.includes(l.key) && l.kind === "change");
-  const made = R[keys[0]] || (ST.rules || []).find(r => keys.includes(r.key));
-  const fd = x => x ? new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
-  return `<div class="pbrdk"><b>👤 Made by</b> ${escH(made?.set_by || "—")}${made?.set_at ? " · " + fd(made.set_at) : ""}${made?.quote ? `<div class="pbq">“${escH(made.quote)}”</div>` : ""}</div>` +
-    (L.length ? `<div class="pbrdk"><b>🕘 Changes</b><ul class="pbul">${L.slice(0, 5).map(l => `<li><b>${fd(l.at)}</b> · ${escH(l.by_name || "")} changed ${escH(stLbl(l.key))} from ${escH(String(l.old_value ?? "–"))} to ${escH(String(l.new_value ?? "–"))}${l.why ? `<div class="small muted">${escH(l.why)}</div>` : ""}</li>`).join("")}</ul></div>` : ""); }
 function pbBuiltRow(k, cat, ifT, thenT) { const on = pbIsOn(k), H = PB_HELP[k], C = ST._C || {}, eff = PB_PCT[k] ? (on ? pbStepEff(k) : null) : C.tog?.[k];
   const act = `<span class="pbcact"><button type="button" class="stsw pbsw${on ? " on" : ""}" data-pbtg="${k}" title="Built-in rule: switch it ${on ? "off" : "on"} for every home"><i></i></button></span>`;
   return `<details class="pbrd${on ? "" : " off"}" data-pbf="built" data-cat="${cat}" data-on="${on ? 1 : 0}"><summary class="pbrule">${pbBadge(cat)}<div class="pbif"><small>If</small><b>${escH(ifT)}</b><em>every home${eff != null && Math.abs(eff) >= 0.5 ? ` · now ${stUsd(eff)} a night${PB_PCT[k] ? " on those nights" : ""}` : ""}</em></div><div class="pbthen"><small>Then</small>${pbThens(thenT)}</div>${act}<span class="pbchev">▾</span></summary>
@@ -8331,7 +8274,6 @@ async function pbOwnLoad() { const box = $("pbOwn"); if (!box) return;
         ${r.note ? `<div class="pbrdk"><b>📝 Owner's note</b><div class="pbq">“${escH(r.note)}”</div></div>` : ""}${r.needs_check ? `<div class="pbrdk"><b>⚠️ To check</b> <span class="small">${escH(r.needs_check)}</span></div>` : ""}
         <div class="pbrdk small muted">Source: ${escH(r.source || "—")} · saved ${new Date(r.captured_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</div></div></details>`).join("")}</div>` : `<p class="small muted">None of the homes on our pricing has an owner minimum.</p>`;
   pbApplyFilter(); pbTabs(box); }
-function pbOwnName(cid, lbl) { const h = (ST.homes || []).find(x => x.comp_id === cid); if (h) return srName(h.code); return (lbl || cid || "").replace(/\s*\(.*$/, ""); }
 
 // ---- Type a rule (Brandon 2026-12-03: "type out a rule and the system read our rule ... and suggest a certain build") ----
 function pbTypeHtml() { return `<div class="pbtype"><label class="pfl">✨ Build with AI <small class="muted">type the rule in your own words</small></label>
@@ -9594,18 +9536,6 @@ function mkTip(k) { const o = mkFor(k), t = [];
 const MK_LANES = [["hol", "Holidays", "var(--red)"], ["ev", "Events", "var(--amber)"], ["notes", "Our notes", "#7c5cc4"], ["snow", "Snow", "#3b82c4"]];
 const mkHas = (o, k) => k === "snow" ? !!(o.snow && o.snow.in >= 0.5) : o[k].length > 0;
 function mkLanes(pts) { const o = pts.map(p => mkFor(p.k)); return MK_LANES.filter(([k]) => o.some(x => mkHas(x, k))).length; }
-function mkTicks(pts, x, T, L, xr, step) {
-  const o = pts.map(p => mkFor(p.k)), used = MK_LANES.filter(([k]) => o.some(v => mkHas(v, k))), w = Math.max(2, step || 4);
-  let s = "";
-  used.forEach(([k, name, col], li) => { const yy = T - 8 - (used.length - li) * 11 + 2;
-    s += `<text x="${(L || 52) - 8}" y="${yy + 6}" text-anchor="end" font-size="9.5" fill="var(--muted)">${name}</text>`;
-    pts.forEach((p, i) => { const v = o[i]; if (!mkHas(v, k)) return;
-      const t = k === "hol" ? v.hol.join(" · ") : k === "ev" ? mkTitle(p.k).slice(3) : k === "notes" ? v.notes.map(e => e.title).join(" · ") : `${v.snow.in}" snow forecast (${v.snow.loc}, NWS)`;
-      const op = k === "snow" ? Math.min(1, 0.35 + v.snow.in / 8) : 0.85;
-      s += `<rect x="${(x(i) - w / 2).toFixed(1)}" y="${yy}" width="${(w + 1).toFixed(1)}" height="7" rx="1" fill="${col}" opacity="${op.toFixed(2)}"><title>${p.d ? p.d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ": " : ""}${escH(t)}</title></rect>`; });
-  });
-  return s;
-}
 function renderMarketBar() {
   document.querySelectorAll("#market .mkchip").forEach(b => b.classList.toggle("on", !!MK[b.dataset.mk]));
   $("mkSlc").checked = !!MK.slc;
