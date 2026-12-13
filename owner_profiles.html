@@ -60,16 +60,17 @@ const C = window.MM_CONFIG;
 const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
-const S = { list: [], q: "", f: "all" };
+const S = { list: [], q: "", f: "all", les: null };
 const LV = { "very happy":"good", "happy":"good", "neutral":"", "mixed":"mid", "unhappy":"bad", "at risk of leaving":"bad", "leaving or left":"bad", "too little to tell":"" };
 // Freshdesk ticket numbers in the text become links
 const link = s => esc(s).replace(/Freshdesk #(\d{4,7})/g, (m, n) => `<a href="https://moosemanagement.freshdesk.com/a/tickets/${n}" target="_blank" rel="noopener">Freshdesk #${n}</a>`);
 const lvl = p => (p && p.relationship_level) || (p && p.relationship && p.relationship.level) || "";
-const TILES = [["all","Everyone"],["risk","At risk or unhappy"],["revenue","Care most about revenue"],["home care","Care most about home care"],["using the home themselves","Use the home a lot"],["thin","Little on file"]];
+const TILES = [["all","Everyone"],["risk","At risk or unhappy"],["revenue","Care most about revenue"],["home care","Care most about home care"],["using the home themselves","Use the home a lot"],["thin","Little on file"],["lessons","🎓 What owners teach us"]];
 function match(o){
   const p = o.profile || {}, w = o.wants || [], L = o.relationship ? (o.relationship.level || o.relationship) : "";
   if(S.f === "risk" && !/unhappy|risk|leaving|mixed/.test(L)) return false;
   if(S.f === "thin" && !/too little/.test(L)) return false;
+  if(S.f === "lessons") return !!(S.les || []).find(x => x.owner_id === o.owner_id && (x.lessons || []).length);
   if(!["all","risk","thin"].includes(S.f) && !w.includes(S.f)) return false;
   if(S.q){ const t = (o.name + " " + (o.homes || []).join(" ") + " " + (o.headline || "")).toLowerCase(); if(!S.q.toLowerCase().split(/\s+/).every(x => t.replace(/ /g,"").includes(x.replace(/ /g,"")) || t.includes(x))) return false; }
   return true;
@@ -82,11 +83,19 @@ function render(){
     <div class="muted">What each owner loved, didn't like, when they visit, what matters to them and how we can help. Built from their emails, calls, Asana, hub notes, stays and bookings. Every point says where it came from.</div>
     <div class="tiles">${TILES.map(([k, t]) => `<button class="tile ${S.f === k ? "on" : ""}" data-f="${k}"><b>${cnt(k)}</b>${t}</button>`).join("")}</div>
     <div class="bar"><input id="q" placeholder="Find an owner or home (e.g. Lowell, ML 5)" value="${esc(S.q)}"></div>
-    <div class="grid">${rows.map(o => `<div class="card" data-o="${o.owner_id}">
+    ${S.f === "lessons" ? lessonsView(rows) : `<div class="grid">${rows.map(o => `<div class="card" data-o="${o.owner_id}">
       <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.name)}</b><span class="muted">${esc((o.homes || []).join(", "))}</span></div>
       <div class="hl">${esc(o.headline || "")}</div>
       <div>${o.relationship ? `<span class="pill ${LV[o.relationship] || ""}">${esc(o.relationship)}</span>` : ""}${(o.wants || []).map(w => `<span class="pill topic">${esc(w)}</span>`).join("")}</div>
-      <div class="src" style="margin-top:6px">${o.stats ? `${o.stats.emails || 0} email threads · ${o.stats.calls || 0} calls · ${o.stats.owner_stays || 0} owner stays · ${o.stats.asana || 0} Asana` : ""}</div></div>`).join("") || `<p class="empty">No owners match.</p>`}</div>`;
+      <div class="src" style="margin-top:6px">${o.stats ? `${(o.stats.emails || 0) + (o.stats.outlook || 0)} emails · ${o.stats.calls || 0} calls · ${o.stats.slack || 0} Slack · ${o.stats.owner_stays || 0} owner stays · ${o.stats.asana || 0} Asana` : ""}</div></div>`).join("") || `<p class="empty">No owners match.</p>`}</div>`}`;
+}
+function lessonsView(rows){
+  if(!S.les) return `<p class="muted">Loading…</p>`;
+  const ids = new Set(rows.map(o => o.owner_id));
+  const L = S.les.filter(x => ids.has(x.owner_id) && (x.lessons || []).length);
+  return `<p class="muted">Lessons from each owner that should change how we serve every owner, plus the "Surprise" ideas: things an owner never asked for but would value. Tap an owner for the full profile.</p>
+    ${L.map(x => `<div class="box wide" style="margin:10px 0"><h3 data-o="${x.owner_id}" style="cursor:pointer">${esc(x.name)} · ${esc((x.homes || []).join(", "))} ${x.relationship ? `<span class="pill ${LV[x.relationship] || ""}">${esc(x.relationship)}</span>` : ""}</h3>
+      ${ul(x.lessons, "")}${(x.surprises || []).length ? `<div class="src" style="margin-top:4px">🎁 Surprise ideas</div>${ul(x.surprises, "")}` : ""}</div>`).join("") || `<p class="empty">No lessons yet.</p>`}`;
 }
 const ul = (a, empty) => (a && a.length) ? `<ul>${a.map(x => `<li>${link(x)}</li>`).join("")}</ul>` : `<p class="empty">${empty || "Nothing on file."}</p>`;
 async function openOwner(id){
@@ -111,8 +120,9 @@ async function openOwner(id){
     <div class="box"><h3>📌 Still open</h3>${ul(p.open_items, "Nothing open.")}</div>
     <div class="box"><h3>👥 People</h3>${ul(p.people)}</div>
     <div class="box wide"><h3>🗓 Timeline</h3>${ul(p.timeline)}</div>
+    <div class="box wide"><h3>🎓 What this owner teaches us</h3>${ul(p.lessons, "")}</div>
     <div class="box wide"><h3>❓ What we don't know yet</h3>${ul(p.gaps, "")}
-      <p class="src">Read: ${st.emails || 0} Freshdesk email threads (${st.email_msgs || 0} messages), ${st.calls || 0} phone calls, ${st.asana || 0} Asana tasks, ${st.slack || 0} Slack posts, ${st.owner_stays || 0} owner stays. Built ${new Date(o.built_at).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" })} by Claude. Emails to staff's own inboxes (not Freshdesk) and texts aren't included.</p></div>
+      <p class="src">Read: ${st.emails || 0} Freshdesk email threads (${st.email_msgs || 0} messages), ${st.outlook || 0} older emails from Outlook (hello@ / info@), ${st.calls || 0} phone calls, ${st.asana || 0} Asana tasks, ${st.slack || 0} Slack messages, ${st.meeting_notes || 0} meeting notes, ${st.other_tickets || 0} other tickets naming the home, ${st.owner_stays || 0} owner stays, the home's Dropbox folder and Track money by year. Built ${new Date(o.built_at).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" })} by Claude. Slack DMs and private channels are included. Emails in staff's own inboxes, texts and Kim's and Jeff's own Zoom meetings aren't.</p></div>
   </div>`;
 }
 document.addEventListener("click", e => {
@@ -129,6 +139,7 @@ document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.targe
   if(r.error){ if(/Not allowed/.test(r.error.message)){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
     $("#app").innerHTML = `<h1>Owner profiles</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
   S.list = r.data || [];
+  sb.rpc("owner_profiles_lessons").then(x => { S.les = x.data || []; render(); });
   const h = new URLSearchParams(location.search).get("home"); if(h) S.q = h;
   render();
   const one = S.list.filter(match); if(h && one.length === 1) openOwner(one[0].owner_id);
