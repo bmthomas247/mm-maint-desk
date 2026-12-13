@@ -4,8 +4,8 @@
    Text: hub_guide (RLS hub_can('config')), saved with hub_guide_save(); live lists: hub_guide_inventory() + the office PC snapshot
    (config_inventory.py, daily). This file holds page code only — never guide text, keys or names. */
 (function(){
-const TABS = [["kim", "For Kim & the team"], ["coder", "For a developer"], ["feeds", "System feeds"], ["pulls", "Rates data pulls"], ["inv", "Live inventory"], ["hist", "Change history"]];
-let CG = { tab:"kim", rows:null, inv:null, feeds:null, ff:"bad", fq:"" };
+const TABS = [["forme", "The whole story"], ["kim", "For Kim & the team"], ["coder", "For a developer"], ["feeds", "System feeds"], ["pulls", "Rates data pulls"], ["inv", "Live inventory"], ["hist", "Change history"]];
+let CG = { tab:"forme", rows:null, inv:null, feeds:null, ff:"bad", fq:"" };
 const fday = s => s ? new Date(s).toLocaleDateString(undefined, { month:"short", day:"numeric", year:"numeric" }) : "";
 const ftime = s => s ? new Date(s).toLocaleString(undefined, { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
 function css(){
@@ -27,6 +27,7 @@ function css(){
 .cg .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px} .cg .tile b{display:block;font-size:22px} .cg .tile span{font-size:12.5px;color:var(--muted)}
 .cg .warn{border-color:#c77700!important;background:color-mix(in srgb,#ffb300 10%,var(--card))}
 .cg .ok{color:#2e7d32;font-weight:700} .cg .bad{color:#c62828;font-weight:700}
+.cg pre.dg{font:12.5px/1.35 ui-monospace,Consolas,monospace;background:var(--ground);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:0 0 12px} .cg .md table{margin:0 0 12px} .cg .md th{background:var(--ground)}
 .cg .names{font-size:12.5px;color:var(--ink-2);overflow-wrap:anywhere}
 .cg textarea{width:100%;min-height:340px;font:13px/1.5 ui-monospace,Consolas,monospace}
 .cg .fpill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
@@ -41,10 +42,16 @@ function css(){
 function md(text){
   const inl = t => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|#\/[^)\s]*)\)/g, (m, a, u) => `<a href="${u}"${u[0] === "h" ? ' target="_blank" rel="noopener"' : ""}>${a}</a>`);
-  const out = []; let list = null, para = [];
+  const out = []; let list = null, para = [], pre = null, tb = null;
+  const flushT = () => { if(tb){ const rows = tb.filter(r => !/^\s*\|?\s*:?-{2,}/.test(r)).map(r => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim()));
+    out.push(`<div class="scroll"><table><tr>${rows[0].map(c => `<th>${inl(c)}</th>`).join("")}</tr>${rows.slice(1).map(r => `<tr>${r.map(c => `<td>${inl(c)}</td>`).join("")}</tr>`).join("")}</table></div>`); tb = null; } };
   const flushP = () => { if(para.length){ out.push(`<p>${inl(para.join(" "))}</p>`); para = []; } };
   const flushL = () => { if(list){ out.push(`<${list.t}>${list.items.map(i => `<li>${inl(i)}</li>`).join("")}</${list.t}>`); list = null; } };
   String(text || "").split(/\r?\n/).forEach(line => {
+    if(pre){ if(/^```/.test(line)){ out.push(`<pre class="dg">${esc(pre.join("\n"))}</pre>`); pre = null; } else pre.push(line); return; }
+    if(/^```/.test(line)){ flushP(); flushL(); flushT(); pre = []; return; }
+    if(/^\s*\|.*\|\s*$/.test(line)){ flushP(); flushL(); (tb = tb || []).push(line); return; }
+    flushT();
     const h = line.match(/^###\s+(.*)/), ul = line.match(/^\s*[-*]\s+(.*)/), ol = line.match(/^\s*\d+\.\s+(.*)/);
     if(h){ flushP(); flushL(); out.push(`<h3>${inl(h[1])}</h3>`); }
     else if(ul || ol){ flushP(); const t = ul ? "ul" : "ol"; if(!list || list.t !== t){ flushL(); list = { t, items:[] }; } list.items.push((ul || ol)[1]); }
@@ -52,7 +59,7 @@ function md(text){
     else if(list && /^\s{2,}\S/.test(line)) list.items[list.items.length - 1] += " " + line.trim();
     else { flushL(); para.push(line.trim()); }
   });
-  flushP(); flushL(); return out.join("");
+  if(pre) out.push(`<pre class="dg">${esc(pre.join("\n"))}</pre>`); flushT(); flushP(); flushL(); return out.join("");
 }
 async function load(force){
   if(CG.rows && !force) return;
@@ -66,7 +73,7 @@ async function loadInv(force){
 function head(){
   const last = (CG.rows || []).reduce((m, x) => x.updated_at > m ? x.updated_at : m, "");
   return `<div class="card"><h2 style="margin:0 0 6px">How the Moose Hub is built, and how to keep it going</h2>
-    <p class="muted" style="margin:0 0 10px">Written so Moose keeps running if Brandon, or Claude, isn't around. Part 1 is for Kim and the team in plain words. Part 2 is for a developer, or Claude, picking up the work. Only admins see this page (and anyone an admin gives it to in My settings ▸ Who sees which desk). Last changed ${fday(last)}.</p>
+    <p class="muted" style="margin:0 0 10px">Written so Moose keeps running if Brandon, or Claude, isn't around. "The whole story" explains the whole system from start to finish in plain words (a ski lodge tour). Part 1 is for Kim and the team in plain words. Part 2 is for a developer, or Claude, picking up the work. Only admins see this page (and anyone an admin gives it to in My settings ▸ Who sees which desk). Last changed ${fday(last)}.</p>
     <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" id="cgprint">🖨 Print this part</button><button class="btn small" id="cgdl">⬇ Download the whole guide</button>${typeof ME !== "undefined" && ME && ME.admin ? `<a class="btn small primary" href="#/penny/know">🎓 Add to Penny's knowledge</a>` : ""}</div>
     <p class="muted noprint" style="font-size:12.5px;margin:8px 0 0">A copy is also saved every day on the office computer as <code>hub_site\\CONFIGURATION_GUIDE_live.md</code> and copied to Dropbox each night, so it can be read even if the hub is down.</p></div>`;
 }
@@ -155,9 +162,9 @@ function history(){
     ch.length ? tbl(["When", "Section", "Who", "Note"], ch.map(c => `<tr><td>${ftime(c.at)}</td><td>${esc(c.key)}</td><td>${esc(c.by)}</td><td>${esc(c.note || "")}</td></tr>`)) : `<p class="muted">No edits on the page yet.</p>`);
 }
 function download(){
-  const parts = { kim:"Part 1 — For Kim and the team", coder:"Part 2 — For a developer (or Claude) taking over" };
+  const parts = { forme:"The whole story — the Moose Hub in plain words", kim:"Part 1 — For Kim and the team", coder:"Part 2 — For a developer (or Claude) taking over" };
   let t = `# Moose Hub — Configuration guide\n\nDownloaded ${new Date().toLocaleString()} from the hub (Configuration, admins only).\n`;
-  ["kim", "coder"].forEach(p => { t += `\n# ${parts[p]}\n`; CG.rows.filter(x => x.part === p && !x.off).forEach(x => {
+  ["forme", "kim", "coder"].forEach(p => { t += `\n# ${parts[p]}\n`; CG.rows.filter(x => x.part === p && !x.off).forEach(x => {
     t += `\n## ${x.title}\n\n${x.body}\n` + (x.sources.length ? `\nSources: ${x.sources.join("; ")}\n` : ""); }); });
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], { type:"text/markdown" }));
   a.download = "Moose-Hub-Configuration-guide.md"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
