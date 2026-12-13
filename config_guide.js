@@ -4,7 +4,7 @@
    Text: hub_guide (RLS hub_can('config')), saved with hub_guide_save(); live lists: hub_guide_inventory() + the office PC snapshot
    (config_inventory.py, daily). This file holds page code only — never guide text, keys or names. */
 (function(){
-const TABS = [["forme", "The whole story"], ["kim", "For Kim & the team"], ["coder", "For a developer"], ["feeds", "System feeds"], ["pulls", "Rates data pulls"], ["inv", "Live inventory"], ["hist", "Change history"]];
+const TABS = [["forme", "The whole story"], ["coder", "For a developer"], ["feeds", "System feeds"], ["pulls", "Rates data pulls"], ["inv", "Live inventory"], ["hist", "Change history"]];
 let CG = { tab:"forme", rows:null, inv:null, feeds:null, ff:"bad", fq:"" };
 const fday = s => s ? new Date(s).toLocaleDateString(undefined, { month:"short", day:"numeric", year:"numeric" }) : "";
 const ftime = s => s ? new Date(s).toLocaleString(undefined, { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
@@ -73,7 +73,7 @@ async function loadInv(force){
 function head(){
   const last = (CG.rows || []).reduce((m, x) => x.updated_at > m ? x.updated_at : m, "");
   return `<div class="card"><h2 style="margin:0 0 6px">How the Moose Hub is built, and how to keep it going</h2>
-    <p class="muted" style="margin:0 0 10px">Written so Moose keeps running if Brandon, or Claude, isn't around. "The whole story" explains the whole system from start to finish in plain words (a ski lodge tour). Part 1 is for Kim and the team in plain words. Part 2 is for a developer, or Claude, picking up the work. Only admins see this page (and anyone an admin gives it to in My settings ▸ Who sees which desk). Last changed ${fday(last)}.</p>
+    <p class="muted" style="margin:0 0 10px">Written so Moose keeps running if Brandon, or Claude, isn't around. "The whole story" explains the whole system in plain words for Kim and the team (a ski lodge tour), including what to do in the first week and how to keep it growing. "For a developer" is for a developer, or Claude, picking up the work. Only admins see this page (and anyone an admin gives it to in My settings ▸ Who sees which desk). Last changed ${fday(last)}.</p>
     <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" id="cgprint">🖨 Print this part</button><button class="btn small" id="cgdl">⬇ Download the whole guide</button>${typeof ME !== "undefined" && ME && ME.admin ? `<a class="btn small primary" href="#/penny/know">🎓 Add to Penny's knowledge</a>` : ""}</div>
     <p class="muted noprint" style="font-size:12.5px;margin:8px 0 0">A copy is also saved every day on the office computer as <code>hub_site\\CONFIGURATION_GUIDE_live.md</code> and copied to Dropbox each night, so it can be read even if the hub is down.</p></div>`;
 }
@@ -162,9 +162,9 @@ function history(){
     ch.length ? tbl(["When", "Section", "Who", "Note"], ch.map(c => `<tr><td>${ftime(c.at)}</td><td>${esc(c.key)}</td><td>${esc(c.by)}</td><td>${esc(c.note || "")}</td></tr>`)) : `<p class="muted">No edits on the page yet.</p>`);
 }
 function download(){
-  const parts = { forme:"The whole story — the Moose Hub in plain words", kim:"Part 1 — For Kim and the team", coder:"Part 2 — For a developer (or Claude) taking over" };
+  const parts = { forme:"The whole story — the Moose Hub in plain words", coder:"For a developer (or Claude) taking over" };
   let t = `# Moose Hub — Configuration guide\n\nDownloaded ${new Date().toLocaleString()} from the hub (Configuration, admins only).\n`;
-  ["forme", "kim", "coder"].forEach(p => { t += `\n# ${parts[p]}\n`; CG.rows.filter(x => x.part === p && !x.off).forEach(x => {
+  ["forme", "coder"].forEach(p => { t += `\n# ${parts[p]}\n`; CG.rows.filter(x => x.part === p && !x.off).forEach(x => {
     t += `\n## ${x.title}\n\n${x.body}\n` + (x.sources.length ? `\nSources: ${x.sources.join("; ")}\n` : ""); }); });
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], { type:"text/markdown" }));
   a.download = "Moose-Hub-Configuration-guide.md"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
