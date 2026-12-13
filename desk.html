@@ -1808,12 +1808,12 @@ function coCodeAdmin(){ return coCodes().some(function(c){ return c.teams; }); }
 function coCode(key,label){ var c=coCodes().filter(function(x){ return x.key===key; })[0]; if(!c) return "";
   if(!c.code && !c.teams) return "";
   return '<div class="cocode"><span>\ud83d\udd12 '+esc(label||c.label)+'</span>'+(c.code?'<b class="mono">'+esc(c.code)+'</b>':'<i class="muted">not set yet</i>')+'</div>'; }
-function mCoCodes(place){ var cs=coCodes().filter(function(c){ return place==="all"||c.place===place; });
-  openModal("Codes",'<div class="note">Only the teams you tick (and admins) see each code. Leave a code blank to keep it; type a dash ( - ) to clear it.</div>'+cs.map(function(c,i){
+function mCoCodes(place){ var cs=coCodes().filter(function(c){ return place==="all"||c.place===place; }), adm=coCodeAdmin();   /* 2026-12-13 Brandon: any manager can change codes they can see; who sees them stays admins */
+  openModal("Codes",'<div class="note">'+(adm?'Only the teams you tick (and admins) see each code. ':'Change a code when it changes. Brandon or Kim decide who sees each one. ')+'Leave a code blank to keep it; type a dash ( - ) to clear it.</div>'+cs.map(function(c,i){
       return '<div class="cocset"><div class="fields">'+fld("occ_"+i,c.label+(c.code?" (set)":" (not set)"),"","text",'autocomplete="off" placeholder="'+(c.code?"leave blank to keep":"type the code")+'"')+'</div>'+
-        '<div class="coteams">'+CO_TEAMS.map(function(t){ return '<label class="toggle"><input type="checkbox" id="oct_'+i+'_'+t[0]+'"'+((c.teams||[]).indexOf(t[0])>-1?' checked':'')+'> '+esc(t[1])+'</label>'; }).join("")+'</div></div>'; }).join(""),
+        (!c.teams?'</div>':'')+(!c.teams?'':'<div class="coteams">'+CO_TEAMS.map(function(t){ return '<label class="toggle"><input type="checkbox" id="oct_'+i+'_'+t[0]+'"'+((c.teams||[]).indexOf(t[0])>-1?' checked':'')+'> '+esc(t[1])+'</label>'; }).join("")+'</div></div>'); }).join(""),
     function(){ var sb=window.MM_SB, jobs=[];
-      cs.forEach(function(c,i){ var v=fv("occ_"+i).trim(), tm=CO_TEAMS.filter(function(t){ return $("oct_"+i+"_"+t[0]).checked; }).map(function(t){ return t[0]; });
+      cs.forEach(function(c,i){ var v=fv("occ_"+i).trim(), tm=!c.teams?[]:CO_TEAMS.filter(function(t){ return $("oct_"+i+"_"+t[0]).checked; }).map(function(t){ return t[0]; });
         var same=JSON.stringify(tm.slice().sort())===JSON.stringify((c.teams||[]).slice().sort());
         if(!v && same) return;
         jobs.push(sb.rpc("office_code_set",{p_key:c.key,p_code:v===""?null:(v==="-"?"":v),p_teams:same?null:tm,p_note:null}).then(function(r){ if(r.error) throw r.error; })); });
@@ -1844,7 +1844,7 @@ function coStorage(){ var us=coUnits(), on=us.filter(coUnitOn), old=us.filter(fu
         return '<div class="cul"><span>'+esc(r[0])+'</span>'+(r[1]?'<b>'+esc(r[1])+'</b>':'<i class="muted">not filled in</i>')+'</div>'; }).filter(function(s,i){ return i<2||s.indexOf("not filled in")<0; }).join("")+coCode("unit_"+x.u,"Lock box")+
       '<div class="hint">'+(x.edited&&by?'Edited in the hub by '+esc(nameFor(by)):'')+'</div></div>'; };
   var nt=coVal("storage","notes"), tx=coVal("storage","storage");
-  return '<div class="coact">'+(coCodeAdmin()?'<button class="btn sm ghost" data-cocodes="storage">\ud83d\udd12 Codes</button>':'')+'<button class="btn sm ghost" data-cou="">+ Add a unit</button><button class="btn sm ghost" data-co="storage">Edit notes</button></div>'+
+  return '<div class="coact">'+((coCodeAdmin()||coCanAdd())?'<button class="btn sm ghost" data-cocodes="storage">\ud83d\udd12 Codes</button>':'')+'<button class="btn sm ghost" data-cou="">+ Add a unit</button><button class="btn sm ghost" data-co="storage">Edit notes</button></div>'+
     place("ps")+'<div class="lbl" style="margin:14px 0 6px">Housekeeping</div><div class="counits">'+on.filter(function(x){ return x.grp==="hk"; }).map(card).join("")+'</div>'+
     '<div class="lbl" style="margin:14px 0 6px">Maintenance</div><div class="counits">'+on.filter(function(x){ return x.grp==="maint"; }).map(card).join("")+'</div><div style="margin-top:10px">'+place("bhv")+'</div>'+
     (on.some(function(x){ return x.grp!=="hk"&&x.grp!=="maint"; })?'<div class="lbl" style="margin:14px 0 6px">Not sorted yet</div><div class="counits">'+on.filter(function(x){ return x.grp!=="hk"&&x.grp!=="maint"; }).map(card).join("")+'</div>':'')+
@@ -2042,7 +2042,7 @@ function companyDetail(code){ var allc=(D.byProp[code]||[]), pe=coEdits(), t=tod
   var ofc=CO_FIELDS.office.map(function(f){ var x=coVal("office",f[0]); if(!x.v) return ""; var tel=f[0]==="phone", em=f[0]==="email";
       var v=esc(x.v).replace(/\n/g,"<br>"); if(em) v=v.replace(/([\w.+-]+@[\w-]+\.[\w.]+)/g,'<a href="mailto:$1">$1</a>'); if(tel) v=v.replace(/(\d{3}[-. ]\d{3}[-. ]\d{4})/g,function(m){ return '<a href="tel:'+m.replace(/\D/g,"")+'">'+m+'</a>'; });
       return '<div class="cof'+(f[0]==="addr"||f[0]==="notes"?' w':'')+'"><span>'+esc(f[1])+'</span><b>'+v+'</b><div class="hint">'+coSrc(x.s)+'</div></div>'; }).join("");
-  h+='<section class="cooffice"><div class="cooh"><i>\ud83c\udfe2</i><b>'+esc(CO_TITLES.office)+'</b>'+(coCodeAdmin()?'<button class="btn sm ghost" data-cocodes="office">\ud83d\udd12 Codes</button>':'')+'<button class="btn sm ghost" data-co="office">Edit</button></div><div class="cofs">'+(ofc||'<div class="note">Nothing recorded yet.</div>')+'</div>'+(function(){ var cc=coCodes().filter(function(c){ return c.place==="office" && c.key!=="bhv_garage"; }).map(function(c){ return coCode(c.key); }).join("");
+  h+='<section class="cooffice"><div class="cooh"><i>\ud83c\udfe2</i><b>'+esc(CO_TITLES.office)+'</b>'+((coCodeAdmin()||coCanAdd())?'<button class="btn sm ghost" data-cocodes="office">\ud83d\udd12 Codes</button>':'')+'<button class="btn sm ghost" data-co="office">Edit</button></div><div class="cofs">'+(ofc||'<div class="note">Nothing recorded yet.</div>')+'</div>'+(function(){ var cc=coCodes().filter(function(c){ return c.place==="office" && c.key!=="bhv_garage"; }).map(function(c){ return coCode(c.key); }).join("");
       var ad=coCanAdd()?'<button class="btn sm ghost" data-coadd="office" style="margin-left:auto">+ Add a code</button>':'';
       return (cc||ad)?'<div class="cocodes" style="display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline">'+cc+ad+'</div>':''; })()+'</section>';
   var so=!!S.ui.coStore;
