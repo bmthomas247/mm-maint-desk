@@ -1249,6 +1249,7 @@ async function editor(k, e, pre){
     ${e && e.series_id ? `<p class="hint">Changing the repeat changes this one and all after it.</p>` : ""}</div></div>`;
   modal({ h:head, b:`${who}
     <div class="ef" style="grid-template-columns:1fr"><input id="ev_t" class="big" placeholder="${isEv ? "Add a title" : "Note (optional), e.g. PTO, sick, on call"}" value="${html(e ? (isEv || !/^(out|working)$/i.test(e.title) ? e.title : "") : pre.title || "")}" ${dis} maxlength="200"></div>
+    ${isEv && !ro ? `<div class="ef" id="ev_tkw"><span class="l">📧 Ticket</span><div><div class="rw"><input id="ev_tk" inputmode="numeric" autocomplete="off" placeholder="Freshdesk ticket #" style="max-width:190px"><button class="btn small" type="button" id="ev_tkgo">Fill it in</button></div><p class="hint" id="ev_tkm">Got the meeting invite in Freshdesk? Type its ticket number and the hub fills in the day, time and link.</p></div></div>` : ""}
     <div class="ef"><span class="l">When</span><div><div class="rw"><input type="date" id="ev_d" value="${html(day0)}" ${dis}><select id="ev_s" ${dis} aria-label="Starts">${tOpts(st0, 0, "All day")}</select><span class="muted">to</span><select id="ev_f" ${dis || (st0 ? "" : "disabled")} aria-label="Ends">${tOpts(en0, 0, "—")}</select></div>
       <div class="rw" style="margin-top:6px"><span class="muted" style="font-size:12.5px">Lasts more than one day? Last day</span><input type="date" id="ev_e" value="${html((e && e.end_day) || "")}" ${dis} style="max-width:170px"></div>
       <div class="chips" id="ev_lens" style="margin-top:6px">${[30, 60, 90, 120].map(m => `<button type="button" class="chip" data-len="${m}">${m < 60 ? m + " min" : m / 60 + " hr" + (m > 60 ? "s" : "")}</button>`).join("")}</div></div></div>
@@ -1305,6 +1306,37 @@ async function editor(k, e, pre){
   let len = st0 && en0 ? toMin(en0) - toMin(st0) : 60; if(!(len > 0)) len = 60;
   S.onchange = () => { F.disabled = !S.value; if(S.value){ F.innerHTML = tOpts(endTime(S.value, len), 0, "—"); } remDraw(); };
   F.onchange = () => { if(S.value && F.value) len = toMin(F.value) - toMin(S.value); };
+  // Freshdesk ticket -> fill in the meeting (Brandon 2026-12-14; Edge Function cal-ticket reads it, nothing is saved until Save)
+  let tkId = null;
+  const tkGo = async () => { const inp = q("#ev_tk"), msg = q("#ev_tkm"), bt = q("#ev_tkgo"); if(!inp) return;
+    const n = inp.value.replace(/[^0-9]/g, ""); if(!n) return msg.textContent = "Type the ticket number (just the digits).";
+    bt.disabled = true; msg.style.color = ""; msg.textContent = "Reading Freshdesk ticket #" + n + "…";
+    let r; try { r = await fnCall("cal-ticket", { ticket:+n }); } catch(er){ r = { ok:false, error:nice(er) }; } bt.disabled = false;
+    if(!r || !r.ok || !r.meeting){ msg.style.color = "#b42318"; return msg.textContent = (r && r.error) || "Couldn't read that ticket."; }
+    const m = r.meeting, ti = q("#ev_t");
+    if(m.title && (!ti.value.trim() || ti.value.trim() === m.title || await ask("Replace the title with “" + m.title + "”?"))) ti.value = m.title;
+    if(m.day){ q("#ev_d").value = m.day; q("#ev_d").dispatchEvent(new Event("change", { bubbles:true })); }
+    if(q("#ev_e")){ q("#ev_e").value = m.end_day || ""; q("#ev_e").dispatchEvent(new Event("change", { bubbles:true })); }
+    if(m.start && !m.end_day){ if(m.end && toMin(m.end) > toMin(m.start)) len = toMin(m.end) - toMin(m.start);
+      S.innerHTML = tOpts(m.start, 0, "All day"); S.value = m.start; S.onchange(); }
+    else if(m.all_day && S.value){ S.value = ""; S.onchange(); }
+    const vr = v => { const x = box.querySelector(`[name=ev_v][value="${v}"]`); if(x){ x.checked = true; x.dispatchEvent(new Event("change", { bubbles:true })); } };
+    if(m.link && q("#ev_link")){ vr("1"); q("#ev_link").value = m.link; }
+    else if(m.location && q("#ev_l")){ vr("0"); q("#ev_l").value = m.location; }
+    (m.guests || []).forEach(g => { const em = (g.email || "").toLowerCase(), nm = (g.name || "").toLowerCase();
+      if(G.some(x => (em && (x.email || "").toLowerCase() === em) || (nm && (x.name || "").toLowerCase() === nm))) return;
+      G.push({ name:g.name || g.email, company:g.company || "", email:g.email || "", phone:"", tk:true }); }); gDraw();
+    const nt = q("#ev_n"), lines = [];
+    if(m.organizer) lines.push("Set up by " + m.organizer);
+    if(m.notes) lines.push(m.notes);
+    (m.other_links || []).forEach(u => lines.push("Other link in the email: " + u));
+    lines.push("Freshdesk ticket #" + r.ticket + ": https://moosemanagement.freshdesk.com/a/tickets/" + r.ticket);
+    const add = lines.filter(x => !nt.value.includes(x)).join("\n"); if(add) nt.value = (nt.value.trim() ? nt.value.trim() + "\n" : "") + add;
+    tkId = r.ticket; chipSync(); remDraw();
+    const when = m.day ? fday(m.day) + (m.start && !m.end_day ? " " + ftime(m.start) + (m.end ? " – " + ftime(m.end) : "") : m.end_day ? " – " + fday(m.end_day) : " (no time in the email)") : "no day in the email";
+    msg.style.color = m.sure === "yes" ? "#067647" : "#b54708";
+    msg.textContent = (m.sure === "yes" ? "✓ Filled in from ticket #" + r.ticket + ": " : "⚠ Check this before saving: ") + when + (m.why ? ". " + m.why : "") + (m.tz_written && m.tz_written !== "America/Denver" && m.start ? " Time changed to Park City time." : "") + " Press Save to put it on the calendar."; };
+  if(q("#ev_tkgo")){ q("#ev_tkgo").onclick = tkGo; q("#ev_tk").addEventListener("keydown", ev => { if(ev.key === "Enter"){ ev.preventDefault(); ev.stopPropagation(); tkGo(); } }); }
   box.querySelectorAll("[data-len]").forEach(bt => bt.onclick = () => { if(!S.value){ S.value = "09:00"; F.disabled = false; } len = +bt.dataset.len; F.innerHTML = tOpts(endTime(S.value, len), 0, "—"); });
   // more than one day = all day (Brandon #85, 2026-12-01): times go away, it shows in the all-day row
   const multiDraw = () => { const ed = q("#ev_e") && q("#ev_e").value, dd = q("#ev_d").value, many = !!(ed && dd && ed > dd);
@@ -1369,6 +1401,7 @@ async function editor(k, e, pre){
     const r = await saveEv(k, e, f, scope);
     if(r.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Couldn't save: " + nice(r.error); }
     const id = r.data;
+    if(tkId && id){ try { await sb.rpc("cal_event_ticket", { p_id:id, p_ticket:tkId }); } catch(_){} }
     if(isEv && c === "personal" && id && lvlNow() !== lvlOf(e)){
       const br = await sb.rpc("cal_event_show", { p_id:id, p_level:lvlNow(), p_scope:scope === "after" || (!e && f.rule && f.rule.f) ? "after" : "one" });
       if(br.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Saved the event, but not who sees it: " + nice(br.error); } }
@@ -1377,7 +1410,7 @@ async function editor(k, e, pre){
       if(gr.error){ q("#ev_go").disabled = false; return q("#ev_m").textContent = "Saved the event, but not the people from outside Moose: " + nice(gr.error); }
       if(scope === "after" || (!e && f.rule && f.rule.f)) await sb.rpc("cal_series_copy_guests", { p_id:id }); }
     T(k).sel = dd;
-    const em = isEv ? gl.filter(g => (g.email || "").trim()) : [];
+    const em = isEv ? gl.filter(g => (g.email || "").trim() && !g.tk) : [];
     toast(e ? "Saved" : `Added “${t || (kind === "out" ? "Out" : "Working")}” · ${fday(dd)}${sT ? " " + ftime(sT) : ""}`);
     if(em.length) return inviteBox(k, { id, title:t, day:dd, end_day:ed, st:sT, en:fT, virt, link, where:virt ? "" : (q("#ev_l") ? q("#ev_l").value.trim() : "") }, em, () => afterSave(k));
     $("#evm").classList.remove("on"); afterSave(k);
