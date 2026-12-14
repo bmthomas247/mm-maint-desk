@@ -23,6 +23,7 @@
 .mmrv-cs{font-size:14px;margin:6px 0 2px;color:#1e2a1a;line-height:1.4}
 .mmrv-cs .st{font-size:14px}
 .mmrv-cs i{display:block;color:#5d6b5f;font-size:13px;margin-top:3px}
+.mmrv-sq{font-size:13px;color:#5d6b5f;font-style:italic;line-height:1.35;margin:6px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 </style>
 <script id="mm-reviews">
 (function(){
@@ -46,16 +47,32 @@
 
   function go(D){
     // home cards on our own pages (recently viewed on the home page, guide-page cards) with no stars of their own: stars + a short quote
+    function firstLine(H){   // the first sentence of a 5-star review, short enough for a card
+      var q = null;
+      (H.v || []).forEach(function(v){ if (q || v[0] < 5) return; var f = (v[1].match(/^[\s\S]*?[.!?](\s|$)/) || [v[1]])[0].trim(); if (f.length >= 20 && f.length <= 110) q = f; });
+      return q;
+    }
+    function resultQuotes(){   // Track's search result cards already show the rating: add a short guest quote under the home's name
+      [].slice.call(document.querySelectorAll('[aria-label="Search results"] li')).forEach(function(li){
+        if (li.getAttribute("data-mmrv")) return;
+        var a = li.querySelector('a[href*="/booking-engine/unit/"]'), h = li.querySelector("h2,h3,h4"); if (!a || !h) return;
+        var H = D.h[slugOf(a)]; if (!H) return;
+        var q = firstLine(H); if (!q) return;
+        var div = document.createElement("div"); div.className = "mmrv mmrv-sq"; div.textContent = "\u201c" + q + "\u201d";
+        h.parentElement.insertBefore(div, h.nextSibling); li.setAttribute("data-mmrv", "1");
+        if (!resultQuotes.sent) { resultQuotes.sent = 1; ga("reviews_shown_results"); }
+      });
+    }
     function cardStars(){
+      resultQuotes();
       [].slice.call(document.querySelectorAll('a[href*="/booking-engine/unit/"]')).forEach(function(a){
-        if (a.closest("header,footer,nav,.mmrv")) return;
+        if (a.closest('header,footer,nav,.mmrv,[aria-label="Search results"]')) return;
         var sl = slugOf(a), R = (D.tr || {})[sl], H = D.h[sl] || {v: []}; if (!R) return;   // Track's own rating, so the card matches the home's page
         var card = a.matches(".mmr-card") ? a : a.closest(".mmr-card,[class*=card]");
         if (!card || card.getAttribute("data-mmrv") || card.querySelector('[data-slot="star-rating"],.mmrv-cs')) return;
         if (!card.querySelector("img,[role=img]") || (card.innerText || "").length > 700) return;
         var nm = card.querySelector(".mmr-name") || card.querySelector("h2,h3,h4"); if (!nm) return;
-        var q = null;   // the first sentence of a 5-star review, short enough for a card
-        H.v.forEach(function(v){ if (q || v[0] < 5) return; var f = (v[1].match(/^[\s\S]*?[.!?](\s|$)/) || [v[1]])[0].trim(); if (f.length >= 20 && f.length <= 110) q = [v[0], f]; });
+        var q = firstLine(H); q = q ? [5, q] : null;
         var div = document.createElement("div"); div.className = "mmrv mmrv-cs";
         div.innerHTML = st(5) + " <b>" + esc(Number(R).toFixed(2).replace(/0$/, "")) + "</b> guest rating" + (q ? "<i>&ldquo;" + esc(q[1]) + "&rdquo;</i>" : "");
         nm.parentElement.insertBefore(div, nm.nextSibling);
