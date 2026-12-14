@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Reviews · Publish</title>
+<link rel="icon" href="moose-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Reviews ▸ Publish (hub key 'rev_publish', made from the reviews desk; hub_review_publish.sql, Brandon 2026-12-14).
+     Every review the hub has, where it shows, and Hide / Feature for our website. Reading = Reviews desk; changing = review_handle_ok()
+     (admins, managers with Reviews, Keno). reviews_feed.py reads the choices; hub_sync rebuilds the feed ~2 min after a change and the
+     website picks it up within ~15 minutes. Rule (Brandon): only 4- and 5-star reviews ever show on our website. -->
+<style>
+:root{
+  --moose:#88B535; --moose-soft:#eef5e0; --moose-ink:#2f4710; --forest:#3c5f12; --forest-2:#5b8a1e;
+  --ground:#f5f7f0; --card:#ffffff; --ink:#15201a; --ink-2:#3d4a42; --muted:#6b776f; --line:#e1e7de; --line-2:#cfd8cb;
+  --red:#c8382b; --red-soft:#fbe7e4; --amber:#b5770a; --amber-soft:#fbf0d9; --blue:#2463a0; --blue-soft:#e3edf8; --gold:#e0a106; --gold-soft:#fdf3d6;
+  --radius:16px; --shadow:0 1px 2px rgba(20,40,25,.06), 0 4px 14px rgba(20,40,25,.06);
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--ground);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --gold-soft:#3a2e0b; --shadow:0 1px 2px rgba(0,0,0,.3); } }
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground);-webkit-font-smoothing:antialiased;line-height:1.5}
+.wrap{max-width:1200px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px;font-weight:800;letter-spacing:-.01em}
+.muted{color:var(--muted);font-size:13.5px}
+.btn{appearance:none;border:1px solid var(--line-2);background:var(--card);color:var(--ink);border-radius:10px;min-height:34px;padding:0 11px;
+  font:inherit;font-weight:800;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none}
+.btn.gold{background:var(--gold-soft);border-color:var(--gold);color:var(--ink)} .btn.red{color:var(--red);border-color:var(--red)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-2)} .btn:disabled{opacity:.5;cursor:default}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.tile{appearance:none;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow);cursor:pointer;font:inherit;color:var(--ink)}
+.tile b{display:block;font-size:24px;font-weight:800} .tile span{font-size:12.5px;color:var(--muted);font-weight:700}
+.tile.on{outline:2px solid var(--forest-2);background:var(--moose-soft)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:12px}
+.bar input,.bar select{font:inherit;font-size:14px;border:1px solid var(--line-2);border-radius:10px;padding:7px 10px;background:var(--card);color:var(--ink);min-height:36px}
+.bar input[type=search]{flex:1 1 240px}
+.rv{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow)}
+.rv.feat{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-soft)} .rv.hid{opacity:.72}
+.rv .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.st{color:var(--gold);letter-spacing:1px;font-size:15px} .st .no{color:var(--line-2)}
+.home{font-weight:800} .day{color:var(--muted);font-size:13px}
+.txt{margin:8px 0 6px;font-size:15px;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.txt.open{-webkit-line-clamp:unset;display:block} .txt.none{color:var(--muted);font-style:italic;cursor:default}
+details.reply{font-size:13px;color:var(--ink-2);margin:4px 0} details.reply summary{cursor:pointer;font-weight:700;color:var(--forest-2)}
+.where{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--line);color:var(--ink-2)}
+.chip.src{background:var(--blue-soft);color:var(--blue)} .chip.site{background:var(--moose-soft);color:var(--moose-ink)}
+.chip.feat{background:var(--gold-soft);color:#7a5800} .chip.hid{background:var(--red-soft);color:var(--red)} .chip.off{background:var(--line);color:var(--muted)}
+.chip a{color:inherit}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.why{font-size:12.5px;color:var(--muted);margin-top:4px}
+.more{display:flex;justify-content:center;margin:14px 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 16px;border-radius:12px;font-weight:800;font-size:14px;z-index:9}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">Loading…</p></div>
+<script src="confirm.js?v=20261120"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SITE = { airbnb:"Airbnb", homeaway:"Vrbo", vrbo:"Vrbo", google:"Google", website:"Our website", trustpilot:"Trustpilot", yelp:"Yelp" };
+const site = c => SITE[String(c || "").toLowerCase()] || c || "Unknown";
+const FEED = "https://ogugdhhiajebfdwpzofp.supabase.co/storage/v1/object/public/site-feeds/reviews_full.json";
+const WEB = "https://www.vacationrentalsparkcity.com/booking-engine/unit/";
+const S = { rows:[], can:false, days:730, tile:"site", q:"", ch:"", stars:"", home:"", n:50, open:{}, slug:{} };
+
+function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+function starHtml(n){ n = Math.round(Number(n) || 0); return `<span class="st" aria-label="${n} out of 5 stars">${"★".repeat(n)}<span class="no">${"★".repeat(5 - n)}</span></span>`; }
+function fmt(d){ if(!d) return ""; const x = new Date(d + (String(d).length === 10 ? "T12:00:00" : "")); return x.toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }); }
+
+// Where a review shows on our website (same rules as reviews_feed.py + the website)
+function place(r){
+  const txt = String(r.text || "").trim(), stars = Number(r.stars) || 0;
+  if(r.state === "hide") return { k:"hid", t:"Hidden from our website" };
+  if(stars < 4) return { k:"off", t:"Not on our website (under 4 stars)" };
+  if(txt.length < 25) return { k:"off", t:"Not on our website (no written words)" };
+  if(r.about !== "home") return r.state === "feature" ? { k:"feat", t:"Featured in the box on our home page" } : { k:"off", t:"Not on our website (about Moose, not a home). Feature it to use it on our home page" };
+  if(!r.home || !r.on_site) return { k:"off", t:"Not on our website (home isn't on the website)" };
+  if(r.state === "feature") return { k:"feat", t:`Featured: first on the ${r.home} page, plus the home page box, checkout and search cards` };
+  return { k:"site", t:`On our website: the ${r.home} page` };
+}
+
+function filtered(){
+  const q = S.q.trim().toLowerCase();
+  return S.rows.filter(r => {
+    const p = place(r).k;
+    if(S.tile === "site" && !(p === "site" || p === "feat")) return false;
+    if(S.tile === "feat" && r.state !== "feature") return false;
+    if(S.tile === "hid" && r.state !== "hide") return false;
+    if(S.tile === "off" && p !== "off") return false;
+    if(S.ch && site(r.channel) !== S.ch) return false;
+    if(S.stars && String(Math.round(Number(r.stars) || 0)) !== S.stars) return false;
+    if(S.home && r.home !== S.home) return false;
+    if(q && !(`${r.home} ${r.home_name} ${r.text} ${r.reply} ${site(r.channel)}`.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+
+function card(r){
+  const p = place(r), txt = String(r.text || "").trim();
+  const slug = r.home && S.slug[r.home];
+  const siteChip = (p.k === "site" || p.k === "feat") && slug ? `<span class="chip ${p.k}">${esc(p.t)} · <a href="${WEB + slug}/" target="_blank" rel="noopener">view ↗</a></span>` : `<span class="chip ${p.k}">${esc(p.t)}</span>`;
+  const acts = !S.can ? "" : `<div class="acts">
+      ${r.state === "feature" ? `<button class="btn ghost" data-set="auto" data-id="${r.id}">Stop featuring</button>`
+        : (Number(r.stars) >= 4 && txt.length >= 25 && r.state !== "hide") ? `<button class="btn gold" data-set="feature" data-id="${r.id}">★ Feature it</button>` : ""}
+      ${r.state === "hide" ? `<button class="btn" data-set="auto" data-id="${r.id}">Show on our website again</button>`
+        : (Number(r.stars) >= 4 && txt.length >= 25) ? `<button class="btn red" data-set="hide" data-id="${r.id}">Hide from our website</button>` : ""}
+      <button class="btn ghost" data-hist="${r.id}">History</button>
+    </div>`;
+  return `<div class="rv ${r.state === "feature" ? "feat" : r.state === "hide" ? "hid" : ""}">
+    <div class="top"><div>${starHtml(r.stars)} <span class="home">${esc(r.home || "Moose Management")}</span> <span class="muted">${esc(r.home_name && r.home ? "· " + r.home_name : "")}</span></div>
+      <span class="day">${esc(fmt(r.day))}</span></div>
+    ${txt ? `<div class="txt ${S.open[r.id] ? "open" : ""}" data-open="${r.id}">${esc(txt)}</div>` : `<div class="txt none">Star rating only, no written review.</div>`}
+    ${r.reply ? `<details class="reply"><summary>Our reply</summary>${esc(r.reply)}</details>` : ""}
+    <div class="where"><span class="chip src">From ${esc(site(r.channel))}</span>${siteChip}</div>
+    ${r.state !== "auto" && r.by ? `<div class="why">${r.state === "hide" ? "Hidden" : "Featured"} by ${esc(r.by)} · ${esc(fmt(String(r.at).slice(0, 10)))}${r.note ? " · " + esc(r.note) : ""}</div>` : ""}
+    ${acts}<div id="h${r.id}"></div>
+  </div>`;
+}
+
+function render(){
+  const all = S.rows, cnt = k => all.filter(r => k(r)).length;
+  const T = [["site", "On our website", r => ["site", "feat"].includes(place(r).k)], ["feat", "Featured", r => r.state === "feature"],
+             ["hid", "Hidden", r => r.state === "hide"], ["off", "Not on our website", r => place(r).k === "off"], ["all", "All reviews", () => true]];
+  const list = filtered(), homes = [...new Set(all.map(r => r.home).filter(Boolean))].sort(), chans = [...new Set(all.map(r => site(r.channel)))].sort();
+  $("#app").innerHTML = `
+    <h1>Publish reviews</h1>
+    <div class="muted">Every guest review we have, where it came from, and where it shows on our website. A written 4- or 5-star review about a home shows on that home's page by itself. <b>Feature</b> puts one first; <b>Hide</b> takes it off our website. Nothing under 4 stars ever shows. Changes reach the website in about 15–30 minutes.${S.can ? "" : " You can look; changes are made by managers and Keno."}</div>
+    <div class="tiles">${T.map(([k, l, f]) => `<button class="tile ${S.tile === k ? "on" : ""}" data-tile="${k}"><b>${cnt(f).toLocaleString()}</b><span>${l}</span></button>`).join("")}</div>
+    <div class="bar">
+      <input type="search" id="q" placeholder="Search words, home or site" value="${esc(S.q)}" autocomplete="off">
+      <select id="home"><option value="">Every home</option>${homes.map(h => `<option ${S.home === h ? "selected" : ""}>${esc(h)}</option>`).join("")}</select>
+      <select id="ch"><option value="">Every site</option>${chans.map(c => `<option ${S.ch === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      <select id="stars"><option value="">Any stars</option>${[5,4,3,2,1].map(n => `<option value="${n}" ${S.stars === String(n) ? "selected" : ""}>${n} stars</option>`).join("")}</select>
+      <select id="days"><option value="730" ${S.days === 730 ? "selected" : ""}>Last 2 years</option><option value="0" ${S.days === 0 ? "selected" : ""}>All years</option></select>
+    </div>
+    <div class="muted" style="margin:0 2px 8px">${list.length.toLocaleString()} review${list.length === 1 ? "" : "s"}</div>
+    ${list.slice(0, S.n).map(card).join("") || `<p class="muted">No reviews match.</p>`}
+    ${list.length > S.n ? `<div class="more"><button class="btn" id="more">Show ${Math.min(50, list.length - S.n)} more</button></div>` : ""}`;
+}
+
+async function load(){
+  const r = await sb.rpc("review_publish_list", { p_days:S.days });
+  if(r.error){ $("#app").innerHTML = `<h1>Publish reviews</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
+  S.rows = r.data.rows || []; S.can = !!r.data.can; render();
+}
+
+document.addEventListener("click", async e => {
+  const t = e.target.closest("[data-tile],[data-open],[data-set],[data-hist],#more"); if(!t) return;
+  if(t.dataset.tile){ S.tile = t.dataset.tile; S.n = 50; render(); return; }
+  if(t.id === "more"){ S.n += 50; render(); return; }
+  if(t.dataset.open){ S.open[t.dataset.open] = !S.open[t.dataset.open]; t.classList.toggle("open"); return; }
+  if(t.dataset.hist){
+    const box = $("#h" + t.dataset.hist); const r = await sb.rpc("review_publish_history", { p_id:Number(t.dataset.hist) });
+    const h = r.data || [];
+    box.innerHTML = `<div class="why">${h.length ? h.map(x => `${esc(fmt(String(x.at).slice(0, 10)))} · ${esc(x.by || "")} · ${x.state === "hide" ? "hid it" : x.state === "feature" ? "featured it" : "back to normal"}${x.note ? " · " + esc(x.note) : ""}`).join("<br>") : "No changes yet: it follows the normal rule."}</div>`;
+    return;
+  }
+  if(t.dataset.set){
+    const id = Number(t.dataset.id), st = t.dataset.set; let note = null;
+    if(st === "hide"){ note = await mmAsk("Why hide this review from our website? (Kept with the change.)", { placeholder:"e.g. mentions a problem we fixed, names the wrong home" }); if(note == null) return; if(!note.trim()){ toast("Say why you're hiding it"); return; } }
+    if(st === "feature" && !(await mmConfirm("Feature this review? It shows first on its home's page and can be used on our home page, checkout and search cards."))) return;
+    t.disabled = true;
+    const r = await sb.rpc("review_publish_set", { p_id:id, p_state:st, p_note:note });
+    if(r.error){ t.disabled = false; await mmAlert(r.error.message); return; }
+    const row = S.rows.find(x => x.id === id); if(row){ row.state = st; row.note = note; row.by = r.data.by; row.at = new Date().toISOString(); }
+    render(); toast(st === "hide" ? "Hidden. Off the website in about 15–30 minutes" : st === "feature" ? "Featured ✓ On the website in about 15–30 minutes" : "Back to normal ✓");
+  }
+});
+document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; S.n = 50; const p = e.target.selectionStart; render(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
+document.addEventListener("change", e => {
+  if(e.target.id === "home"){ S.home = e.target.value; S.n = 50; render(); }
+  if(e.target.id === "ch"){ S.ch = e.target.value; S.n = 50; render(); }
+  if(e.target.id === "stars"){ S.stars = e.target.value; S.n = 50; render(); }
+  if(e.target.id === "days"){ S.days = Number(e.target.value); S.n = 50; load(); }
+});
+
+(async function boot(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ $("#app").innerHTML = `<h1>Please sign in</h1><p><a class="btn" href="hub.html" target="_top">Go to the Moose Hub</a></p>`; return; }
+  const ok = await sb.rpc("hub_can", { p_desk:"reviews" });
+  if(ok.error){ $("#app").innerHTML = `<h1>Publish reviews</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
+  if(ok.data !== true){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
+  fetch(FEED).then(r => r.json()).then(f => { Object.entries(f.h || {}).forEach(([s, h]) => { if(h.c) S.slug[h.c] = s; }); render(); }).catch(() => {});
+  load();
+})();
+</script>
+</body>
+</html>
