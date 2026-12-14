@@ -1,0 +1,81 @@
+
+/* ---- MM home reviews (Moose Hub, 2026-12-14) ----------------------------------------------------------
+ * Writes each home's 4- and 5-star guest reviews (5-star first, newest first) into the home's own page
+ * (/booking-engine/unit/<slug>/) as plain HTML plus schema.org Review data, so Google and AI search tools,
+ * which mostly don't run page scripts, can read them. Data = public site-feeds/reviews_full.json built each
+ * morning by the hub's reviews_feed.py (no guest names, no private notes, staff complaints left out).
+ * Cached 6 hours. Any error = nothing printed. Our header script moves the section under Track's content.
+ * Remove = delete this block (from "MM home reviews" to "MM home reviews end"). */
+if ( ! function_exists( 'mmap_hr_data' ) ) {
+	function mmap_hr_data() {
+		$d = get_transient( 'mmap_hr_data_v1' );
+		if ( is_array( $d ) ) { return $d; }
+		$d = array();
+		$r = wp_remote_get( 'https://ogugdhhiajebfdwpzofp.supabase.co/storage/v1/object/public/site-feeds/reviews_full.json', array( 'timeout' => 6 ) );
+		if ( ! is_wp_error( $r ) && 200 === (int) wp_remote_retrieve_response_code( $r ) ) {
+			$j = json_decode( wp_remote_retrieve_body( $r ), true );
+			if ( is_array( $j ) && ! empty( $j['h'] ) && is_array( $j['h'] ) ) { $d = $j; }
+		}
+		set_transient( 'mmap_hr_data_v1', $d, $d ? 6 * HOUR_IN_SECONDS : 15 * MINUTE_IN_SECONDS );
+		return $d;
+	}
+	function mmap_hr_slug() {
+		$u = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
+		$p = (string) wp_parse_url( $u, PHP_URL_PATH );
+		if ( $p && preg_match( '#/booking-engine/unit/([a-z0-9\-_]+)/?$#i', $p, $m ) ) { return strtolower( $m[1] ); }
+		return '';
+	}
+	function mmap_hr_render() {
+		try {
+			$slug = mmap_hr_slug();
+			if ( '' === $slug ) { return; }
+			$d = mmap_hr_data();
+			if ( empty( $d['h'][ $slug ] ) || ! is_array( $d['h'][ $slug ] ) ) { return; }
+			$h = $d['h'][ $slug ];
+			$v = isset( $h['v'] ) && is_array( $h['v'] ) ? $h['v'] : array();
+			$keep = array();
+			foreach ( $v as $x ) { if ( is_array( $x ) && isset( $x[0], $x[1] ) && (int) $x[0] >= 4 ) { $keep[] = $x; } }
+			if ( ! $keep ) { return; }
+			$name = isset( $h['nm'] ) ? (string) $h['nm'] : '';
+			$rate = isset( $d['tr'][ $slug ] ) ? (float) $d['tr'][ $slug ] : ( isset( $h['r'] ) ? (float) $h['r'] : 0 );
+			$n    = isset( $h['n'] ) ? (int) $h['n'] : 0;
+			$five = 0; foreach ( $keep as $x ) { if ( 5 === (int) $x[0] ) { $five++; } }
+			$url  = home_url( '/booking-engine/unit/' . $slug . '/' );
+			echo "\n" . '<section id="mm-home-reviews" class="mmhr" aria-label="Guest reviews">';
+			echo '<h2>What guests say about ' . esc_html( $name ) . '</h2>';
+			echo '<p class="mmhr-sub">';
+			if ( $rate > 0 ) { echo '<span class="mmhr-st" aria-hidden="true">&#9733;&#9733;&#9733;&#9733;&#9733;</span> <b>' . esc_html( rtrim( rtrim( number_format( $rate, 2 ), '0' ), '.' ) ) . ' out of 5</b> &middot; '; }
+			echo esc_html( $n ) . ' guest reviews of this home on Airbnb, Vrbo, Google and our own site. Below are its ' . esc_html( count( $keep ) ) . ' written 4- and 5-star reviews' . ( $five ? ' (' . esc_html( $five ) . ' five-star)' : '' ) . ', five-star first.</p>';
+			echo '<div class="mmhr-list">';
+			$i = 0;
+			foreach ( $keep as $x ) {
+				if ( 6 === $i ) { echo '</div><details class="mmhr-more"><summary>Show all ' . esc_html( count( $keep ) ) . ' reviews</summary><div class="mmhr-list">'; }
+				echo '<figure class="mmhr-r"><div class="mmhr-st" aria-label="' . esc_attr( (int) $x[0] ) . ' out of 5 stars">' . str_repeat( '&#9733;', max( 1, min( 5, (int) $x[0] ) ) ) . '</div>';
+				echo '<blockquote>' . esc_html( (string) $x[1] ) . '</blockquote>';
+				echo '<figcaption>Guest review ' . ( isset( $x[3] ) && $x[3] ? 'on ' . esc_html( $x[3] ) : '' ) . ( isset( $x[2] ) && $x[2] ? ' &middot; ' . esc_html( $x[2] ) : '' ) . '</figcaption></figure>';
+				$i++;
+			}
+			echo $i > 6 ? '</div></details>' : '</div>';
+			echo '</section>' . "\n";
+			$rev = array();
+			foreach ( array_slice( $keep, 0, 30 ) as $x ) {
+				$rev[] = array(
+					'@type'        => 'Review',
+					'reviewRating' => array( '@type' => 'Rating', 'ratingValue' => (int) $x[0], 'bestRating' => 5, 'worstRating' => 1 ),
+					'author'       => array( '@type' => 'Person', 'name' => 'Guest' . ( isset( $x[3] ) && $x[3] ? ' on ' . (string) $x[3] : '' ) ),
+					'reviewBody'   => (string) $x[1],
+				);
+			}
+			$ld = array( '@context' => 'https://schema.org', '@type' => 'VacationRental', 'name' => $name, 'url' => $url, 'review' => $rev );
+			echo '<script type="application/ld+json">' . wp_json_encode( $ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
+		} catch ( \Throwable $e ) {
+			return;
+		}
+	}
+	add_action( 'wp_footer', 'mmap_hr_render', 5 );
+	add_action( 'wp_head', function () {
+		if ( '' === mmap_hr_slug() ) { return; }
+		echo '<style id="mm-hr-css">.mmhr{max-width:1180px;margin:28px auto;padding:0 16px;font-family:inherit;color:#1e2a1a}.mmhr h2{font-size:24px;margin:0 0 6px}.mmhr-sub{color:#5d6b5f;font-size:14px;margin:0 0 14px}.mmhr-st{color:#f2a900;letter-spacing:1px}.mmhr-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}.mmhr-r{margin:0;background:#fff;border:1px solid #e3e8e0;border-radius:14px;padding:16px}.mmhr-r blockquote{margin:6px 0;font-size:15px;line-height:1.5;border:0;padding:0;font-style:normal}.mmhr-r figcaption{color:#5d6b5f;font-size:13px}.mmhr-more{margin-top:14px}.mmhr-more summary{cursor:pointer;font-weight:600;color:#4a7a1c;margin-bottom:12px}</style>' . "\n";
+	} );
+}
+/* ---- MM home reviews end ---- */
