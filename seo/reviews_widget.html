@@ -29,6 +29,33 @@
 (function(){
   var P = location.pathname, B = document.body;
   var where = /\/booking-engine\/booking\//.test(P) ? "checkout" : (B && B.classList.contains("home")) ? "home" : /\/booking-engine\/results\//.test(P) ? "results" : /\/booking-engine\//.test(P) ? "" : "page";
+  // Home pages: our server writes #mm-home-reviews (4-5 star reviews + our replies) at the end of the page.
+  // Put it where Track's own Reviews list sits, hide Track's list (it also shows low reviews, repeats and full names),
+  // and send Track's "View reviews" button to ours. If Track changes its page, ours stays above the footer.
+  if (/\/booking-engine\/unit\//.test(P)) {
+    var hrPlace = function(){
+      var sec = document.getElementById("mm-home-reviews"); if (!sec) return;
+      var h2 = [].slice.call(document.querySelectorAll("main h2")).filter(function(x){ return /^\s*reviews\s*$/i.test(x.textContent); })[0];
+      var tsec = h2 && h2.closest("section");
+      if (tsec && tsec.id !== "mm-home-reviews") {
+        if (tsec.nextElementSibling !== sec) tsec.parentNode.insertBefore(sec, tsec.nextSibling);
+        if (tsec.style.display !== "none") { tsec.style.display = "none"; try { if (typeof gtag === "function") gtag("event", "reviews_shown_unit", {send_to: "G-G6MQNPW0SV"}); } catch (e) {} }
+        sec.style.maxWidth = "none"; sec.style.padding = "0"; sec.style.margin = "8px 0 0";
+      } else {
+        var ft = document.querySelector("footer.elementor-location-footer, body > footer");
+        if (ft && sec.nextElementSibling !== ft) ft.parentNode.insertBefore(sec, ft);
+      }
+    };
+    document.addEventListener("click", function(ev){
+      var b = ev.target.closest && ev.target.closest('button[aria-label*="View reviews"]');
+      var sec = document.getElementById("mm-home-reviews");
+      if (b && sec && sec.offsetParent) { ev.preventDefault(); ev.stopPropagation(); sec.scrollIntoView({behavior: "smooth", block: "start"}); }
+    }, true);
+    var hrT = null;
+    var hrGo = function(){ try { hrPlace(); } catch (e) {} };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hrGo); else hrGo();
+    new MutationObserver(function(){ clearTimeout(hrT); hrT = setTimeout(hrGo, 250); }).observe(document.documentElement, {childList: true, subtree: true});
+  }
   if (!where) return;
   var FEED = "https://ogugdhhiajebfdwpzofp.supabase.co/storage/v1/object/public/site-feeds/reviews.json", GA = "G-G6MQNPW0SV", told = {};
   function ga(ev){ if (told[ev]) return; told[ev] = 1; try { if (typeof gtag === "function") gtag("event", ev, {send_to: GA}); } catch (e) {} }
