@@ -11,7 +11,10 @@
      by Edge Function season-switch (hub_season_photos.sql). Nothing on this page talks to Track directly.
      2026-11-22 (Jeff: "And this built into the HUB"): "Add a winter photo" card = pick a listing, see its Track photos (Edge Function
      season-add, read only), tap the summer photo, upload the winter picture, check side by side, save (hub_season_photo_add.sql).
-     The photo goes on Track with the normal switch. -->
+     The photo goes on Track with the normal switch.
+     2026-12-14 (Kim's photo flip rules, Slack F0CS5PP98PQ, via Jeff): the switch only changes the ORDER now (never deletes or re-uploads).
+     Summer = Kim's rules; winter = puts back the order saved before the summer switch. Community pages switch too. 👀 Preview is read only.
+     After a switch: Vrbo covers (season_covers_list / season_cover_done) + the website Unit Sync. Two yearly reminders (season_remind_set2). -->
 <style>
 :root{--forest:#3c5f12;--forest-2:#4e7a1a;--ground:#f5f7f0;--card:#fff;--ink:#15201a;--ink-2:#3d4a42;--muted:#6b776f;--line:#e1e7de;--line-2:#cfd8cb;
   --blue:#185fa5;--blue-bg:#e6f1fb;--amber:#854f0b;--amber-bg:#faeeda;--red:#c8382b;--red-bg:#fcebeb;--green-bg:#eaf3de;--radius:16px;
@@ -74,7 +77,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&am
 const fmt = t => t ? new Date(t).toLocaleString("en-US", { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
 const day = t => t ? new Date(t + (String(t).length === 10 ? "T12:00:00" : "")).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
 const nice = e => String(e && (e.message || e) || "Something went wrong").replace(/^.*?ERROR:\s*/, "");
-const S = { st:null, ls:[], open:false, msg:"", timer:null, lf:false };
+const S = { st:null, ls:[], cv:[], open:false, msg:"", timer:null, lf:"", pv:null };
 
 async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
@@ -84,99 +87,155 @@ async function boot(){
 }
 
 async function load(){
-  const [st, ls] = await Promise.all([sb.rpc("season_status"), sb.rpc("season_listings")]);
+  const [st, ls, cv] = await Promise.all([sb.rpc("season_status"), sb.rpc("season_listings"), sb.rpc("season_covers_list")]);
   if(st.error){ $("#app").innerHTML = `<p class="err">Couldn't load. Check your signal and try again.</p>`; return; }
-  S.st = st.data; S.ls = ls.data || [];
+  S.st = st.data; S.ls = ls.data || []; S.cv = cv.data || [];
   draw();
   clearTimeout(S.timer);
   if(S.st.active) S.timer = setTimeout(load, 5000);        // follow a switch while it runs
 }
 
+const DIRW = { summer:"☀️ summer", winter:"❄️ winter" };
+const mdNext = md => { const y = new Date().getFullYear(), d = new Date(`${y}-${md}T12:00:00`); if(d < new Date(new Date().toDateString())) d.setFullYear(y + 1); return d; };
+const mdShow = md => md ? mdNext(md).toLocaleDateString("en-US", { month:"long", day:"numeric" }) : "";
+const isoOf = md => { const d = mdNext(md); return d.toISOString().slice(0, 10); };
+// the pages one switch to `dir` would change: a page in the other season, or (winter) one with a new hub winter photo waiting
+const todo = dir => S.ls.filter(l => l.season_now !== dir || (dir === "winter" && l.pending > 0));
+
 function draw(){
-  const st = S.st, a = st.active, last = st.last, winter = st.season === "winter";
-  const on = S.ls.filter(l => l.photos_on > 0), off = S.ls.filter(l => l.photos_on < l.photos);
-  const opt = list => list.map(l => `<option value="${l.unit}">${esc(l.code)}</option>`).join("");
-  const lastLine = last ? `Last switch: <b>${last.direction === "summer" ? "to summer" : "to winter"}</b> ${last.scope === "test" ? "(one listing: " + esc(last.code) + ")" : "(all listings)"} · ${fmt(last.finished_at)} · ${last.done} listing${last.done === 1 ? "" : "s"}` +
+  const st = S.st, a = st.active, last = st.last, T = st.targets || {}, winter = st.season === "winter";
+  const lastLine = last ? `Last switch: <b>${last.direction === "summer" ? "to summer" : "to winter"}</b> ${last.scope === "test" ? "(one listing: " + esc(last.code) + ")" : "(every listing)"} · ${fmt(last.finished_at)} · ${last.done} page${last.done === 1 ? "" : "s"}` +
     ` · ${last.problems ? `<span class="pill bad">${last.problems} to look at</span>` : `<span class="pill ok">no problems</span>`}${last.status === "stopped" ? " · stopped" : ""}` : "No switch yet from the hub.";
+  const covers = S.cv.filter(c => !c.done_at);
   const card = (dir) => {
-    const isS = dir === "summer", list = isS ? on : off, n = list.length;
-    const photos = list.reduce((s, l) => s + (isS ? l.photos_on : l.photos - l.photos_on), 0);
-    const tops = list.reduce((s, l) => s + (l.top_spots || 0), 0);
-    const ok = st.test_ok[dir];
-    return `<div class="card"><h2>${isS ? "☀️ Switch to summer" : "❄️ Switch to winter"}</h2>
+    const isS = dir === "summer", list = todo(dir), n = list.length, ok = st.test_ok[dir];
+    const opt = list.map(l => `<option value="${l.unit}">${esc(l.code)}${l.kind === "listing" && l.season_now === dir ? " (new winter photo waiting)" : ""}</option>`).join("");
+    return `<div class="card"><h2>${isS ? "☀️ Switch to summer order" : "❄️ Switch to winter order"}</h2>
       <p class="small muted" style="margin:0">${isS
-        ? `Takes the winter photos off and puts each summer photo back in its old top spot. Nothing else on a listing moves.`
-        : `Puts the same winter photos back on: into their summer photo's spot (summer goes to the end), the rest after the real photos.`}</p>
-      ${n ? `<p class="small" style="margin:8px 0 0"><b>${photos}</b> photo${photos === 1 ? "" : "s"} on <b>${n}</b> listing${n === 1 ? "" : "s"}${isS && tops ? ` · ${tops} summer photos go back into top spots` : ""}</p>
-      <div class="step">Step 1 · try one listing</div>
-      <div class="row"><select id="u_${dir}" aria-label="Listing to try">${opt(list)}</select>
+        ? `Kim's rules: the summer hot tub takes #2 and a summer outside photo #5 where one exists, summer photos rise into spots 6-9, winter photos go to the end. Inside photos, the Main Street copy, photos with text and a top-5 winter photo with no summer version stay put.`
+        : `Puts back the exact winter order each page had before the summer switch (photos added since go after the photo they follow; a summer one goes to the end).`}
+        Only the order changes: nothing is deleted.</p>
+      ${n ? `<p class="small" style="margin:8px 0 0"><b>${n}</b> page${n === 1 ? "" : "s"} to switch (${list.filter(l => l.kind === "listing").length} listings, ${list.filter(l => l.kind === "community").length} community pages)</p>
+      <div class="step">Step 1 · look, then try one listing</div>
+      <div class="row"><select id="u_${dir}" aria-label="Listing to try">${opt}</select>
+        <button class="btn" data-pv="${dir}">👀 Preview</button>
         <button class="btn" data-go="${dir}" data-scope="test" ${a ? "disabled" : ""}>Try this listing</button></div>
-      <div class="step">Step 2 · every listing</div>
-      <div class="row"><button class="btn pri" data-go="${dir}" data-scope="all" ${a || !ok ? "disabled" : ""}>Switch ${n} listing${n === 1 ? "" : "s"} to ${dir}</button>
+      <div class="step">Step 2 · every listing and community page</div>
+      <div class="row"><button class="btn pri" data-go="${dir}" data-scope="all" ${a || !ok ? "disabled" : ""}>Switch ${n} page${n === 1 ? "" : "s"} to ${dir}</button>
         <span class="small muted">${ok ? "The one-listing test worked." : "Unlocks after a one-listing test works."}</span></div>`
-      : `<p class="small muted" style="margin:10px 0 0">Nothing to switch: every listing already has its ${dir} photos.</p>`}</div>`;
+      : `<p class="small muted" style="margin:10px 0 0">Nothing to switch: every page already shows its ${dir} order.</p>`}</div>`;
   };
   const pct = a && a.listings ? Math.round(100 * a.done / a.listings) : 0;
   $("#app").innerHTML = `
     <div class="card"><div class="head"><div><h1>Seasonal photos</h1>
-        <div class="small muted">The AI winter photos on our listings. Airbnb, Vrbo and our website get them through Track.</div></div>
-      <span class="pill ${winter ? "winter" : "summer"}">${winter ? "Winter is on" : "Summer is on"}${winter && st.since ? " since " + day(st.since) : ""}</span></div>
+        <div class="small muted">Puts every listing and community page in Track in summer or winter photo order, by Kim's photo rules (Dec 13). Airbnb, Vrbo and our website get it through Track.</div></div>
+      <span class="pill ${winter ? "winter" : "summer"}">${winter ? "Winter order is on" : "Summer order is on"}${st.since ? " since " + day(st.since) : ""}</span></div>
       <div class="tiles">
-        <button type="button" class="tile${S.lf ? " on" : ""}" id="lfbtn" title="${S.lf ? "Show every listing (tap again)" : "Show only these listings"}"><div class="l">Listings with winter photos</div><div class="v">${st.listings_on}</div></button>
-        <div class="tile"><div class="l">Winter photos on now</div><div class="v">${st.photos_on}</div></div>
-        <div class="tile"><div class="l">In a top-5 spot</div><div class="v">${st.top_spots_on}</div></div>
-        <div class="tile"><div class="l">Winter photos off now</div><div class="v">${st.photos_off}</div></div></div>
+        <button type="button" class="tile${S.lf === "winter" ? " on" : ""}" data-lf="winter"><div class="l">Pages in winter order</div><div class="v">${T.in_winter ?? 0}</div></button>
+        <button type="button" class="tile${S.lf === "summer" ? " on" : ""}" data-lf="summer"><div class="l">Pages in summer order</div><div class="v">${T.in_summer ?? 0}</div></button>
+        <div class="tile"><div class="l">Listings · community pages</div><div class="v">${T.listings ?? 0} · ${T.communities ?? 0}</div></div>
+        <button type="button" class="tile" id="cvgo"><div class="l">Vrbo covers to set</div><div class="v">${covers.length}</div></button></div>
       <p class="small" style="margin:12px 0 0">${lastLine}</p></div>
     ${a ? `<div class="card"><div class="head"><h2>Switching to ${esc(a.direction)}${a.scope === "test" ? " · " + esc(a.code) : ""}</h2>
-        <button class="btn warn" id="stop">Stop after this listing</button></div>
-      <div class="small muted">${a.status === "queued" ? "Starting in a minute or less…" : `${a.done} of ${a.listings} listings done${a.problems ? ` · <span class="err">${a.problems} to look at</span>` : ""}`}
+        <button class="btn warn" id="stop">Stop after this page</button></div>
+      <div class="small muted">${a.status === "queued" ? "Starting in a minute or less…" : `${a.done} of ${a.listings} pages done${a.problems ? ` · <span class="err">${a.problems} to look at</span>` : ""}`}
         · asked by ${esc(a.asked_by || "?")} at ${fmt(a.asked_at)}. You can close this page; it keeps going.</div>
       <div class="bar"><i style="width:${pct}%"></i></div></div>` : ""}
     ${S.msg ? `<p class="${/^✅/.test(S.msg) ? "small" : "err"}">${esc(S.msg)}</p>` : ""}
     <div class="two">${card("summer")}${card("winter")}</div>
+    <div id="pv"></div>
+    <div class="card" id="cvcard"><h2>📋 After a switch</h2>
+      <p class="small muted" style="margin:0">Track can't do these two, so they're done by hand (Kim's rules, section 6).</p>
+      <div class="step">1 · Vrbo covers${covers.length ? ` (${covers.length} to set)` : ""}</div>
+      <p class="small" style="margin:4px 0 0">Vrbo doesn't follow Track's photo order. For each listing below, open it in Vrbo Partner Central ▸ Photos and drag the new first photo into the first spot, then tick it.</p>
+      ${S.cv.length ? `<div class="wl">${S.cv.map(c => `<div class="wr">${c.cover_url ? `<img src="${esc(c.cover_url)}" alt="">` : ""}<div class="grow"><b>${esc(c.code)}</b> · ${c.direction === "summer" ? "summer" : "winter"} cover (Track photo ${c.cover_to || "?"})
+          ${c.vrbo_url ? ` · <a href="${esc(c.vrbo_url)}" target="_blank" rel="noopener">Vrbo listing ↗</a>` : ""}
+          ${c.done_at ? `<div class="small muted">✓ ${esc(c.done_by || "")} · ${fmt(c.done_at)}</div>` : ""}</div>
+          <label class="sure" style="margin:0"><input type="checkbox" data-cv="${c.id}" ${c.done_at ? "checked" : ""}> Set in Vrbo</label></div>`).join("")}</div>`
+        : `<p class="small muted">No covers to set right now.</p>`}
+      <div class="step">2 · Website sync</div>
+      <p class="small" style="margin:4px 0 0">WordPress › Track Booking Engine › Manual Sync › <b>Units</b> (takes about 6-10 minutes). Then spot-check a few homes on the website, Airbnb and Vrbo.</p></div>
     <div id="addslot"></div>
-    <div class="card"><h2>🔔 Reminder</h2>
-      <p class="small muted" style="margin:0">On this day, while winter photos are still on, each hub admin gets a tip on Home and in the bell to switch to summer.</p>
-      <div class="row"><input type="date" id="rem" value="${esc(st.remind_on || "")}" aria-label="Reminder day"><button class="btn" id="remsave">Save reminder</button>
-        <span class="small muted">${st.remind_on ? "Set for " + day(st.remind_on) : "Not set"}</span></div></div>
-    <div class="card"><details id="ls" ${S.open ? "open" : ""}><summary>📋 Every listing (${S.ls.length})</summary>
-      ${S.lf ? `<p class="small muted tfnote">Showing ${on.length} listing${on.length === 1 ? "" : "s"} with winter photos on · <a href="#" id="lfall">show all ${S.ls.length}</a></p>` : ""}
-      <div style="overflow-x:auto;margin-top:10px"><table><thead><tr><th>Listing</th><th>Winter photos on</th><th>Top spots</th><th>Last switch</th></tr></thead><tbody>
-      ${(S.lf ? on : S.ls).map(l => {
+    <div class="card"><h2>🔔 Reminders</h2>
+      <p class="small muted" style="margin:0">Each year on these days, while the listings still show the other season, every hub admin gets a tip on Home and in the bell. Kim: summer around mid-April, winter November 1.</p>
+      <div class="row"><label class="small"><b>Summer order</b><br><input type="date" id="rem_s" value="${esc(isoOf(st.summer_md || "04-15"))}"></label>
+        <label class="small"><b>Winter order</b><br><input type="date" id="rem_w" value="${esc(isoOf(st.winter_md || "11-01"))}"></label>
+        <button class="btn" id="remsave" style="align-self:flex-end">Save reminders</button></div>
+      <p class="small muted">Now: summer on ${esc(mdShow(st.summer_md))}, winter on ${esc(mdShow(st.winter_md))}, every year.</p></div>
+    <div class="card"><details id="ls" ${S.open ? "open" : ""}><summary>📋 Every listing and community page (${S.ls.length})</summary>
+      ${S.lf ? `<p class="small muted tfnote">Showing the pages in ${esc(S.lf)} order · <a href="#" id="lfall">show all ${S.ls.length}</a></p>` : ""}
+      <div style="overflow-x:auto;margin-top:10px"><table><thead><tr><th>Page</th><th>Order now</th><th>Hub winter photos</th><th>Last switch</th></tr></thead><tbody>
+      ${(S.lf ? S.ls.filter(l => l.season_now === S.lf) : S.ls).map(l => {
         const d = l.last_detail || {};
         const why = l.last_status === "failed" ? `<span class="err">${esc(d.error || "failed")}</span>`
           : l.last_status === "skipped" ? esc(d.why || "skipped")
-          : l.last_status ? `${d.removed != null ? d.removed + " off" : ""}${d.added != null ? d.added + " on" : ""}${d.order_ok === false ? ' · <span class="err">order needs a look</span>' : ""}${(d.skipped_photos || []).length ? " · " + d.skipped_photos.length + " left off (summer photo gone)" : ""}` : "";
-        return `<tr><td><b>${esc(l.code)}</b></td><td>${l.photos_on} of ${l.photos}</td><td>${l.top_spots || ""}</td>
+          : l.last_status ? `${d.moved != null ? d.moved + " moved" : ""}${d.removed ? " · " + d.removed + " off" : ""}${d.added ? " · " + d.added + " on" : ""}${d.mode === "restore" ? " · put back" : ""}${d.order_ok === false ? ' · <span class="err">order needs a look</span>' : ""}${d.cover_changed ? " · new cover" : ""}` : "";
+        return `<tr><td><b>${esc(l.code)}</b></td><td>${l.season_now === "summer" ? "☀️ summer" : "❄️ winter"}</td><td>${[l.photos ? l.photos_on + " of " + l.photos : "", l.pending ? `<span class="pill winter">${l.pending} waiting</span>` : ""].filter(Boolean).join(" · ")}</td>
           <td class="small">${l.last_status ? esc(l.last_status) + " · " + fmt(l.last_at) + (why ? " · " + why : "") : '<span class="muted">—</span>'}</td></tr>`; }).join("")}
       </tbody></table></div></details></div>
-    <p class="small muted">Vrbo hides a winter photo that looks almost the same as one already on the listing, so Vrbo shows fewer of them than Airbnb (Vrbo help: integration audit reports).
-      Track can't hide a photo, so switching to summer takes the winter photos off, and switching to winter puts the hub's copies back on.</p>`;
+    <p class="small muted">How a photo's season is read (Kim's section 3): the caption says snow or winter = winter; summer, a green lawn, flowers, an outdoor pool, hiking or biking = summer; everything else (inside photos, indoor tubs and pools) has no season.
+      The hub's own winter/summer twins count as pairs even when the caption doesn't say. Skipped: ${esc((st.skip || []).join(", "))}, leases and second homes.
+      Vrbo hides a winter photo that looks almost the same as one already on the listing (Vrbo help: integration audit reports).</p>`;
   document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => ask(b.dataset.go, b.dataset.scope));
+  document.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => preview(b.dataset.pv, +$("#u_" + b.dataset.pv).value));
+  document.querySelectorAll("[data-cv]").forEach(b => b.onchange = () => coverDone(+b.dataset.cv, b.checked));
+  document.querySelectorAll("[data-lf]").forEach(b => b.onclick = () => { S.lf = S.lf === b.dataset.lf ? "" : b.dataset.lf; if(S.lf) S.open = true; draw(); if(S.lf) $("#ls").scrollIntoView({ block:"start", behavior:"smooth" }); });
+  $("#cvgo").onclick = () => $("#cvcard").scrollIntoView({ block:"start", behavior:"smooth" });
   const sp = $("#stop"); if(sp) sp.onclick = stop;
   $("#remsave").onclick = remind;
   $("#ls").ontoggle = e => { S.open = e.target.open; };
-  $("#lfbtn").onclick = () => { S.lf = !S.lf; if(S.lf) S.open = true; draw(); if(S.lf) $("#ls").scrollIntoView({ block:"start", behavior:"smooth" }); };
-  const la = $("#lfall"); if(la) la.onclick = e => { e.preventDefault(); S.lf = false; draw(); };
+  const la = $("#lfall"); if(la) la.onclick = e => { e.preventDefault(); S.lf = ""; draw(); };
+  if(S.pv) drawPreview();
   addMount();
 }
 
+// read only: what a switch would do to one page right now (Edge Function season-switch, action preview, with your own sign-in)
+async function preview(dir, unit){
+  if(!unit) return;
+  S.pv = { dir, unit, busy:true, all:false }; drawPreview();
+  try {
+    const r = await sb.functions.invoke("season-switch", { body:{ action:"preview", unit, direction:dir } });
+    S.pv = r.error || !r.data || !r.data.ok ? { dir, unit, err: (r.data && r.data.error) || "Couldn't read Track. Try again." } : { dir, unit, data:r.data, all:false };
+  } catch(e){ S.pv = { dir, unit, err:"Couldn't reach the hub. Check your signal and try again." }; }
+  drawPreview();
+}
+function drawPreview(){
+  const el = $("#pv"); if(!el) return;
+  const P = S.pv; if(!P){ el.innerHTML = ""; return; }
+  const L = S.ls.find(l => l.unit === P.unit) || {};
+  if(P.busy){ el.innerHTML = `<div class="card"><h2>👀 Preview · ${esc(L.code || "")}</h2><p class="small muted">Reading the photos in Track…</p></div>`; return; }
+  if(P.err){ el.innerHTML = `<div class="card"><h2>👀 Preview · ${esc(L.code || "")}</h2><p class="err">${esc(P.err)}</p></div>`; return; }
+  const D = P.data, n = P.all ? D.now.length : Math.min(15, D.now.length);
+  const tag = s => s === "w" ? `<span class="tag">❄ winter</span>` : s === "s" ? `<span class="tag has">☀ summer</span>` : "";
+  const tile = (p, k, was) => `<div class="ph" style="cursor:default"><img src="${esc(p.url || "")}" alt="" loading="lazy"><span class="sp">#${k + 1}${was != null && was !== k ? ` · was #${was + 1}` : ""}</span>${tag(p.season)}</div>`;
+  const nowIdx = new Map(D.now.map((p, k) => [p.id, k]));
+  const mode = D.mode === "same" ? `This page already shows its ${esc(D.direction)} order: nothing would move.`
+    : D.mode === "restore" ? `It would put back the ${esc(D.direction)} order saved before the last switch.`
+    : `It would work the ${esc(D.direction)} order out by Kim's rules.`;
+  el.innerHTML = `<div class="card"><div class="head"><h2>👀 Preview · ${esc(D.code || L.code || "")} to ${esc(D.direction)}</h2><button class="btn" id="pvx">Close</button></div>
+    <p class="small" style="margin:4px 0 0">${mode} <b>${D.steps}</b> of ${D.now.length} photos would change place. Nothing has changed yet.</p>
+    <div class="side"><div><div class="step">Now</div><div class="pgrid" style="max-height:none">${D.now.slice(0, n).map((p, k) => tile(p, k)).join("")}</div></div>
+      <div><div class="step">After the switch</div><div class="pgrid" style="max-height:none">${D.want.slice(0, n).map((p, k) => tile(p, k, nowIdx.get(p.id))).join("")}</div></div></div>
+    ${D.now.length > 15 ? `<div class="row"><button class="btn" id="pvall">${P.all ? "Show the first 15" : `Show all ${D.now.length}`}</button></div>` : ""}</div>`;
+  $("#pvx").onclick = () => { S.pv = null; drawPreview(); };
+  const pa = $("#pvall"); if(pa) pa.onclick = () => { P.all = !P.all; drawPreview(); };
+}
+
 function ask(dir, scope, forced){
-  const list = dir === "summer" ? S.ls.filter(l => l.photos_on > 0) : S.ls.filter(l => l.photos_on < l.photos);
+  const list = todo(dir);
   const unit = scope === "test" ? (forced || +$("#u_" + dir).value) : null;
   const pick = unit ? list.filter(l => l.unit === unit) : list;
-  const photos = pick.reduce((s, l) => s + (dir === "summer" ? l.photos_on : l.photos - l.photos_on), 0);
-  const tops = pick.reduce((s, l) => s + (dir === "winter" && l.photos_on ? 0 : (l.top_spots || 0)), 0);
+  if(unit && !pick.length){ S.msg = "Nothing to switch on that listing."; draw(); return; }
   const what = dir === "summer"
-    ? `${photos} winter photo${photos === 1 ? " comes" : "s come"} off ${unit ? esc(pick[0].code) : pick.length + " listings"}${tops ? ` and ${tops} summer photo${tops === 1 ? "" : "s"} go back into ${tops === 1 ? "its" : "their"} old top spot${tops === 1 ? "" : "s"}` : ""}. Nothing else on ${unit ? "the listing" : "the listings"} moves.`
-    : `${photos} winter photo${photos === 1 ? " goes" : "s go"} back on ${unit ? esc(pick[0].code) : pick.length + " listings"}${tops ? `, ${tops} of them into a summer photo's top spot` : ""}.`;
+    ? `The photos on ${unit ? esc(pick[0].code) : pick.length + " pages"} go into summer order (Kim's rules). Nothing is deleted and no caption changes; the winter order is saved first, so switching back to winter puts it back exactly.`
+    : `${unit ? esc(pick[0].code) : pick.length + " pages"} go back to the winter order saved before the summer switch.${pick.some(l => l.pending) ? " New winter photos added in the hub go on Track too." : ""}`;
   const div = document.createElement("div"); div.className = "scrim";
   div.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sure_h"><h2 id="sure_h">Are you sure?</h2>
-    <p style="margin:6px 0 0"><b>Switch ${unit ? esc(pick[0].code) : "all " + pick.length + " listings"} to ${dir}.</b> ${what}</p>
-    <p class="small muted">${unit ? "Takes a minute or two. Check the listing in Track afterwards." : `About ${Math.max(5, Math.round(pick.length / 6))} minutes. Each listing is checked in Track right after it's done.`}
-      Airbnb and Vrbo pick up the change from Track, Vrbo about once a day.</p>
-    ${unit ? "" : `<label class="sure"><input type="checkbox" id="sure"> Yes, I'm sure: switch all ${pick.length} listings to ${dir}.</label>`}
-    <div class="row" style="justify-content:flex-end"><button class="btn" id="no">No, cancel</button><button class="btn pri" id="yes" ${unit ? "" : "disabled"}>${unit ? "Yes, switch " + esc(pick[0].code) : "Yes, switch " + pick.length + " listings"}</button></div></div>`;
+    <p style="margin:6px 0 0"><b>Switch ${unit ? esc(pick[0].code) : "all " + pick.length + " pages"} to ${dir}.</b> ${what}</p>
+    <p class="small muted">${unit ? "Takes a minute or two. Check the listing in Track afterwards." : `About ${Math.max(10, Math.round(pick.length / 6))} minutes. Each page is checked in Track right after it's done.`}
+      Airbnb and Vrbo pick up the change from Track, Vrbo about once a day. Then: Vrbo covers + the website Unit Sync (listed on this page).</p>
+    ${unit ? "" : `<label class="sure"><input type="checkbox" id="sure"> Yes, I'm sure: switch all ${pick.length} pages to ${dir}.</label>`}
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="no">No, cancel</button><button class="btn pri" id="yes" ${unit ? "" : "disabled"}>${unit ? "Yes, switch " + esc(pick[0].code) : "Yes, switch " + pick.length + " pages"}</button></div></div>`;
   document.body.appendChild(div);
   const key = e => { if(e.key === "Escape") close(); };
   const close = () => { div.remove(); document.removeEventListener("keydown", key); };
@@ -191,7 +250,7 @@ function ask(dir, scope, forced){
     div.querySelector("#yes").disabled = true;
     const r = await sb.rpc("season_request", { p_direction:dir, p_unit:unit });
     close();
-    S.msg = r.error ? nice(r.error) : `✅ Started. ${unit ? "This listing" : "Every listing"} switches to ${dir} over the next ${unit ? "minute or two" : "few minutes"}.`;
+    S.msg = r.error ? nice(r.error) : `✅ Started. ${unit ? "This listing" : "Every page"} switches to ${dir} over the next ${unit ? "minute or two" : "few minutes"}.`;
     load();
   };
 }
@@ -199,14 +258,20 @@ function ask(dir, scope, forced){
 async function stop(){
   if(!S.st.active) return;
   const r = await sb.rpc("season_stop", { p_run:S.st.active.id });
-  S.msg = r.error ? nice(r.error) : "✅ Stopping after the listing it's on.";
+  S.msg = r.error ? nice(r.error) : "✅ Stopping after the page it's on.";
   load();
 }
 
 async function remind(){
-  const v = $("#rem").value || null;
-  const r = await sb.rpc("season_remind_set", { p_day:v });
-  S.msg = r.error ? nice(r.error) : (v ? "✅ Reminder saved for " + day(v) + "." : "✅ Reminder cleared.");
+  const s = ($("#rem_s").value || "").slice(5), w = ($("#rem_w").value || "").slice(5);
+  const r = await sb.rpc("season_remind_set2", { p_summer:s, p_winter:w });
+  S.msg = r.error ? nice(r.error) : `✅ Reminders saved: summer on ${mdShow(s)}, winter on ${mdShow(w)}, every year.`;
+  load();
+}
+
+async function coverDone(id, done){
+  const r = await sb.rpc("season_cover_done", { p_id:id, p_done:done });
+  if(r.error){ S.msg = nice(r.error); }
   load();
 }
 
@@ -271,7 +336,7 @@ function addDraw(){
       body += `<div class="step">3 · The winter picture ${s ? `for photo ${sp(s)}` : "(extra photo)"}</div>`;
       if(has){
         body += `<div class="note">Photo ${sp(s)} already has a winter photo in the hub (#${has.id}, ${has.is_on ? "on Track now" : "waiting for the next switch to winter"}).
-          ${has.is_on ? `To change it: switch ${esc(D.code)} back to summer (☀️ Try this listing), take #${has.id} off the list below, then add the new one.` : `Take #${has.id} off the list below first, then add the new one.`}</div>`;
+          ${has.is_on ? `To change it: take #${has.id} off the list below, delete that photo in Track by hand (the hub never deletes photos), then add the new one.` : `Take #${has.id} off the list below first, then add the new one.`}</div>`;
       } else {
         body += `<label class="drop${ADD.img ? " on" : ""}" id="a_drop"><input type="file" id="a_file" accept="image/jpeg,image/png,image/webp" hidden>
           ${ADD.img ? `✅ ${esc(ADD.img.name)} · ${ADD.img.w} × ${ADD.img.h} · ${kb(ADD.img.blob.size)} · tap to pick another` : "📷 Tap to pick the winter picture, or drag it here (JPEG, PNG or WebP)"}</label>`;
@@ -311,7 +376,7 @@ function addDraw(){
           <div class="grow"><b>#${r.id}</b> · ${r.kind === "swap" ? (r.spot === 1 ? "replaces the cover" : r.spot ? "replaces spot " + r.spot : "") + (sm ? "" : r.summer_id ? " · its summer photo is no longer in Track" : "") : "extra photo"}
             · <span class="pill ${r.is_on ? "ok" : "summer"}">${r.is_on ? "On Track" : "Waiting for the switch to winter"}</span>
             <div class="small muted">${esc(r.added_by ? "Added by " + r.added_by + " · " + day(String(r.created_at).slice(0, 10)) : r.batch || "")}${r.source ? " · " + esc(r.source) : ""}</div></div>
-          ${r.is_on ? "" : `<button class="btn warn" data-retire="${r.id}">Take it off the list</button>`}</div>`; }).join("")}</div>`
+          <button class="btn warn" data-retire="${r.id}" data-on="${r.is_on ? 1 : 0}">Take it off the list</button></div>`; }).join("")}</div>`
         : `<p class="small muted" style="margin:6px 0 0">None yet.</p>`}
       ${gone.length ? `<details style="margin-top:10px"><summary class="small">Taken off the list (${gone.length})</summary>
         <div class="wl">${gone.map(r => `<div class="wr">${r.link ? `<img src="${esc(r.link)}" alt="Old winter photo ${r.id}">` : ""}<div class="grow small"><b>#${r.id}</b> · ${esc(r.name)}
@@ -395,11 +460,12 @@ async function addSave(){
 }
 
 async function addRetire(id){
-  const why = await mmAsk(`Why does winter photo #${id} come off the list? (e.g. wrong picture, made a better one)`, { title:"Take it off the list" });
+  const rb = ADD.el.querySelector(`[data-retire="${id}"]`), on = !!rb && rb.dataset.on === "1";
+  const why = await mmAsk(`Why does winter photo #${id} come off the list? (e.g. wrong picture, made a better one)${on ? " It stays in Track: the hub never deletes photos, so delete it there by hand if it should be gone." : ""}`, { title:"Take it off the list" });
   if(why == null) return;
   const r = await sb.rpc("season_photo_retire", { p_id:id, p_why:why });
   if(r.error){ ADD.msg = nice(r.error); addDraw(); return; }
-  ADD.msg = `✅ #${id} is off the list. It won't go on Track again.`; ADD.done = null;
+  ADD.msg = on ? `✅ #${id} is off the hub's list. It's still in Track until someone deletes it there.` : `✅ #${id} is off the list. It won't go on Track again.`; ADD.done = null;
   const p = await fx({ action:"photos", unit:ADD.data.unit });
   if(p.ok) ADD.data = p;
   await load();
