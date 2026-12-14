@@ -78,6 +78,9 @@ dialog{border:0;border-radius:18px;padding:20px;max-width:640px;width:94vw;box-s
 dialog::backdrop{background:rgba(10,20,12,.45)}
 .err{color:var(--red);font-weight:700}
 .empty{padding:30px;text-align:center;color:var(--muted)}
+.camp .chead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px}.camp.bigc{border-left:5px solid #2f6fb0}
+.cstep{display:flex;gap:12px;padding:9px 0;border-top:1px solid #e8ece2}.cstep.past{opacity:.6}.cs1{width:92px;flex:none}.cs1 small{display:block;color:#6a7466;font-size:11px}
+.cs2{flex:1;min-width:0}.cs2 details summary{cursor:pointer;color:#3c5f12;font-size:12.5px;margin-top:3px}.cs2 .words{font-size:13px;background:#fafbf7;border:1px solid #e8ece2;border-radius:8px;padding:8px 10px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -100,8 +103,8 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/D
 const addD = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const niceE = e => (window.top && window.top.niceErr ? window.top.niceErr(e) : (e && e.message) || String(e));
 const money = n => n == null ? "—" : "$" + Math.round(+n).toLocaleString();
-const TABS = [["overview","🏔 Overview"],["builder","🗺 Campaign builder"],["tpl","📋 Templates"],["leads","📞 Leads & follow-up"],["ctl","📅 Campaign timeline"],["stl","✍️ Signing timeline"],["past","📜 Past results"],["dnc","🚫 Do not contact"]];
-const S = { tab:new URLSearchParams(location.search).get("t") || "overview", owners:[], homes:[], lists:[], members:{}, areas:[], hr:[], hrT:[], hrS:[], camps:[], batches:[], items:[], scans:[], inq:[], rc:null,
+const TABS = [["camps","📣 Campaigns"],["bigfish","🐟 Big fish"],["overview","🏔 Overview"],["builder","🗺 Campaign builder"],["tpl","📋 Templates"],["leads","📞 Leads & follow-up"],["ctl","📅 Campaign timeline"],["stl","✍️ Signing timeline"],["past","📜 Past results"],["dnc","🚫 Do not contact"]];
+const S = { tab:new URLSearchParams(location.search).get("t") || "camps", owners:[], homes:[], lists:[], members:{}, areas:[], hr:[], hrT:[], hrS:[], camps:[], batches:[], items:[], scans:[], inq:[], rc:null,
   sel:{ poly:null, list:null, f:{ absentee:true, newOwner:false, outState:false, notInCampaign:true, type:"", beds:0 } }, hrf:"due" };
 const KIND = { mail:"📬", email:"✉️", call:"📞", text:"💬", ads_start:"📣", ads_end:"📣", task:"✅", review:"📊" };
 const campSteps = c => c.steps ? c.steps.map(x => [x.day, x.title, x.kind]) : OC_STEPS.map(([d, l]) => [d, l, /drop/i.test(l) ? "mail" : /mail/i.test(l) ? "email" : "ads_start"]);
@@ -142,15 +145,80 @@ function render(){
   const spend = S.hrS.reduce((n, x) => n + +x.amount, 0), signedAll = S.hr.filter(l => l.status === "signed").length;
   const mapped = S.owners.filter(o => o.lat != null).length;
   const st = (t, l, v, s) => `<button class="st" data-tab="${t}"><small>${l}</small><b>${v}</b><span>${s || ""}</span></button>`;
-  $("#app").innerHTML = `<div class="hero"><h1>Owners</h1><p>Find owners, start campaigns, follow up, and watch homes get signed. All in one place.</p>
+  $("#app").innerHTML = `<div class="hero"><h1>Owner advertising campaigns</h1><p>Every owner campaign in one place: who gets it, every letter, trifold and postcard, follow-ups and what got signed.</p>
       <div class="stats">${st("builder", "Owners on the map", mapped.toLocaleString(), (S.owners.length - mapped) ? (S.owners.length - mapped) + " without a map point" : "county records")}
         ${st("leads", "Due to follow up", due, "calls, texts, emails")}${st("ctl", "Campaigns running", live, S.camps.length + " in all")}
         ${st("stl", "Signed this year", signedYr, signedAll + " from the board")}${st("stl", "Cost per signed home", signedAll ? money(spend / signedAll) : "—", money(spend) + " logged")}</div></div>
     <div class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="view"></div>`;
-  ({ overview:vOverview, builder:vBuilder, tpl:vTemplates, leads:vLeads, ctl:vCampTL, stl:vSignTL, past:vPast, dnc:vDnc }[S.tab] || vOverview)();
+  ({ camps:vCampaigns, bigfish:vBigFish, overview:vOverview, builder:vBuilder, tpl:vTemplates, leads:vLeads, ctl:vCampTL, stl:vSignTL, past:vPast, dnc:vDnc }[S.tab] || vCampaigns)();
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if(!b) return; S.tab = b.dataset.tab; history.replaceState(null, "", "?t=" + S.tab); render(); window.scrollTo(0, 0); });
+
+
+/* ------------------------------------------------------------------ advertising campaigns (Design Center look, Brandon 2026-12-14) */
+const FMT_L = { letter:"✉️ Letter + insert", trifold:"📄 Trifold", postcard:"📬 Postcard", handwritten:"✍️ Hand-written card" };
+const ST_L = { draft:"Draft", exported:"Sent to printer", mailed:"Mailed", cancelled:"Cancelled" };
+function vCampaigns(){
+  const cs = S.camps.filter(c => c.source !== "zpoint").sort((a, b) => a.start_on < b.start_on ? 1 : -1);
+  const card = c => {
+    const bts = S.batches.filter(b => b.campaign_id === c.id && b.status !== "cancelled").sort((a, b) => (a.drop_no || 0) - (b.drop_no || 0));
+    let mi = 0;
+    const rows = (c.steps || []).map(st => {
+      const d = addD(c.start_on, +st.day || 0), past = d < today();
+      let extra = "", lab = (KIND[st.kind] || "•") + " " + esc(st.title);
+      if(st.kind === "mail"){ const b = bts[mi++];
+        if(b){ const n = S.items.filter(i => i.batch_id === b.id).length;
+          lab = `${esc(FMT_L[b.format] || b.format)} · ${esc(st.title)}`;
+          extra = `<span class="pill">${esc(ST_L[b.status] || b.status)}</span> <span class="muted">${n.toLocaleString()} pieces</span>
+            <button class="btn small" data-csv="${b.id}">⬇ Address list</button>`; } }
+      return `<div class="cstep${past ? " past" : ""}"><div class="cs1"><small>${st.kind === "mail" ? "Target drop" : "Target date"}</small><b>${esc(fmtS(d))}</b></div>
+        <div class="cs2"><div><b>${lab}</b> ${extra}</div>${st.words ? `<details><summary>What it says</summary><div class="words">${esc(st.words).replace(/\n/g, "<br>")}</div></details>` : ""}</div></div>`; }).join("");
+    const owners = (c.lead_keys || []).length, big = /big fish/i.test(c.name);
+    return `<div class="card camp${big ? " bigc" : ""}"><div class="chead"><div><h2>${big ? "🐟 " : "📣 "}${esc(c.name)}</h2>
+        <div class="muted">${owners.toLocaleString()} owners · starts ${esc(fmtD(c.start_on))} · ${esc(c.audience || "")}</div></div>
+        <span class="pill">${campEnd(c) < today() ? "Finished" : c.start_on > today() ? "Not started" : "Running"}</span></div>${rows}</div>`; };
+  $("#view").innerHTML = `<div class="card" style="background:#f4f9ec"><b>One place for owner advertising.</b> Each campaign runs like the OwnerPoint Spring 2026 one that brought in the most owners:
+      a personal <b>letter + insert</b> (with a projection for their home), a <b>trifold</b>, a <b>postcard</b>, a landing page, local ads and calls.
+      Nothing is mailed from here yet: download the address list for the printer. Owners with 2+ homes are on the <button class="btn small" data-tab="bigfish">🐟 Big fish</button> tab.</div>
+    ${cs.length ? cs.map(card).join("") : `<p class="muted">No campaigns yet. Start one in the 🗺 Campaign builder.</p>`}`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-csv]"); if(!b) return;
+  b.disabled = true;
+  try{
+    const rows = await pages(() => sb.from("mkt_postcard_items").select("owner_text,mailing,property,code").eq("batch_id", +b.dataset.csv).order("id"));
+    const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const csv = ["owner,mailing_address,property,code,qr_url"].concat(rows.map(r => [r.owner_text, r.mailing, r.property, r.code, "https://crew.moosemanagement.com/go.html?c=" + r.code].map(q).join(","))).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" })); a.download = "address_list_batch_" + b.dataset.csv + ".csv"; a.click();
+  }catch(err){ (window.mmAlert || alert)(niceE(err)); }
+  b.disabled = false;
+});
+
+/* ------------------------------------------------------------------ big fish: owners with 2+ homes */
+let BF = null;
+async function vBigFish(){
+  const v = $("#view"); v.innerHTML = `<p class="muted">Loading…</p>`;
+  if(!BF){ const r = await sb.rpc("og_big_fish_list", { p_kind:"investor" }); if(r.error){ v.innerHTML = `<p class="muted">${esc(niceE(r.error))}</p>`; return; } BF = r.data || []; }
+  if(!v.isConnected) return;
+  const inC = new Set(S.camps.filter(c => /big fish/i.test(c.name)).flatMap(c => c.lead_keys || []));
+  const f = S.bff || "near", q = (S.bfq || "").toLowerCase();
+  const rows = BF.map(x => ({ ...x, inc:(x.keys || []).some(k => inC.has(k)) })).filter(x =>
+    (f === "all" || (f === "near" && x.near_ours > 0) || (f === "camp" && x.inc) || (f === "five" && x.homes >= 5)) &&
+    (!q || (x.owners + " " + x.mailing + " " + (x.communities || "")).toLowerCase().includes(q)));
+  const cnt = k => BF.filter(x => k === "all" || (k === "near" && x.near_ours > 0) || (k === "camp" && (x.keys || []).some(y => inC.has(y))) || (k === "five" && x.homes >= 5)).length;
+  const chip = (k, l) => `<button class="btn small${f === k ? " primary" : ""}" data-bff="${k}">${l} (${cnt(k)})</button>`;
+  v.innerHTML = `<div class="card"><h2>🐟 Big fish: owners with 2+ homes in Summit & Wasatch</h2>
+      <p class="muted" style="margin:2px 0 8px">Grouped by the owner's mailing address in county records. Builders, resorts and government are left out. These owners get their own letter with a projection for each home and a multi-home deal.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${chip("near", "Near our homes")}${chip("camp", "In a campaign")}${chip("five", "5+ homes")}${chip("all", "All")}
+        <input id="bfq" placeholder="Find an owner, address or community" value="${esc(S.bfq || "")}" style="flex:1;min-width:200px"></div>
+      <table><thead><tr><th>Owner</th><th>Homes</th><th>Near ours</th><th>Communities</th><th>Mailing address</th><th></th></tr></thead><tbody>
+      ${rows.slice(0, 400).map(x => `<tr><td><b>${esc(x.owners)}</b></td><td>${x.homes}</td><td>${x.near_ours || ""}</td><td class="muted" style="max-width:280px">${esc(x.communities || "")}</td>
+        <td class="muted">${esc(x.mailing || "")}</td><td>${x.inc ? `<span class="pill">In a campaign</span>` : ""}</td></tr>`).join("")}</tbody></table>
+      ${rows.length > 400 ? `<p class="muted">Showing 400 of ${rows.length}. Search to narrow it.</p>` : ""}</div>`;
+  v.querySelectorAll("[data-bff]").forEach(b => b.onclick = () => { S.bff = b.dataset.bff; vBigFish(); });
+  const i = $("#bfq"); i.oninput = () => { S.bfq = i.value; clearTimeout(i._t); i._t = setTimeout(() => { vBigFish().then(() => { const j = $("#bfq"); if(j){ j.focus(); j.setSelectionRange(j.value.length, j.value.length); } }); }, 300); };
+}
 
 /* ------------------------------------------------------------------ overview */
 function vOverview(){
