@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Moose CRM</title>
+<link rel="icon" href="moose-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Owners ▸ Moose CRM (desk owner_leads; hub_moose_crm.sql, Jeff 2026-12-14). Built on the owner leads table.
+     Moose Trail board (New → Talking → Proforma sent → Proposal sent → Contract sent), Moose Drip, Moose Graveyard, the full list.
+     The card face shows only: what we sent, what they said last, what's next. Everything else is inside the card.
+     Access is enforced in Supabase (hub_can('owner_leads'); no team rows = admins only). Nothing is ever deleted. -->
+<style>
+:root{
+  --moose:#88B535; --moose-soft:#eef5e0; --moose-ink:#2f4710; --forest:#3c5f12; --forest-2:#5b8a1e; --pine:#dbe7c8;
+  --ground:#f5f7f0; --card:#ffffff; --ink:#15201a; --ink-2:#3d4a42; --muted:#6b776f; --line:#e1e7de; --line-2:#cfd8cb;
+  --red:#c8382b; --red-soft:#fbe7e4; --amber:#b5770a; --amber-soft:#fbf0d9; --blue:#2463a0; --blue-soft:#e3edf8;
+  --col:#eef1ea; --stale:#e3ead6; --radius:16px; --shadow:0 1px 2px rgba(20,40,25,.06), 0 4px 14px rgba(20,40,25,.06);
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--ground);
+}
+@media (prefers-color-scheme: dark){ :root{
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33; --col:#111a14;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --pine:#24331a; --stale:#1c2716; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --shadow:0 1px 2px rgba(0,0,0,.3); } }
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground)}
+.wrap{max-width:1600px;margin:0 auto;padding:16px}
+body.inhub .wrap{padding-top:10px}
+.hero{background:linear-gradient(135deg,#2f4a0e,#4f7a19 60%,#6f9e2a);color:#fff;border-radius:20px;padding:16px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;box-shadow:var(--shadow)}
+.hero img{width:46px;height:46px;border-radius:12px;background:#fff;padding:4px}
+.hero h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.hero p{margin:2px 0 0;opacity:.85;font-size:13px}
+.hero .sp{flex:1}
+.btn{font:inherit;font-weight:700;font-size:13.5px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--forest-2)}
+.btn.primary{background:var(--forest);color:#fff;border-color:var(--forest)}
+.btn.light{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35)}
+.btn.small{padding:5px 10px;font-size:12.5px}
+.btn.red{color:var(--red);border-color:#e7b6b0}
+.btn[disabled]{opacity:.5;cursor:default}
+.tabs{display:flex;gap:8px;margin:14px 0 10px;flex-wrap:wrap;align-items:center}
+.tab{font:inherit;font-weight:800;font-size:14px;border:1px solid var(--line-2);background:var(--card);color:var(--ink-2);border-radius:999px;padding:9px 16px;cursor:pointer}
+.tab.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+.tab .n{opacity:.75;font-weight:700;margin-left:4px}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+input,select,textarea{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:10px;padding:8px 10px}
+input:where(:not([type=checkbox],[type=radio])),select,textarea{width:100%}
+.tools input{width:220px}
+textarea{min-height:70px;resize:vertical}
+label.f{display:block;margin:8px 0}
+label.f > span{display:block;font-size:12.5px;font-weight:700;color:var(--ink-2);margin-bottom:4px}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+.err{color:var(--red);font-weight:700}
+/* board */
+.board{display:grid;grid-template-columns:repeat(5,minmax(230px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
+.colm{background:var(--col);border-radius:var(--radius);display:flex;flex-direction:column;min-height:200px;max-height:calc(100vh - 230px)}
+.colm.over{outline:2px dashed var(--forest-2);outline-offset:-4px}
+.colh{padding:12px 12px 8px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}
+.colh .c{margin-left:auto;background:var(--card);border-radius:999px;padding:1px 9px;font-size:12.5px;color:var(--ink-2)}
+.colb{padding:4px 10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:9px}
+.colb .none{color:var(--muted);font-size:13px;padding:8px 4px}
+.mc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;cursor:pointer;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:5px}
+.mc:hover{border-color:var(--forest-2)}
+.mc.stale{background:var(--stale);border-color:var(--line-2)}
+.mc .top{display:flex;align-items:center;gap:6px}
+.mc .nm{font-weight:800;font-size:14.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mc .who{font-size:11px;font-weight:800;background:var(--moose-soft);color:var(--moose-ink);border-radius:999px;padding:2px 7px}
+.mc .ln{font-size:12.5px;color:var(--ink-2);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mc .ln b{color:var(--ink);font-weight:700}
+.mc .foot{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:2px}
+.tag{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--pine);color:var(--moose-ink);white-space:nowrap}
+.tier{font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap;border:1px solid var(--line-2);color:var(--ink-2);background:var(--card)}
+.tier.papa{background:#2f4a0e;color:#fff;border-color:#2f4a0e}.tier.mama{background:#5b8a1e;color:#fff;border-color:#5b8a1e}
+.tier.kid{background:#a7c96b;color:#1d2c09;border-color:#a7c96b}.tier.baby{background:var(--moose-soft);color:var(--moose-ink)}
+.turn{font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 8px;background:var(--amber-soft);color:var(--amber)}
+.late{color:var(--red);font-weight:700}
+.signed{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;font-size:13.5px}
+/* lists */
+.rows{display:flex;flex-direction:column;gap:8px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.row .main{flex:1;min-width:230px;cursor:pointer}
+.row .nm{font-weight:800}
+.row .sub{font-size:12.5px;color:var(--ink-2);margin-top:2px}
+.row.due{border-left:5px solid var(--amber)}
+h3.sec{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:16px 0 8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--line-2);background:var(--card);color:var(--ink-2);border-radius:999px;padding:5px 11px;cursor:pointer}
+.chip.on{background:var(--moose-soft);border-color:var(--forest-2);color:var(--moose-ink)}
+/* the opened card */
+dialog{border:none;padding:0;background:transparent;max-width:none;max-height:none}
+dialog::backdrop{background:rgba(10,20,12,.45)}
+#lead{position:fixed;inset:0 0 0 auto;margin:0;width:min(760px,100vw);height:100vh}
+#lead .pane{background:var(--ground);height:100%;overflow-y:auto;box-shadow:-8px 0 30px rgba(0,0,0,.18)}
+.ph{position:sticky;top:0;z-index:2;background:linear-gradient(135deg,#2f4a0e,#4f7a19);color:#fff;padding:14px 16px;display:flex;gap:10px;align-items:flex-start}
+.ph h2{margin:0;font-size:20px;font-weight:800}
+.ph .sub{font-size:13px;opacity:.88;margin-top:3px}
+.ph .x{margin-left:auto}
+.pb{padding:14px 16px 40px;display:flex;flex-direction:column;gap:12px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.box > b{display:block;font-size:14px;margin-bottom:6px}
+.next{border:2px solid var(--forest-2);background:var(--moose-soft)}
+.contact{display:flex;gap:6px;flex-wrap:wrap}
+.contact a{text-decoration:none}
+.steps{display:flex;gap:6px;flex-wrap:wrap}
+.steps .chip.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:640px){ .grid2{grid-template-columns:1fr} .board{grid-template-columns:repeat(5,85vw)} .tools input{width:100%} }
+.tl{display:flex;flex-direction:column;gap:8px}
+.ev{border-left:3px solid var(--forest-2);padding:6px 10px;background:var(--card);border-radius:0 10px 10px 0}
+.ev.them{border-left-color:var(--amber);background:#fffaf0}
+@media (prefers-color-scheme: dark){ .ev.them{background:#221b0c} }
+.ev .h{font-size:12px;color:var(--muted);font-weight:700}
+.ev .t{font-size:13.5px;white-space:pre-wrap;word-break:break-word;margin-top:2px}
+.doc{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.doc:last-child{border-bottom:none}
+.doc .dn{flex:1;min-width:180px;font-size:13.5px}
+.kinds{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--forest);color:#fff;padding:10px 16px;border-radius:999px;font-weight:700;z-index:99;box-shadow:var(--shadow)}
+.modal{background:var(--card);border-radius:18px;padding:18px;width:min(560px,94vw);max-height:90vh;overflow:auto}
+.modal h2{margin:0 0 6px;font-size:19px}
+.mrow{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--ink-2)}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">Loading the Moose CRM…</p></div>
+<dialog id="lead"></dialog>
+<dialog id="dlg"></dialog>
+<script src="confirm.js?v=20261120c"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+window.MM_SB = sb;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const errText = e => ((e && (e.message || e.error_description)) || String(e)).replace(/^.*?ERROR:\s*/, "");
+const niceErr = e => { const t = errText(e); return /fetch|network/i.test(t) ? "Couldn't reach the hub. Check your signal and try again." : t; };
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
+const addDays = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
+const dshort = s => { if(!s) return ""; const d = String(s).length <= 10 ? new Date(s + "T12:00:00") : new Date(s);
+  const t = today(), k = d.toLocaleDateString("en-CA", { timeZone:"America/Denver" });
+  if(k === t) return "today"; if(k === addDays(t, -1)) return "yesterday"; if(k === addDays(t, 1)) return "tomorrow";
+  return d.toLocaleDateString("en-US", { month:"short", day:"numeric", timeZone:"America/Denver" }); };
+const dtime = s => s ? new Date(s).toLocaleString("en-US", { month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit", timeZone:"America/Denver" }) : "";
+const daysSince = s => s ? Math.floor((Date.now() - new Date(s)) / 864e5) : 999;
+const first = n => String(n || "").split(" ")[0];
+const initials = n => String(n || "").split(" ").filter(Boolean).map(w => w[0]).join("").slice(0, 2).toUpperCase();
+function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+if(window.top !== window) document.body.classList.add("inhub");
+
+const TRAIL = [["new","New"],["talking","Talking"],["proforma","Proforma sent"],["proposal","Proposal sent"],["agreement","Contract sent"]];
+const TRAILK = TRAIL.map(x => x[0]);
+const TIERS = [["papa","Papa Moose","5+ bedrooms"],["mama","Mama Moose","4 bedrooms"],["kid","Kid Moose","2–3 bedrooms"],["baby","Baby Moose","studio or 1 bedroom"]];
+const TIERL = Object.fromEntries(TIERS.map(t => [t[0], t[1]]));
+const SRC = [["website","Website"],["estimator","Revenue Estimator"],["phone","Phone call"],["referral","Referral"],["realtor","Realtor"],
+  ["owner","Our owner"],["mailer","Mailer"],["google_ads","Google Ads"],["new_buyer","New buyer"],["for_sale","For sale nearby"],
+  ["event","In person"],["contactpoint","Old list"],["zpoint","ZPoint"],["other","Other"]];
+const SRCL = Object.fromEntries(SRC);
+const DOCK = [["proforma","Proforma"],["proposal","Proposal"],["contract","Contract"],["addendum","Addendum"],["questionnaire","Home questionnaire"],["other","Other file"]];
+const DOCL = Object.fromEntries(DOCK);
+const KIND_I = { call:"📞", email:"✉️", text:"💬", meeting:"🤝", mail:"📮", note:"📝", auto:"🙋" };
+const STALE = 10;
+const S = { b:null, tab:"trail", mine:false, q:"", list:{ show:"old_open", q:"", rows:null, busy:false }, open:null, lead:null, logK:"call" };
+try { S.tab = localStorage.getItem("mm_crm_tab") || "trail"; S.mine = localStorage.getItem("mm_crm_mine") === "1"; } catch(_){}
+
+const cards = () => (S.b && S.b.cards) || [];
+const touchAt = c => [c.us && c.us.at, c.them && c.them.at, c.doc && c.doc.sent_at, c.trail_at].filter(Boolean).sort().pop();
+const isStale = c => TRAILK.includes(c.stage) && daysSince(touchAt(c)) >= STALE;
+const yourTurn = c => !!(c.them && (!c.us || c.them.at > c.us.at) && !(c.doc && c.doc.sent_at && c.doc.sent_at > c.them.at));
+const mineOk = c => !S.mine || c.who === S.b.me;
+const qOk = c => { const q = S.q.trim().toLowerCase(); if(!q) return true;
+  return [c.name, c.email, c.phone, c.property, c.home, c.community].some(v => String(v || "").toLowerCase().includes(q)); };
+const tierHtml = c => c.tier ? `<span class="tier ${c.tier}" title="${esc(TIERL[c.tier])}${c.tier_set ? "" : " (from bedrooms)"}">${esc(TIERL[c.tier])}</span>` : "";
+const srcHtml = c => c.source ? `<span class="tag" title="${esc(c.source_detail || "")}">${esc(SRCL[c.source] || c.source)}</span>` : "";
+function sentLine(c){
+  if(c.doc && c.doc.sent_at && (!c.us || new Date(c.doc.sent_at) >= new Date(c.us.at) - 5000))
+    return `${esc(DOCL[c.doc.kind] || "File")} v${c.doc.version} · ${esc(dshort(c.doc.sent_at))}`;
+  if(c.us) return `${KIND_I[c.us.kind] || ""} ${esc(c.us.text)} · ${esc(dshort(c.us.at))}`;
+  return `<span class="muted">Nothing yet</span>`;
+}
+function saidLine(c){ return c.them ? `“${esc(c.them.text)}” · ${esc(dshort(c.them.at))}` : `<span class="muted">Nothing yet</span>`; }
+function nextLine(c){
+  if(!c.next_what && !c.next_on) return `<span class="muted">Not set</span>`;
+  const late = c.next_on && c.next_on < today();
+  return `${esc(c.next_what || "Follow up")}${c.next_on ? ` · <span class="${late ? "late" : ""}">${esc(dshort(c.next_on))}</span>` : ""}`;
+}
+function cardHtml(c){
+  const prop = [c.home, c.property].filter(Boolean).join(" · ");
+  return `<div class="mc${isStale(c) ? " stale" : ""}" draggable="true" data-id="${c.id}" title="${isStale(c) ? "No contact for " + daysSince(touchAt(c)) + " days" : ""}">
+    <div class="top"><span class="nm">${esc(c.name)}</span>${c.who_name ? `<span class="who" title="${esc(c.who_name)}">${esc(initials(c.who_name))}</span>` : ""}</div>
+    ${prop ? `<div class="ln muted">📍 ${esc(prop)}</div>` : ""}
+    <div class="ln"><b>Sent:</b> ${sentLine(c)}</div>
+    <div class="ln"><b>They said:</b> ${saidLine(c)}</div>
+    <div class="ln"><b>Next:</b> ${nextLine(c)}</div>
+    <div class="foot">${tierHtml(c)}${srcHtml(c)}${yourTurn(c) ? `<span class="turn">🙋 Your turn</span>` : ""}</div></div>`;
+}
+
+async function load(){
+  const r = await sb.rpc("moose_crm_board");
+  if(r.error){
+    if(/Not allowed/i.test(r.error.message)){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
+    $("#app").innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return;
+  }
+  S.b = r.data; render();
+  const want = +((location.hash || "").replace(/^#\/?/, "")) || 0;
+  if(want && !S.linked){ S.linked = true; openLead(want); }
+}
+
+function counts(){
+  const cs = cards(), t = today();
+  return { trail: cs.filter(c => TRAILK.includes(c.stage)).length,
+    drip: cs.filter(c => c.stage === "drip").length, dripDue: cs.filter(c => c.stage === "drip" && c.drip_due && c.drip_due <= t).length,
+    grave: cs.filter(c => c.stage === "grave").length };
+}
+function render(){
+  const n = counts(), k = S.b.counts;
+  $("#app").innerHTML = `
+    <div class="hero"><img src="moose-logo.png" alt=""><div><h1>Moose CRM</h1><p>Owner leads on the Moose Trail. A card only shows what we sent, what they said, and what's next.</p></div>
+      <span class="sp"></span><button class="btn light" id="bcall">📞 An owner called</button><button class="btn light" id="badd">＋ Add a lead</button></div>
+    <div class="tabs">
+      ${[["trail","🥾 Moose Trail",n.trail],["drip","💧 Moose Drip",n.dripDue ? n.dripDue + " due" : n.drip],["grave","🪦 Graveyard",n.grave],["list","📋 Full list",k.all]]
+        .map(t => `<button class="tab${S.tab === t[0] ? " on" : ""}" data-tab="${t[0]}">${t[1]}<span class="n">${esc(t[2])}</span></button>`).join("")}
+      <div class="tools">${S.tab === "list" ? "" : `<label class="small" style="display:flex;gap:6px;align-items:center;font-weight:700"><input type="checkbox" id="mine"${S.mine ? " checked" : ""}> Only mine</label>
+        <input id="q" placeholder="Find a name, home or phone" value="${esc(S.q)}">`}</div></div>
+    <div id="body"></div>`;
+  $$("[data-tab]").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; try { localStorage.setItem("mm_crm_tab", S.tab); } catch(_){} render(); });
+  $("#bcall").onclick = callForm; $("#badd").onclick = addForm;
+  const mi = $("#mine"); if(mi) mi.onchange = () => { S.mine = mi.checked; try { localStorage.setItem("mm_crm_mine", S.mine ? "1" : "0"); } catch(_){} body(); };
+  const q = $("#q"); if(q) q.oninput = () => { S.q = q.value; body(); };
+  body();
+}
+function body(){
+  const el = $("#body");
+  if(S.tab === "trail") return trailView(el);
+  if(S.tab === "drip") return dripView(el);
+  if(S.tab === "grave") return graveView(el);
+  return listView(el);
+}
+
+// ---------- Moose Trail ----------
+function trailView(el){
+  const cs = cards().filter(c => mineOk(c) && qOk(c));
+  const order = c => (yourTurn(c) ? "0" : "1") + (c.next_on || "9999") + (touchAt(c) || "");
+  const signed = cards().filter(c => ["setup","live"].includes(c.stage));
+  el.innerHTML = `<div class="board">${TRAIL.map(([k, lbl]) => {
+      const list = cs.filter(c => c.stage === k).sort((a, b) => order(a) < order(b) ? -1 : 1);
+      return `<div class="colm" data-stage="${k}"><div class="colh">${esc(lbl)}<span class="c">${list.length}</span></div>
+        <div class="colb">${list.map(cardHtml).join("") || `<div class="none">${k === "new" && !cards().some(c => TRAILK.includes(c.stage)) ? "The trail starts fresh. New leads land here by themselves." : "—"}</div>`}</div></div>`; }).join("")}</div>
+    ${signed.length ? `<div class="signed">✅ Signed in the last 30 days: ${signed.map(c => `<a href="#" data-open="${c.id}">${esc(c.name)}</a>`).join(", ")} <span class="muted">· Property Set Up has them now.</span></div>` : ""}
+    ${S.b.counts.old_open ? `<p class="muted small" style="margin-top:12px">${S.b.counts.old_open} open leads from before the Moose Trail are in the <a href="#" id="goold">Full list</a>. Put one on the trail when you work it.</p>` : ""}`;
+  $$(".mc", el).forEach(m => {
+    m.onclick = () => openLead(+m.dataset.id);
+    m.ondragstart = e => { e.dataTransfer.setData("text/plain", m.dataset.id); };
+  });
+  $$(".colm", el).forEach(col => {
+    col.ondragover = e => { e.preventDefault(); col.classList.add("over"); };
+    col.ondragleave = () => col.classList.remove("over");
+    col.ondrop = async e => { e.preventDefault(); col.classList.remove("over");
+      const id = +e.dataTransfer.getData("text/plain"), c = cards().find(x => x.id === id);
+      if(!c || c.stage === col.dataset.stage) return;
+      await setStage(id, col.dataset.stage); };
+  });
+  $$("[data-open]", el).forEach(a => a.onclick = e => { e.preventDefault(); openLead(+a.dataset.open); });
+  const g = $("#goold", el); if(g) g.onclick = e => { e.preventDefault(); S.tab = "list"; S.list.show = "old_open"; S.list.rows = null; render(); };
+}
+
+async function setStage(id, stage, extra){
+  const upd = Object.assign({ stage }, extra || {});
+  const r = await sb.from("hub_owner_leads").update(upd).eq("id", id);
+  if(r.error){ await mmAlert(niceErr(r.error)); return false; }
+  const lbl = (TRAIL.find(t => t[0] === stage) || [0, { drip:"Moose Drip", grave:"Moose Graveyard", setup:"Signed", lost:"Not a fit" }[stage] || stage])[1];
+  toast("Moved to " + lbl);
+  await load(); if(S.open === id && $("#lead").open) openLead(id);
+  return true;
+}
+
+// ---------- Moose Drip ----------
+function dripView(el){
+  const t = today(), wk = addDays(t, 7), days = S.b.drip_days || [], n = days.length;
+  const cs = cards().filter(c => c.stage === "drip" && mineOk(c) && qOk(c)).sort((a, b) => (a.drip_due || "9") < (b.drip_due || "9") ? -1 : 1);
+  const row = c => `<div class="row${c.drip_due && c.drip_due <= t ? " due" : ""}">
+      <div class="main" data-open="${c.id}"><div class="nm">${esc(c.name)} ${tierHtml(c)} ${srcHtml(c)}${yourTurn(c) ? ` <span class="turn">🙋 Your turn</span>` : ""}</div>
+        <div class="sub">Check-in ${Math.min(c.drip_step + 1, n)} of ${n} · ${c.drip_due ? (c.drip_due <= t ? `<span class="late">due ${esc(dshort(c.drip_due))}</span>` : "due " + esc(dshort(c.drip_due))) : ""}
+          ${c.who_name ? " · " + esc(first(c.who_name)) : ""}</div>
+        <div class="sub">They said: ${saidLine(c)}</div></div>
+      <button class="btn small primary" data-drip="${c.id}">✓ Checked in</button><button class="btn small" data-back="${c.id}">🥾 Back on the trail</button></div>`;
+  const due = cs.filter(c => c.drip_due && c.drip_due <= t), week = cs.filter(c => c.drip_due && c.drip_due > t && c.drip_due <= wk), later = cs.filter(c => !c.drip_due || c.drip_due > wk);
+  el.innerHTML = `<p class="muted small">Moose Drip = we're here when they raise a hand. Check-ins at ${days.slice(0, 5).join(", ")} days, then 4 a year, then 2 a year, then the Moose Graveyard. A call, email back, estimator run or mailer scan puts them back on the trail by itself with one bell.</p>
+    ${due.length ? `<h3 class="sec">Due now (${due.length})</h3><div class="rows">${due.map(row).join("")}</div>` : ""}
+    ${week.length ? `<h3 class="sec">This week (${week.length})</h3><div class="rows">${week.map(row).join("")}</div>` : ""}
+    ${later.length ? `<h3 class="sec">Later (${later.length})</h3><div class="rows">${later.map(row).join("")}</div>` : ""}
+    ${!cs.length ? `<p class="muted">Nobody in the Moose Drip yet. Move a lead here from its card when they go quiet.</p>` : ""}
+    ${S.b.counts.old_drip ? `<p class="muted small" style="margin-top:14px">${S.b.counts.old_drip} older "check back later" leads have no schedule. They're in the <a href="#" id="goolddrip">Full list</a>; start the drip on one when you want it.</p>` : ""}`;
+  wireRows(el);
+  const g = $("#goolddrip", el); if(g) g.onclick = e => { e.preventDefault(); S.tab = "list"; S.list.show = "old_drip"; S.list.rows = null; render(); };
+}
+function graveView(el){
+  const cs = cards().filter(c => c.stage === "grave" && mineOk(c) && qOk(c));
+  el.innerHTML = `<p class="muted small">The Moose Graveyard: they went through every Moose Drip check-in. Never deleted. If they raise a hand, they come back by themselves.</p>
+    <div class="rows">${cs.map(c => `<div class="row"><div class="main" data-open="${c.id}"><div class="nm">${esc(c.name)} ${tierHtml(c)} ${srcHtml(c)}</div>
+      <div class="sub">They said: ${saidLine(c)}</div></div><button class="btn small" data-back="${c.id}">🥾 Back on the trail</button></div>`).join("") || `<p class="muted">Nobody here yet.</p>`}</div>`;
+  wireRows(el);
+}
+function wireRows(el){
+  $$("[data-open]", el).forEach(a => a.onclick = e => { e.preventDefault(); openLead(+a.dataset.open); });
+  $$("[data-drip]", el).forEach(b => b.onclick = () => dripDone(+b.dataset.drip));
+  $$("[data-back]", el).forEach(b => b.onclick = () => setStage(+b.dataset.back, "talking"));
+}
+async function dripDone(id){
+  const c = cards().find(x => x.id === id);
+  const d = $("#dlg");
+  d.innerHTML = `<div class="modal"><h2>💧 Check-in done: ${esc(c ? c.name : "")}</h2><p class="muted small">Log what you sent. The next check-in date moves on by itself.</p>
+    <div class="chips" id="dhow">${[["email","✉️ Email"],["text","💬 Text"],["call","📞 Call"],["mail","📮 Mail"]].map((k, i) => `<button class="chip${i ? "" : " on"}" data-k="${k[0]}">${k[1]}</button>`).join("")}</div>
+    <label class="f"><span>What did you say? (short)</span><textarea id="dnote" placeholder="Example: Sent a quick hello + the new winter numbers"></textarea></label>
+    <div class="mrow"><button class="btn" id="dx">Cancel</button><button class="btn primary" id="dok">Save</button></div></div>`;
+  d.showModal(); let how = "email";
+  $$("#dhow .chip", d).forEach(b => b.onclick = () => { how = b.dataset.k; $$("#dhow .chip", d).forEach(x => x.classList.toggle("on", x === b)); });
+  $("#dx", d).onclick = () => d.close();
+  $("#dok", d).onclick = async () => {
+    const r = await sb.rpc("moose_drip_done", { p_lead:id, p_how:how, p_note:$("#dnote", d).value });
+    if(r.error) return mmAlert(niceErr(r.error));
+    d.close(); toast(r.data.grave ? "Last check-in done: moved to the Graveyard" : "Check-in saved"); load();
+  };
+}
+
+// ---------- Full list (old leads + search) ----------
+const LISTS = [["old_open","Open from before"],["old_drip","Older check back later"],["signed","Signed"],["lost","Not a fit"],["all","Everything"]];
+async function listView(el){
+  const k = S.b.counts, cnt = { old_open:k.old_open, old_drip:k.old_drip, signed:k.signed, lost:k.lost, all:k.all };
+  el.innerHTML = `<div class="chips">${LISTS.map(l => `<button class="chip${S.list.show === l[0] && !S.list.q ? " on" : ""}" data-show="${l[0]}">${l[1]} · ${cnt[l[0]]}</button>`).join("")}</div>
+    <div style="margin:10px 0;max-width:420px"><input id="lq" placeholder="Search every lead: name, email, phone, home, address" value="${esc(S.list.q)}"></div>
+    <div id="lrows"><p class="muted">Loading…</p></div>`;
+  $$("[data-show]", el).forEach(b => b.onclick = () => { S.list.show = b.dataset.show; S.list.q = ""; S.list.rows = null; listView(el); });
+  let tmr; $("#lq", el).oninput = e => { clearTimeout(tmr); tmr = setTimeout(() => { S.list.q = e.target.value; S.list.rows = null; listRows(); }, 350); };
+  listRows();
+}
+async function listRows(){
+  const box = $("#lrows"); if(!box) return;
+  if(!S.list.rows){
+    const r = await sb.rpc("moose_crm_list", { p_show:S.list.show, p_q:S.list.q });
+    if(r.error){ box.innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return; }
+    S.list.rows = r.data || [];
+  }
+  const st = Object.fromEntries((S.b.stages || []).map(s => [s.key, s]));
+  box.innerHTML = `<p class="muted small">${S.list.rows.length >= 150 ? "Showing the newest 150. Search to find the rest." : S.list.rows.length + " leads"}</p>
+    <div class="rows">${S.list.rows.map(c => {
+      const kind = (st[c.stage] || {}).kind, onTrail = TRAILK.includes(c.stage) && c.trail_at;
+      const btn = onTrail ? `<span class="tag">On the trail</span>`
+        : kind === "open" ? `<button class="btn small primary" data-trail="${c.id}">🥾 Put on the trail</button>`
+        : c.stage === "drip" && !c.drip_at ? `<button class="btn small" data-startdrip="${c.id}">💧 Start the drip</button> <button class="btn small" data-back="${c.id}">🥾 Back on the trail</button>`
+        : (kind === "drip" || kind === "lost") ? `<button class="btn small" data-back="${c.id}">🥾 Back on the trail</button>` : "";
+      return `<div class="row"><div class="main" data-open="${c.id}"><div class="nm">${esc(c.name)} ${tierHtml(c)} ${srcHtml(c)} <span class="tag" style="background:var(--col)">${esc((st[c.stage] || {}).label || c.stage)}</span></div>
+        <div class="sub">${esc([c.home, c.property].filter(Boolean).join(" · "))}${c.who_name ? " · " + esc(first(c.who_name)) : ""}</div>
+        <div class="sub">Last from them: ${saidLine(c)} · Last from us: ${c.us ? esc(c.us.text) + " · " + esc(dshort(c.us.at)) : "—"}</div></div>${btn}</div>`; }).join("")}</div>`;
+  wireRows(box);
+  $$("[data-trail]", box).forEach(b => b.onclick = async () => {
+    const r = await sb.from("hub_owner_leads").update({ trail_at:new Date().toISOString() }).eq("id", +b.dataset.trail);
+    if(r.error) return mmAlert(niceErr(r.error));
+    toast("On the Moose Trail"); S.list.rows = null; await load(); });
+  $$("[data-startdrip]", box).forEach(b => b.onclick = async () => {
+    const r = await sb.from("hub_owner_leads").update({ drip_at:new Date().toISOString(), drip_step:0 }).eq("id", +b.dataset.startdrip);
+    if(r.error) return mmAlert(niceErr(r.error));
+    toast("Moose Drip started: first check-in in 7 days"); S.list.rows = null; await load(); });
+}
+
+// ---------- One lead, opened ----------
+async function openLead(id){
+  S.open = id;
+  const d = $("#lead");
+  if(!d.open){ d.innerHTML = `<div class="pane"><div class="ph"><h2>Loading…</h2></div></div>`; d.showModal(); }
+  const r = await sb.rpc("moose_crm_lead", { p_id:id });
+  if(r.error){ d.innerHTML = `<div class="pane"><div class="ph"><h2>Couldn't open it</h2><button class="btn light x" id="lx">✕</button></div><div class="pb"><p class="err">${esc(niceErr(r.error))}</p></div></div>`; $("#lx", d).onclick = () => d.close(); return; }
+  S.lead = r.data; drawLead();
+}
+function drawLead(){
+  const d = $("#lead"), L = S.lead, c = L.card, t = today();
+  const st = Object.fromEntries((S.b.stages || []).map(s => [s.key, s]));
+  const phoneD = String(c.phone || "").replace(/[^\d+]/g, "");
+  const notes = L.notes || [], recent = notes.filter(n => !n.old), old = notes.filter(n => n.old);
+  const ev = n => `<div class="ev${n.dir === "them" ? " them" : ""}"><div class="h">${KIND_I[n.kind] || "•"} ${n.dir === "them" ? "From them" : n.dir === "us" ? "From us" : "Note"} · ${esc(n.by || "")} · ${esc(dtime(n.at))}${n.edited ? " · edited" : ""}</div><div class="t">${esc(n.note)}</div></div>`;
+  const onTrail = TRAILK.includes(c.stage), kind = (st[c.stage] || {}).kind;
+  d.innerHTML = `<div class="pane">
+    <div class="ph"><div><h2>${esc(c.name)}</h2><div class="sub">${esc([c.home, c.property].filter(Boolean).join(" · ") || "No property yet")}</div>
+      <div class="sub" style="margin-top:6px">${tierHtml(c)} ${srcHtml(c)} <span class="tag" style="background:rgba(255,255,255,.18);color:#fff">${esc((st[c.stage] || {}).label || c.stage)}</span></div></div>
+      <button class="btn light x" id="lx">✕</button></div>
+    <div class="pb">
+      <div class="contact">${c.phone ? `<a class="btn small" href="tel:${esc(phoneD)}">📞 ${esc(c.phone)}</a><a class="btn small" href="sms:${esc(phoneD)}">💬 Text</a>` : `<span class="muted small">No phone yet</span>`}
+        ${c.email ? `<a class="btn small" href="mailto:${esc(c.email)}">✉️ ${esc(c.email)}</a>` : `<span class="muted small">No email yet</span>`}</div>
+
+      <div class="box next"><b>👉 What's next</b>
+        <div class="grid2"><input id="nwhat" placeholder="Example: Call back after 3 pm" value="${esc(c.next_what || "")}"><input type="date" id="non" value="${esc(c.next_on || "")}"></div>
+        <div class="chips" style="margin-top:8px">${[["Today",0],["Tomorrow",1],["In 2 days",2],["In a week",7]].map(x => `<button class="chip" data-nd="${x[1]}">${x[0]}</button>`).join("")}
+          <span style="flex:1"></span><button class="btn small primary" id="nsave">Save</button></div>
+        <div class="grid2" style="margin-top:8px"><label class="f" style="margin:0"><span>Who's working it</span><select id="lwho"><option value="">Nobody yet</option>
+          ${(S.b.people || []).map(p => `<option value="${p.id}"${p.id === c.who ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+          <label class="f" style="margin:0"><span>Home size</span><select id="ltier"><option value="">${c.beds != null ? "From bedrooms" : "Not set"}</option>
+          ${TIERS.map(x => `<option value="${x[0]}"${c.tier_set && c.tier === x[0] ? " selected" : ""}>${x[1]} (${x[2]})</option>`).join("")}</select></label></div></div>
+
+      <div class="box"><b>🥾 Moose Trail</b>
+        <div class="steps">${TRAIL.map(([k, lbl]) => `<button class="chip${c.stage === k ? " on" : ""}" data-step="${k}">${esc(lbl)}</button>`).join("")}</div>
+        <div class="chips" style="margin-top:8px">
+          ${c.stage !== "drip" ? `<button class="btn small" data-mv="drip">💧 Move to Moose Drip</button>` : `<span class="muted small">In the Moose Drip · next check-in ${esc(dshort(c.drip_due))}</span> <button class="btn small" data-mv="talking">🥾 Back on the trail</button>`}
+          ${kind !== "won" ? `<button class="btn small" data-mv="setup">✅ Signed</button>` : ""}
+          ${kind !== "lost" ? `<button class="btn small red" data-mv="lost">🚫 Not a fit</button>` : ""}
+          ${!onTrail && kind === "open" ? `<button class="btn small primary" data-puttrail="1">Put on the board</button>` : ""}</div>
+        ${c.lost_why ? `<p class="small muted">Why not: ${esc(c.lost_why)}</p>` : ""}</div>
+
+      <div class="box"><b>📎 Proforma, proposal & contract</b>
+        ${(L.docs || []).length ? (L.docs || []).map(x => `<div class="doc"><div class="dn"><b>${esc(DOCL[x.kind] || x.kind)} v${x.version}</b> · ${esc(x.title)}<div class="small muted">${x.sent_at ? "Sent " + esc(dtime(x.sent_at)) + (x.sent_how ? " by " + esc(x.sent_how) : "") : "Saved, not sent yet"} · ${esc(x.by_name || "")}</div></div>
+            <button class="btn small" data-dopen="${x.id}">Open</button>${x.sent_at ? "" : `<button class="btn small primary" data-dsent="${x.id}">Mark sent</button>`}</div>`).join("")
+          : `<p class="muted small" style="margin:0 0 6px">Nothing saved yet. Save every proforma and proposal here, so the newest one is always one tap away.</p>`}
+        <details class="fold" id="docadd"><summary>＋ Save one</summary>
+          <div class="grid2" style="margin-top:8px"><label class="f"><span>What is it</span><select id="dk">${DOCK.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select></label>
+            <label class="f"><span>Name</span><input id="dt" placeholder="Example: 4BR proforma, winter numbers"></label></div>
+          <label class="f"><span>A link (https://…) or a file</span><input id="du" placeholder="https://"></label><input type="file" id="df">
+          <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="dsent" checked> I sent it to them now, by
+            <select id="dhow" style="width:auto"><option value="email">email</option><option value="text">text</option><option value="meeting">in person</option><option value="mail">mail</option></select></label>
+          <div class="mrow"><button class="btn primary" id="dsave">Save</button></div></details></div>
+
+      <div class="box"><b>✍️ Log what happened</b>
+        <div class="kinds" id="lk">${[["call","📞 We called"],["theycalled","📞 They called"],["text","💬 Text"],["email","✉️ Email"],["meeting","🤝 Met"],["note","📝 Note"]]
+          .map(k => `<button class="chip${S.logK === k[0] ? " on" : ""}" data-lk="${k[0]}">${k[1]}</button>`).join("")}</div>
+        <textarea id="lnote" placeholder="What was said? Short is fine."></textarea>
+        <div class="mrow"><button class="btn primary" id="lsave">Save</button></div></div>
+
+      <div class="box"><b>🕘 What's happened</b>
+        <div class="tl">${recent.map(ev).join("") || `<p class="muted small">Nothing yet.</p>`}</div>
+        ${old.length ? `<details class="fold" style="margin-top:10px"><summary>Older history from the old system (${old.length})</summary><div class="tl" style="margin-top:8px">${old.map(ev).join("")}</div></details>` : ""}</div>
+
+      <details class="box fold"><summary>✏️ Edit details</summary>
+        <div class="grid2" style="margin-top:8px">
+          ${[["name","Name"],["phone","Phone"],["email","Email"],["property","Property address"],["home_code","Home code"],["community","Community"],["mail_addr","Mailing address"]]
+            .map(f => `<label class="f"><span>${f[1]}</span><input data-ef="${f[0]}" value="${esc(f[0] === "home_code" ? c.home : c[f[0]])}"></label>`).join("")}
+          <label class="f"><span>Bedrooms</span><input type="number" min="0" max="30" data-ef="beds" value="${c.beds == null ? "" : c.beds}"></label>
+          <label class="f"><span>Where they came from</span><select data-ef="source">${SRC.map(s => `<option value="${s[0]}"${c.source === s[0] ? " selected" : ""}>${s[1]}</option>`).join("")}</select></label>
+          <label class="f"><span>What kind of home</span><select data-ef="kind">${[["str","Nightly rental"],["lease","Lease"],["second_home","2nd home care"],["unsure","Not sure yet"]].map(s => `<option value="${s[0]}"${c.kind === s[0] ? " selected" : ""}>${s[1]}</option>`).join("")}</select></label></div>
+        <div class="mrow"><button class="btn primary" id="esave">Save details</button></div></details>
+    </div></div>`;
+
+  $("#lx", d).onclick = () => { d.close(); };
+  $$("[data-nd]", d).forEach(b => b.onclick = () => { $("#non", d).value = addDays(t, +b.dataset.nd); });
+  $("#nsave", d).onclick = () => saveLead({ next_what:$("#nwhat", d).value.trim() || null, next_on:$("#non", d).value || null }, "Next step saved");
+  $("#lwho", d).onchange = e => saveLead({ assigned_to:e.target.value || null }, "Saved");
+  $("#ltier", d).onchange = e => saveLead({ tier:e.target.value || null }, "Saved");
+  $$("[data-step]", d).forEach(b => b.onclick = () => { if(b.dataset.step !== c.stage) setStage(c.id, b.dataset.step); });
+  $$("[data-mv]", d).forEach(b => b.onclick = async () => {
+    const to = b.dataset.mv;
+    if(to === "lost"){ const why = await mmAsk("Why isn't it a fit? (so we learn from it)", { placeholder:"Example: Selling the home" }); if(!why) return; return setStage(c.id, "lost", { lost_why:why }); }
+    if(to === "setup"){ if(!(await mmConfirm(`Mark ${c.name} as signed? The card leaves the Moose CRM and Property Set Up takes it from here.`, { title:"Signed!", yes:"Yes, signed" }))) return; return setStage(c.id, "setup"); }
+    if(to === "drip"){ if(!(await mmConfirm(`Move ${c.name} to the Moose Drip? First check-in in 7 days. If they reach out, they come back by themselves.`, { yes:"Move to Moose Drip" }))) return; }
+    setStage(c.id, to);
+  });
+  const pt = $("[data-puttrail]", d); if(pt) pt.onclick = () => saveLead({ trail_at:new Date().toISOString() }, "On the Moose Trail");
+  $$("[data-lk]", d).forEach(b => b.onclick = () => { S.logK = b.dataset.lk; $$("[data-lk]", d).forEach(x => x.classList.toggle("on", x === b)); });
+  $("#lsave", d).onclick = async () => {
+    const txt = $("#lnote", d).value.trim(); if(!txt) return mmAlert("Type what happened first.");
+    const k = S.logK === "theycalled" ? "call" : S.logK;
+    const note = S.logK === "theycalled" ? "📞 They called: " + txt : txt;
+    const r = await sb.from("hub_owner_lead_notes").insert({ lead_id:c.id, kind:k, note });
+    if(r.error) return mmAlert(niceErr(r.error));
+    if(c.stage === "new" && k !== "note") await sb.from("hub_owner_leads").update({ stage:"talking" }).eq("id", c.id);
+    toast("Saved"); await load(); openLead(c.id);
+  };
+  $$("[data-dopen]", d).forEach(b => b.onclick = () => openDoc(+b.dataset.dopen));
+  $$("[data-dsent]", d).forEach(b => b.onclick = async () => {
+    const how = await mmAsk("How did it go out? (email, text, in person or mail)", { value:"email" }); if(how == null) return;
+    const h = /text/i.test(how) ? "text" : /person|meet/i.test(how) ? "meeting" : /mail/i.test(how) && !/e-?mail/i.test(how) ? "mail" : "email";
+    const r = await sb.rpc("owner_lead_doc_sent", { p_id:+b.dataset.dsent, p_how:h }); if(r.error) return mmAlert(niceErr(r.error));
+    toast("Marked sent"); await load(); openLead(c.id); });
+  $("#dsave", d).onclick = () => saveDoc(c.id);
+  $("#esave", d).onclick = () => {
+    const upd = {}; $$("[data-ef]", d).forEach(i => { const v = i.value.trim(); upd[i.dataset.ef] = i.dataset.ef === "beds" ? (v === "" ? null : +v) : (v || null); });
+    if(!upd.name) return mmAlert("A lead needs a name.");
+    saveLead(upd, "Details saved");
+  };
+}
+async function saveLead(upd, msg){
+  const r = await sb.from("hub_owner_leads").update(upd).eq("id", S.open);
+  if(r.error) return mmAlert(niceErr(r.error));
+  toast(msg); await load(); if($("#lead").open) openLead(S.open);
+}
+async function openDoc(id){
+  const x = (S.lead.docs || []).find(y => y.id === id); if(!x) return;
+  if(x.url){ window.open(x.url, "_blank", "noopener"); return; }
+  const w = window.open("about:blank", "_blank");
+  const r = await sb.storage.from("owner-lead-files").createSignedUrl(x.path, 600);
+  if(r.error){ if(w) w.close(); return mmAlert(niceErr(r.error)); }
+  if(w) w.location = r.data.signedUrl; else location.href = r.data.signedUrl;
+}
+async function saveDoc(lead){
+  const d = $("#lead"), f = $("#df", d).files[0], url = $("#du", d).value.trim();
+  let title = $("#dt", d).value.trim();
+  if(!url && !f) return mmAlert("Add a link or pick a file.");
+  if(url && !/^https:\/\//i.test(url)) return mmAlert("A link must start with https://");
+  if(!title) title = f ? f.name : url;
+  let path = null;
+  if(f){
+    if(f.size > 25 * 1024 * 1024) return mmAlert("That file is over 25 MB.");
+    const safe = f.name.replace(/[^\w.\-]+/g, "_").slice(-80);
+    path = `${lead}/${Date.now()}-${safe}`;
+    const up = await sb.storage.from("owner-lead-files").upload(path, f, { contentType:f.type || undefined, upsert:false });
+    if(up.error) return mmAlert(niceErr(up.error));
+  }
+  const r = await sb.rpc("owner_lead_doc_add", { p:{ lead, kind:$("#dk", d).value, title, url:url || null, path, sent:$("#dsent", d).checked, how:$("#dhow", d).value } });
+  if(r.error) return mmAlert(niceErr(r.error));
+  toast("Saved on the card"); await load(); openLead(lead);
+}
+
+// ---------- An owner called / add a lead ----------
+function callForm(){
+  const d = $("#dlg");
+  d.innerHTML = `<div class="modal"><h2>📞 An owner called</h2><p class="muted small">It goes on the Moose Trail as Talking and rings whoever works the lead. Email is great but never required.</p>
+    <div class="grid2"><label class="f"><span>Who called *</span><input id="cn"></label><label class="f"><span>Phone</span><input id="cp" inputmode="tel"></label></div>
+    <label class="f"><span>Property address *</span><input id="ca" placeholder="Example: 1234 Bear Hollow Dr #5"></label>
+    <div class="grid2"><label class="f"><span>Email (ask for it)</span><input id="ce" inputmode="email"></label><label class="f"><span>Best time to call back</span><input id="cb" placeholder="Example: after 3 pm"></label></div>
+    <label class="f"><span>What did they want?</span><textarea id="cw"></textarea></label>
+    <label class="f"><span>What did we say or do?</span><textarea id="cs"></textarea></label>
+    <div class="mrow"><button class="btn" id="cx">Cancel</button><button class="btn primary" id="cok">Send it</button></div></div>`;
+  d.showModal();
+  $("#cx", d).onclick = () => d.close();
+  $("#cok", d).onclick = async () => {
+    const p = { name:$("#cn", d).value, phone:$("#cp", d).value, address:$("#ca", d).value, email:$("#ce", d).value, best_time:$("#cb", d).value, wanted:$("#cw", d).value, said:$("#cs", d).value };
+    if(!p.name.trim() || !p.address.trim()) return mmAlert("Who called and the property address are needed.");
+    $("#cok", d).disabled = true;
+    const r = await sb.rpc("moose_call_log", { p });
+    $("#cok", d).disabled = false;
+    if(r.error) return mmAlert(niceErr(r.error));
+    d.close(); toast(r.data.new ? "New lead on the trail" : "Added to their card"); await load(); openLead(r.data.lead);
+  };
+}
+function addForm(){
+  const d = $("#dlg");
+  d.innerHTML = `<div class="modal"><h2>＋ Add a lead</h2>
+    <div class="grid2"><label class="f"><span>Name *</span><input id="an"></label><label class="f"><span>Phone</span><input id="ap" inputmode="tel"></label></div>
+    <label class="f"><span>Property address *</span><input id="aa"></label>
+    <div class="grid2"><label class="f"><span>Email</span><input id="ae" inputmode="email"></label><label class="f"><span>Bedrooms</span><input id="ab" type="number" min="0" max="30"></label></div>
+    <label class="f"><span>Where they came from (one tag)</span><select id="as">${SRC.filter(s => !["contactpoint","zpoint"].includes(s[0])).map(s => `<option value="${s[0]}">${s[1]}</option>`).join("")}</select></label>
+    <label class="f"><span>Note (optional)</span><textarea id="ao"></textarea></label>
+    <div class="mrow"><button class="btn" id="ax">Cancel</button><button class="btn primary" id="aok">Add to the trail</button></div></div>`;
+  d.showModal();
+  $("#ax", d).onclick = () => d.close();
+  $("#aok", d).onclick = async () => {
+    const name = $("#an", d).value.trim(), prop = $("#aa", d).value.trim();
+    if(!name || !prop) return mmAlert("A name and the property address are needed.");
+    const em = $("#ae", d).value.trim().toLowerCase(), bd = $("#ab", d).value;
+    if(em){ const ex = await sb.from("hub_owner_leads").select("id,name").eq("off", false).eq("email", em).limit(1);
+      if(ex.data && ex.data.length && !(await mmConfirm(`${ex.data[0].name} already has this email. Add a new lead anyway?`, { yes:"Add anyway" }))) { d.close(); return openLead(ex.data[0].id); } }
+    const r = await sb.from("hub_owner_leads").insert({ name, property:prop, phone:$("#ap", d).value.trim() || null, email:em || null, beds:bd === "" ? null : +bd,
+      source:$("#as", d).value, kind:"unsure", stage:"new", assigned_to:S.b.me }).select("id").single();
+    if(r.error) return mmAlert(niceErr(r.error));
+    const note = $("#ao", d).value.trim();
+    if(note) await sb.from("hub_owner_lead_notes").insert({ lead_id:r.data.id, kind:"note", note });
+    d.close(); toast("Added to the Moose Trail"); await load(); openLead(r.data.id);
+  };
+}
+
+$("#lead").addEventListener("click", e => { if(e.target.id === "lead") $("#lead").close(); });
+$("#dlg").addEventListener("click", e => { if(e.target.id === "dlg") $("#dlg").close(); });
+window.addEventListener("hashchange", () => { const id = +((location.hash || "").replace(/^#\/?/, "")) || 0; if(id) openLead(id); });
+sb.auth.getSession().then(({ data }) => { if(!data.session){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; } load(); });
+</script>
+</body>
+</html>
