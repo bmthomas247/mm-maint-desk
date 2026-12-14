@@ -56,7 +56,9 @@ function css(){
 
 async function getPnl(f, t, g){
   const k = `${f}|${t}|${g}`; if(P.cache[k]) return P.cache[k];
-  const r = await sb.rpc("acct_pnl", { p_from:f, p_to:t, p_grain:g }); if(r.error) throw r.error;
+  let r = await sb.rpc("acct_pnl", { p_from:f, p_to:t, p_grain:g });
+  if(r.error && /57014|timeout|canceling statement/i.test((r.error.code || "") + " " + (r.error.message || ""))) r = await sb.rpc("acct_pnl", { p_from:f, p_to:t, p_grain:g });
+  if(r.error) throw r.error;
   return (P.cache[k] = r.data);
 }
 const deptOk = row => !P.dept || row.dept === P.dept;
@@ -78,7 +80,7 @@ async function pnlView(v, body){
     body.querySelector("#pnf").onchange = dc; body.querySelector("#pnt").onchange = dc; };
   wire();
   let x, ly;
-  try { [x, ly] = await Promise.all([getPnl(P.from, P.to, P.grain), getPnl(add(P.from, -364), add(P.to, -364), P.grain).catch(() => null)]); }
+  try { x = await getPnl(P.from, P.to, P.grain); ly = await getPnl(add(P.from, -364), add(P.to, -364), P.grain).catch(() => null); }
   catch(e) { body.querySelector("#pnlb").innerHTML = `<div class="card bad">Couldn't add it up: ${H(err(e))}</div>`; return; }
   if(!body.querySelector("#pnlb")) return;
   const rows = (x.rows || []).filter(deptOk), lyRows = ly ? (ly.rows || []).filter(deptOk) : [];
