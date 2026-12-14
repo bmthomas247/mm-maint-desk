@@ -2426,15 +2426,15 @@ function srLastBkCard() {
     tile(in90.length ? avg(in90.map(b => b.nights)).toFixed(1) + " nights" : "—", "Stay length (average)", kMs ? `Comps' minimum stay: ${kMs} nights (middle comp)` : "") +
     tile(cx90, "Cancelled, last 90 days") + `</div>`;
   const rows = live.slice(0, 3).map(b => { const p = pn(b), f = SR.fee?.[feeCh(b.channel)], base = p != null && f?.mult ? p / f.mult : null;
-    const ks = Array.from({ length: b.nights || 0 }, (_, i) => addD(b.arrival, i)), cmp = avg(ks.map(k => srComp(k)?.adr)), trk = avg(ks.map(k => SR.track?.[k] ? +SR.track[k].rate : null));
-    const vs = base != null && cmp ? Math.round((base / cmp - 1) * 100) : null;
+    const ks = Array.from({ length: b.nights || 0 }, (_, i) => addD(b.arrival, i)), cmp = avg(ks.map(k => srCompTot(k)?.v)), og = p != null ? srGuest(p, "Airbnb") : null, trk = avg(ks.map(k => SR.track?.[k] ? +SR.track[k].rate : null));
+    const vs = og != null && cmp ? Math.round((og / cmp - 1) * 100) : null;
     return `<tr><td>${dt(b.booked_at)}</td><td>${dt(b.arrival)} – ${dt(b.departure)}</td><td>${b.nights}</td><td>${escH(site(b.channel))}</td><td>${fmt(+b.gross_rent)}</td><td><b>${p != null ? fmt(p) : "—"}</b></td>
       <td title="Rent per night ÷ this home's usual ${escH(site(b.channel))} markup over Track's base rate (from its own Track quotes). ESTIMATE.">${base != null ? fmt(base) : "—"}</td>
-      <td>${trk != null ? fmt(trk) : "—"}</td><td>${cmp ? fmt(cmp) + (vs != null ? ` <span class="srpill ${vs >= 0 ? "up" : "dn"}">${vs >= 0 ? "+" : ""}${vs}%</span>` : "") : "—"}</td><td>${ahead(b)} days</td></tr>`; }).join("");
-  const table = rows ? `<div class="wide"><table class="srlbtab"><thead><tr><th>Booked</th><th>Stay</th><th>Nights</th><th>Site</th><th>Rent</th><th>Rent / night</th><th>≈ Base rate</th><th>Track now</th><th>Comps' daily rate</th><th>Booked ahead</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      <td>${trk != null ? fmt(trk) : "—"}</td><td title="${og != null ? "Ours: " + fmt(og) + " a night all in" : ""}">${cmp ? fmt(cmp) + (vs != null ? ` <span class="srpill ${vs >= 0 ? "up" : "dn"}">${vs >= 0 ? "+" : ""}${vs}%</span>` : "") : "—"}</td><td>${ahead(b)} days</td></tr>`; }).join("");
+  const table = rows ? `<div class="wide"><table class="srlbtab"><thead><tr><th>Booked</th><th>Stay</th><th>Nights</th><th>Site</th><th>Rent</th><th>Rent / night</th><th>≈ Base rate</th><th>Track now</th><th title="Comps' Airbnb guest total a night (cleaning + fees + tax in); the pill = ours at that rent vs theirs">Comps' guest total</th><th>Booked ahead</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : `<p class="small muted">No guest bookings for this home in the last year.</p>`;
   return `<div class="ovgrid" style="margin-bottom:18px"><details class="ovc w6 srg srlbacc"${(() => { try { return localStorage.getItem("mm_sr_lastbk") === "0" ? "" : " open"; } catch (e) { return " open"; } })()} ontoggle="try{localStorage.setItem('mm_sr_lastbk',this.open?'1':'0')}catch(e){}"><summary><h3>Recent bookings</h3><div class="cs">Guest bookings made in the last year (owner stays, owner guests and comps left out). The last 3 show what each one paid a night.</div></summary>${tiles}<h4 class="srlbh">Last 3 bookings</h4>${table}
-    <div class="src">Source: Track reservations (our_bookings), rent before cleaning, fees and tax. Grey lines = the comps in this home's set: Key Data listing details (last booking, nightly rate + booked share over 12 months, minimum stay; refreshed monthly) and the comps' Airbnb/Vrbo calendars (next 30/90 nights). "≈ Base rate" takes out the site's markup using this home's own Track quotes (ESTIMATE); "Track now" and "Comps' daily rate" are today's numbers for those same nights, so you can see if we're priced higher or lower now.</div></details></div>`;
+    <div class="src">Source: Track reservations (our_bookings), rent before cleaning, fees and tax. Grey lines = the comps in this home's set: Key Data listing details (last booking, nightly rate + booked share over 12 months, minimum stay; refreshed monthly) and the comps' Airbnb/Vrbo calendars (next 30/90 nights). "≈ Base rate" takes out the site's markup using this home's own Track quotes (ESTIMATE); "Track now" and "Comps' guest total" (their Airbnb checkout price a night, cleaning + fees + tax in; the pill = ours at that rent on the same basis) are today's numbers for those same nights, so you can see if we're priced higher or lower now.</div></details></div>`;
 }
 function srGlance(h) {
   const X = SR.x || {}, av = a => { a = a.filter(v => v != null && !isNaN(v)); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; };
@@ -3103,7 +3103,10 @@ function srCalShort(s) {
   return s.length > 38 ? s.slice(0, 36).trim() + "…" : s;
 }
 // booked night vs the comps: our booked rent a night against the comps' daily rate (both before cleaning, fees and tax)
-function srCalBeat(r, v) { if (!v.booked || v.rate == null || !(r.c && +r.c.adr)) return null; const c = +r.c.adr; return { c, g: (v.rate / c - 1) * 100 }; }
+// Brandon 2026-12-14: compare what guests pay, not rent vs the comps' nightly price (their fees are baked in, ours aren't).
+// Ours = our Airbnb guest total at the booked rent (cleaning, fees, tax in); comps = their Airbnb guest total that night.
+function srCalBeat(r, v) { if (!v.booked || v.rate == null) return null; const ct = srCompTot(r.k), o = srGuest(v.rate, "Airbnb");
+  if (!ct || !o) return null; return { c: ct.v, o, g: (o / ct.v - 1) * 100, est: ct.est }; }
 // comps' total a night on each site, with where it comes from; thin or missing data still shows (Brandon 2026-11-30)
 const SR_SITES = [["Airbnb", "Airbnb", "Airbnb's own checkout price"], ["VRBO", "Vrbo", "Vrbo's own price"], ["Direct", "direct", "the comps' own websites"]];
 function srCompSites(k) { return SR_SITES.map(([ch, nm, src]) => { const x = SR.compAllCh?.[ch]?.[k], n = x ? x.n : 0;
@@ -3120,7 +3123,7 @@ function srCalTip(k) {
   let body = "";
   if (v.booked) { const bt = srCalBeat(r, v);
     body = `<div class="sttr"><span>${escH(srBkLbl(v.booked))}</span><b>${v.rate != null ? fmt(v.rate) : "—"}/night</b></div>` +
-      (bt ? `<div class="stbeat ${bt.g >= 0 ? "up" : "dn"}">${bt.g >= 0 ? "✓ Beat the comps by" : "✗ Under the comps by"} ${Math.abs(Math.round(bt.g))}%<div>our rent ${fmt(v.rate)} vs the comps' daily rate ${fmt(bt.c)} that night</div></div>` : "") +
+      (bt ? `<div class="stbeat ${bt.g >= 0 ? "up" : "dn"}">${bt.g >= 0 ? "✓ Beat the comps by" : "✗ Under the comps by"} ${Math.abs(Math.round(bt.g))}%<div>our guest total ${fmt(bt.o)} vs the comps' guest total ${fmt(bt.c)}${bt.est ? " (estimated)" : ""} a night · Airbnb, cleaning + fees + tax in · our rent ${fmt(v.rate)}</div></div>` : "") +
       `<div class="sttn">${escH(v.booked.a)} to ${escH(v.booked.z)}${v.booked.res > 0 ? " · res " + escH(v.booked.res) : ""}. Booked nights can't be changed.</div>`; }
   else if (useB) { const st = srEqSteps(b);
     { const mv = st.slice(1).filter(x => x.g !== "final" && x.d != null).sort((a, c) => Math.abs(c.d) - Math.abs(a.d))[0];
@@ -3174,7 +3177,7 @@ function srCalDraw() {
     cells += `<div class="scd ${st}${sel.has(k) ? " ssel" : ""}${hol ? " hol" : ""}${omHit ? " own" : ""}" data-sck="${k}"${omHit ? ` title="At the owner's minimum ($${Math.round(om)}): our rules wanted it lower"` : ""}>
       <div class="sct"><span class="scn">${d}</span>${omHit ? `<span class="scown">Owner min</span>` : ""}${v.min ? `<span class="scm">${v.min}🌙</span>` : ""}</div>
       <div class="scp">${v.rate != null ? fmt(v.rate) : "—"}</div>
-      <div class="scb"><span class="sctag">${tag}</span>${(() => { const bt = srCalBeat(r, v); return bt ? `<span class="scbt ${bt.g >= 0 ? "up" : "dn"}" title="Our booked rent vs the comps' daily rate">${bt.g >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(bt.g))}%</span>` : ""; })()}</div>
+      <div class="scb"><span class="sctag">${tag}</span>${(() => { const bt = srCalBeat(r, v); return bt ? `<span class="scbt ${bt.g >= 0 ? "up" : "dn"}" title="Our guest total vs the comps' guest total that night (Airbnb, cleaning + fees + tax in)">${bt.g >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(bt.g))}%</span>` : ""; })()}</div>
       ${hol ? (() => { const L = hol.split(" · "); return `<div class="sch">${escH(L[0])}${L.length > 1 ? ` <span class="schn">+${L.length - 1}</span>` : ""}</div>`; })() : ""}</div>`;   // comp numbers live in the hover box (Brandon 2026-11-30)
   }
   // side panel: the nights picked
