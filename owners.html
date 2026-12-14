@@ -133,6 +133,12 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 .wcard{display:flex;flex-direction:column;gap:4px;text-align:left;border:2px solid #e1e7da;background:#fff;border-radius:14px;padding:14px;cursor:pointer;font:inherit}
 .wcard:hover{border-color:#8fb36a}.wcard.on{border-color:#2f5d1e;background:#f4f9ec}.wcard .wic{font-size:28px}.wcard small{color:#567;font-size:12.5px;line-height:1.35}
 .wrow{padding:8px 10px;border-bottom:1px solid #eef1ea;cursor:pointer}.wrow:hover{background:#f4f9ec}.wrow.dim{opacity:.55;cursor:default}
+.ofind{position:relative;margin:14px 0 6px}.ofind input{width:100%;font-size:16px;padding:12px 14px;border:2px solid #cfd8c4;border-radius:12px;background:#fff}
+.ofind input:focus{outline:none;border-color:#2f5d1e}.ofp{position:absolute;left:0;right:0;top:100%;z-index:50;background:#fff;border:1px solid #dfe5d8;border-radius:12px;box-shadow:0 8px 24px #0002;max-height:420px;overflow:auto;padding:4px}
+.ofr{padding:9px 12px;border-radius:8px;cursor:pointer}.ofr:hover{background:#f4f9ec}
+.stnote{font-size:12px;opacity:.8;margin-top:8px}.cmoney{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px}.cmoney span{background:#f1f5ec;border-radius:8px;padding:3px 8px}
+.mmore{margin-top:12px;border-top:1px solid #e3eadb;padding-top:8px}.mmore summary{cursor:pointer;font-weight:700}.mgrp{margin:10px 0}.mgrp .plrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.mfields .chip{font-family:monospace;font-size:12px}
+.pbar{background:#f4f9ec}.pbar textarea{flex:1;min-height:44px;resize:vertical}
 </style>
 </head>
 <body>
@@ -191,18 +197,98 @@ async function load(){
 }
 
 /* ------------------------------------------------------------------ shell */
+/* find any possible owner by name or address -> their owner profile (Brandon 2026-12-14) */
+async function ofLink(url, box){
+  const r = await sb.functions.invoke("owner-address", { body:{ action:"listing", url } }); const d = r.data || {};
+  if(r.error || !d.ok){ box.innerHTML = `<div class="ofp" style="color:#b00">${esc(d.error || niceE(r.error))}</div>`; return; }
+  const h = await sb.rpc("owner_home_search", { p_q:d.address }); const rows = (h.data || []).slice(0, 5);
+  box.innerHTML = `<div class="ofp"><div class="muted" style="padding:6px 8px">🔗 ${esc(d.site)}: <b>${esc(d.address)}</b>${d.price ? " · " + money(d.price) : ""} <span class="muted">(${esc(d.how)})</span></div>
+    ${rows.length ? rows.map(x => `<div class="ofr"><b>${esc(x.address)}</b> <span class="muted">· ${esc(x.owner || "")}${x.our_home ? " · our home " + esc(x.our_home) : ""}</span>
+      <button class="btn small" data-oflk="${esc(x.key)}">🔗 Save to their profile</button> <button class="btn small" data-ofp="${x.person_id}">Open</button></div>`).join("")
+      : `<div class="muted" style="padding:6px 8px">No home with that address in the county records.</div>`}</div>`;
+  box.querySelectorAll("[data-ofp]").forEach(b => b.onclick = () => { box.innerHTML = ""; personOpen({ p_id:+b.dataset.ofp }); });
+  box.querySelectorAll("[data-oflk]").forEach(b => b.onclick = async () => {
+    const x = await sb.rpc("owner_listing_link_add", { p_key:b.dataset.oflk, p_url:url, p_site:d.site, p_address:d.address, p_price:d.price, p_note:null });
+    if(x.error) return mmAlert(niceE(x.error)); box.innerHTML = ""; $("#ofq").value = ""; personOpen({ p_id:x.data.person_id }); });
+}
+function ofWire(){
+  const q = $("#ofq"), box = $("#ofres"); if(!q) return; let tt, seq = 0;
+  q.oninput = () => { clearTimeout(tt); tt = setTimeout(async () => { const t = q.value.trim(), my = ++seq; if(t.length < 3){ box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="ofp muted">Looking…</div>`;
+    if(/^https?:\/\//i.test(t)) return ofLink(t, box);
+    const [nm, ad] = await Promise.all([sb.rpc("owner_people_list", { p:{ q:t, limit:8 } }), /\d/.test(t) ? sb.rpc("owner_home_search", { p_q:t }) : Promise.resolve({ data:[] })]);
+    if(my !== seq) return;
+    const rows = [], seen = new Set();
+    if(/\d/.test(t)){ const g = await sb.functions.invoke("owner-address", { body:{ action:"suggest", q:t } }).catch(() => ({})); if(my !== seq) return;
+      ((g.data || {}).items || []).forEach(a => rows.push(`<div class="ofr" data-ofg="${esc(a)}">📍 ${esc(a)} <span class="muted">· Google</span></div>`)); }
+    (ad.data || []).forEach(h => { if(seen.has(h.person_id)) return; seen.add(h.person_id); rows.push(`<div class="ofr" data-ofp="${h.person_id}">🏠 <b>${esc(h.address)}</b> <span class="muted">· ${esc(h.owner || "")}${h.our_home ? " · our home " + esc(h.our_home) : h.manager ? " · run by " + esc(h.manager) : ""}${h.absentee === false ? " · owner lives here" : ""}</span></div>`); });
+    ((nm.data || {}).rows || []).forEach(x => { if(seen.has(x.id)) return; seen.add(x.id); rows.push(`<div class="ofr" data-ofp="${x.id}">👤 <b>${esc(x.name)}</b> <span class="muted">· ${x.homes} home${x.homes > 1 ? "s" : ""} · ${esc(x.mailing || "")}${(x.our_homes || []).length ? " · our owner" : ""}</span></div>`); });
+    box.innerHTML = rows.length ? `<div class="ofp">${rows.join("")}</div>` : `<div class="ofp muted">No owner or address found.</div>`;
+    box.querySelectorAll("[data-ofp]").forEach(r => r.onclick = () => { box.innerHTML = ""; personOpen({ p_id:+r.dataset.ofp }); });
+    box.querySelectorAll("[data-ofg]").forEach(r => r.onclick = () => { q.value = r.dataset.ofg.replace(/, USA$/, ""); q.oninput(); });
+  }, 300); };
+  q.onkeydown = e => { if(e.key === "Escape"){ q.value = ""; box.innerHTML = ""; } if(e.key === "Enter"){ const f = box.querySelector("[data-ofp]"); if(f) f.click(); } };
+}
+/* ---- Penny builds the campaign from plain words (Brandon 2026-12-14) */
+async function soldManagers(){
+  if(PL.sold) return PL.sold;
+  const [pl, mg] = await Promise.all([sb.from("cmp_plans").select("plan,made_at").order("id", { ascending:false }).limit(1), sb.rpc("owner_managers")]);
+  const names = (mg.data || []).map(m => m.m), sm = (((pl.data || [])[0] || {}).plan || {}).sold_managers || [];
+  PL.sold = sm.map(x => { const words = String(x.company || "").split(/->|→|\(|\)|,| and /i).map(w => w.trim().toLowerCase()).filter(w => w.length > 3);
+    return { company:x.company, what:x.what_happened, when:x.when, managers:names.filter(n => words.some(w => n.toLowerCase().includes(w.split(" ")[0]))) }; }).filter(x => x.managers.length);
+  PL.mgrNames = names; return PL.sold;
+}
+async function pennyBuild(){
+  const ask = ($("#pask") || {}).value || ""; if(ask.trim().length < 3) return; const out = $("#paskout"); out.innerHTML = `<p class="muted">Penny is building it…</p>`;
+  await plCh2(); const [aud, sold] = await Promise.all([sb.rpc("owner_audience", { p:{} }), soldManagers()]); const ch = (aud.data || {}).choices || {};
+  const c2 = PL.ch2 || {};
+  const r = await sb.functions.invoke("campaign-ask", { body:{ ask, today:today(), choices:{ areas:(ch.areas || []).map(x => x.a), managers:PL.mgrNames || [],
+    amenities:AMEN.map(x => x[0]), tags:OWN_TYPES.map(x => x[0]).concat((PL.tagsAll || []).map(t => t.tag)), home_types:(c2.home_types || []).map(x => x.t),
+    sold_managers:sold.map(x => ({ company:x.company, what:x.what, managers:x.managers })) } } });
+  const d = r.data || {}; if(r.error || !d.ok){ out.innerHTML = `<p style="color:#b00">${esc(d.error || niceE(r.error))}</p>`; return; }
+  const f = d.filters || {}, mode = (f.managers || []).length ? "manager" : "group";
+  plOpenNew(mode); PL.choices = ch;
+  const z = PL.f; Object.assign(z, { tags:f.tags || [], areas:f.areas || [], amenities:f.amenities || [], owner_types:f.owner_types || [], home_types:f.home_types || [], license:f.license || [],
+    lives:f.lives || "", listed:f.listed || "", pro:f.pro || "", own:f.own || "", absentee:f.absentee !== false, lic_soon:!!f.lic_soon, sold_days:f.sold_days || 0,
+    min_beds:f.min_beds || 0, min_homes:f.min_homes || 0 });
+  ["min_sqft","min_value","max_value","min_rent","max_rating","min_reviews"].forEach(k => z[k] = f[k] == null ? "" : f[k]);
+  if(mode === "manager") PL.pick.managers = f.managers;
+  PL.len = Math.max(30, Math.min(180, d.length_days || 90)); PL.name = (d.name || "").slice(0, 80); PL.moreOpen = true;
+  PL.penny = { ask, understood:d.understood, note:d.plan_note, questions:d.questions || [], cant:d.cant || [] };
+  plAud(); vWho();
+}
+/* cost per lead / per acquisition: campaigns with a cost logged (ZPoint bills, or mailed hub batches' cost) */
+function campMoney(c){
+  const bts = S.batches.filter(b => b.campaign_id === c.id && b.status !== "cancelled");
+  const cost = c.cost != null ? +c.cost : bts.reduce((n, b) => n + (b.status === "mailed" ? +(b.cost || 0) : 0), 0) || null;
+  const codes = new Set(S.items.filter(x => bts.some(b => b.id === x.batch_id)).map(x => x.code));
+  const leads = c.source === "zpoint" ? (+c.inquiries || 0) + (+c.qr_scans || 0) : S.scans.filter(x => codes.has(x.code)).length;
+  const signed = Array.isArray(c.traced) ? c.traced.length : 0;
+  return { cost, leads, signed, cpl:cost && leads ? cost / leads : null, cpa:cost && signed ? cost / signed : null };
+}
 function render(){
   const signedYr = S.hr.filter(l => l.status === "signed" && String(l.updated_at || "").slice(0, 4) === today().slice(0, 4)).length;
   const due = S.hr.filter(hrDue).length, live = S.camps.filter(c => c.source !== "zpoint" && campEnd(c) >= today()).length;
   const spend = S.hrS.reduce((n, x) => n + +x.amount, 0), signedAll = S.hr.filter(l => l.status === "signed").length;
   const mapped = S.owners.filter(o => o.lat != null).length;
   const st = (t, l, v, s) => `<button class="st" data-tab="${t}"><small>${l}</small><b>${v}</b><span>${s || ""}</span></button>`;
-  $("#app").innerHTML = `<div class="hero"><h1>Owner advertising campaigns</h1><p>Every owner campaign in one place: who gets it, every letter, trifold and postcard, follow-ups and what got signed.</p>
-      <div class="stats">${st("builder", "Owners on the map", mapped.toLocaleString(), (S.owners.length - mapped) ? (S.owners.length - mapped) + " without a map point" : "county records")}
-        ${st("leads", "Due to follow up", due, "calls, texts, emails")}${st("ctl", "Campaigns running", live, S.camps.length + " in all")}
-        ${st("stl", "Signed this year", signedYr, signedAll + " from the board")}${st("stl", "Cost per signed home", signedAll ? money(spend / signedAll) : "—", money(spend) + " logged")}</div></div>
-    <div class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+  const camps = S.camps.filter(c => c.source !== "zpoint"), runIds = new Set(camps.filter(c => campEnd(c) >= today()).map(c => c.id));
+  const drafts = S.batches.filter(b => b.status === "draft" && runIds.has(b.campaign_id));
+  const pieces = drafts.reduce((n, b) => n + S.items.filter(x => x.batch_id === b.id).length, 0);
+  const nextDrop = drafts.map(b => b.drop_on).filter(d => d && d >= today()).sort()[0];
+  const codes = new Set(S.items.filter(x => runIds.has((S.batches.find(b => b.id === x.batch_id) || {}).campaign_id)).map(x => x.code));
+  const scans = S.scans.filter(x => codes.has(x.code)).length;
+  const tile = (l, v, s, h) => `<div class="st"${h ? ` title="${esc(h)}"` : ""}><small>${l}</small><b>${v}</b><span>${s || ""}</span></div>`;
+  $("#app").innerHTML = `<div class="hero"><h1>Owner advertising campaigns</h1><p>Build an owner campaign and send it out. Anyone who scans a QR code or reaches out goes straight to Jeff's Owner leads.</p>
+      <div class="stats">${(() => { const on = camps.filter(c => c.start_on <= today() && campEnd(c) >= today()).length, soon = camps.filter(c => c.start_on > today()).length; return tile("Campaigns running", on, soon ? soon + " starting later" : ""); })()}${tile("Mail pieces ready", pieces.toLocaleString(), drafts.length + " drafts")}
+        ${tile("Next drop", nextDrop ? fmtS(nextDrop) : "—", nextDrop ? FMT_L[(drafts.find(b => b.drop_on === nextDrop) || {}).format] || "" : "nothing scheduled")}
+        ${tile("QR scans", scans.toLocaleString(), "sent to Jeff's Owner leads")}
+        ${(() => { const m = S.camps.map(campMoney).filter(x => x.cost), cost = m.reduce((n, x) => n + x.cost, 0), leads = m.reduce((n, x) => n + x.leads, 0), sg = m.reduce((n, x) => n + x.signed, 0);
+          return tile("Cost per lead", leads ? money(cost / leads) : "—", `${money(cost)} ÷ ${leads} leads`, "Every campaign with a cost logged. A lead = an owner who filled in the form or scanned a QR code.") + tile("Cost per acquisition", sg ? money(cost / sg) : "—", `${money(cost)} ÷ ${sg} homes signed`, "Every campaign with a cost logged, divided by the homes that signed with us after it."); })()}</div>
+</div>
+    <div class="ofind"><input id="ofq" placeholder="🔎 Find an owner by name or address, or paste a for-sale link (Zillow, UtahRealEstate, Realtor.com…)" autocomplete="off"><div id="ofres"></div></div>
     <div id="view"></div>`;
+  ofWire();
   ({ plan:vPlanner, camps:vCampaigns, people:vPeople, bigfish:vBigFish, overview:vOverview, builder:vBuilder, tpl:vTemplates, leads:vLeads, ctl:vCampTL, stl:vSignTL, past:vPast, dnc:vDnc }[S.tab] || vCampaigns)();
 }
 (function(){ const u = new URLSearchParams(location.search), m = { person:"p_id", lead:"p_lead", owner:"p_owner", key:"p_key" };
@@ -214,7 +300,8 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-tab]
 const FMT_L = { letter:"✉️ Letter + insert", trifold:"📄 Trifold", postcard:"📬 Postcard", handwritten:"✍️ Hand-written card" };
 const ST_L = { draft:"Draft", exported:"Sent to printer", mailed:"Mailed", cancelled:"Cancelled" };
 function vCampaigns(){
-  const cs = S.camps.filter(c => c.source !== "zpoint").sort((a, b) => a.start_on < b.start_on ? 1 : -1);
+  const all = S.camps.filter(c => c.source !== "zpoint").sort((a, b) => a.start_on < b.start_on ? 1 : -1);
+  const cs = all.filter(c => c.start_on <= today() && campEnd(c) >= today()), other = all.filter(c => !cs.includes(c));
   const card = c => {
     const bts = S.batches.filter(b => b.campaign_id === c.id && b.status !== "cancelled").sort((a, b) => (a.drop_no || 0) - (b.drop_no || 0));
     let mi = 0;
@@ -230,24 +317,39 @@ function vCampaigns(){
         <div class="cs2"><div><b>${lab}</b> ${extra}</div>${st.words ? `<details><summary>What it says</summary><div class="words">${esc(st.words).replace(/\n/g, "<br>")}</div></details>` : ""}</div></div>`; }).join("");
     const owners = (c.lead_keys || []).length, big = /big fish/i.test(c.name);
     return `<div class="card camp${big ? " bigc" : ""}"><div class="chead"><div><h2>${big ? "🐟 " : "📣 "}${esc(c.name)}</h2>
-        <div class="muted">${owners.toLocaleString()} owners · starts ${esc(fmtD(c.start_on))} · ${esc(c.audience || "")}</div></div>
+        <div class="muted">${owners.toLocaleString()} owners · starts ${esc(fmtD(c.start_on))} · ${esc(c.audience || "")}</div>
+        ${(() => { const m = campMoney(c); return `<div class="cmoney"><span>💵 ${m.cost ? money(m.cost) : "no cost logged yet"}</span><span>📥 ${m.leads} leads</span><span>Cost per lead <b>${m.cpl ? money(m.cpl) : "—"}</b></span><span>🏡 ${m.signed} signed</span><span>Cost per acquisition <b>${m.cpa ? money(m.cpa) : "—"}</b></span></div>`; })()}</div>
         <div style="display:flex;gap:6px;align-items:center"><span class="pill">${campEnd(c) < today() ? "Finished" : c.start_on > today() ? "Not started" : "Running"}</span>
         <button class="btn small" data-pledcamp="${c.id}">✎ Edit pieces</button></div></div>${rows}</div>`; };
-  $("#view").innerHTML = `<div class="card" style="background:#f4f9ec"><b>One place for owner advertising.</b> Each campaign runs like the OwnerPoint Spring 2026 one that brought in the most owners:
-      a personal <b>letter + insert</b> (with a projection for their home), a <b>trifold</b>, a <b>postcard</b>, a landing page, local ads and calls.
-      Nothing is mailed from here yet: download the address list for the printer. Every possible owner has a profile on the <button class="btn small" data-tab="people">👤 Owner profiles</button> tab (🐟 Big fish is a tag there).</div>
-    <div class="card"><h2 style="margin-top:0">＋ Start a campaign: what do you want to advertise to?</h2><div class="wgrid">${MODES.map(([m, ic, t, d]) => `<button class="wcard" data-plnew="${m}"><span class="wic">${ic}</span><b>${t}</b><small>${d}</small></button>`).join("")}</div>
-      <p class="muted" style="margin:8px 0 0">Next you pick how long, and the hub recommends the letters, postcards, emails, texts and calls, and when.</p></div>
-    <h2 style="margin:18px 0 8px">Your campaigns</h2>
-    ${cs.length ? cs.map(card).join("") : `<p class="muted">No campaigns yet.</p>`}`;
+  $("#view").innerHTML = `
+    <div class="card pbar"><div style="display:flex;gap:8px;align-items:flex-start"><img src="penny-face.png" alt="" style="width:38px;height:38px;border-radius:50%">
+      <textarea id="pask" rows="2" placeholder="Tell Penny the campaign you want, e.g. &quot;Mail owners of hot-tub homes in Jordanelle who run it themselves, 90 days&quot;"></textarea>
+      <button class="btn primary" data-pask>✨ Build it</button></div><div id="paskout"></div></div>
+    <div class="card"><h2 style="margin-top:0">＋ Or pick: what do you want to advertise to?</h2><div class="wgrid">${MODES.map(([m, ic, t, d]) => `<button class="wcard" data-plnew="${m}"><span class="wic">${ic}</span><b>${t}</b><small>${d}</small></button>`).join("")}</div>
+      </div>
+    <h2 style="margin:18px 0 8px">Running now</h2>
+    ${cs.length ? cs.map(card).join("") : `<p class="muted">No campaign is running right now.</p>`}
+    ${other.length ? `<p style="margin-top:10px"><a href="#" data-showother>${S.showOther ? "Hide" : "Show"} drafts and finished campaigns (${other.length})</a></p>${S.showOther ? other.map(card).join("") : ""}` : ""}`;
+  const pb = $("#view").querySelector("[data-pask]"); if(pb) pb.onclick = pennyBuild;
+  const pa = $("#pask"); if(pa) pa.onkeydown = e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); pennyBuild(); } };
+  const so = $("#view").querySelector("[data-showother]"); if(so) so.onclick = e => { e.preventDefault(); S.showOther = !S.showOther; vCampaigns(); };
 }
+document.addEventListener("click", async e => {
+  const t = e.target.closest("[data-tagall]"); if(!t) return;
+  const name = await mmAsk("Name the tag (e.g. Spring 2027 list, Do not contact, Hot tub owners). Every owner counted here gets it.", { title:"Tag these owners" }); if(!name) return;
+  if(!await mmConfirm(`Put the tag "${name}" on ${((PL.aud || {}).people || 0).toLocaleString()} owners?`, { yes:"Tag them" })) return;
+  const r = await sb.rpc("owner_tag_many", { p:plFilters(), p_tag:name, p_label:name });
+  if(r.error) return mmAlert(niceE(r.error)); PL.ch2 = null; PL.tagsAll = null; await plCh2();
+  mmAlert(`Tagged ${r.data.tagged.toLocaleString()} owners "${name}". Pick it under A group of owners ▸ Tag any time.${r.data.tag === "do_not_contact" ? " They're also off every campaign now." : ""}`);
+});
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-csv]"); if(!b) return;
   b.disabled = true;
   try{
-    const rows = await pages(() => sb.from("mkt_postcard_items").select("owner_text,mailing,property,code").eq("batch_id", +b.dataset.csv).order("id"));
+    const r0 = await sb.rpc("owner_batch_merge", { p_batch:+b.dataset.csv }); if(r0.error) throw r0.error; const rows = r0.data || [];
     const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
-    const csv = ["owner,mailing_address,property,code,qr_url"].concat(rows.map(r => [r.owner_text, r.mailing, r.property, r.code, "https://crew.moosemanagement.com/go.html?c=" + r.code].map(q).join(","))).join("\n");
+    const cols = ["owner","first","mailing","property","area","home_type","beds","sqft","year_built","value","years_owned","listing_title","rating","reviews","est_rent","manager","code"];
+    const csv = [cols.join(",") + ",qr_url"].concat(rows.map(r => cols.map(c => q(r[c])).concat(q("https://crew.moosemanagement.com/go.html?c=" + r.code)).join(","))).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" })); a.download = "address_list_batch_" + b.dataset.csv + ".csv"; a.click();
   }catch(err){ (window.mmAlert || alert)(niceE(err)); }
   b.disabled = false;
@@ -263,6 +365,9 @@ const PK = { letter:["✉️","Letter + insert"], trifold:["📄","Trifold"], po
 Object.keys(PK).forEach(k => { KIND[k] = PK[k][0]; });
 const OWN_TYPES = [["big_fish","🐟 Big fish (2+ homes)"],["ex_vacasa","🔁 Ex-Vacasa"],["other_manager","🏷 With another manager"],["new_buyer","🏡 New buyer"],
   ["for_sale","💲 For sale"],["out_of_state","✈️ Lives out of state"],["near_ours","📍 Near our homes"],["scanned","📱 Scanned a QR"],["in_crm","🗂 In Moose CRM"]];
+const MFIELDS = [["first","Owner's first name"],["property","The home's address"],["area","Neighborhood"],["beds","Bedrooms"],["home_type","Home type"],
+  ["years_owned","Years they've owned it"],["rating","Their Airbnb/Vrbo rating, e.g. 4.6"],["reviews","How many guest reviews they have"],["listing_title","Their listing's title"],
+  ["est_rent","What the home earned in 12 months (estimate)"],["manager","Who runs it now"],["value","County market value"]];
 const MOOSE_FACTS = "Local Park City company (office at Bear Hollow) with its own maintenance crew and housekeeping managers. Utah Best of State 2024, 2025, 2026. $0 onboarding: photos, listing and setup included. Moose brings its own hotel-quality linens and towels; owner linen fees end Jan 1, 2027. Own locks, thermostats and gateways. Owner relations person (Jeff) answers when owners call. Owner portal with statements. Own dynamic pricing against the comps. Handles the county nightly-rental license transfer, works through the old manager's notice period, bags and labels the old manager's items. 30 days notice either way; a cancellation fee applies in the first 12 months. Phone 435-714-6544, hello@moosemanagement.com.";
 const DEF = {
   letter:{ headline:"What if your property ran itself?", body:"I wanted to introduce the Moose Family. We're a local Park City company with our own maintenance crew and housekeeping managers, and when you call, you reach someone who knows your home.\n\nInside is a projection for your home. I'd love to show you what's possible. No pressure, no obligation.\n\n- Jeff, Owner Relations, Moose Management", ps:"Scan to request your custom proposal, or call 435-714-6544." },
@@ -278,7 +383,7 @@ const DEF = {
 const PHOTOS = ["scenes/main-street-winter.jpg","scenes/patrick-penny-egyptian.jpg","scenes/patrick-buoy-moose.jpg"];
 const imgU = p => sbUrl() + "/storage/v1/object/public/mkt-images/" + p;
 function sbUrl(){ return (window.MM_CONFIG && (MM_CONFIG.supabaseUrl || MM_CONFIG.SUPABASE_URL)) || "https://ogugdhhiajebfdwpzofp.supabase.co"; }
-const PL = { f:{ tags:[], areas:[], communities:[], min_beds:0, beds_unknown:true, min_homes:0, not_in_campaign:true }, len:90, start:null, steps:[], why:[], aud:null, timing:null, cost:null, id:null, name:"", lock:{}, ai:null };
+const PL = { f:plF0(), len:90, start:null, steps:[], why:[], aud:null, timing:null, cost:null, id:null, name:"", lock:{}, ai:null };
 const nextMon = () => { const d = new Date(today() + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7)); return d.toISOString().slice(0, 10); };
 const dow = d => new Date(d + "T12:00:00Z").getUTCDay();
 const DOWN = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], MON = ["","Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -302,10 +407,59 @@ function plAudHtml(){
     <div class="muted">${(a.homes || 0).toLocaleString()} homes · ${a.big_fish || 0} big fish · ${a.out_of_state || 0} live out of state · ${a.warm || 0} already talked to us</div>
     <div class="muted" style="margin-top:4px">📧 ${a.email || 0} have an email · 📱 ${a.phone || 0} have a phone (both wait for a contact look-up)</div>
     ${(a.sample || []).length ? `<div style="margin-top:6px;font-size:12.5px">${a.sample.map(x => `<div>${esc(x.name)} <span class="muted">· ${x.homes} home${x.homes > 1 ? "s" : ""}${x.mail_state ? " · " + esc(x.mail_state) : ""}</span></div>`).join("")}</div>` : ""}
-    ${(a.people || 0) > 5000 ? `<p style="color:#b00">Over 5,000 owners: narrow it down to save.</p>` : ""}`;
+    ${(a.people || 0) > 5000 ? `<p style="color:#b00">Over 5,000 owners: narrow it down to save.</p>` : ""}
+    ${a.people ? `<button class="btn small" style="margin-top:8px" data-tagall>🏷 Tag these ${(a.people || 0).toLocaleString()} owners…</button>` : ""}`;
 }
 
 
+/* ---- more ways to narrow it down (Brandon 2026-12-14): amenities, owner, home, rental, license, sales */
+function plF0(){ return { tags:[], areas:[], communities:[], min_beds:0, beds_unknown:true, min_homes:0, not_in_campaign:true, absentee:true,
+  owner_types:[], lives:"", home_types:[], amenities:[], license:[], own:"", sold_days:0, min_sqft:"", min_value:"", max_value:"", min_rent:"", listed:"", pro:"", max_rating:"", min_reviews:"", lic_soon:false }; }
+const AMEN = [["hot_tub","🛁 Hot tub"],["hot_tub_private","🛁 Private hot tub"],["pool","🏊 Pool"],["ski_in_ski_out","⛷ Ski in / ski out"],["onsite_parking_options_include_a_garage","🚗 Garage"],
+  ["sauna","🧖 Sauna"],["fire_pit","🔥 Fire pit"],["games","🎱 Game room"],["ev_charger","🔌 EV charger"],["gym","🏋 Gym"],["golf","⛳ Golf"],["on_a_lake","🏞 On a lake"],["mountain_view","🏔 Mountain view"]];
+const OWNK = [["person","👤 One person"],["couple","👫 Couple"],["trust","📜 Trust"],["company","🏢 Company / LLC"]];
+const LICK = [["licensed","✅ Licensed"],["building","🏢 License in the building (Park City)"],["none","⛔ No license found (Summit)"],["unknown","❔ Unknown (Wasatch)"]];
+const OWN_Y = [["","Any"],["1","Bought in the last year"],["1-3","1–3 years"],["3-10","3–10 years"],["10","10+ years"]];
+function plMore(){
+  const f = PL.f, o = {}, d = n => addD(today(), -365 * n);
+  if(f.owner_types.length) o.owner_types = f.owner_types; if(f.lives) o.lives = f.lives;
+  if(f.home_types.length) o.home_types = f.home_types; if(f.amenities.length) o.amenities = f.amenities; if(f.license.length) o.license = f.license;
+  if(f.lic_soon) o.license_ends_before = addD(today(), 60);
+  if(f.own === "1") o.bought_from = d(1); else if(f.own === "1-3"){ o.bought_from = d(3); o.bought_to = d(1); } else if(f.own === "3-10"){ o.bought_from = d(10); o.bought_to = d(3); } else if(f.own === "10") o.bought_to = d(10);
+  if(+f.sold_days) o.sold_days = +f.sold_days;
+  [["min_sqft"],["min_value"],["max_value"],["min_rent"],["max_rating"],["min_reviews"]].forEach(([k]) => { if(f[k] !== "" && f[k] != null) o[k] = +f[k]; });
+  if(f.listed) o.listed = f.listed; if(f.pro) o.pro = f.pro;
+  return o;
+}
+function plMoreCount(){ return Object.keys(plMore()).length; }
+async function plCh2(){ if(PL.ch2) return; const [a, t] = await Promise.all([sb.rpc("owner_audience_choices2"), sb.rpc("owner_tags_list")]); PL.ch2 = a.data || {}; PL.tagsAll = t.data || []; }
+function plMoreHtml(){
+  const f = PL.f, c = PL.ch2 || {}, k = c.known || {}, lic = c.license || {};
+  const chips = (list, key) => list.map(([v, l, n]) => `<button class="chip${f[key].includes(v) ? " on" : ""}" data-mch="${key}" data-mv="${esc(v)}">${l}${n != null ? ` <small>${(+n).toLocaleString()}</small>` : ""}</button>`).join("");
+  const sel = (id, v, opts) => `<select data-mset="${id}">${opts.map(([a, l]) => `<option value="${a}"${String(v) === a ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  const num = (id, ph) => `<input data-mset="${id}" type="number" value="${esc(f[id])}" placeholder="${ph}" style="width:120px">`;
+  const sec = (t, body, note) => `<div class="mgrp"><div class="pllab">${t}</div>${body}${note ? `<div class="muted" style="font-size:12px;margin-top:2px">${note}</div>` : ""}</div>`;
+  const n = plMoreCount();
+  return `<details class="mmore"${n || PL.moreOpen ? " open" : ""}><summary>🔎 Narrow it down${n ? ` <b>(${n} on)</b>` : ""} <span class="muted">· amenities, owner, home, value, rental, reviews, license, recent sales</span></summary>
+    ${sec("Amenities the home has", `<div class="chips">${chips(AMEN, "amenities")}</div>`, `From the home's own Airbnb/Vrbo listing, so only homes listed as rentals (${(k.listed || 0).toLocaleString()} homes).`)}
+    ${sec("Owner", `<div class="chips">${chips(OWNK.map(([v, l]) => [v, l, (c.owner_types || {})[v]]), "owner_types")}</div><div class="plrow">Lives ${sel("lives", f.lives, [["", "anywhere"], ["utah", "in Utah"], ["away", "out of state"]])}</div>`, "From the name on the county record.")}
+    ${sec("Home", `<div class="chips">${chips((c.home_types || []).filter(x => x.t !== "Unknown").map(x => [x.t, x.t, x.n]), "home_types")}</div>
+       <div class="plrow">Years owned ${sel("own", f.own, OWN_Y)} Sold in the last ${sel("sold_days", String(f.sold_days || 0), [["0", "any time"], ["30", "30 days"], ["90", "90 days"], ["180", "6 months"], ["365", "year"]])}</div>
+       <div class="plrow">Square feet over ${num("min_sqft", "e.g. 2500")} Value ${num("min_value", "from $")} to ${num("max_value", "to $")}</div>`,
+       `Value = county market value (Summit, ${(k.value || 0).toLocaleString()} homes). Size and purchase date are known for only ${(k.sqft || 0).toLocaleString()} and ${(k.bought || 0).toLocaleString()} homes.`)}
+    ${sec("As a rental", `<div class="plrow">On Airbnb/Vrbo ${sel("listed", f.listed, [["", "either"], ["yes", "yes"], ["no", "no"]])} Managed by ${sel("pro", f.pro, [["", "anyone"], ["yes", "a company"], ["no", "the owner (self-managed)"]])}</div>
+       <div class="plrow">Earns over ${num("min_rent", "$ a year")} Rating at or under ${num("max_rating", "e.g. 4.7")} With at least ${num("min_reviews", "reviews")} reviews</div>`,
+       "Earnings and ratings are Key Data's numbers for the home's own listing (last 12 months, estimates).")}
+    ${sec("Short-term rental license", `<div class="chips">${chips(LICK.map(([v, l]) => [v, l, lic[v]]), "license")}</div><label><input type="checkbox" data-mset="lic_soon"${f.lic_soon ? " checked" : ""}> License ends in the next 60 days</label>`,
+       "From Summit County's and Park City's public lists. Wasatch County, Heber, Midway and Hideout publish none.")}
+    ${n ? `<button class="btn small" data-mclear>Clear these</button>` : ""}</details>`;
+}
+function plMoreWire(v){
+  const md = v.querySelector(".mmore"); if(md) md.ontoggle = () => PL.moreOpen = md.open;
+  v.querySelectorAll("[data-mch]").forEach(b => b.onclick = () => { const a = PL.f[b.dataset.mch], x = b.dataset.mv; a.includes(x) ? a.splice(a.indexOf(x), 1) : a.push(x); PL.aud = null; plAud(); vWho(); });
+  v.querySelectorAll("[data-mset]").forEach(e => e.onchange = () => { PL.f[e.dataset.mset] = e.type === "checkbox" ? e.checked : e.value; PL.aud = null; plAud(); vWho(); });
+  const cl = v.querySelector("[data-mclear]"); if(cl) cl.onclick = () => { const z = plF0(); ["owner_types","lives","home_types","amenities","license","own","sold_days","min_sqft","min_value","max_value","min_rent","listed","pro","max_rating","min_reviews","lic_soon"].forEach(k => PL.f[k] = z[k]); PL.aud = null; plAud(); vWho(); };
+}
 /* ---- step 1: what do you want to advertise to? (Brandon 2026-12-14) */
 const MODES = [["owner","👤","A certain owner","Search an owner by name and send to just them (add more if you like)."],
   ["address","🏠","A certain address","Type a home's address; we find who owns it and where to mail them."],
@@ -318,9 +472,9 @@ function plFilters(){
   const f = PL.f, k = PL.pick;
   if(PL.mode === "owner") return { people:k.people };
   if(PL.mode === "address" || PL.mode === "list") return { keys:k.keys };
-  if(PL.mode === "map") return { polygon:k.polygon, not_in_campaign:f.not_in_campaign, tags_any:f.tags };
-  if(PL.mode === "manager") return { managers:k.managers, not_in_campaign:f.not_in_campaign, min_beds:+f.min_beds || 0, beds_unknown:f.beds_unknown };
-  return { tags_any:f.tags, areas:f.areas, communities:f.communities, min_beds:+f.min_beds || 0, beds_unknown:f.beds_unknown, min_homes:+f.min_homes || 0, not_in_campaign:f.not_in_campaign };
+  if(PL.mode === "map") return { polygon:k.polygon, not_in_campaign:f.not_in_campaign, tags_any:f.tags, absentee:f.absentee, ...plMore() };
+  if(PL.mode === "manager") return { managers:k.managers, not_in_campaign:f.not_in_campaign, min_beds:+f.min_beds || 0, beds_unknown:f.beds_unknown, absentee:f.absentee, ...plMore() };
+  return { ...plMore(), tags_any:f.tags, areas:f.areas, communities:f.communities, min_beds:+f.min_beds || 0, beds_unknown:f.beds_unknown, min_homes:+f.min_homes || 0, not_in_campaign:f.not_in_campaign, absentee:f.absentee };
 }
 function plWhoText(){
   const k = PL.pick, f = PL.f;
@@ -344,26 +498,33 @@ async function vWho(){
   if(PL.mode === "map") pick = `<h3>🗺 Draw the area</h3><p class="muted">Use the ▭ box or ⬠ shape tool on the map's left. Gold dots are homes we manage.</p><div id="wmap" style="height:460px;border-radius:12px"></div>`;
   if(PL.mode === "manager") pick = `<h3>🏢 Pick the company (or several)</h3><div id="wres"><p class="muted">Loading…</p></div>`;
   if(PL.mode === "group") pick = `<h3>🏷 Pick the group</h3>${plGroupHtml()}`;
-  const extra = PL.mode === "map" || PL.mode === "manager" ? `<div class="plrow"><label><input type="checkbox" id="plnic"${PL.f.not_in_campaign ? " checked" : ""}> Skip owners already in a campaign</label></div>` : "";
+  if(["map","manager","group"].includes(PL.mode) && !PL.ch2){ plCh2().then(() => { if(S.tab === "plan" && PL.stage === "who") vWho(); }); }
+  const more = ["map","manager","group"].includes(PL.mode) ? plMoreHtml() : "";
+  const extra = PL.mode === "map" || PL.mode === "manager" ? `<div class="plrow"><label><input type="checkbox" id="plabs"${PL.f.absentee ? " checked" : ""}> Only absentee owners (owner lives somewhere else)</label><label><input type="checkbox" id="plnic"${PL.f.not_in_campaign ? " checked" : ""}> Skip owners already in a campaign</label></div>` : "";
   const chosen = (PL.mode === "owner" || PL.mode === "address") && (PL.mode === "owner" ? k.people : k.keys).length ?
     `<div class="chips" style="margin-top:8px">${(PL.mode === "owner" ? k.people : k.keys).map(x => `<button class="chip on" data-wdrop="${esc(x)}">${esc(k.names[x] || x)} ✕</button>`).join("")}</div>` : "";
   v.innerHTML = `<div class="plhead"><button class="btn small" data-tab="camps">‹ Back to campaigns</button><h2 style="margin:0">＋ New owner campaign</h2></div>
+    ${PL.penny ? `<div class="card pbar"><b>✨ Penny:</b> ${esc(PL.penny.understood || "")}${PL.penny.note ? `<div class="muted" style="margin-top:4px">${esc(PL.penny.note)}</div>` : ""}
+      ${PL.penny.cant.length ? `<div style="margin-top:4px;color:#b05a00">Can't do: ${PL.penny.cant.map(esc).join(" · ")}</div>` : ""}${PL.penny.questions.length ? `<div style="margin-top:4px">❓ ${PL.penny.questions.map(esc).join("<br>❓ ")}</div>` : ""}
+      <div class="muted" style="margin-top:4px">Check the picks below and change anything, then press Next.</div></div>` : ""}
     <div class="card"><h2>1 · What do you want to advertise to?</h2><div class="wgrid">${cards}</div></div>
-    ${PL.mode ? `<div class="plgrid"><div class="card">${pick}${chosen}${extra}</div><div class="card" id="plaud">${plWhoReady() ? plAudHtml() : `<p class="muted">Pick who above to see the count.</p>`}</div></div>
+    ${PL.mode ? `<div class="plgrid"><div class="card">${pick}${chosen}${extra}${more}</div><div class="card" id="plaud">${plWhoReady() ? plAudHtml() : `<p class="muted">Pick who above to see the count.</p>`}</div></div>
       <div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" data-wnext${plWhoReady() ? "" : " disabled"}>Next: create the campaign →</button>
         <span class="muted">Then you pick how long, and the hub recommends the letters, postcards, emails, texts and calls.</span></div>` : ""}`;
   v.querySelectorAll("[data-wmode]").forEach(b => b.onclick = () => { if(PL.mode !== b.dataset.wmode){ PL.mode = b.dataset.wmode; PL.aud = null; } vWho(); });
   v.querySelectorAll("[data-wdrop]").forEach(b => b.onclick = () => { const x = b.dataset.wdrop; if(PL.mode === "owner") k.people = k.people.filter(y => String(y) !== x); else k.keys = k.keys.filter(y => y !== x); PL.aud = null; if(plWhoReady()) plAud(); vWho(); });
   const nic = $("#plnic"); if(nic) nic.onchange = () => { PL.f.not_in_campaign = nic.checked; plAud(); };
+  const abs = $("#plabs"); if(abs) abs.onchange = () => { PL.f.absentee = abs.checked; PL.aud = null; plAud(); };
   const nx = v.querySelector("[data-wnext]"); if(nx) nx.onclick = () => { PL.stage = "plan"; if(!PL.name) PL.name = plWhoText().slice(0, 80); vPlanner(); };
   if(PL.mode === "group") plGroupWire(v);
+  plMoreWire(v);
   const wq = $("#wq");
   if(wq){ let tt; wq.focus(); wq.oninput = () => { clearTimeout(tt); tt = setTimeout(async () => { const q = wq.value.trim(), box = $("#wres"); if(q.length < 3){ box.innerHTML = ""; return; }
       box.innerHTML = `<p class="muted">Looking…</p>`;
       if(PL.mode === "owner"){ const r = await sb.rpc("owner_people_list", { p:{ q, limit:15 } }); const rows = (r.data || {}).rows || [];
         box.innerHTML = rows.length ? rows.map(x => `<div class="wrow" data-wpick="${x.id}" data-wname="${esc(x.name)}"><b>${esc(x.name)}</b> <span class="muted">· ${x.homes} home${x.homes > 1 ? "s" : ""} · ${esc(x.mailing || "")}</span></div>`).join("") : `<p class="muted">No owner by that name.</p>`; }
       else { const r = await sb.rpc("owner_home_search", { p_q:q }); const rows = r.data || [];
-        box.innerHTML = rows.length ? rows.map(x => `<div class="wrow${x.our_home ? " dim" : ""}" ${x.our_home ? "" : `data-wpick="${esc(x.key)}" data-wname="${esc(x.address)}"`}><b>${esc(x.address)}</b> <span class="muted">· ${esc(x.owner || "")}${x.homes > 1 ? " (" + x.homes + " homes)" : ""} · mail to ${esc(x.mailing || "?")}${x.manager ? " · run by " + esc(x.manager) : ""}${x.our_home ? " · already ours (" + esc(x.our_home) + ")" : ""}</span></div>`).join("") : `<p class="muted">No home with that address in the county records.</p>`; }
+        box.innerHTML = rows.length ? rows.map(x => `<div class="wrow${x.our_home ? " dim" : ""}" ${x.our_home ? "" : `data-wpick="${esc(x.key)}" data-wname="${esc(x.address)}"`}><b>${esc(x.address)}</b> <span class="muted">· ${esc(x.owner || "")}${x.homes > 1 ? " (" + x.homes + " homes)" : ""} · mail to ${esc(x.mailing || "?")}${x.manager ? " · run by " + esc(x.manager) : ""}${x.our_home ? " · already ours (" + esc(x.our_home) + ")" : ""}${x.absentee === false ? ` · <b style="color:#b05a00">owner lives here</b>` : ""}</span></div>`).join("") : `<p class="muted">No home with that address in the county records.</p>`; }
       box.querySelectorAll("[data-wpick]").forEach(r2 => r2.onclick = () => { const id = PL.mode === "owner" ? +r2.dataset.wpick : r2.dataset.wpick; const arr = PL.mode === "owner" ? k.people : k.keys;
         if(!arr.includes(id)) arr.push(id); k.names[id] = r2.dataset.wname; PL.aud = null; plAud(); vWho(); });
     }, 300); }; }
@@ -372,9 +533,13 @@ async function vWho(){
     if(!lines.length) return; $("#wres").innerHTML = `<p class="muted">Matching ${lines.length}…</p>`;
     const r = await sb.rpc("owner_address_match", { p_lines:lines }); if(r.error) return mmAlert(niceE(r.error));
     k.matched = r.data || []; k.keys = [...new Set(k.matched.filter(m => m.key && !m.our_home).map(m => m.key))]; PL.aud = null; if(k.keys.length) plAud(); vWho(); };
-  if(PL.mode === "manager"){ const r = await sb.rpc("owner_managers"); const box = $("#wres"); if(!box) return;
-    box.innerHTML = `<div class="chips">${(r.data || []).map(m => `<button class="chip${k.managers.includes(m.m) ? " on" : ""}" data-wmgr="${esc(m.m)}">${esc(m.m)} <small>${m.owners} owners</small></button>`).join("")}</div>
+  if(PL.mode === "manager"){ const [r, sold] = await Promise.all([sb.rpc("owner_managers"), soldManagers()]); const box = $("#wres"); if(!box) return;
+    const soldHtml = sold.length ? `<div class="pllab">🔁 Companies sold or changing hands near us</div><div class="chips">${sold.map((x, i) => `<button class="chip${x.managers.every(m => k.managers.includes(m)) ? " on" : ""}" data-wsold="${i}" title="${esc((x.what || "") + (x.when ? " (" + x.when + ")" : ""))}">${esc(x.company)}</button>`).join("")}</div>
+      <div class="muted" style="font-size:12px;margin:2px 0 8px">From the Competitor Playbook's weekly plan. Picks every listing name of that company.</div><div class="pllab">Or any company</div>` : "";
+    box.innerHTML = soldHtml + `<div class="chips">${(r.data || []).map(m => `<button class="chip${k.managers.includes(m.m) ? " on" : ""}" data-wmgr="${esc(m.m)}">${esc(m.m)} <small>${m.owners} owners</small></button>`).join("")}</div>
       <p class="muted" style="margin-top:6px">From competitor listings (Key Data) sitting on a home within 40 m. Close, not perfect: a listing can sit on a neighbor's spot.</p>`;
+    box.querySelectorAll("[data-wsold]").forEach(b => b.onclick = () => { const ms = sold[+b.dataset.wsold].managers, on = ms.every(m => k.managers.includes(m));
+      k.managers = on ? k.managers.filter(m => !ms.includes(m)) : [...new Set(k.managers.concat(ms))]; PL.aud = null; if(k.managers.length) plAud(); vWho(); });
     box.querySelectorAll("[data-wmgr]").forEach(b => b.onclick = () => { const m = b.dataset.wmgr; k.managers.includes(m) ? k.managers.splice(k.managers.indexOf(m), 1) : k.managers.push(m); PL.aud = null; if(k.managers.length) plAud(); vWho(); }); }
   if(PL.mode === "map" && window.L){
     if(WMAP){ WMAP.remove(); WMAP = null; }
@@ -396,13 +561,14 @@ function plMatchHtml(){ const m = PL.pick.matched || [], ok = m.filter(x => x.ke
     <details><summary>Matched (${ok.length})</summary>${ok.slice(0, 300).map(x => `<div>${esc(x.line)} → <b>${esc(x.owner || "")}</b> <span class="muted">${esc(x.address)}</span></div>`).join("")}</details>`; }
 function plGroupHtml(){
   const f = PL.f, ch = PL.choices || (PL.aud && PL.aud.choices) || {};
-  return `<div class="pllab">Owner type <span class="muted">(any of these)</span></div><div class="chips">${OWN_TYPES.map(([k, l]) => `<button class="chip${f.tags.includes(k) ? " on" : ""}" data-pltag="${k}">${l}</button>`).join("")}</div>
+  const known = OWN_TYPES.map(x => x[0]), mine = (PL.tagsAll || []).filter(t => !known.includes(t.tag) && !["in_campaign","our_owner","dnc","do_not_contact"].includes(t.tag));
+  return `<div class="pllab">Tag <span class="muted">(any of these)</span></div><div class="chips">${OWN_TYPES.map(([k, l]) => `<button class="chip${f.tags.includes(k) ? " on" : ""}" data-pltag="${k}">${l}</button>`).join("")}${mine.map(t => `<button class="chip${f.tags.includes(t.tag) ? " on" : ""}" data-pltag="${esc(t.tag)}">🏷 ${esc(t.label || t.tag)} <small>${t.n}</small></button>`).join("")}</div>
       <div class="pllab">Where their home is</div><div class="chips">${(ch.areas || []).slice(0, 18).map(x => `<button class="chip${f.areas.includes(x.a) ? " on" : ""}" data-plarea="${esc(x.a)}">${esc(x.a)} <small>${x.n}</small></button>`).join("") || `<span class="muted">Loading areas…</span>`}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="plcomm" list="plcomms" placeholder="+ Add a community / subdivision" style="flex:1;min-width:220px"><datalist id="plcomms">${(ch.communities || []).slice(0, 4000).map(c => `<option value="${esc(c)}">`).join("")}</datalist></div>
       ${f.communities.length ? `<div class="chips" style="margin-top:6px">${f.communities.map(c => `<button class="chip on" data-plcomm="${esc(c)}">${esc(c)} ✕</button>`).join("")}</div>` : ""}
       <div class="plrow"><label>Bedrooms <select id="plbeds">${[0,1,2,3,4,5].map(n => `<option value="${n}"${+f.min_beds === n ? " selected" : ""}>${n ? n + "+" : "Any"}</option>`).join("")}</select></label>
         <label><input type="checkbox" id="plbu"${f.beds_unknown ? " checked" : ""}> include homes with unknown bedrooms</label></div>
-      <div class="plrow"><label><input type="checkbox" id="plmh"${+f.min_homes >= 2 ? " checked" : ""}> Owns 2+ homes</label>
+      <div class="plrow"><label><input type="checkbox" id="plabs"${f.absentee ? " checked" : ""}> Only absentee owners (owner lives somewhere else)</label><label><input type="checkbox" id="plmh"${+f.min_homes >= 2 ? " checked" : ""}> Owns 2+ homes</label>
         <label><input type="checkbox" id="plnic"${f.not_in_campaign ? " checked" : ""}> Skip owners already in a campaign</label></div>`;
 }
 function plGroupWire(v){
@@ -575,7 +741,9 @@ function plDesign(sid){
     text:`<div class="dsp text"><div class="bub">${ed("body","bd","Text")}</div><div class="muted" id="dscount">${String(d.body || "").length} characters (160 = 1 text)</div></div>`,
   }[s.kind] || `<div class="dsp note">${ed("body","bd","What to do")}</div>`;
   dl.innerHTML = `<div class="dsbox"><div class="dsmain"><div class="dstop"><b>${PK[s.kind][0]} ${esc(s.title)}</b> <span class="muted">· ${esc(fmtD(addD(PL.start, s.day)))}${PL.lock[sid] ? " · " + esc(PL.lock[sid]) + " (can't change)" : ""}</span><button class="btn small" data-dsx>✕</button></div>
-      <div class="dscanvas">${canvas}</div><p class="muted">Click any words on the piece to change them. Merge tags like {first} fill in per owner.</p></div>
+      <div class="dscanvas">${canvas}</div><p class="muted">Click any words on the piece to change them. Personal facts fill in per owner:</p>
+      <div class="chips mfields">${MFIELDS.map(([t, l]) => `<button class="chip" data-mf="${t}" title="${esc(l)}">{${t}}</button>`).join("")}</div>
+      <p class="muted" style="font-size:12px">Tap a box on the piece, then a fact to put it there. Each fact is a column in the address list the printer gets; it's blank where we don't know it, so keep those lines easy to drop.</p></div>
     <div class="dsside"><div class="pllab">Type</div><select id="dskind"${PL.lock[sid] ? " disabled" : ""}>${Object.keys(PK).map(k => `<option value="${k}"${s.kind === k ? " selected" : ""}>${PK[k][0]} ${PK[k][1]}</option>`).join("")}</select>
       ${["letter","trifold","postcard","email"].includes(s.kind) ? `<div class="pllab">Photo</div><div class="dsphotos">${PHOTOS.map(p => `<img src="${imgU(p)}" data-dsph="${p}" class="${d.photo === p ? "on" : ""}">`).join("")}</div>
         <div class="pllab">Colors</div><div class="chips">${[["green","Moose green"],["white","Clean white"],["dark","Mountain dark"]].map(([k, l]) => `<button class="chip${theme === k ? " on" : ""}" data-dsth="${k}">${l}</button>`).join("")}</div>` : ""}
@@ -589,6 +757,10 @@ function plDesign(sid){
   const k = $("#dskind"); k.onchange = () => { save(); const was = s.kind; s.kind = k.value; plSwapWords(s, was); plDesign(sid); };
   dl.querySelectorAll("[data-dsph]").forEach(i => i.onclick = () => { save(); d.photo = d.photo === i.dataset.dsph ? "" : i.dataset.dsph; plDesign(sid); });
   dl.querySelectorAll("[data-dsth]").forEach(b => b.onclick = () => { save(); d.theme = b.dataset.dsth; plDesign(sid); });
+  let lastCe = null; dl.querySelectorAll("[data-ce]").forEach(e => e.addEventListener("focus", () => lastCe = e));
+  dl.querySelectorAll("[data-mf]").forEach(m => { m.onmousedown = ev => ev.preventDefault(); m.onclick = () => {
+    const ce = lastCe || dl.querySelector('[data-ce="body"]'); if(!ce || ce.contentEditable !== "true") return; ce.focus();
+    document.execCommand("insertText", false, "{" + m.dataset.mf + "}"); save(); }; });
   dl.querySelector("[data-dsai]").onclick = () => { save(); plAsk($("#dsai").value, sid); };
 }
 
@@ -607,9 +779,9 @@ async function plSave(){
   await mmAlert(`Saved. ${r.data.made ? r.data.made + " mail drafts made. " : ""}${r.data.changed ? r.data.changed + " changed. " : ""}${r.data.cancelled ? r.data.cancelled + " taken out. " : ""}${r.data.tasks ? r.data.tasks + " tasks added." : ""}`);
   await load(); S.tab = "camps"; history.replaceState(null, "", "?t=camps"); render();
 }
-function plOpenNew(mode){ Object.assign(PL, { id:null, name:"", steps:[], why:[], aud:null, lock:{}, start:nextMon(), len:90, people:0, mode:null, stage:"who",
+function plOpenNew(mode){ PL.penny = null; Object.assign(PL, { id:null, name:"", steps:[], why:[], aud:null, lock:{}, start:nextMon(), len:90, people:0, mode:null, stage:"who",
   pick:{ people:[], keys:[], managers:[], polygon:null, lines:"", matched:null, names:{} },
-  f:{ tags:[], areas:[], communities:[], min_beds:0, beds_unknown:true, min_homes:0, not_in_campaign:true } }); PL.mode = mode || null; S.tab = "plan"; history.replaceState(null, "", "?t=plan"); render(); }
+  f:plF0() }); PL.mode = mode || null; S.tab = "plan"; history.replaceState(null, "", "?t=plan"); render(); }
 function plOpenEdit(id){
   const c = S.camps.find(x => x.id === id); if(!c) return;
   const lock = {}; S.batches.filter(b => b.campaign_id === id && b.step_id && b.status !== "draft" && b.status !== "cancelled").forEach(b => lock[b.step_id] = ST_L[b.status] || b.status);
@@ -703,11 +875,24 @@ async function personOpen(args){
     <h3>🏠 Homes (${(d.homes || []).length})</h3><table><tbody>${(d.homes || []).map(h => `<tr><td><b>${esc(h.address || "")}</b>${h.our_home ? ` <span class="pill">Ours: ${esc(h.our_home)}</span>` : ""}</td>
       <td class="muted">${esc(h.community || "")}</td><td>${h.beds ? esc(h.beds) + " bd" : ""}</td>
       <td class="muted">${h.manager ? "Listed by " + esc(h.manager) : ""}${h.for_sale ? " · for sale" : ""}${h.new_buyer ? " · bought " + esc(fmtD(h.last_sale)) : ""}</td></tr>`).join("")}</tbody></table>
+    <div id="plinks"></div>
     ${(d.campaigns || []).length ? `<h3>📣 Campaigns</h3><div>${d.campaigns.map(c => `<span class="ptag">${esc(c.name)} · ${esc(fmtS(c.start_on))}</span>`).join(" ")}</div>` : ""}
     <h3>📝 Add to their profile</h3><div style="display:flex;gap:6px;flex-wrap:wrap"><select id="pnk"><option value="note">Note</option><option value="call">Call</option><option value="email">Email</option><option value="text">Text</option><option value="meeting">Meeting</option></select>
       <input id="pnt" placeholder="What happened? (follows them when they sign)" style="flex:1;min-width:220px"><button class="btn small primary" data-pnadd>Add</button></div>
     <h3>🕘 Everything so far</h3>${tl.length ? tl.map(x => `<div class="ptl"><span>${x.ic}</span><div><b>${esc(fmtD(x.at))}</b> ${esc(x.t)}${x.s ? `<div class="muted">${esc(x.s)}</div>` : ""}</div></div>`).join("") : `<p class="muted">Nothing yet. Letters, scans, calls and Moose CRM notes collect here.</p>`}</div>`;
   dl.querySelector("[data-pclose]").onclick = () => dl.close();
+  (async () => { const L = (await sb.rpc("owner_listing_links", { p_person:p.id })).data || [], el = dl.querySelector("#plinks"); if(!el) return;
+    el.innerHTML = `<h3>🔗 For-sale links</h3>${L.map(l => `<div class="ptl"><span>🔗</span><div><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.site || "Listing")}</a> ${esc(l.address || "")}${l.price ? " · " + money(l.price) : ""}
+      <div class="muted">${esc(l.by || "")} · ${esc(fmtD(l.at))} <a href="#" data-lkoff="${l.id}">take off</a></div></div></div>`).join("")}
+      <div style="display:flex;gap:6px"><input id="plnew" placeholder="Paste a Zillow / UtahRealEstate / Realtor.com link for one of their homes" style="flex:1"><button class="btn small" data-pladd>Add</button></div>`;
+    el.querySelectorAll("[data-lkoff]").forEach(a => a.onclick = async e => { e.preventDefault(); await sb.rpc("owner_listing_link_off", { p_id:+a.dataset.lkoff }); personOpen({ p_id:p.id }); });
+    el.querySelector("[data-pladd]").onclick = async () => { const u = $("#plnew").value.trim(); if(!/^https:\/\//i.test(u)) return mmAlert("Paste the full link (starts with https://)");
+      const r2 = await sb.functions.invoke("owner-address", { body:{ action:"listing", url:u } }); const g = r2.data || {};
+      const homes = d.homes || []; let h = homes[0];
+      if(g.ok){ const m = (await sb.rpc("owner_home_search", { p_q:g.address })).data || []; h = homes.find(x => m.some(y => y.key === x.prospect_key)) || (homes.length === 1 ? homes[0] : null); }
+      if(!h) return mmAlert(g.ok ? `That link is for ${g.address}, which isn't one of ${p.name}'s homes.` : "Couldn't tell which home that link is for.");
+      const x = await sb.rpc("owner_listing_link_add", { p_key:h.prospect_key, p_url:u, p_site:g.site || new URL(u).hostname, p_address:g.address || h.address, p_price:g.price || null, p_note:null });
+      if(x.error) return mmAlert(niceE(x.error)); personOpen({ p_id:p.id }); }; })();
   dl.querySelector("[data-pnadd]").onclick = async () => { const t = $("#pnt").value.trim(); if(!t) return;
     const x = await sb.rpc("owner_person_note", { p_id:p.id, p_note:t, p_kind:$("#pnk").value }); if(x.error) return (window.mmAlert || alert)(niceE(x.error)); personOpen({ p_id:p.id }); };
   dl.querySelectorAll("[data-ptoff]").forEach(a => a.onclick = async e => { e.preventDefault();
