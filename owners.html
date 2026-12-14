@@ -139,6 +139,7 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 .stnote{font-size:12px;opacity:.8;margin-top:8px}.cmoney{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px}.cmoney span{background:#f1f5ec;border-radius:8px;padding:3px 8px}
 .mmore{margin-top:12px;border-top:1px solid #e3eadb;padding-top:8px}.mmore summary{cursor:pointer;font-weight:700}.mgrp{margin:10px 0}.mgrp .plrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.mfields .chip{font-family:monospace;font-size:12px}
 .pbar{background:#f4f9ec}.pbar textarea{flex:1;min-height:44px;resize:vertical}
+.csec{margin:22px 0 8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}.sug{margin:0}.ptab{width:100%;border-collapse:collapse;font-size:13.5px}.ptab th,.ptab td{padding:6px 8px;border-bottom:1px solid #eef2e9;text-align:left;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -301,7 +302,11 @@ const FMT_L = { letter:"✉️ Letter + insert", trifold:"📄 Trifold", postcar
 const ST_L = { draft:"Draft", exported:"Sent to printer", mailed:"Mailed", cancelled:"Cancelled" };
 function vCampaigns(){
   const all = S.camps.filter(c => c.source !== "zpoint").sort((a, b) => a.start_on < b.start_on ? 1 : -1);
-  const cs = all.filter(c => c.start_on <= today() && campEnd(c) >= today()), other = all.filter(c => !cs.includes(c));
+  const cs = all.filter(c => c.start_on <= today() && campEnd(c) >= today()), drafts = all.filter(c => c.start_on > today()),
+    past = S.camps.filter(c => !cs.includes(c) && !drafts.includes(c)).sort((a, b) => a.start_on < b.start_on ? 1 : -1);
+  const pastRow = c => { const m = campMoney(c);
+    return `<tr><td><b>${esc(c.name)}</b>${c.source === "zpoint" ? ` <span class="pill">ZPoint</span>` : ""}</td><td>${esc(fmtS(c.start_on))}</td><td>${c.cards ? (+c.cards).toLocaleString() : "—"}</td>
+      <td>${m.cost ? money(m.cost) : "—"}</td><td>${m.leads}</td><td>${m.signed}</td><td>${m.cpl ? money(m.cpl) : "—"}</td><td>${m.cpa ? money(m.cpa) : "—"}</td></tr>`; };
   const card = c => {
     const bts = S.batches.filter(b => b.campaign_id === c.id && b.status !== "cancelled").sort((a, b) => (a.drop_no || 0) - (b.drop_no || 0));
     let mi = 0;
@@ -327,12 +332,25 @@ function vCampaigns(){
       <button class="btn primary" data-pask>✨ Build it</button></div><div id="paskout"></div></div>
     <div class="card"><h2 style="margin-top:0">＋ Or pick: what do you want to advertise to?</h2><div class="wgrid">${MODES.map(([m, ic, t, d]) => `<button class="wcard" data-plnew="${m}"><span class="wic">${ic}</span><b>${t}</b><small>${d}</small></button>`).join("")}</div>
       </div>
-    <h2 style="margin:18px 0 8px">Running now</h2>
+    <h2 class="csec">🟢 Live</h2>
     ${cs.length ? cs.map(card).join("") : `<p class="muted">No campaign is running right now.</p>`}
-    ${other.length ? `<p style="margin-top:10px"><a href="#" data-showother>${S.showOther ? "Hide" : "Show"} drafts and finished campaigns (${other.length})</a></p>${S.showOther ? other.map(card).join("") : ""}` : ""}`;
+    <h2 class="csec">📝 Drafts</h2>
+    ${drafts.length ? drafts.map(card).join("") : `<p class="muted">No drafts.</p>`}
+    <h2 class="csec">💡 Suggested</h2><div id="csugg"><p class="muted">Loading…</p></div>
+    <h2 class="csec">🗂 Past campaigns</h2>
+    ${past.length ? `<div class="card" style="overflow-x:auto"><table class="ptab"><thead><tr><th>Campaign</th><th>Started</th><th>Pieces</th><th>Cost</th><th>Leads</th><th>Signed</th><th>Cost per lead</th><th>Cost per acquisition</th></tr></thead>
+      <tbody>${past.map(pastRow).join("")}</tbody></table></div>` : `<p class="muted">None yet.</p>`}`;
   const pb = $("#view").querySelector("[data-pask]"); if(pb) pb.onclick = pennyBuild;
   const pa = $("#pask"); if(pa) pa.onkeydown = e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); pennyBuild(); } };
-  const so = $("#view").querySelector("[data-showother]"); if(so) so.onclick = e => { e.preventDefault(); S.showOther = !S.showOther; vCampaigns(); };
+  (async () => { const el = $("#csugg"); if(!el) return;
+    const r = await sb.from("cmp_plans").select("plan,made_at").order("id", { ascending:false }).limit(1); const pl = ((r.data || [])[0] || {}), items = ((pl.plan || {}).items || []).slice(0, 8);
+    if(!items.length){ el.innerHTML = `<p class="muted">No suggestions yet.</p>`; return; }
+    el.innerHTML = `<div class="sgrid">${items.map((x, i) => `<div class="card sug"><b>${esc(x.name)}</b><div class="muted" style="margin:4px 0">${esc(x.audience || "")}</div>
+      <details><summary>Why</summary><div>${esc(x.why || "")}</div>${x.offer ? `<div style="margin-top:4px"><b>Offer:</b> ${esc(x.offer)}</div>` : ""}${x.timing ? `<div style="margin-top:4px"><b>When:</b> ${esc(x.timing)}</div>` : ""}</details>
+      <button class="btn small primary" data-sug="${i}" style="margin-top:6px">✨ Build it</button></div>`).join("")}</div>
+      <p class="muted" style="font-size:12px">From the Competitor Playbook's weekly plan (${esc(fmtD(pl.made_at))}).</p>`;
+    el.querySelectorAll("[data-sug]").forEach(b => b.onclick = () => { const x = items[+b.dataset.sug], pa = $("#pask"); if(!pa) return;
+      pa.value = `${x.name}. Who: ${x.audience || ""}. ${x.offer ? "Offer: " + x.offer + ". " : ""}${x.timing ? "When: " + x.timing : ""}`.slice(0, 1900); pennyBuild(); }); })();
 }
 document.addEventListener("click", async e => {
   const t = e.target.closest("[data-tagall]"); if(!t) return;
