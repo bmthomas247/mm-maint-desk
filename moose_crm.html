@@ -116,6 +116,14 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 .ev .t{font-size:13.5px;white-space:pre-wrap;word-break:break-word;margin-top:2px}
 .doc{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .doc:last-child{border-bottom:none}
+.hf{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
+.hf span{font-size:13px;font-weight:700;background:var(--moose-soft);color:var(--moose-ink);border-radius:999px;padding:3px 10px}
+.hline{font-size:13.5px;margin:4px 0}
+.hline.sale{background:#fff4e5;border:1px solid #f3c78a;border-radius:10px;padding:7px 10px}
+.hline.rent{background:#eef6ff;border:1px solid #a9c8ee;border-radius:10px;padding:7px 10px}
+@media (prefers-color-scheme: dark){ .hline.sale{background:#2a2010;border-color:#6b4d1c} .hline.rent{background:#0f1c2b;border-color:#2c4a6e} }
+.hsrc{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5}
+.hsrc a{color:inherit}
 .doc .dn{flex:1;min-width:180px;font-size:13.5px}
 .kinds{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--forest);color:#fff;padding:10px 16px;border-radius:999px;font-weight:700;z-index:99;box-shadow:var(--shadow)}
@@ -178,6 +186,48 @@ const mineOk = c => !S.mine || c.who === S.b.me;
 const qOk = c => { const q = S.q.trim().toLowerCase(); if(!q) return true;
   return [c.name, c.email, c.phone, c.property, c.home, c.community].some(v => String(v || "").toLowerCase().includes(q)); };
 const tierHtml = c => c.tier ? `<span class="tier ${c.tier}" title="${esc(TIERL[c.tier])}${c.tier_set ? "" : " (from bedrooms)"}">${esc(TIERL[c.tier])}</span>` : "";
+const money = n => n == null || n === "" ? "" : "$" + Math.round(+n).toLocaleString("en-US");
+const dlong = s => s ? new Date(String(s).slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
+const telFmt = p => { const d = String(p || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}` : String(p || ""); };
+const HTYPE = { single_family:"House", condos:"Condo", condo:"Condo", condo_townhome_rowhome_coop:"Condo / townhome", townhomes:"Townhome", townhouse:"Townhome",
+  multi_family:"Multi-family", land:"Land", mobile:"Mobile home", farm:"Farm / ranch", apartment:"Apartment" };
+const HEV = { listed:"🏷 Went on the market", price_cut:"📉 Price cut", sold:"🤝 Sold (new owner)" };
+// 🏠 The home: facts the hub looked up from the property address (moose-home). Each fact says where it came from + when.
+function homeBox(c, H){
+  if(!H) return `<div class="box"><b>🏠 The home</b><p class="muted small" style="margin:0">Add the street address with the house number (✏️ Edit details) and the hub looks the home up.</p></div>`;
+  if(H.status === "no_address") return `<div class="box"><b>🏠 The home</b><p class="muted small" style="margin:0">The property line has no street address with a house number, so the hub can't look it up. Add one in ✏️ Edit details.</p></div>`;
+  const lookedAt = H.looked_at ? dlong(H.looked_at) : "";
+  const again = H.can_again && (H.looked_at || H.status === "error") ? `<button class="btn small" id="hagain">🔎 Look it up again</button>` : (lookedAt ? `<span class="muted small">Looked up ${esc(lookedAt)}</span>` : "");
+  let body = "";
+  if(H.status === "pending" && !H.looked_at) body = `<p class="muted small" style="margin:0">Looking it up… (it fills in within a few minutes)</p>`;
+  else if(H.status === "error") body = `<p class="err small" style="margin:0">The look-up didn't work${H.err ? ": " + esc(H.err) : ""}.</p>`;
+  else if(H.status === "not_found" && !H.listed && !(H.events || []).length) body = `<p class="muted small" style="margin:0">Couldn't find ${esc(H.addr || "this address")} on Realtor.com or Zillow. If the address is off (unit number, street), fix it in ✏️ Edit details.</p>`;
+  const f = [];
+  if(H.beds != null) f.push(`🛏 ${+H.beds === 0 ? "Studio" : esc(String(+H.beds)) + " bd"}`);
+  if(H.baths != null) f.push(`🛁 ${esc(String(+H.baths))} ba`);
+  if(H.sqft) f.push(`📐 ${(+H.sqft).toLocaleString("en-US")} sq ft`);
+  if(H.year_built) f.push(`🏗 Built ${esc(String(H.year_built))}`);
+  if(H.home_type) f.push(esc(HTYPE[H.home_type] || String(H.home_type).replace(/_/g, " ")));
+  if(f.length) body += `<div class="hf">${f.map(x => `<span>${x}</span>`).join("")}</div>`;
+  if(H.beds != null && c.beds != null && +H.beds !== +c.beds) body += `<div class="small muted">The card says ${esc(String(c.beds))} bedrooms (typed by a person, so it stays).</div>`;
+  if(H.last_sold_on) body += `<div class="hline">Last sold: <b>${esc(dlong(H.last_sold_on))}</b>${H.last_sold_price ? " · " + money(H.last_sold_price) : ""}</div>`;
+  const ag = H.list_agent ? [H.list_agent.name, H.list_agent.office].filter(Boolean).map(esc).join(", ")
+    + (H.list_agent.phone ? ` · <a href="tel:${esc(String(H.list_agent.phone).replace(/[^\d+]/g, ""))}">${esc(telFmt(H.list_agent.phone))}</a>` : "") : "";
+  const lk = H.list_link ? ` · <a href="${esc(H.list_link)}" target="_blank" rel="noopener">See the listing ↗</a>` : "";
+  if(H.listed) body += `<div class="hline sale">🏷 <b>For sale now</b>${H.list_price ? ": " + money(H.list_price) : ""}${H.list_date ? " · listed " + esc(dlong(H.list_date)) : ""}${ag ? "<br>Listing agent: " + ag : ""}${lk}</div>`;
+  else if(H.list_status === "for_rent") body += `<div class="hline rent">🔑 <b>Listed for rent</b>${H.list_price ? ": " + money(H.list_price) + " a month" : ""}${H.list_date ? " · listed " + esc(dlong(H.list_date)) : ""}${ag ? "<br>Listed by: " + ag : ""}${lk}</div>`;
+  else if(H.list_status === "off_market" || H.listed === false) body += `<div class="hline muted small">Not for sale right now.</div>`;
+  const ev = H.events || [];
+  if(ev.length) body += `<div class="small" style="margin-top:6px"><b>Changes the hub saw</b>${ev.map(e => `<div>${esc(dshort(e.on || e.at))} · ${e.quiet && e.kind === "listed" ? "🏷 Seen for sale" : (HEV[e.kind] || esc(e.kind))}${e.price ? " · " + (e.prev ? money(e.prev) + " → " : "") + money(e.price) : ""}${e.link ? ` · <a href="${esc(e.link)}" target="_blank" rel="noopener">${e.src === "zillow" ? "Zillow" : e.src === "realtor" ? "Realtor.com" : "source"} ↗</a>` : ""}</div>`).join("")}</div>`;
+  // where each fact came from
+  const S = H.src || {}, NM = { beds:"bedrooms", baths:"baths", sqft:"sq ft", year_built:"year built", home_type:"home type", last_sold_on:"last sale date", last_sold_price:"last sale price", last_sold:"last sale", listing:"listing" };
+  const g = {};
+  Object.keys(S).forEach(k => { const x = S[k] || {}; const key = (x.from || "") + "|" + (x.url || "") + "|" + (x.on || ""); (g[key] = g[key] || { x, f:[] }).f.push(NM[k] || k); });
+  const srcs = Object.values(g).map(({ x, f }) => `${esc(f.join(", "))}: ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.from || "source")}</a>` : esc(x.from || "source")}${x.on ? " (" + esc(dlong(x.on)) + ")" : ""}`);
+  if(srcs.length) body += `<div class="hsrc">Where it came from · ${srcs.join(" · ")}</div>`;
+  return `<div class="box"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><b style="font-size:14px">🏠 The home</b>${again}</div>
+    ${H.addr ? `<div class="small muted" style="margin:2px 0 4px">${esc(H.addr)}</div>` : ""}${body || `<p class="muted small" style="margin:0">Nothing found yet.</p>`}</div>`;
+}
 const srcHtml = c => c.source ? `<span class="tag" title="${esc(c.source_detail || "")}">${esc(SRCL[c.source] || c.source)}</span>` : "";
 function sentLine(c){
   if(c.doc && c.doc.sent_at && (!c.us || new Date(c.doc.sent_at) >= new Date(c.us.at) - 5000))
@@ -403,6 +453,8 @@ function drawLead(){
           <label class="f" style="margin:0"><span>Home size</span><select id="ltier"><option value="">${c.beds != null ? "From bedrooms" : "Not set"}</option>
           ${TIERS.map(x => `<option value="${x[0]}"${c.tier_set && c.tier === x[0] ? " selected" : ""}>${x[1]} (${x[2]})</option>`).join("")}</select></label></div></div>
 
+      ${homeBox(c, L.home)}
+
       <div class="box"><b>🥾 Moose Trail</b>
         <div class="steps">${TRAIL.map(([k, lbl]) => `<button class="chip${c.stage === k ? " on" : ""}" data-step="${k}">${esc(lbl)}</button>`).join("")}</div>
         <div class="chips" style="margin-top:8px">
@@ -445,6 +497,16 @@ function drawLead(){
     </div></div>`;
 
   $("#lx", d).onclick = () => { d.close(); };
+  const ha = $("#hagain", d);
+  if(ha) ha.onclick = async () => {
+    ha.disabled = true; ha.textContent = "Looking it up…";
+    const a = await sb.rpc("moose_home_again", { p_lead:c.id });
+    if(a.error){ ha.disabled = false; ha.textContent = "🔎 Look it up again"; return mmAlert(niceErr(a.error)); }
+    if(a.data && a.data.ok === false){ ha.textContent = a.data.why === "today" ? "Already looked up today" : "No street address to look up"; return; }
+    const r = await sb.functions.invoke("moose-home", { body:{ lead:c.id } });
+    if(r.error) toast("Still looking, check back in a few minutes"); else toast("Home looked up");
+    await load(); openLead(c.id);
+  };
   $$("[data-nd]", d).forEach(b => b.onclick = () => { $("#non", d).value = addDays(t, +b.dataset.nd); });
   $("#nsave", d).onclick = () => saveLead({ next_what:$("#nwhat", d).value.trim() || null, next_on:$("#non", d).value || null }, "Next step saved");
   $("#lwho", d).onchange = e => saveLead({ assigned_to:e.target.value || null }, "Saved");
