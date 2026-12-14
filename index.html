@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261214revpub">
+<meta name="mm-build" content="20261214propprof">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -701,8 +701,8 @@ function addDerived(DESKS, ex){
   // own home type (desk.html ?htype=, chips hidden); Moose Office stays in it as the last entry. All follow the homes desk's access.
   const pdD = DESKS.find(x => x.key === "homes" && x.status === "live" && x.url);
   if(pdD){ const pu = ty => pdD.url + (pdD.url.includes("?") ? "&" : "?") + "htype=" + ty;
-    [["homes_str","str","STR"],["homes_lease","lease","Lease"],["homes_2h","2h","2nd Home"],["homes_hoa","hoa","HOA"],["homes_co","co","Moose Office"]]
-      .forEach((x, i) => DESKS.push({ key:x[0], label:"Property Details · " + x[2], icon:pdD.icon, url:pu(x[1]), status:"live", sort:pdD.sort + 0.01 * (i + 1) })); }
+    [["homes_str","str","Short-Term"],["homes_lease","lease","Lease"],["homes_2h","2h","2nd Home"],["homes_hoa","hoa","HOA"],["homes_co","co","Moose Profile"]]
+      .forEach((x, i) => DESKS.push({ key:x[0], label:"Property Profiles · " + x[2], icon:pdD.icon, url:pu(x[1]), status:"live", sort:pdD.sort + 0.01 * (i + 1) })); }
   /* Maintenance drop-down (Brandon 2026-10-28): Workbench · Projects · Expenses & Time. Projects follows Maintenance;
      Expenses & Time follows the maint_money section (hub_can; RLS on desk_docs enforces it too). */
   const mD = DESKS.find(x => x.key === "maintenance" && x.status === "live");
@@ -884,7 +884,7 @@ function sideNavOld(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){
   const anD = DESKS.some(x => x.key === "analytics");
   const item = (k, label, icon, extra="") => `<a class="dk" data-k="${k}" href="#/${k}" title="${esc(label)}"><span class="ic">${ICON[icon]||ICON.grid}</span><span class="lb">${esc(label)}</span>${extra}${star(k)}</a>`;
   // Locks · Office + Locks · Field sit under one "Locks" drop-down; crew only get Field (hub_can decides which come back)
-  const GROUPS = { pd:{ label:"Property Details", icon:(DESKS.find(x => x.key === "homes") || {}).icon || "home", kids:{ homes_str:"STR", homes_lease:"Lease", homes_2h:"2nd Home", homes_hoa:"HOA", homes_co:"Moose Office" } },
+  const GROUPS = { pd:{ label:"Property Profiles", icon:(DESKS.find(x => x.key === "homes") || {}).icon || "home", kids:{ homes_str:"Short-Term", homes_lease:"Lease", homes_2h:"2nd Home", homes_hoa:"HOA", homes_co:"Moose Profile" } },
                    maint:{ label:"Maintenance", icon:"wrench", kids:{ maint_dash:"Dashboard", maint_plan:"Planner (beta)", maint_projects:"Projects", maint_money:"Expenses & Time", maint_inv:"Inventory" } }   /* Brandon 2026-12-11: Projects = tab on Workbench, Inspection planner = tab on Planner */,
                    hk:{ label:"Housekeeping", icon:"spark", kids:{ housekeeping:"Desk", linen_calc:"Linen Calculator", hk_routines:"Seasonal & yearly", hk_inv:"Inventory" } },
                    lic:{ label:"Licensing", icon:"badge", kids:{ licensing:"Licenses", lic_fire:"Fire suppression", lic_lease:"Leases" } },
@@ -1412,7 +1412,7 @@ function hubSearchSetup(){
     if(DESKS.some(x => x.key === "vendors")) vend.push({ h:"#/vendors/" + encodeURIComponent(inp.value.trim()), t:`Find a vendor for "${inp.value.trim()}"`, s:"Vendors desk search" });
     const sec = (n, a) => a.length ? `<div class="sh">${n}</div>` + a.map(x => `<a href="${esc(x.h)}">${esc(x.t)}${x.s ? `<small>${esc(x.s)}</small>` : ""}</a>`).join("") : "";
     const exact = homes.length && nos(homes[0].t) === qn;   // typed a home code: the home goes first, above desks
-    box.innerHTML = (exact ? sec("Property Details", homes) + sec("Desks", desks) : sec("Desks", desks) + sec("Property Details", homes)) + sec("Vendors", vend) || `<div class="none">Nothing found.</div>`;
+    box.innerHTML = (exact ? sec("Property Profiles", homes) + sec("Desks", desks) : sec("Desks", desks) + sec("Property Profiles", homes)) + sec("Vendors", vend) || `<div class="none">Nothing found.</div>`;
     box.classList.add("on"); hi = 0; const f = box.querySelector("a"); if(f) f.classList.add("hi");
     box.querySelectorAll("a").forEach(a => a.onclick = e => { e.preventDefault(); go(a.getAttribute("href")); });
   });
@@ -1535,11 +1535,11 @@ function findWire(){
       .map(x => { const a = (FIND.addr || {})[x.code] || {}; return { ic:"🏠", h:"#/homes/" + encodeURIComponent(x.code), t:x.code, s:[x.sub, a.address].filter(Boolean).join(" · ") }; });
     const vend = ix.vendors.filter(x => has(x.name, x.sub)).slice(0, 6).map(x => ({ ic:"🧰", h:"#/vendors/" + encodeURIComponent(x.name), t:x.name, s:x.sub }));
     const ppl = (FIND.ppl || []).filter(x => has(x.name, (x.teams || []).join(" "), x.title)).slice(0, 6).map(x => ({ ic:x.status === "off" ? "🚫" : "👤", h:"#/homes_co", emp:x.name, t:x.name + (x.status === "off" ? " · off today, don't call" : x.detail ? " · " + x.detail : ""),
-      s:[x.title || (x.teams || []).join(" · "), x.cell ? "📞 " + x.cell : "", x.ext ? "ext. " + x.ext : ""].filter(Boolean).join(" · ") || "Moose Office ▸ Employees" }));
+      s:[x.title || (x.teams || []).join(" · "), x.cell ? "📞 " + x.cell : "", x.ext ? "ext. " + x.ext : ""].filter(Boolean).join(" · ") || "Moose Profile ▸ Employees" }));
     const sec = (n, a) => a.length ? `<div class="fsh">${n}</div>` + a.map(x => `<a class="bn" href="${esc(x.h)}"${x.rp ? ` data-rp="${esc(x.rp)}"` : ""}${x.ask ? ` data-ask="${esc(x.ask)}"` : ""}${x.emp ? ` data-emp="${esc(x.emp)}"` : ""}><span class="bi">${x.ic}</span><span><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ""}</span></a>`).join("") : "";
     const pen = [{ ic:"🦌", h:"#", ask:raw, t:`Ask Penny: "${raw.slice(0, 80)}"`, s:"Not finding it? Penny can look it up" }];
     if(can("vendors") && !vend.length && !homes.length && !desks.length && !reps.length && !ppl.length) vend.push({ ic:"🔎", h:"#/vendors/" + encodeURIComponent(raw), t:`Find a vendor for "${raw.slice(0, 60)}"`, s:"Vendors desk search" });
-    const paint = help => { box.innerHTML = (sec("People", ppl) + sec("Property Details", homes) + sec("Desks", desks) + sec("Reports", reps) + sec("Vendors", vend) + sec("How-to & notes", help)) || `<div class="fhint">Nothing found in the hub.</div>`;
+    const paint = help => { box.innerHTML = (sec("People", ppl) + sec("Property Profiles", homes) + sec("Desks", desks) + sec("Reports", reps) + sec("Vendors", vend) + sec("How-to & notes", help)) || `<div class="fhint">Nothing found in the hub.</div>`;
       box.insertAdjacentHTML("beforeend", sec("Penny", pen));
       hi = 0; const f = box.querySelector("a"); if(f) f.classList.add("hi");
       box.querySelectorAll("a").forEach(a => a.onclick = e => { e.preventDefault(); if(a.dataset.emp){ try { localStorage.setItem("mm_co_emp", a.dataset.emp); } catch(_){} } go(a); }); };
