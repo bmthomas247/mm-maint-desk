@@ -20,6 +20,9 @@
 .mmrv-pg{max-width:1180px;margin:18px auto;padding:0 16px}
 .mmrv-pg h2{font-size:24px;margin:0 0 4px;color:#1e2a1a}
 .mmrv-pg .sub{color:#5d6b5f;font-size:14px;margin:0 0 12px}
+.mmrv-cs{font-size:14px;margin:6px 0 2px;color:#1e2a1a;line-height:1.4}
+.mmrv-cs .st{font-size:14px}
+.mmrv-cs i{display:block;color:#5d6b5f;font-size:13px;margin-top:3px}
 </style>
 <script id="mm-reviews">
 (function(){
@@ -42,6 +45,28 @@
   fetch(FEED).then(function(r){ return r.json(); }).then(go).catch(function(){ ga("reviews_miss_" + where); });
 
   function go(D){
+    // home cards on our own pages (recently viewed on the home page, guide-page cards) with no stars of their own: stars + a short quote
+    function cardStars(){
+      [].slice.call(document.querySelectorAll('a[href*="/booking-engine/unit/"]')).forEach(function(a){
+        if (a.closest("header,footer,nav,.mmrv")) return;
+        var sl = slugOf(a), R = (D.tr || {})[sl], H = D.h[sl] || {v: []}; if (!R) return;   // Track's own rating, so the card matches the home's page
+        var card = a.matches(".mmr-card") ? a : a.closest(".mmr-card,[class*=card]");
+        if (!card || card.getAttribute("data-mmrv") || card.querySelector('[data-slot="star-rating"],.mmrv-cs')) return;
+        if (!card.querySelector("img,[role=img]") || (card.innerText || "").length > 700) return;
+        var nm = card.querySelector(".mmr-name") || card.querySelector("h2,h3,h4"); if (!nm) return;
+        var q = null;   // the first sentence of a 5-star review, short enough for a card
+        H.v.forEach(function(v){ if (q || v[0] < 5) return; var f = (v[1].match(/^[\s\S]*?[.!?](\s|$)/) || [v[1]])[0].trim(); if (f.length >= 20 && f.length <= 110) q = [v[0], f]; });
+        var div = document.createElement("div"); div.className = "mmrv mmrv-cs";
+        div.innerHTML = st(5) + " <b>" + esc(Number(R).toFixed(2).replace(/0$/, "")) + "</b> guest rating" + (q ? "<i>&ldquo;" + esc(q[1]) + "&rdquo;</i>" : "");
+        nm.parentElement.insertBefore(div, nm.nextSibling);
+        card.setAttribute("data-mmrv", "1"); ga("reviews_shown_cards");
+      });
+    }
+    if (where !== "checkout") {
+      try { cardStars(); } catch (e) {}
+      var cto = null;
+      new MutationObserver(function(){ clearTimeout(cto); cto = setTimeout(function(){ try { cardStars(); } catch (e) {} }, 300); }).observe(document.body, {childList: true, subtree: true});
+    }
     if (where === "checkout") {
       var slug = (new URLSearchParams(location.search).get("unit") || "").toLowerCase(), H = D.h[slug];
       var pool = H ? H.v.filter(function(v){ return v[0] >= 4 && v[1].length >= 30 && v[1].length <= 260; }) : [];
