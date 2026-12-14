@@ -129,6 +129,10 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 .pcf .dsph{height:200px}.dsphotos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.dsphotos img{width:100%;height:60px;object-fit:cover;border-radius:6px;cursor:pointer;border:3px solid transparent}.dsphotos img.on{border-color:#2f5d1e}
 .embtn{display:inline-block;background:#2f5d1e;color:#fff;border-radius:8px;padding:9px 16px;font-weight:700;margin-top:10px}.em1{font-size:12px;color:#778;margin-bottom:6px}
 .bub{background:#2a6fb0;color:#fff;border-radius:18px;padding:8px 12px}.bub .ce:empty:before{color:#cde}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.wcard{display:flex;flex-direction:column;gap:4px;text-align:left;border:2px solid #e1e7da;background:#fff;border-radius:14px;padding:14px;cursor:pointer;font:inherit}
+.wcard:hover{border-color:#8fb36a}.wcard.on{border-color:#2f5d1e;background:#f4f9ec}.wcard .wic{font-size:28px}.wcard small{color:#567;font-size:12.5px;line-height:1.35}
+.wrow{padding:8px 10px;border-bottom:1px solid #eef1ea;cursor:pointer}.wrow:hover{background:#f4f9ec}.wrow.dim{opacity:.55;cursor:default}
 </style>
 </head>
 <body>
@@ -232,7 +236,9 @@ function vCampaigns(){
   $("#view").innerHTML = `<div class="card" style="background:#f4f9ec"><b>One place for owner advertising.</b> Each campaign runs like the OwnerPoint Spring 2026 one that brought in the most owners:
       a personal <b>letter + insert</b> (with a projection for their home), a <b>trifold</b>, a <b>postcard</b>, a landing page, local ads and calls.
       Nothing is mailed from here yet: download the address list for the printer. Every possible owner has a profile on the <button class="btn small" data-tab="people">👤 Owner profiles</button> tab (🐟 Big fish is a tag there).</div>
-    <div style="margin:0 0 12px"><button class="btn primary" data-plnew>＋ New owner campaign</button> <span class="muted">Pick who and how long; the hub recommends the mailers, emails, texts and calls, and when.</span></div>
+    <div class="card"><h2 style="margin-top:0">＋ Start a campaign: what do you want to advertise to?</h2><div class="wgrid">${MODES.map(([m, ic, t, d]) => `<button class="wcard" data-plnew="${m}"><span class="wic">${ic}</span><b>${t}</b><small>${d}</small></button>`).join("")}</div>
+      <p class="muted" style="margin:8px 0 0">Next you pick how long, and the hub recommends the letters, postcards, emails, texts and calls, and when.</p></div>
+    <h2 style="margin:18px 0 8px">Your campaigns</h2>
     ${cs.length ? cs.map(card).join("") : `<p class="muted">No campaigns yet.</p>`}`;
 }
 document.addEventListener("click", async e => {
@@ -287,8 +293,9 @@ async function plLoadBase(){
 function plCost(k){ const c = PL.cost || {}; return k === "postcard" ? +(c.postcard || 0.9) : k === "letter" ? +(c.letter || 1.5) : k === "trifold" ? +(c.trifold || 1) : k === "handwritten" ? +(c.handwritten || 3.5) : k === "email" ? +(c.email || 0.01) : 0; }
 let audT = null;
 function plAud(){ clearTimeout(audT); audT = setTimeout(async () => {
-  const f = PL.f, r = await sb.rpc("owner_audience", { p:{ tags_any:f.tags, areas:f.areas, communities:f.communities, min_beds:+f.min_beds || 0, beds_unknown:f.beds_unknown, min_homes:+f.min_homes || 0, not_in_campaign:f.not_in_campaign } });
-  PL.aud = r.error ? { error:niceE(r.error) } : r.data; const el = $("#plaud"); if(el) el.innerHTML = plAudHtml(); }, 350); }
+  const r = await sb.rpc("owner_audience", { p:PL.mode ? plFilters() : {} });
+  PL.aud = r.error ? { error:niceE(r.error) } : r.data; if(PL.aud && PL.aud.choices){ const hadAreas = PL.choices && PL.choices.areas; PL.choices = PL.aud.choices; if(PL.mode === "group" && !hadAreas && PL.stage === "who"){ vWho(); return; } }
+  const el = $("#plaud"); if(el) el.innerHTML = plAudHtml(); if(typeof plWhoBtn === "function") plWhoBtn(); }, 350); }
 function plAudHtml(){
   const a = PL.aud; if(!a) return `<p class="muted">Counting…</p>`; if(a.error) return `<p class="muted">${esc(a.error)}</p>`;
   return `<div class="plbig">${(a.people || 0).toLocaleString()}<small> owners</small></div>
@@ -296,6 +303,116 @@ function plAudHtml(){
     <div class="muted" style="margin-top:4px">📧 ${a.email || 0} have an email · 📱 ${a.phone || 0} have a phone (both wait for a contact look-up)</div>
     ${(a.sample || []).length ? `<div style="margin-top:6px;font-size:12.5px">${a.sample.map(x => `<div>${esc(x.name)} <span class="muted">· ${x.homes} home${x.homes > 1 ? "s" : ""}${x.mail_state ? " · " + esc(x.mail_state) : ""}</span></div>`).join("")}</div>` : ""}
     ${(a.people || 0) > 5000 ? `<p style="color:#b00">Over 5,000 owners: narrow it down to save.</p>` : ""}`;
+}
+
+
+/* ---- step 1: what do you want to advertise to? (Brandon 2026-12-14) */
+const MODES = [["owner","👤","A certain owner","Search an owner by name and send to just them (add more if you like)."],
+  ["address","🏠","A certain address","Type a home's address; we find who owns it and where to mail them."],
+  ["list","📋","A list of addresses","Paste many addresses, one per line. We match each one to its owner."],
+  ["map","🗺","An area on the map","Draw a box or shape on the map; every owner with a home inside it."],
+  ["manager","🏢","A property manager's owners","Owners whose homes another company (Vacasa, Evolve, AvantStay…) runs."],
+  ["group","🏷","A group of owners","By owner type (big fish, new buyer, for sale…), area, bedrooms."]];
+Object.assign(PL, { mode:null, stage:"who", pick:{ people:[], keys:[], managers:[], polygon:null, lines:"", matched:null, names:{} } });
+function plFilters(){
+  const f = PL.f, k = PL.pick;
+  if(PL.mode === "owner") return { people:k.people };
+  if(PL.mode === "address" || PL.mode === "list") return { keys:k.keys };
+  if(PL.mode === "map") return { polygon:k.polygon, not_in_campaign:f.not_in_campaign, tags_any:f.tags };
+  if(PL.mode === "manager") return { managers:k.managers, not_in_campaign:f.not_in_campaign, min_beds:+f.min_beds || 0, beds_unknown:f.beds_unknown };
+  return { tags_any:f.tags, areas:f.areas, communities:f.communities, min_beds:+f.min_beds || 0, beds_unknown:f.beds_unknown, min_homes:+f.min_homes || 0, not_in_campaign:f.not_in_campaign };
+}
+function plWhoText(){
+  const k = PL.pick, f = PL.f;
+  if(PL.mode === "owner") return "Owners: " + k.people.map(id => k.names[id] || ("#" + id)).join(", ");
+  if(PL.mode === "address") return "Addresses: " + k.keys.map(x => k.names[x] || x).join("; ");
+  if(PL.mode === "list") return `A list of ${k.keys.length} addresses`;
+  if(PL.mode === "map") return "Owners with a home in an area drawn on the map";
+  if(PL.mode === "manager") return "Owners of homes run by " + k.managers.join(", ");
+  return [f.tags.map(t => (OWN_TYPES.find(x => x[0] === t) || [, t])[1]).join(", "), f.areas.join(", "), f.communities.join(", "), +f.min_beds ? f.min_beds + "+ bedrooms" : ""].filter(Boolean).join(" · ") || "Owners picked in the planner";
+}
+function plWhoReady(){ const k = PL.pick; return PL.mode === "owner" ? k.people.length : (PL.mode === "address" || PL.mode === "list") ? k.keys.length : PL.mode === "map" ? !!k.polygon : PL.mode === "manager" ? k.managers.length : PL.mode === "group"; }
+let WMAP = null;
+async function vWho(){
+  const v = $("#view"), k = PL.pick;
+  const cards = MODES.map(([m, ic, t, d]) => `<button class="wcard${PL.mode === m ? " on" : ""}" data-wmode="${m}"><span class="wic">${ic}</span><b>${t}</b><small>${d}</small></button>`).join("");
+  let pick = "";
+  if(PL.mode === "owner") pick = `<h3>👤 Find the owner</h3><input id="wq" placeholder="Owner name, e.g. Turchin or Smith Family Trust" style="width:100%"><div id="wres"></div>`;
+  if(PL.mode === "address") pick = `<h3>🏠 Type the address</h3><input id="wq" placeholder="e.g. 4064 E Bear Hollow Rd (unit numbers help)" style="width:100%"><div id="wres"></div>`;
+  if(PL.mode === "list") pick = `<h3>📋 Paste the addresses</h3><textarea id="wlines" rows="8" style="width:100%" placeholder="One address per line">${esc(k.lines)}</textarea>
+    <button class="btn primary" data-wmatch>Match them</button><div id="wres">${k.matched ? plMatchHtml() : ""}</div>`;
+  if(PL.mode === "map") pick = `<h3>🗺 Draw the area</h3><p class="muted">Use the ▭ box or ⬠ shape tool on the map's left. Gold dots are homes we manage.</p><div id="wmap" style="height:460px;border-radius:12px"></div>`;
+  if(PL.mode === "manager") pick = `<h3>🏢 Pick the company (or several)</h3><div id="wres"><p class="muted">Loading…</p></div>`;
+  if(PL.mode === "group") pick = `<h3>🏷 Pick the group</h3>${plGroupHtml()}`;
+  const extra = PL.mode === "map" || PL.mode === "manager" ? `<div class="plrow"><label><input type="checkbox" id="plnic"${PL.f.not_in_campaign ? " checked" : ""}> Skip owners already in a campaign</label></div>` : "";
+  const chosen = (PL.mode === "owner" || PL.mode === "address") && (PL.mode === "owner" ? k.people : k.keys).length ?
+    `<div class="chips" style="margin-top:8px">${(PL.mode === "owner" ? k.people : k.keys).map(x => `<button class="chip on" data-wdrop="${esc(x)}">${esc(k.names[x] || x)} ✕</button>`).join("")}</div>` : "";
+  v.innerHTML = `<div class="plhead"><button class="btn small" data-tab="camps">‹ Back to campaigns</button><h2 style="margin:0">＋ New owner campaign</h2></div>
+    <div class="card"><h2>1 · What do you want to advertise to?</h2><div class="wgrid">${cards}</div></div>
+    ${PL.mode ? `<div class="plgrid"><div class="card">${pick}${chosen}${extra}</div><div class="card" id="plaud">${plWhoReady() ? plAudHtml() : `<p class="muted">Pick who above to see the count.</p>`}</div></div>
+      <div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" data-wnext${plWhoReady() ? "" : " disabled"}>Next: create the campaign →</button>
+        <span class="muted">Then you pick how long, and the hub recommends the letters, postcards, emails, texts and calls.</span></div>` : ""}`;
+  v.querySelectorAll("[data-wmode]").forEach(b => b.onclick = () => { if(PL.mode !== b.dataset.wmode){ PL.mode = b.dataset.wmode; PL.aud = null; } vWho(); });
+  v.querySelectorAll("[data-wdrop]").forEach(b => b.onclick = () => { const x = b.dataset.wdrop; if(PL.mode === "owner") k.people = k.people.filter(y => String(y) !== x); else k.keys = k.keys.filter(y => y !== x); PL.aud = null; if(plWhoReady()) plAud(); vWho(); });
+  const nic = $("#plnic"); if(nic) nic.onchange = () => { PL.f.not_in_campaign = nic.checked; plAud(); };
+  const nx = v.querySelector("[data-wnext]"); if(nx) nx.onclick = () => { PL.stage = "plan"; if(!PL.name) PL.name = plWhoText().slice(0, 80); vPlanner(); };
+  if(PL.mode === "group") plGroupWire(v);
+  const wq = $("#wq");
+  if(wq){ let tt; wq.focus(); wq.oninput = () => { clearTimeout(tt); tt = setTimeout(async () => { const q = wq.value.trim(), box = $("#wres"); if(q.length < 3){ box.innerHTML = ""; return; }
+      box.innerHTML = `<p class="muted">Looking…</p>`;
+      if(PL.mode === "owner"){ const r = await sb.rpc("owner_people_list", { p:{ q, limit:15 } }); const rows = (r.data || {}).rows || [];
+        box.innerHTML = rows.length ? rows.map(x => `<div class="wrow" data-wpick="${x.id}" data-wname="${esc(x.name)}"><b>${esc(x.name)}</b> <span class="muted">· ${x.homes} home${x.homes > 1 ? "s" : ""} · ${esc(x.mailing || "")}</span></div>`).join("") : `<p class="muted">No owner by that name.</p>`; }
+      else { const r = await sb.rpc("owner_home_search", { p_q:q }); const rows = r.data || [];
+        box.innerHTML = rows.length ? rows.map(x => `<div class="wrow${x.our_home ? " dim" : ""}" ${x.our_home ? "" : `data-wpick="${esc(x.key)}" data-wname="${esc(x.address)}"`}><b>${esc(x.address)}</b> <span class="muted">· ${esc(x.owner || "")}${x.homes > 1 ? " (" + x.homes + " homes)" : ""} · mail to ${esc(x.mailing || "?")}${x.manager ? " · run by " + esc(x.manager) : ""}${x.our_home ? " · already ours (" + esc(x.our_home) + ")" : ""}</span></div>`).join("") : `<p class="muted">No home with that address in the county records.</p>`; }
+      box.querySelectorAll("[data-wpick]").forEach(r2 => r2.onclick = () => { const id = PL.mode === "owner" ? +r2.dataset.wpick : r2.dataset.wpick; const arr = PL.mode === "owner" ? k.people : k.keys;
+        if(!arr.includes(id)) arr.push(id); k.names[id] = r2.dataset.wname; PL.aud = null; plAud(); vWho(); });
+    }, 300); }; }
+  const wm = v.querySelector("[data-wmatch]"); if(wm) wm.onclick = async () => {
+    k.lines = $("#wlines").value; const lines = k.lines.split(/\n/).map(x => x.trim()).filter(Boolean).slice(0, 2000);
+    if(!lines.length) return; $("#wres").innerHTML = `<p class="muted">Matching ${lines.length}…</p>`;
+    const r = await sb.rpc("owner_address_match", { p_lines:lines }); if(r.error) return mmAlert(niceE(r.error));
+    k.matched = r.data || []; k.keys = [...new Set(k.matched.filter(m => m.key && !m.our_home).map(m => m.key))]; PL.aud = null; if(k.keys.length) plAud(); vWho(); };
+  if(PL.mode === "manager"){ const r = await sb.rpc("owner_managers"); const box = $("#wres"); if(!box) return;
+    box.innerHTML = `<div class="chips">${(r.data || []).map(m => `<button class="chip${k.managers.includes(m.m) ? " on" : ""}" data-wmgr="${esc(m.m)}">${esc(m.m)} <small>${m.owners} owners</small></button>`).join("")}</div>
+      <p class="muted" style="margin-top:6px">From competitor listings (Key Data) sitting on a home within 40 m. Close, not perfect: a listing can sit on a neighbor's spot.</p>`;
+    box.querySelectorAll("[data-wmgr]").forEach(b => b.onclick = () => { const m = b.dataset.wmgr; k.managers.includes(m) ? k.managers.splice(k.managers.indexOf(m), 1) : k.managers.push(m); PL.aud = null; if(k.managers.length) plAud(); vWho(); }); }
+  if(PL.mode === "map" && window.L){
+    if(WMAP){ WMAP.remove(); WMAP = null; }
+    WMAP = L.map("wmap").setView([40.68, -111.50], 11);
+    const street = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19, attribution:"© OpenStreetMap" }).addTo(WMAP);
+    L.control.layers({ "Street":street, "Satellite":L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, attribution:"Imagery © Esri" }) }).addTo(WMAP);
+    (S.homes || []).forEach(h => L.circleMarker([h.lat, h.lng], { radius:5, color:"#fff", weight:2, fillColor:"#c99a2e", fillOpacity:1 }).bindTooltip(h.code).addTo(WMAP));
+    const dr = new L.FeatureGroup().addTo(WMAP);
+    if(k.polygon){ const sh = L.polygon(k.polygon, { color:"#3c5f12" }); dr.addLayer(sh); WMAP.fitBounds(sh.getBounds()); }
+    if(L.Control.Draw) WMAP.addControl(new L.Control.Draw({ draw:{ polygon:{ shapeOptions:{ color:"#3c5f12" } }, rectangle:{ shapeOptions:{ color:"#3c5f12" } }, polyline:false, circle:false, marker:false, circlemarker:false }, edit:{ featureGroup:dr, remove:false } }));
+    WMAP.on(L.Draw.Event.CREATED, e => { dr.clearLayers(); dr.addLayer(e.layer); k.polygon = e.layer.getLatLngs()[0].map(p => [+p.lat.toFixed(6), +p.lng.toFixed(6)]); PL.aud = null; plAud(); plWhoBtn(); });
+    WMAP.on(L.Draw.Event.EDITED, () => { dr.eachLayer(l => k.polygon = l.getLatLngs()[0].map(p => [+p.lat.toFixed(6), +p.lng.toFixed(6)])); plAud(); });
+  }
+}
+function plWhoBtn(){ const b = document.querySelector("[data-wnext]"); if(b) b.disabled = !plWhoReady(); }
+function plMatchHtml(){ const m = PL.pick.matched || [], ok = m.filter(x => x.key && !x.our_home), ours = m.filter(x => x.our_home), no = m.filter(x => !x.key);
+  return `<p><b>${ok.length} matched</b>${ours.length ? ` · ${ours.length} are homes we already manage (left out)` : ""}${no.length ? ` · <span style="color:#b00">${no.length} not found</span>` : ""}</p>
+    ${no.length ? `<details><summary>Not found (${no.length})</summary>${no.map(x => `<div class="muted">${esc(x.line)}</div>`).join("")}</details>` : ""}
+    <details><summary>Matched (${ok.length})</summary>${ok.slice(0, 300).map(x => `<div>${esc(x.line)} → <b>${esc(x.owner || "")}</b> <span class="muted">${esc(x.address)}</span></div>`).join("")}</details>`; }
+function plGroupHtml(){
+  const f = PL.f, ch = PL.choices || (PL.aud && PL.aud.choices) || {};
+  return `<div class="pllab">Owner type <span class="muted">(any of these)</span></div><div class="chips">${OWN_TYPES.map(([k, l]) => `<button class="chip${f.tags.includes(k) ? " on" : ""}" data-pltag="${k}">${l}</button>`).join("")}</div>
+      <div class="pllab">Where their home is</div><div class="chips">${(ch.areas || []).slice(0, 18).map(x => `<button class="chip${f.areas.includes(x.a) ? " on" : ""}" data-plarea="${esc(x.a)}">${esc(x.a)} <small>${x.n}</small></button>`).join("") || `<span class="muted">Loading areas…</span>`}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="plcomm" list="plcomms" placeholder="+ Add a community / subdivision" style="flex:1;min-width:220px"><datalist id="plcomms">${(ch.communities || []).slice(0, 4000).map(c => `<option value="${esc(c)}">`).join("")}</datalist></div>
+      ${f.communities.length ? `<div class="chips" style="margin-top:6px">${f.communities.map(c => `<button class="chip on" data-plcomm="${esc(c)}">${esc(c)} ✕</button>`).join("")}</div>` : ""}
+      <div class="plrow"><label>Bedrooms <select id="plbeds">${[0,1,2,3,4,5].map(n => `<option value="${n}"${+f.min_beds === n ? " selected" : ""}>${n ? n + "+" : "Any"}</option>`).join("")}</select></label>
+        <label><input type="checkbox" id="plbu"${f.beds_unknown ? " checked" : ""}> include homes with unknown bedrooms</label></div>
+      <div class="plrow"><label><input type="checkbox" id="plmh"${+f.min_homes >= 2 ? " checked" : ""}> Owns 2+ homes</label>
+        <label><input type="checkbox" id="plnic"${f.not_in_campaign ? " checked" : ""}> Skip owners already in a campaign</label></div>`;
+}
+function plGroupWire(v){
+  v.querySelectorAll("[data-pltag]").forEach(b => b.onclick = () => { const k = b.dataset.pltag, t = PL.f.tags; t.includes(k) ? t.splice(t.indexOf(k), 1) : t.push(k); b.classList.toggle("on"); plAud(); });
+  v.querySelectorAll("[data-plarea]").forEach(b => b.onclick = () => { const k = b.dataset.plarea, t = PL.f.areas; t.includes(k) ? t.splice(t.indexOf(k), 1) : t.push(k); b.classList.toggle("on"); plAud(); });
+  v.querySelectorAll("[data-plcomm]").forEach(b => b.onclick = () => { PL.f.communities = PL.f.communities.filter(c => c !== b.dataset.plcomm); plAud(); vWho(); });
+  const cm = $("#plcomm"); if(cm) cm.onchange = () => { const c = cm.value.trim(); if(c && ((PL.choices || {}).communities || []).includes(c) && !PL.f.communities.includes(c)){ PL.f.communities.push(c); plAud(); vWho(); } };
+  const on = (id, fn) => { const e = $("#" + id); if(e) e.onchange = () => { fn(e); plAud(); }; };
+  on("plbeds", e => PL.f.min_beds = +e.value); on("plbu", e => PL.f.beds_unknown = e.checked); on("plmh", e => PL.f.min_homes = e.checked ? 2 : 0); on("plnic", e => PL.f.not_in_campaign = e.checked);
+  if(!PL.choices && !PL.aud) plAud();
 }
 
 /* ---- the recommendation: how many of each, and when (from our own data) */
@@ -338,21 +455,14 @@ function plRecommend(){
 
 /* ---- page */
 async function vPlanner(){
+  if(!PL.id && PL.stage !== "plan") return vWho();
   const v = $("#view"); await plLoadBase(); if(!PL.start) PL.start = nextMon(); if(!PL.aud && !PL.id) plAud();
   const f = PL.f, ch = (PL.aud && PL.aud.choices) || PL.choices || {}; if(PL.aud && PL.aud.choices) PL.choices = PL.aud.choices;
   const tchip = ([k, l]) => `<button class="chip${f.tags.includes(k) ? " on" : ""}" data-pltag="${k}">${l}</button>`;
   const areas = (ch.areas || []).slice(0, 18);
   const who = PL.id ? `<div class="card"><h2>1 · Who gets it</h2><p><b>${(PL.people || 0).toLocaleString()} owners</b> are in this campaign. <span class="muted">(The audience is set once a campaign is made; change the pieces below.)</span></p></div>` :
-   `<div class="plgrid"><div class="card"><h2>1 · Who gets it</h2>
-      <div class="pllab">Owner type <span class="muted">(any of these)</span></div><div class="chips">${OWN_TYPES.map(tchip).join("")}</div>
-      <div class="pllab">Where their home is</div><div class="chips">${areas.map(x => `<button class="chip${f.areas.includes(x.a) ? " on" : ""}" data-plarea="${esc(x.a)}">${esc(x.a)} <small>${x.n}</small></button>`).join("")}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="plcomm" list="plcomms" placeholder="+ Add a community / subdivision" style="flex:1;min-width:220px"><datalist id="plcomms">${(ch.communities || []).slice(0, 4000).map(c => `<option value="${esc(c)}">`).join("")}</datalist></div>
-      ${f.communities.length ? `<div class="chips" style="margin-top:6px">${f.communities.map(c => `<button class="chip on" data-plcomm="${esc(c)}">${esc(c)} ✕</button>`).join("")}</div>` : ""}
-      <div class="plrow"><label>Bedrooms <select id="plbeds">${[0,1,2,3,4,5].map(n => `<option value="${n}"${+f.min_beds === n ? " selected" : ""}>${n ? n + "+" : "Any"}</option>`).join("")}</select></label>
-        <label><input type="checkbox" id="plbu"${f.beds_unknown ? " checked" : ""}> include homes with unknown bedrooms</label></div>
-      <div class="plrow"><label><input type="checkbox" id="plmh"${+f.min_homes >= 2 ? " checked" : ""}> Owns 2+ homes</label>
-        <label><input type="checkbox" id="plnic"${f.not_in_campaign ? " checked" : ""}> Skip owners already in a campaign</label></div></div>
-      <div class="card" id="plaud">${plAudHtml()}</div></div>`;
+    `<div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:240px"><h2 style="margin:0 0 4px">1 · Who gets it</h2><div>${esc(plWhoText())}</div></div>
+      <div><span class="plbig" style="font-size:28px">${((PL.aud || {}).people || 0).toLocaleString()}</span> owners</div><button class="btn small" data-wback>Change who</button></div>`;
   const lens = [30, 60, 90, 120, 180];
   const plan = PL.steps.length ? plPlanHtml() : `<p class="muted">Pick who and how long, then press <b>✨ Recommend the plan</b>.</p>`;
   v.innerHTML = `<div class="plhead"><button class="btn small" data-tab="camps">‹ Back to campaigns</button><h2 style="margin:0">${PL.id ? "✎ Edit campaign" : "＋ New owner campaign"}</h2></div>${who}
@@ -391,12 +501,7 @@ function plPlanHtml(){
 }
 function plWire(v){
   const st = sid => PL.steps.find(s => s.sid === sid);
-  v.querySelectorAll("[data-pltag]").forEach(b => b.onclick = () => { const k = b.dataset.pltag, t = PL.f.tags; t.includes(k) ? t.splice(t.indexOf(k), 1) : t.push(k); b.classList.toggle("on"); plAud(); });
-  v.querySelectorAll("[data-plarea]").forEach(b => b.onclick = () => { const k = b.dataset.plarea, t = PL.f.areas; t.includes(k) ? t.splice(t.indexOf(k), 1) : t.push(k); b.classList.toggle("on"); plAud(); });
-  v.querySelectorAll("[data-plcomm]").forEach(b => b.onclick = () => { PL.f.communities = PL.f.communities.filter(c => c !== b.dataset.plcomm); plAud(); vPlanner(); });
-  const cm = $("#plcomm"); if(cm) cm.onchange = () => { const c = cm.value.trim(); if(c && (PL.choices.communities || []).includes(c) && !PL.f.communities.includes(c)){ PL.f.communities.push(c); plAud(); vPlanner(); } };
-  const on = (id, fn) => { const e = $("#" + id); if(e) e.onchange = () => { fn(e); plAud(); }; };
-  on("plbeds", e => PL.f.min_beds = +e.value); on("plbu", e => PL.f.beds_unknown = e.checked); on("plmh", e => PL.f.min_homes = e.checked ? 2 : 0); on("plnic", e => PL.f.not_in_campaign = e.checked);
+  const wb = v.querySelector("[data-wback]"); if(wb) wb.onclick = () => { PL.stage = "who"; vWho(); };
   v.querySelectorAll("[data-pllen]").forEach(b => b.onclick = () => { PL.len = +b.dataset.pllen; vPlanner(); });
   const ln = $("#pllen"); if(ln) ln.onchange = () => { PL.len = Math.max(7, Math.min(365, +ln.value || 90)); vPlanner(); };
   const sd = $("#plstart"); if(sd) sd.onchange = () => { if(sd.value) PL.start = sd.value; vPlanner(); };
@@ -495,16 +600,16 @@ async function plSave(){
   const n = PL.id ? PL.people : (PL.aud || {}).people;
   const mail = PL.steps.filter(s => MAILK.includes(s.kind)).length;
   if(!(await mmConfirm(`${PL.id ? "Save the changes to" : "Make"} "${PL.name}"?\n\n${(n || 0).toLocaleString()} owners · ${mail} mail piece${mail === 1 ? "" : "s"} (drafts with an address list) · ${PL.steps.length - mail} tasks.\nNothing is mailed or sent.`))) return;
-  const f = PL.f, filters = { tags_any:f.tags, areas:f.areas, communities:f.communities, min_beds:+f.min_beds || 0, beds_unknown:f.beds_unknown, min_homes:+f.min_homes || 0, not_in_campaign:f.not_in_campaign };
-  const aud = [f.tags.map(t => (OWN_TYPES.find(x => x[0] === t) || [, t])[1]).join(", "), f.areas.join(", "), f.communities.join(", "), +f.min_beds ? f.min_beds + "+ bedrooms" : ""].filter(Boolean).join(" · ");
+  const filters = plFilters(), aud = plWhoText();
   const r = await sb.rpc("owner_campaign_save", { p:{ id:PL.id, name:PL.name, start_on:PL.start, length_days:PL.len, filters, audience:aud || "Owners picked in the planner",
     steps:PL.steps.map(s => { const d = stepDesign(s); return { sid:s.sid, day:s.day, kind:s.kind, title:s.title, words:s.words || stepWords(d), design:d }; }) } });
   if(r.error) return mmAlert(niceE(r.error));
   await mmAlert(`Saved. ${r.data.made ? r.data.made + " mail drafts made. " : ""}${r.data.changed ? r.data.changed + " changed. " : ""}${r.data.cancelled ? r.data.cancelled + " taken out. " : ""}${r.data.tasks ? r.data.tasks + " tasks added." : ""}`);
   await load(); S.tab = "camps"; history.replaceState(null, "", "?t=camps"); render();
 }
-function plOpenNew(){ Object.assign(PL, { id:null, name:"", steps:[], why:[], aud:null, lock:{}, start:nextMon(), len:90, people:0,
-  f:{ tags:[], areas:[], communities:[], min_beds:0, beds_unknown:true, min_homes:0, not_in_campaign:true } }); S.tab = "plan"; history.replaceState(null, "", "?t=plan"); render(); }
+function plOpenNew(mode){ Object.assign(PL, { id:null, name:"", steps:[], why:[], aud:null, lock:{}, start:nextMon(), len:90, people:0, mode:null, stage:"who",
+  pick:{ people:[], keys:[], managers:[], polygon:null, lines:"", matched:null, names:{} },
+  f:{ tags:[], areas:[], communities:[], min_beds:0, beds_unknown:true, min_homes:0, not_in_campaign:true } }); PL.mode = mode || null; S.tab = "plan"; history.replaceState(null, "", "?t=plan"); render(); }
 function plOpenEdit(id){
   const c = S.camps.find(x => x.id === id); if(!c) return;
   const lock = {}; S.batches.filter(b => b.campaign_id === id && b.step_id && b.status !== "draft" && b.status !== "cancelled").forEach(b => lock[b.step_id] = ST_L[b.status] || b.status);
@@ -512,7 +617,7 @@ function plOpenEdit(id){
     steps:(c.steps || []).map(s => ({ ...s, sid:s.sid || sidNew(), kind:s.kind === "mail" ? "postcard" : s.kind, design:stepDesign(s) })) });
   S.tab = "plan"; history.replaceState(null, "", "?t=plan&id=" + id); render();
 }
-document.addEventListener("click", e => { const n = e.target.closest("[data-plnew]"); if(n){ plOpenNew(); return; } const ed = e.target.closest("[data-pledcamp]"); if(ed) plOpenEdit(+ed.dataset.pledcamp); });
+document.addEventListener("click", e => { const n = e.target.closest("[data-plnew]"); if(n){ plOpenNew(n.dataset.plnew); return; } const ed = e.target.closest("[data-pledcamp]"); if(ed) plOpenEdit(+ed.dataset.pledcamp); });
 
 /* ------------------------------------------------------------------ big fish: owners with 2+ homes */
 let BF = null;
@@ -1054,7 +1159,7 @@ document.addEventListener("click", async e => {
 (async () => {
   const s = await sb.auth.getSession(); if(!s.data.session){ location.href = "hub.html"; return; }
   try { if(await load()){ const u = new URLSearchParams(location.search);
-      if(S.tab === "plan"){ if(u.get("id")) return plOpenEdit(+u.get("id")); if(!PL.start){ S.tab = "camps"; } } render(); } } catch(e){ $("#app").innerHTML = `<div class="empty">Couldn't load. Check your signal, then refresh. <span class="err">${esc(niceE(e))}</span></div>`; }
+      if(S.tab === "plan"){ if(u.get("id")) return plOpenEdit(+u.get("id")); return plOpenNew(); } render(); } } catch(e){ $("#app").innerHTML = `<div class="empty">Couldn't load. Check your signal, then refresh. <span class="err">${esc(niceE(e))}</span></div>`; }
 })();
 </script>
 </body>
