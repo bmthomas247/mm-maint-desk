@@ -63,6 +63,7 @@ tr.go{cursor:pointer} tr.go:hover td{background:var(--moose-soft)}
 .step time{color:var(--muted);font-size:12.5px}
 body.inhub .wrap{padding-top:10px}
 @media (max-width:640px){ .step{grid-template-columns:1fr} th,td{padding:5px 6px} }
+.lvl{margin:6px 0 0 18px;padding:0}.lvl li{margin:6px 0;line-height:1.45}
 </style>
 <!-- Reports & Analytics > Website (2026-11-24, Brandon: "lets do it"). Our own Google Analytics (G-G6MQNPW0SV, property 565729348) read
      through Edge Function ga4-report (read-only service account; hub_can('analytics')). Nothing is saved; every load asks Google. -->
@@ -118,6 +119,7 @@ async function load(){
   const dayLab = s => s.slice(4, 6) + "/" + s.slice(6, 8);
   const empty = !days.length && !(t.sessions);
   $("#out").innerHTML = (empty ? `<div class="card"><h3>Reports fill in within about a day</h3><div class="muted">Our Google Analytics went live on the website on Nov 24, 2026, and Google needs up to a day to process each day's visits. ${num(d.now)} ${d.now === 1 ? "person is" : "people are"} on the website right now.</div></div>` : "") +
+    `<div class="card" id="lvcard"><h3>🚪 Why people leave</h3><div class="muted">Loading…</div></div>` +
     `<div class="card"><h3>Visitors by day</h3><div class="days">${days.map(x => `<div title="${dayLab(x.date)}: ${num(x.activeUsers)} visitors, ${num(x.sessions)} visits" style="height:${x.activeUsers / mx * 100}%"></div>`).join("")}</div>
       <div class="dlab">${days.map((x, i) => `<span>${i % Math.ceil(days.length / 10 || 1) === 0 ? dayLab(x.date) : ""}</span>`).join("")}</div></div>` +
     `<div class="card"><h3>Where visitors come from</h3><div class="muted">Source / medium. Guest emails, owner postcards and Ask Patrick links carry their own tags, so they show here by name.</div>${table(d.sources || [], [
@@ -133,6 +135,47 @@ async function load(){
     `<div class="card"><h3>What visitors did</h3><div class="muted">Events Google records on the site, including Ask Patrick's chat events.</div>${table(d.events || [], [{ k:"eventName", t:"Event" }, { k:"eventCount", t:"Times", n:1, f:x => num(x.eventCount) }])}</div>` +
     `<p class="muted">${esc(d.source)}</p>`;
   R.photos = d.photos; photos();
+  leave(iso(from), iso(to));
+}
+
+// 2026-12-14 (Brandon: "build why people are leaving"): the booking steps on our own website (Google Analytics, ga4-report action "leave"):
+// searched (results page) -> opened a home -> checkout page -> booking confirmed, by phone vs computer, plus where the visits that leave at once come from.
+async function leave(from, to){
+  const box = $("#lvcard"); if(!box) return;
+  const r = await sb.functions.invoke("ga4-report", { body: { action: "leave", from, to } });
+  if(!box.isConnected) return;
+  if(r.error || !r.data || !r.data.ok){ box.innerHTML = `<h3>🚪 Why people leave</h3><div class="empty">Couldn't load it${r.data && r.data.error ? ": " + esc(r.data.error) : ""}.</div>`; return; }
+  const d = r.data, step = p => p.includes("/confirmation/") ? "booked" : p.startsWith("/booking-engine/booking") ? "checkout" : p.includes("/unit/") ? "home" : p.includes("/results") ? "search" : null;
+  const S = { all: {}, mobile: {}, desktop: {} };
+  (d.paths || []).forEach(x => { const k = step(x.pagePath); if(!k) return;
+    ["all", x.deviceCategory === "mobile" ? "mobile" : x.deviceCategory === "desktop" ? "desktop" : null].forEach(g => { if(g) S[g][k] = (S[g][k] || 0) + x.activeUsers; }); });
+  // checkout pages opened with nothing before them (a direct visit straight to the checkout page, almost no time on it) = not shoppers
+  const ghost = (d.lsrc || []).filter(x => x.landingPage === "/booking-engine/booking" && /\(direct\)/.test(x.sessionSourceMedium) && x.engagementRate < 0.1);
+  const gh = { all: 0, mobile: 0, desktop: 0 };
+  ghost.forEach(x => { gh.all += x.sessions; if(gh[x.deviceCategory] != null) gh[x.deviceCategory] += x.sessions; });
+  const rate = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
+  const row = (g, lab) => { const s = S[g], ck = Math.max(0, (s.checkout || 0) - gh[g]);
+    return `<tr><td>${lab}</td><td class="n">${num(s.search)}</td><td class="n">${num(s.home)}</td><td class="n">${num(ck)} <span class="muted">(${rate(ck, s.home)})</span></td><td class="n">${num(s.booked)} <span class="muted">(${rate(s.booked || 0, ck)})</span></td></tr>`; };
+  // where the visits that leave at once come from
+  const lsrc = (d.lsrc || []).filter(x => x.sessions >= 40 && x.landingPage !== "/booking-engine/booking");
+  const bad = lsrc.filter(x => x.engagementRate < 0.25).sort((a, b) => b.sessions - a.sessions).slice(0, 8);
+  const camp = (d.camp || []).filter(x => x.sessions >= 40);
+  const leaks = [];
+  const mob = S.mobile, desk = S.desktop;
+  if(mob.search && desk.search && (mob.home || 0) / mob.search < 0.7 * ((desk.home || 0) / desk.search))
+    leaks.push(`📱 <b>Phones leave the search page.</b> ${num(mob.search)} people searched on a phone and ${num(mob.home)} opened a home (${rate(mob.home, mob.search)}). On a computer ${num(desk.search)} searched and ${num(desk.home)} opened homes. Look at the results page on a phone: what shows first, how fast photos load, whether prices show.`);
+  const ads = camp.filter(x => /cpc|paid|ads/i.test(x.sessionSourceMedium) && x.engagementRate < 0.25);
+  ads.forEach(x => leaks.push(`📣 <b>Ad "${esc(x.sessionCampaignName)}" (${esc(x.sessionSourceMedium)})</b>: ${num(x.sessions)} visits, only ${pct(x.engagementRate)} stayed to look around. Check who the ad is shown to and which page it opens.`));
+  const S2 = S.all, ck2 = Math.max(0, (S2.checkout || 0) - gh.all);
+  if(ck2 && (S2.booked || 0) / ck2 < 0.3) leaks.push(`🧾 <b>Checkout:</b> ${num(ck2)} real shoppers reached the checkout page and ${num(S2.booked)} booked (${rate(S2.booked || 0, ck2)}). The rest saw the full price with fees and taxes, or hit a payment problem. Try a booking on a phone and watch for surprises.`);
+  if(gh.all > 50) leaks.push(`🤖 <b>${num(gh.all)} visits opened the checkout page with nothing before it</b> and left within seconds (no source, almost no time). These look like bots or test visits, not guests, and are left out of the checkout numbers above.`);
+  box.innerHTML = `<h3>🚪 Why people leave</h3><div class="muted">Each step of booking on our own website, ${esc(from)} to ${esc(to)} (Google Analytics, people per step). Percent = of the step before.</div>
+    <div class="tw"><table><tr><th></th><th class="n">Searched</th><th class="n">Opened a home</th><th class="n">Reached checkout</th><th class="n">Booked</th></tr>
+    ${row("all", "Everyone")}${row("mobile", "📱 Phones")}${row("desktop", "💻 Computers")}</table></div>
+    ${leaks.length ? `<h3 style="margin-top:14px">Where we lose them</h3><ul class="lvl">${leaks.map(x => `<li>${x}</li>`).join("")}</ul>` : ""}
+    <h3 style="margin-top:14px">Visits that leave right away</h3><div class="muted">Page people arrive on × where they came from; fewer than 25% staying to look around.</div>
+    ${bad.length ? `<div class="tw"><table><tr><th>Arrived on</th><th>From</th><th>Device</th><th class="n">Visits</th><th class="n">Stayed</th><th class="n">Avg time</th></tr>${bad.map(x =>
+      `<tr><td>${esc(x.landingPage)}</td><td>${esc(x.sessionSourceMedium)}</td><td>${esc(x.deviceCategory)}</td><td class="n">${num(x.sessions)}</td><td class="n">${pct(x.engagementRate)}</td><td class="n">${mins(x.averageSessionDuration)}</td></tr>`).join("")}</table></div>` : `<div class="empty">None.</div>`}`;
 }
 
 // Photos guests look at most (website_photo_tracker.js on the website, live 2026-11-24). "Looks" = opened full screen,
