@@ -166,6 +166,11 @@ dialog .df{position:sticky;bottom:0;background:var(--card);border-top:1px solid 
 .center{max-width:520px;margin:12vh auto;padding:0 16px;text-align:center}
 
 /* Case file (2026-12-14) */
+.cplanhd{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px} .cplanhd select{width:auto}
+.cplays{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:14px}
+.cplay{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px}
+.cplay .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .cplay .hd b{font-size:16px} .cplay .meta{grid-template-columns:90px 1fr;font-size:14px}
+
 .page.wide{max-width:1240px}
 .ctiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:14px 0}
 .ctile{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;text-align:left;cursor:pointer;font:inherit;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;color:var(--ink)}
@@ -305,17 +310,18 @@ async function route(){
 }
 
 /* ---------- 🕵️ Case file (2026-12-14): cmp_intel + cmp_case() (Key Data, county owners, Realtor.com, our homes) ---------- */
-const CK = { sub:"brief", kind:"", co:"", q:"", st:"open", sort:"homes", dir:-1, lose:"all", tile:"" };
+const CK = { sub:"plan", planIx:0, kind:"", co:"", q:"", st:"open", sort:"homes", dir:-1, lose:"all", tile:"" };
 const KIND_L = { deal:"🏷 Guest deal", price:"💲 Price", offer:"🎁 Offer", owner_pitch:"📣 Owner pitch", new_homes:"📈 Adding homes", lost_homes:"📉 Losing homes",
   switch:"🔁 Home switched", sale:"🏠 Home sale", attack:"⚠️ Coming after us", owner_said:"🗣 Owner told us", guest_said:"🧳 Guest said", rumor:"👂 Rumor",
   news:"📰 News", review:"⭐ Review", hiring:"👷 Hiring", ad:"📢 Ad", claim_about_moose:"🎯 Talks about Moose", other:"🔎 Other" };
 const CONF_L = { confirmed:["Confirmed","green"], likely:["Likely","blue"], rumor:["Rumor","amber"] };
-let CASE = null, INTEL = null;
+let CASE = null, INTEL = null, PLANS = null;
 async function loadCase(force){
   if(CASE && INTEL && !force) return;
-  const [c, i] = await Promise.all([sb.rpc("cmp_case"), sb.from("cmp_intel").select("*").order("found_at", { ascending:false }).limit(2000)]);
+  const [c, i, p] = await Promise.all([sb.rpc("cmp_case"), sb.from("cmp_intel").select("*").order("found_at", { ascending:false }).limit(2000),
+    sb.from("cmp_plans").select("id,made_at,plan").order("made_at", { ascending:false }).limit(12)]);
   if(c.error) throw c.error; if(i.error) throw i.error;
-  CASE = c.data || {}; INTEL = i.data || [];
+  CASE = c.data || {}; INTEL = i.data || []; PLANS = p.error ? [] : (p.data || []);
 }
 const coName = id => (byId(id) || {}).name || id || "";
 const fmtD = d => d ? new Date(String(d).length === 10 ? d + "T12:00:00" : d).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
@@ -334,7 +340,7 @@ function caseTiles(){
   return `<div class="ctiles">${T.map(([k, l, n, sub]) => `<button class="ctile ${CK.tile === k ? "on" : ""}" data-ctile="${k}" data-csub="${sub}"><b>${n}</b><span>${l}</span></button>`).join("")}</div>`;
 }
 function caseSubs(){
-  const S2 = [["brief","🗂 The brief"],["feed","🔎 Intel feed"],["score","🏁 Scoreboard"],["turf","🗺 Who owns which area"],["losing","📉 Homes they're losing"],
+  const S2 = [["plan","🎯 Who to go after"],["brief","🗂 The brief"],["feed","🔎 Intel feed"],["score","🏁 Scoreboard"],["turf","🗺 Who owns which area"],["losing","📉 Homes they're losing"],
     ["switches","🔁 Switches"],["attack","⚠️ Our homes at risk"],["sales","🏠 Park City sales"],["watch","🌐 Sites we watch"]];
   return `<div class="seg csubs">${S2.map(([k, l]) => `<button class="chip ${CK.sub === k ? "on" : ""}" data-csub="${k}">${l}</button>`).join("")}</div>`;
 }
@@ -352,11 +358,11 @@ async function caseView(sub){
   $("#app").oninput = e => { if(e.target.id === "cq"){ CK.q = e.target.value; drawCase(true); } };
   $("#app").onchange = e => { const t = e.target;
     if(t.id === "ckind"){ CK.kind = t.value; drawCase(); } if(t.id === "cco"){ CK.co = t.value; drawCase(); } if(t.id === "cst"){ CK.st = t.value; drawCase(); }
-    if(t.id === "close"){ CK.lose = t.value; drawCase(); } };
+    if(t.id === "close"){ CK.lose = t.value; drawCase(); } if(t.id === "cplan"){ CK.planIx = Number(t.value); drawCase(); } };
 }
 function drawCase(keepFocus){
   const el = $("#cbody"); if(!el) return;
-  const f = { brief:cBrief, feed:cFeed, score:cScore, turf:cTurf, losing:cLosing, switches:cSwitches, attack:cAttack, sales:cSales, watch:cWatch }[CK.sub] || cBrief;
+  const f = { plan:cPlan, brief:cBrief, feed:cFeed, score:cScore, turf:cTurf, losing:cLosing, switches:cSwitches, attack:cAttack, sales:cSales, watch:cWatch }[CK.sub] || cBrief;
   el.innerHTML = f();
   document.querySelectorAll("[data-csub]").forEach(b => b.classList.toggle("on", b.matches(".chip") && b.dataset.csub === CK.sub));
   if(keepFocus){ const q = $("#cq"); if(q){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
@@ -397,6 +403,25 @@ function cFeed(){
     <p class="muted">${L.length} findings${CK.tile ? ` · <a href="#" data-ctile="">show all</a>` : ""}</p>
     ${L.slice(0, 300).map(x => intelRow(x)).join("") || `<div class="item"><p class="muted">Nothing matches.</p></div>`}
     ${L.length > 300 ? `<p class="muted">Showing the newest 300. Search or filter to see more.</p>` : ""}`;
+}
+
+function cPlan(){
+  if(!PLANS || !PLANS.length) return `<div class="item"><p class="muted">No plan written yet. The hub writes one every Thursday from the Case file.</p></div>`;
+  const row = PLANS[Math.min(CK.planIx, PLANS.length - 1)], p = row.plan || {};
+  const pr = { "1":["Do this week","red"], "2":["Next","amber"], "3":["Later","blue"] };
+  const list = (t, a, cls) => a && a.length ? `<div class="cbox ${cls || ""}"><div class="cbh"><b>${t}</b></div><ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+  return `<div class="cplanhd"><div><b>Advertising plan</b> <span class="muted">written ${esc(fmtC(row.made_at))} from ${INTEL.length} findings + Key Data + our outreach results. A new one every Thursday; it reads last week's and says what changed.</span></div>
+      ${PLANS.length > 1 ? `<select id="cplan">${PLANS.map((r, i) => `<option value="${i}" ${i === CK.planIx ? "selected" : ""}>${i ? "Earlier: " : "Newest: "}${esc(fmtC(r.made_at))}</option>`).join("")}</select>` : ""}</div>
+    <div class="argument" style="margin-bottom:14px"><p class="kicker">The short version</p><p style="margin:0;font-size:16px">${esc(p.summary || "")}</p></div>
+    <div class="cplays">${(p.items || []).map((x, i) => { const [pl, pc] = pr[x.priority] || ["", ""];
+      return `<div class="cplay"><div class="hd"><span class="pill ${pc}">${pl}</span><b>${esc(x.name)}</b>${x.how_many ? `<span class="pill">${esc(x.how_many)}</span>` : ""}</div>
+        <dl class="meta"><dt>Who</dt><dd>${esc(x.audience)}</dd><dt>Why</dt><dd>${esc(x.why)}</dd><dt>Say</dt><dd><b>“${esc(x.message)}”</b></dd>
+        <dt>Offer</dt><dd>${esc(x.offer)}</dd><dt>How</dt><dd>${(x.channels || []).map(c => `<span class="tag">${esc(c)}</span>`).join(" ")}</dd>
+        <dt>When</dt><dd>${esc(x.timing)}</dd><dt>First step</dt><dd class="cact">${esc(x.first_step)}</dd><dt>Measure</dt><dd>${esc(x.measure)}</dd></dl>
+        ${x.sources && x.sources.length ? `<details class="muted csrc"><summary>Based on (${x.sources.length})</summary><ul>${x.sources.map(s => `<li>${esc(s)}</li>`).join("")}</ul></details>` : ""}</div>`; }).join("")}</div>
+    <div class="cgrid" style="margin-top:14px">${list("🔁 What changed from last plan", p.changed)}${list("⚠️ How they'll come after our owners", p.watch_out)}
+      ${list("🎓 What our results taught us", p.learned)}${list("🛑 Stop doing", p.stop_doing)}</div>
+    <p class="muted">The plan is advice; nothing is sent to anyone. Ideas marked "idea" (like a referral thank-you) need Brandon or Kim's OK.</p>`;
 }
 function cBrief(){
   const I = INTEL.filter(x => x.status !== "dismissed");
