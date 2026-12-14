@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script src="media.js?v=20261123"></script>
+<script src="confirm.js?v=20261120c"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
 <title>Competitor Playbook</title>
@@ -163,6 +164,27 @@ dialog .df{position:sticky;bottom:0;background:var(--card);border-top:1px solid 
 .sub{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--ground)}
 .sub .hd{display:flex;gap:8px;align-items:center}
 .center{max-width:520px;margin:12vh auto;padding:0 16px;text-align:center}
+
+/* Case file (2026-12-14) */
+.page.wide{max-width:1240px}
+.ctiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:14px 0}
+.ctile{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;text-align:left;cursor:pointer;font:inherit;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;color:var(--ink)}
+.ctile b{font-size:24px;font-weight:800} .ctile span{font-size:13px;color:var(--ink-2);font-weight:700} .ctile.on{outline:3px solid var(--moose);background:var(--moose-soft)}
+.csubs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px}
+.cbox{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px}
+.cbox ul{padding-left:18px;margin:6px 0} .cbox li{margin-bottom:4px;font-size:14px}
+.cbh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.cbox .item{box-shadow:none;margin-bottom:6px;padding:10px 12px}
+.ctitle{font-weight:800;font-size:15px;margin-top:6px} .cwhy,.cact{font-size:14px;margin-top:4px} .cact{color:var(--forest-2)}
+.cq{margin:6px 0;border-left:3px solid var(--gold);padding-left:10px;color:var(--ink-2);font-style:italic;font-size:14px}
+.csrc{font-size:12.5px;margin-top:6px} .cint.st-dismissed{opacity:.55}
+.cfilt{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0} .cfilt input{flex:2;min-width:200px} .cfilt select{flex:1;min-width:150px;width:auto}
+.ctable{overflow-x:auto;padding:6px 8px} .ctable tr:last-child td{background:none} .ctable tr.us td{background:var(--moose-soft)}
+.sortb{border:0;background:none;font:inherit;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:800;cursor:pointer;padding:0}
+.cbar{display:grid;grid-template-columns:140px 1fr 34px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.cbar i{display:block;height:10px;border-radius:6px;background:var(--line-2)} .cbar i.us{background:var(--moose)} .cbar em{font-style:normal;font-weight:800;text-align:right}
+.cobadge{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:800;text-decoration:none;background:var(--blue-soft);color:var(--blue-ink);padding:4px 10px;border-radius:999px}
 </style>
 </head>
 <body>
@@ -178,7 +200,7 @@ const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true,
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-const fmtD = d => d ? new Date(String(d).length === 10 ? d + "T12:00:00" : d).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
+const fmtC = d => d ? new Date(String(d).length === 10 ? d + "T12:00:00" : d).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
 const fmtDT = d => d ? new Date(d).toLocaleString("en-US", { month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit" }) : "";
 const errText = e => { const m = (e && (e.message || e.error_description)) || String(e);
   return /row-level security|permission denied/i.test(m) ? "Your login can't change this." : m.replace(/^.*?ERROR:\s*/, ""); };
@@ -256,7 +278,7 @@ async function countNew(){
 /* ---------- routing: #/ playbook · #/add · #/mine · #/review · #/threads · #/log · #/report/intel|due|changes · #<company-id> ---------- */
 function tabs(on){
   const t = [];
-  if(S.me.read) t.push(["", "Playbook"]);
+  if(S.me.read) t.push(["", "Playbook"], ["case", "🕵️ Case file"]);
   t.push(["add", "Add what you heard"]);
   if(S.me.edit) t.push(["review", "Review intel" + (S.newCount ? ` <span class="n">${S.newCount}</span>` : "")]);
   else t.push(["mine", "What I've sent"]);
@@ -270,6 +292,7 @@ async function route(){
   try {
     if(!S.me.read && !["add", "mine"].includes(k)){ location.replace("#/add"); return; }
     await countNew();
+    if(k === "case") return caseView(parts[1] || "");
     if(k === "add") return addView(parts[1] || "");
     if(k === "mine") return mineView();
     if(k === "review" && S.me.edit) return reviewView(parts[1] || "open");
@@ -279,6 +302,224 @@ async function route(){
     if(k === "report") return reportView(parts[1]);
     return playbookView(jump);
   } catch(e){ console.error(e); $("#app").innerHTML = tabs("") + `<div class="page"><div class="msg err">Couldn't load: ${esc(errText(e))}</div></div>`; }
+}
+
+/* ---------- 🕵️ Case file (2026-12-14): cmp_intel + cmp_case() (Key Data, county owners, Realtor.com, our homes) ---------- */
+const CK = { sub:"brief", kind:"", co:"", q:"", st:"open", sort:"homes", dir:-1, lose:"all", tile:"" };
+const KIND_L = { deal:"🏷 Guest deal", price:"💲 Price", offer:"🎁 Offer", owner_pitch:"📣 Owner pitch", new_homes:"📈 Adding homes", lost_homes:"📉 Losing homes",
+  switch:"🔁 Home switched", sale:"🏠 Home sale", attack:"⚠️ Coming after us", owner_said:"🗣 Owner told us", guest_said:"🧳 Guest said", rumor:"👂 Rumor",
+  news:"📰 News", review:"⭐ Review", hiring:"👷 Hiring", ad:"📢 Ad", claim_about_moose:"🎯 Talks about Moose", other:"🔎 Other" };
+const CONF_L = { confirmed:["Confirmed","green"], likely:["Likely","blue"], rumor:["Rumor","amber"] };
+let CASE = null, INTEL = null;
+async function loadCase(force){
+  if(CASE && INTEL && !force) return;
+  const [c, i] = await Promise.all([sb.rpc("cmp_case"), sb.from("cmp_intel").select("*").order("found_at", { ascending:false }).limit(2000)]);
+  if(c.error) throw c.error; if(i.error) throw i.error;
+  CASE = c.data || {}; INTEL = i.data || [];
+}
+const coName = id => (byId(id) || {}).name || id || "";
+const fmtD = d => d ? new Date(String(d).length === 10 ? d + "T12:00:00" : d).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
+const money = n => n == null ? "" : "$" + Math.round(Number(n)).toLocaleString();
+function caseTiles(){
+  const I = INTEL.filter(x => x.status !== "dismissed");
+  const T = [
+    ["new", "🆕 New intel", I.filter(x => x.status === "new").length, "feed"],
+    ["deals", "🏷 Deals & prices", I.filter(x => ["deal","price","offer"].includes(x.kind)).length, "feed"],
+    ["pitch", "📣 Owner pitches", I.filter(x => ["owner_pitch","claim_about_moose","attack"].includes(x.kind)).length, "feed"],
+    ["said", "🗣 Owners told us", I.filter(x => x.kind === "owner_said").length, "feed"],
+    ["lose", "📉 Homes they're losing", (CASE.losing || []).length, "losing"],
+    ["switch", "🔁 Homes that switched", (CASE.switches || []).length, "switches"],
+    ["risk", "⚠️ Our homes at risk", riskList().filter(h => h.score >= 3).length, "attack"],
+    ["sales", "🏠 Sales near us", (CASE.sales || []).filter(s => s.kind === "sold").length, "sales"]];
+  return `<div class="ctiles">${T.map(([k, l, n, sub]) => `<button class="ctile ${CK.tile === k ? "on" : ""}" data-ctile="${k}" data-csub="${sub}"><b>${n}</b><span>${l}</span></button>`).join("")}</div>`;
+}
+function caseSubs(){
+  const S2 = [["brief","🗂 The brief"],["feed","🔎 Intel feed"],["score","🏁 Scoreboard"],["turf","🗺 Who owns which area"],["losing","📉 Homes they're losing"],
+    ["switches","🔁 Switches"],["attack","⚠️ Our homes at risk"],["sales","🏠 Park City sales"],["watch","🌐 Sites we watch"]];
+  return `<div class="seg csubs">${S2.map(([k, l]) => `<button class="chip ${CK.sub === k ? "on" : ""}" data-csub="${k}">${l}</button>`).join("")}</div>`;
+}
+async function caseView(sub){
+  if(sub) CK.sub = sub;
+  await loadPlaybook(); await loadCase();
+  const built = CASE.built_at ? new Date(CASE.built_at).toLocaleString("en-US", { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
+  $("#app").innerHTML = tabs("case") + `<div class="page wide">
+    <h2>🕵️ Case file</h2>
+    <p class="muted">Everything we know about the competition, each fact with its source: their websites (read every day), Key Data (every listing they run),
+      county owner records, Realtor.com sales, Google News, and what owners, guests and staff told us. Key Data numbers worked out ${esc(built)}.</p>
+    ${caseTiles()}${caseSubs()}<div id="cbody"></div></div>`;
+  drawCase();
+  $("#app").onclick = caseClick;
+  $("#app").oninput = e => { if(e.target.id === "cq"){ CK.q = e.target.value; drawCase(true); } };
+  $("#app").onchange = e => { const t = e.target;
+    if(t.id === "ckind"){ CK.kind = t.value; drawCase(); } if(t.id === "cco"){ CK.co = t.value; drawCase(); } if(t.id === "cst"){ CK.st = t.value; drawCase(); }
+    if(t.id === "close"){ CK.lose = t.value; drawCase(); } };
+}
+function drawCase(keepFocus){
+  const el = $("#cbody"); if(!el) return;
+  const f = { brief:cBrief, feed:cFeed, score:cScore, turf:cTurf, losing:cLosing, switches:cSwitches, attack:cAttack, sales:cSales, watch:cWatch }[CK.sub] || cBrief;
+  el.innerHTML = f();
+  document.querySelectorAll("[data-csub]").forEach(b => b.classList.toggle("on", b.matches(".chip") && b.dataset.csub === CK.sub));
+  if(keepFocus){ const q = $("#cq"); if(q){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+}
+function intelRow(x, compact){
+  const [cl, cc] = CONF_L[x.confidence] || ["", ""];
+  const who = x.company_id ? `<a href="#${esc(x.company_id)}">${esc(coName(x.company_id))}</a>` : esc(x.company_text || "");
+  const src = x.source_url ? `<a href="${esc(x.source_url)}" target="_blank" rel="noopener">${esc(x.source)}</a>` : esc(x.source);
+  const q = x.data && x.data.quote ? `<blockquote class="cq">“${esc(x.data.quote)}”</blockquote>` : "";
+  return `<div class="item cint st-${esc(x.status)}">
+    <div class="hd"><span class="pill">${KIND_L[x.kind] || x.kind}</span>${who ? `<b>${who}</b>` : ""}<span class="pill ${cc}">${cl}</span>
+      ${x.status === "new" ? `<span class="pill red">New</span>` : ""}<span class="muted" style="margin-left:auto">${esc(fmtC(x.source_date || x.found_at))}</span></div>
+    <div class="ctitle">${esc(x.title)}</div>
+    ${compact ? "" : `${x.detail ? `<div class="what">${esc(x.detail)}</div>` : ""}${q}
+    ${x.why_matters ? `<div class="cwhy"><b>Why it matters:</b> ${esc(x.why_matters)}</div>` : ""}
+    ${x.action ? `<div class="cact"><b>Do this:</b> ${esc(x.action)}</div>` : ""}
+    ${x.homes && x.homes.length ? `<div class="muted">Our homes: ${x.homes.map(esc).join(", ")}</div>` : ""}`}
+    <div class="muted csrc">Source: ${src}</div>
+    ${compact ? "" : `<div class="acts">${x.status === "new" ? `<button class="btn small" data-iset="${x.id}" data-to="seen">✓ Seen</button>` : ""}
+      ${x.status !== "filed" ? `<button class="btn small" data-iset="${x.id}" data-to="filed">📌 Keep on file</button>` : ""}
+      ${x.status !== "dismissed" ? `<button class="btn small" data-iset="${x.id}" data-to="dismissed">Not useful</button>` : `<button class="btn small" data-iset="${x.id}" data-to="seen">Put back</button>`}
+      ${S.me.edit ? `<a class="btn small" href="#/add/${esc(x.company_id || "")}">+ Add to it</a>` : ""}</div>`}
+  </div>`;
+}
+function feedList(){
+  const q = CK.q.toLowerCase(), tf = { new:x => x.status === "new", deals:x => ["deal","price","offer"].includes(x.kind),
+    pitch:x => ["owner_pitch","claim_about_moose","attack"].includes(x.kind), said:x => x.kind === "owner_said" }[CK.tile];
+  return INTEL.filter(x => (CK.st === "all" || (CK.st === "open" ? x.status !== "dismissed" : x.status === CK.st))
+    && (!CK.kind || x.kind === CK.kind) && (!CK.co || x.company_id === CK.co) && (!tf || tf(x))
+    && (!q || (x.title + " " + (x.detail || "") + " " + coName(x.company_id) + " " + (x.company_text || "") + " " + x.source).toLowerCase().includes(q)));
+}
+function cFeed(){
+  const L = feedList(), kinds = [...new Set(INTEL.map(x => x.kind))], cos = [...new Set(INTEL.map(x => x.company_id).filter(Boolean))].sort((a, b) => coName(a).localeCompare(coName(b)));
+  return `<div class="cfilt"><input id="cq" placeholder="Search the intel…" value="${esc(CK.q)}">
+    <select id="ckind"><option value="">Every kind</option>${kinds.map(k => `<option value="${k}" ${CK.kind === k ? "selected" : ""}>${KIND_L[k] || k}</option>`).join("")}</select>
+    <select id="cco"><option value="">Every company</option>${cos.map(c => `<option value="${esc(c)}" ${CK.co === c ? "selected" : ""}>${esc(coName(c))}</option>`).join("")}</select>
+    <select id="cst">${[["open","Open + kept"],["new","New only"],["filed","Kept on file"],["dismissed","Not useful"],["all","Everything"]].map(([k, l]) => `<option value="${k}" ${CK.st === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <p class="muted">${L.length} findings${CK.tile ? ` · <a href="#" data-ctile="">show all</a>` : ""}</p>
+    ${L.slice(0, 300).map(x => intelRow(x)).join("") || `<div class="item"><p class="muted">Nothing matches.</p></div>`}
+    ${L.length > 300 ? `<p class="muted">Showing the newest 300. Search or filter to see more.</p>` : ""}`;
+}
+function cBrief(){
+  const I = INTEL.filter(x => x.status !== "dismissed");
+  const top = k => I.filter(x => k.includes(x.kind)).slice(0, 5);
+  const sb = (CASE.scoreboard || []).filter(s => s.mkey !== "moose");
+  const grow = [...sb].sort((a, b) => (b.added90 || 0) - (a.added90 || 0)).slice(0, 5);
+  const lose = [...sb].sort((a, b) => (b.quiet || 0) - (a.quiet || 0)).slice(0, 5);
+  const us = (CASE.scoreboard || []).find(s => s.mkey === "moose") || {};
+  const rank = (CASE.scoreboard || []).findIndex(s => s.mkey === "moose") + 1;
+  const risk = riskList().slice(0, 6);
+  const box = (t, inner, sub) => `<div class="cbox"><div class="cbh"><b>${t}</b>${sub ? `<button class="btn small" data-csub="${sub}">See all</button>` : ""}</div>${inner}</div>`;
+  return `<div class="cgrid">
+    ${box("🏁 Where we stand", `<p>Moose runs <b>${us.homes || "?"}</b> booking homes in Key Data, <b>#${rank || "?"}</b> of the managers here.
+      ${us.added90 != null ? `We added ${us.added90} in 90 days, ${us.added365} in a year.` : ""}</p>
+      <ul>${(CASE.scoreboard || []).slice(0, 6).map(s => `<li>${s.mkey === "moose" ? "<b>Moose</b>" : esc(s.mname)}: ${s.homes} homes</li>`).join("")}</ul>`, "score")}
+    ${box("📈 Growing fastest (90 days)", `<ul>${grow.map(s => `<li><b>${esc(s.mname)}</b> +${s.added90} (${s.homes} homes) · ${(s.areas || []).slice(0, 2).map(a => esc(a.area)).join(", ")}</li>`).join("")}</ul>`, "score")}
+    ${box("📉 Losing the most homes", `<ul>${lose.map(s => `<li><b>${esc(s.mname)}</b>: ${s.quiet} listings stopped booking</li>`).join("")}</ul>
+      <p class="muted">Homes that stopped booking = unhappy owners. <a href="#" data-csub="losing">See the homes</a>.</p>`)}
+    ${box("⚠️ Our homes most at risk", `<ul>${risk.map(h => `<li><b>${esc(h.code)}</b> · ${esc(h.why.join(", "))}</li>`).join("") || "<li>None flagged.</li>"}</ul>`, "attack")}
+    ${box("🏷 Latest deals & prices", top(["deal","price","offer"]).map(x => intelRow(x, true)).join("") || `<p class="muted">None found yet.</p>`, "feed")}
+    ${box("📣 How they pitch owners", top(["owner_pitch","claim_about_moose","attack"]).map(x => intelRow(x, true)).join("") || `<p class="muted">None found yet.</p>`, "feed")}
+    ${box("🗣 What owners told us", top(["owner_said"]).map(x => intelRow(x, true)).join("") || `<p class="muted">None found yet.</p>`, "feed")}
+    ${box("👂 Rumors & news", top(["rumor","news","review","hiring"]).map(x => intelRow(x, true)).join("") || `<p class="muted">None found yet.</p>`, "feed")}
+  </div>`;
+}
+function sortTh(k, l){ return `<th><button class="sortb" data-csort="${k}">${l}${CK.sort === k ? (CK.dir < 0 ? " ▼" : " ▲") : ""}</button></th>`; }
+function cScore(){
+  const L = [...(CASE.scoreboard || [])].sort((a, b) => { const x = a[CK.sort], y = b[CK.sort];
+    return (typeof x === "string" ? String(x).localeCompare(String(y)) : (Number(x) || 0) - (Number(y) || 0)) * CK.dir; });
+  return `<p class="muted">Every manager with 10+ booking homes in Key Data (one row per home; an Airbnb + Vrbo listing of the same home counts once).
+    Booking home = booked in the last 6 months or booked ahead. Stopped booking = still listed, no booking in 6 months, none ahead.</p>
+    <div class="box ctable"><table><thead><tr>${sortTh("mname","Manager")}${sortTh("homes","Booking homes")}${sortTh("added90","Added 90 days")}${sortTh("added365","Added 1 yr")}
+    ${sortTh("quiet","Stopped booking")}${sortTh("near_us","In our buildings")}${sortTh("occ","Booked %")}${sortTh("adr","Rate/night")}${sortTh("rating","Rating")}${sortTh("beds","Avg beds")}<th>Their areas</th></tr></thead>
+    <tbody>${L.map(s => `<tr class="${s.mkey === "moose" ? "us" : ""}"><td>${s.company_id ? `<a href="#${esc(s.company_id)}">${esc(s.mname)}</a>` : esc(s.mname)}</td>
+      <td>${s.homes}</td><td>${s.added90 || 0}</td><td>${s.added365 || 0}</td><td>${s.quiet || 0}</td><td>${s.near_us || 0}</td>
+      <td>${s.occ != null ? Math.round(s.occ * 100) + "%" : ""}</td><td>${money(s.adr)}</td><td>${s.rating || ""}</td><td>${s.beds || ""}</td>
+      <td class="muted">${(s.areas || []).slice(0, 3).map(a => esc(a.area) + " " + a.n).join(" · ")}</td></tr>`).join("")}</tbody></table></div>
+    <p class="muted">Source: Key Data market listings (the newest pull), matched to managers by the Rates ▸ Competitor managers rules. Booked % and rate are Key Data's own estimates.</p>`;
+}
+function cTurf(){
+  return `<p class="muted">Areas near our homes with 8+ booking homes, and who runs them. Their strong areas are where they'll come for our owners; their thin ones are where we can grow.</p>
+    <div class="cgrid">${(CASE.battle || []).map(b => { const tot = b.total || 1;
+      return `<div class="cbox"><div class="cbh"><b>${esc(b.area)}</b><span class="muted">${b.total} homes · ours ${b.ours || 0}</span></div>
+      ${(b.who || []).slice(0, 6).map(w => `<div class="cbar"><span>${w.mkey === "moose" ? "<b>Moose</b>" : esc(w.mname)}</span><i style="width:${Math.max(4, w.n / tot * 100)}%" class="${w.mkey === "moose" ? "us" : ""}"></i><em>${w.n}</em></div>`).join("")}</div>`; }).join("")}</div>`;
+}
+function cLosing(){
+  const L = (CASE.losing || []).filter(h => CK.lose === "all" || h.mkey === CK.lose);
+  const ms = [...new Set((CASE.losing || []).map(h => h.mkey))].map(k => [k, (CASE.losing || []).find(h => h.mkey === k).mname]).sort((a, b) => a[1].localeCompare(b[1]));
+  return `<p class="muted">Competitor homes within about a mile of ours that are still listed but haven't booked in 6+ months, with nothing booked ahead.
+    Their owners are paying a manager that isn't filling the calendar. ${CASE.show_owners ? "Owner and mailing address = county records (may lag a few months)." : ""}</p>
+    <div class="cfilt"><select id="close"><option value="all">Every manager (${(CASE.losing || []).length})</option>${ms.map(([k, n]) => `<option value="${esc(k)}" ${CK.lose === k ? "selected" : ""}>${esc(n)} (${(CASE.losing || []).filter(h => h.mkey === k).length})</option>`).join("")}</select></div>
+    <div class="box ctable"><table><thead><tr><th>Home</th><th>Manager</th><th>Area</th><th>Last booking</th><th>Listed since</th>${CASE.show_owners ? "<th>Owner (county)</th><th></th>" : ""}</tr></thead>
+    <tbody>${L.slice(0, 400).map(h => `<tr><td><a href="${esc(h.url || "#")}" target="_blank" rel="noopener">${esc((h.title || "").slice(0, 70))}</a><div class="muted">${h.bedrooms || "?"} BR · ${h.meters != null ? (h.meters / 1609).toFixed(1) + " mi from " + esc(h.near_code || "") : ""}</div></td>
+      <td>${esc(h.mname)}</td><td>${esc(h.area || "")}</td><td>${h.last_booking_on ? esc(fmtC(h.last_booking_on)) : "never seen"}</td><td>${esc(fmtC(h.listed_on))}</td>
+      ${CASE.show_owners ? `<td>${h.owner_name ? esc(h.owner_name) : `<span class="muted">not matched</span>`}${h.mailing ? `<div class="muted">${esc(h.mailing)}</div>` : ""}
+        ${h.out_of_state ? `<span class="pill">Out of state</span>` : ""}${h.for_sale ? `<span class="pill amber">For sale</span>` : ""}${h.dnc ? `<span class="pill red">Do not contact</span>` : ""}${h.already_ours ? `<span class="pill green">Ours</span>` : ""}</td>
+        <td>${h.pkey && !h.dnc && !h.already_ours ? `<button class="btn small" data-poach="${esc(h.pkey)}" data-note="${esc((h.mname || "") + " home not booking: " + (h.title || "").slice(0, 80))}">→ Owner leads</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+    <p class="muted">Source: Key Data listings (last booking date) + county parcel owners (og_prospects). A home can show here if the owner blocks it for their own use, so check before calling.</p>`;
+}
+function cSwitches(){
+  return `<p class="muted">Homes that showed up under a new manager in the last year where another manager's listing of the same spot and unit used to be. Matched by
+    Key Data location, bedrooms and unit number, so treat them as likely, not certain.</p>
+    ${(CASE.switches || []).map(s => `<div class="item"><div class="hd"><span class="pill">🔁 ${esc(fmtC(s.new_since))}</span><b>${esc(s.from_name)} → ${esc(s.to_name)}</b><span class="muted">${esc(s.area || "")}</span></div>
+      <div class="ctitle"><a href="${esc(s.url || "#")}" target="_blank" rel="noopener">${esc(s.title || "")}</a></div><div class="muted">${s.bedrooms || "?"} BR · old listing's last booking ${esc(fmtC(s.old_last_booking) || "none")}</div></div>`).join("") || `<div class="item"><p class="muted">None found.</p></div>`}`;
+}
+function riskList(){
+  return (CASE.ours || []).map(h => { const why = []; let score = 0;
+    if(h.rivals_here >= 5){ score += 2; why.push(`${h.rivals_here} rival homes in the same spot (${(h.rival_names || []).slice(0, 3).join(", ")})`); }
+    else if(h.rivals_here >= 1){ score += 1; why.push(`${h.rivals_here} rival home${h.rivals_here > 1 ? "s" : ""} next door`); }
+    if(/at risk|leaving|unhappy/.test(h.relationship || "")){ score += 3; why.push("owner profile: " + h.relationship); }
+    else if(/mixed/.test(h.relationship || "")){ score += 1; why.push("owner profile: mixed"); }
+    if(h.for_sale){ score += 2; why.push("listed for sale"); }
+    if(!h.bookings90){ score += 1; why.push("no booking made in 90 days"); }
+    const said = INTEL.filter(x => x.kind === "owner_said" && x.status !== "dismissed" && (x.homes || []).includes(h.code));
+    if(said.length){ score += 3; why.push(`owner mentioned a competitor (${said.length})`); }
+    return { ...h, score, why }; }).filter(h => h.score > 0).sort((a, b) => b.score - a.score);
+}
+function cAttack(){
+  const L = riskList();
+  return `<p class="muted">Our homes a competitor is most likely to win: lots of their homes in the same building, an unhappy or mixed owner (owner profiles),
+    listed for sale, no bookings made in 90 days, or the owner has talked about another manager. Score adds those up.</p>
+    <div class="box ctable"><table><thead><tr><th>Home</th><th>Score</th><th>Why</th><th>Bookings made (90 days)</th></tr></thead>
+    <tbody>${L.map(h => `<tr><td><a href="hub.html#/homes/${encodeURIComponent(h.code)}" target="_top"><b>${esc(h.code)}</b></a><div class="muted">${esc(h.community || "")}</div></td>
+      <td><span class="pill ${h.score >= 5 ? "red" : h.score >= 3 ? "amber" : ""}">${h.score}</span></td><td>${esc(h.why.join(" · "))}</td><td>${h.bookings90 || 0}</td></tr>`).join("")}</tbody></table></div>
+    <p class="muted">Sources: Key Data listings, Owners ▸ Owner profiles, Market watch (Zillow), Track bookings, the intel feed.</p>`;
+}
+function cSales(){
+  const L = CASE.sales || [];
+  const lab = { sold:"🏠 Sold", new_listing:"🆕 Listed for sale", price_cut:"▼ Price cut" };
+  return `<p class="muted">Homes sold, newly listed or cut in price within 5 miles of ours (last 120 days), and who manages them today if Key Data shows a rental there.
+    A sale = a new owner deciding on a manager. A listing on a home a competitor runs = their owner is leaving.</p>
+    <div class="box ctable"><table><thead><tr><th>When</th><th>What</th><th>Home</th><th>Price</th><th>Managed now by</th></tr></thead>
+    <tbody>${L.slice(0, 400).map(s => `<tr><td>${esc(fmtC(s.event_on))}</td><td>${lab[s.kind] || esc(s.kind)}</td>
+      <td>${s.link ? `<a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.address || "")}</a>` : esc(s.address || "")}<div class="muted">${s.beds || "?"} BR · ${s.miles != null ? Number(s.miles).toFixed(1) + " mi from " + esc(s.near_home || "") : ""}</div></td>
+      <td>${money(s.price)}${s.prev_price ? `<div class="muted">was ${money(s.prev_price)}</div>` : ""}</td>
+      <td>${s.mgr ? `${esc(s.mgr.mname)}${s.mgr.quiet ? ` <span class="pill amber">not booking</span>` : ""}` : `<span class="muted">no rental seen</span>`}</td></tr>`).join("")}</tbody></table></div>
+    <p class="muted">Source: Realtor.com (every 2 hours, og_market_events) + Key Data listings. Utah doesn't publish sale prices: price = the last asking price.</p>`;
+}
+function cWatch(){
+  const W = CASE.watch || [];
+  return `<p class="muted">Competitor web pages the hub reads every morning with SerpApi's Extract API. When a page changes, Claude says what's new (deals, prices,
+    owner pitches) and it lands in the intel feed. Sites that draw everything with JavaScript give little text.</p>
+    <div class="box ctable"><table><thead><tr><th>Company</th><th>Page</th><th>Kind</th><th>Last read</th><th>Last change</th></tr></thead>
+    <tbody>${W.map(w => `<tr><td>${esc(coName(w.company_id))}</td><td><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</a></td>
+      <td>${esc(w.kind)}</td><td>${esc(fmtC(w.last_read_at))}${w.fails ? ` <span class="pill red">${w.fails} fails</span>` : ""}</td><td>${esc(fmtC(w.last_changed_at))}</td></tr>`).join("")}</tbody></table></div>`;
+}
+async function caseClick(e){
+  const t = e.target.closest("button,a"); if(!t) return;
+  if(t.dataset.ctile !== undefined){ e.preventDefault(); CK.tile = CK.tile === t.dataset.ctile ? "" : t.dataset.ctile; if(t.dataset.csub) CK.sub = CK.tile || t.dataset.csub !== "feed" ? t.dataset.csub : CK.sub;
+    if(!CK.tile && t.dataset.csub === "feed") CK.sub = "feed"; document.querySelectorAll(".ctile").forEach(b => b.classList.toggle("on", b.dataset.ctile === CK.tile)); drawCase(); return; }
+  if(t.dataset.csub){ e.preventDefault(); CK.sub = t.dataset.csub; drawCase(); return; }
+  if(t.dataset.csort){ CK.dir = CK.sort === t.dataset.csort ? -CK.dir : -1; CK.sort = t.dataset.csort; drawCase(); return; }
+  if(t.dataset.iset){
+    let note = null;
+    if(t.dataset.to === "dismissed"){ note = await mmAsk("Why isn't it useful? (wrong company, old news, not real…)"); if(!note) return; }
+    const r = await sb.rpc("cmp_intel_set", { p_id:Number(t.dataset.iset), p_status:t.dataset.to, p_note:note });
+    if(r.error) return mmAlert(errText(r.error));
+    const x = INTEL.find(i => i.id === Number(t.dataset.iset)); if(x) x.status = t.dataset.to; drawCase(); return; }
+  if(t.dataset.poach){
+    if(!(await mmConfirm("Add this owner to Owner leads so Jeff can reach out? Nothing is sent to anyone."))) return;
+    const r = await sb.rpc("cmp_poach_to_lead", { p_pkey:t.dataset.poach, p_note:t.dataset.note });
+    if(r.error) return mmAlert(errText(r.error));
+    t.replaceWith(Object.assign(document.createElement("span"), { className:"pill green", textContent:"In Owner leads" })); return; }
 }
 
 /* ---------- Playbook (cards + sections) ---------- */
@@ -361,6 +602,7 @@ function cardHTML(co){
       <br>Last verified: ${co.last_verified ? esc(fmtD(co.last_verified)) : "never"}${due ? ` <span class="pill amber">${esc(due.why)}</span>` : ""}</div>
       <div class="cfoot" style="border:0;margin-top:6px;padding-top:0">
         <a class="btn small" href="#/add/${esc(co.id)}">+ Add intel</a>
+        <a class="btn small" href="#/case/feed" onclick="CK.co='${esc(co.id)}';CK.tile='';CK.st='open'">🕵️ Case file</a>
         ${S.me.edit ? `<button class="btn small" data-edit-card="${esc(co.id)}">Edit card</button><button class="btn small" data-verify="${esc(co.id)}">Mark re-verified</button>` : ""}
       </div></div>
   </article>`;
