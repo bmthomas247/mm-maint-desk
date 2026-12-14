@@ -81,6 +81,9 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 .camp .chead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px}.camp.bigc{border-left:5px solid #2f6fb0}
 .cstep{display:flex;gap:12px;padding:9px 0;border-top:1px solid #e8ece2}.cstep.past{opacity:.6}.cs1{width:92px;flex:none}.cs1 small{display:block;color:#6a7466;font-size:11px}
 .cs2{flex:1;min-width:0}.cs2 details summary{cursor:pointer;color:#3c5f12;font-size:12.5px;margin-top:3px}.cs2 .words{font-size:13px;background:#fafbf7;border:1px solid #e8ece2;border-radius:8px;padding:8px 10px;margin-top:4px}
+.ptag{display:inline-block;background:#eef4e4;border:1px solid #d6e4c2;border-radius:999px;padding:1px 8px;font-size:12px;margin:1px 0;white-space:nowrap}.ptag a{color:#999;text-decoration:none;margin-left:2px}
+#pdlg{border:none;border-radius:16px;padding:0;width:min(920px,96vw);max-height:90vh}#pdlg::backdrop{background:rgba(0,0,0,.4)}.pbox{padding:18px 20px}.pbox h3{margin:16px 0 6px;font-size:15px}
+.ptl{display:flex;gap:10px;padding:6px 0;border-top:1px solid #eef1ea;font-size:13.5px}.ptl>span{width:22px;flex:none}
 </style>
 </head>
 <body>
@@ -103,7 +106,7 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/D
 const addD = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const niceE = e => (window.top && window.top.niceErr ? window.top.niceErr(e) : (e && e.message) || String(e));
 const money = n => n == null ? "—" : "$" + Math.round(+n).toLocaleString();
-const TABS = [["camps","📣 Campaigns"],["bigfish","🐟 Big fish"],["overview","🏔 Overview"],["builder","🗺 Campaign builder"],["tpl","📋 Templates"],["leads","📞 Leads & follow-up"],["ctl","📅 Campaign timeline"],["stl","✍️ Signing timeline"],["past","📜 Past results"],["dnc","🚫 Do not contact"]];
+const TABS = [["camps","📣 Campaigns"],["people","👤 Owner profiles"],["overview","🏔 Overview"],["builder","🗺 Campaign builder"],["tpl","📋 Templates"],["leads","📞 Leads & follow-up"],["ctl","📅 Campaign timeline"],["stl","✍️ Signing timeline"],["past","📜 Past results"],["dnc","🚫 Do not contact"]];
 const S = { tab:new URLSearchParams(location.search).get("t") || "camps", owners:[], homes:[], lists:[], members:{}, areas:[], hr:[], hrT:[], hrS:[], camps:[], batches:[], items:[], scans:[], inq:[], rc:null,
   sel:{ poly:null, list:null, f:{ absentee:true, newOwner:false, outState:false, notInCampaign:true, type:"", beds:0 } }, hrf:"due" };
 const KIND = { mail:"📬", email:"✉️", call:"📞", text:"💬", ads_start:"📣", ads_end:"📣", task:"✅", review:"📊" };
@@ -151,8 +154,10 @@ function render(){
         ${st("stl", "Signed this year", signedYr, signedAll + " from the board")}${st("stl", "Cost per signed home", signedAll ? money(spend / signedAll) : "—", money(spend) + " logged")}</div></div>
     <div class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="view"></div>`;
-  ({ camps:vCampaigns, bigfish:vBigFish, overview:vOverview, builder:vBuilder, tpl:vTemplates, leads:vLeads, ctl:vCampTL, stl:vSignTL, past:vPast, dnc:vDnc }[S.tab] || vCampaigns)();
+  ({ camps:vCampaigns, people:vPeople, bigfish:vBigFish, overview:vOverview, builder:vBuilder, tpl:vTemplates, leads:vLeads, ctl:vCampTL, stl:vSignTL, past:vPast, dnc:vDnc }[S.tab] || vCampaigns)();
 }
+(function(){ const u = new URLSearchParams(location.search), m = { person:"p_id", lead:"p_lead", owner:"p_owner", key:"p_key" };
+  for(const k in m) if(u.get(k)){ const v = k === "key" ? u.get(k) : +u.get(k); const go = () => (typeof sb !== "undefined" && document.querySelector("#view")) ? personOpen({ [m[k]]:v }) : setTimeout(go, 400); setTimeout(go, 800); break; } })();
 document.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if(!b) return; S.tab = b.dataset.tab; history.replaceState(null, "", "?t=" + S.tab); render(); window.scrollTo(0, 0); });
 
 
@@ -180,7 +185,7 @@ function vCampaigns(){
         <span class="pill">${campEnd(c) < today() ? "Finished" : c.start_on > today() ? "Not started" : "Running"}</span></div>${rows}</div>`; };
   $("#view").innerHTML = `<div class="card" style="background:#f4f9ec"><b>One place for owner advertising.</b> Each campaign runs like the OwnerPoint Spring 2026 one that brought in the most owners:
       a personal <b>letter + insert</b> (with a projection for their home), a <b>trifold</b>, a <b>postcard</b>, a landing page, local ads and calls.
-      Nothing is mailed from here yet: download the address list for the printer. Owners with 2+ homes are on the <button class="btn small" data-tab="bigfish">🐟 Big fish</button> tab.</div>
+      Nothing is mailed from here yet: download the address list for the printer. Every possible owner has a profile on the <button class="btn small" data-tab="people">👤 Owner profiles</button> tab (🐟 Big fish is a tag there).</div>
     ${cs.length ? cs.map(card).join("") : `<p class="muted">No campaigns yet. Start one in the 🗺 Campaign builder.</p>`}`;
 }
 document.addEventListener("click", async e => {
@@ -218,6 +223,80 @@ async function vBigFish(){
       ${rows.length > 400 ? `<p class="muted">Showing 400 of ${rows.length}. Search to narrow it.</p>` : ""}</div>`;
   v.querySelectorAll("[data-bff]").forEach(b => b.onclick = () => { S.bff = b.dataset.bff; vBigFish(); });
   const i = $("#bfq"); i.oninput = () => { S.bfq = i.value; clearTimeout(i._t); i._t = setTimeout(() => { vBigFish().then(() => { const j = $("#bfq"); if(j){ j.focus(); j.setSelectionRange(j.value.length, j.value.length); } }); }, 300); };
+}
+
+
+/* ------------------------------------------------------------------ possible-owner profiles (Brandon 2026-12-14) */
+const TAG_L = { big_fish:"🐟 Big fish", ex_vacasa:"🔁 Ex-Vacasa", casago:"Casago", other_manager:"🏷 With another manager", new_buyer:"🏡 New buyer",
+  for_sale:"💲 For sale", out_of_state:"✈️ Lives out of state", near_ours:"📍 Near our homes", in_campaign:"📣 In a campaign", scanned:"📱 Scanned a QR",
+  in_crm:"🗂 In Moose CRM", our_owner:"✅ Our owner", builder:"🏗 Builder", do_not_contact:"🚫 Do not contact" };
+const STAGE_L = { prospect:"Possible owner", in_campaign:"In a campaign", talking:"Talking", signed:"Signed", owner:"Our owner", lost:"Lost", dnc:"Do not contact" };
+const tagL = t => TAG_L[t] || "🏷 " + t.replace(/_/g, " ");
+const PP = { tag:"big_fish", stage:"", q:"", off:0, co:false };
+async function vPeople(){
+  const v = $("#view"); v.innerHTML = `<p class="muted">Loading…</p>`;
+  const r = await sb.rpc("owner_people_list", { p:{ tag:PP.tag || null, stage:PP.stage || null, q:PP.q || null, limit:200, offset:PP.off, companies:PP.co } });
+  if(!v.isConnected) return;
+  if(r.error){ v.innerHTML = `<p class="muted">${esc(niceE(r.error))}</p>`; return; }
+  const d = r.data || {}, c = d.counts || {}, sc = d.stages || {};
+  const tchip = t => `<button class="btn small${PP.tag === t ? " primary" : ""}" data-ptag="${t}">${tagL(t)} (${(c[t] || 0).toLocaleString()})</button>`;
+  const schip = s => `<button class="btn small${PP.stage === s ? " primary" : ""}" data-pst="${s}">${STAGE_L[s]} (${(sc[s] || 0).toLocaleString()})</button>`;
+  const order = ["big_fish","ex_vacasa","other_manager","new_buyer","for_sale","near_ours","out_of_state","in_campaign","scanned","in_crm","our_owner","builder","do_not_contact"];
+  v.innerHTML = `<div class="card"><h2>👤 Owner profiles: every possible owner</h2>
+      <p class="muted" style="margin:2px 0 8px">One profile per owner in Summit & Wasatch county records (grouped by mailing address), with every home they own.
+      Letters, scans, Moose CRM notes and calls all collect here, and when they sign, the same profile becomes their owner profile.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><button class="btn small${!PP.tag ? " primary" : ""}" data-ptag="">Everyone</button><button class="btn small${PP.co ? " primary" : ""}" data-pco>🏢 Companies & hotels (${(d.companies || 0).toLocaleString()})</button>${order.filter(t => c[t]).map(tchip).join("")}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="btn small${!PP.stage ? " primary" : ""}" data-pst="">Any stage</button>${Object.keys(STAGE_L).filter(s => sc[s]).map(schip).join("")}
+        <input id="ppq" placeholder="Find an owner, mailing address, home or community" value="${esc(PP.q)}" style="flex:1;min-width:220px"></div>
+      <p class="muted">${(d.total || 0).toLocaleString()} owners</p>
+      <table><thead><tr><th>Owner</th><th>Homes</th><th>Stage</th><th>Tags</th><th>Communities</th><th>Lives</th></tr></thead><tbody>
+      ${(d.rows || []).map(x => `<tr class="prow" data-person="${x.id}" style="cursor:pointer"><td><b>${esc(x.name || "")}</b>${(x.names || []).length > 1 ? `<div class="muted">+${x.names.length - 1} more names</div>` : ""}</td>
+        <td>${x.homes}</td><td><span class="pill">${esc(STAGE_L[x.stage] || x.stage)}</span></td>
+        <td>${(x.tags || []).map(t => `<span class="ptag">${esc(tagL(t))}</span>`).join(" ")}</td>
+        <td class="muted" style="max-width:260px">${esc(x.communities || "")}</td><td class="muted">${esc(x.mail_state || "")}</td></tr>`).join("")}</tbody></table>
+      <div style="display:flex;gap:6px;margin-top:8px">${PP.off ? `<button class="btn small" data-ppg="-1">‹ Back</button>` : ""}${(PP.off + 200) < (d.total || 0) ? `<button class="btn small" data-ppg="1">Next 200 ›</button>` : ""}</div></div>`;
+  v.querySelectorAll("[data-ptag]").forEach(b => b.onclick = () => { PP.tag = b.dataset.ptag; PP.off = 0; vPeople(); });
+  const co = v.querySelector("[data-pco]"); if(co) co.onclick = () => { PP.co = !PP.co; PP.tag = ""; PP.off = 0; vPeople(); };
+  v.querySelectorAll("[data-pst]").forEach(b => b.onclick = () => { PP.stage = b.dataset.pst; PP.off = 0; vPeople(); });
+  v.querySelectorAll("[data-ppg]").forEach(b => b.onclick = () => { PP.off = Math.max(0, PP.off + 200 * +b.dataset.ppg); vPeople(); });
+  v.querySelectorAll("[data-person]").forEach(tr => tr.onclick = () => personOpen({ p_id:+tr.dataset.person }));
+  const i = $("#ppq"); i.oninput = () => { clearTimeout(i._t); i._t = setTimeout(() => { PP.q = i.value; PP.off = 0; vPeople().then(() => { const j = $("#ppq"); if(j){ j.focus(); j.setSelectionRange(j.value.length, j.value.length); } }); }, 400); };
+}
+async function personOpen(args){
+  let dl = $("#pdlg"); if(!dl){ dl = document.createElement("dialog"); dl.id = "pdlg"; document.body.appendChild(dl);
+    dl.addEventListener("click", e => { if(e.target === dl) dl.close(); }); }
+  dl.innerHTML = `<div class="pbox"><p class="muted">Loading…</p></div>`; if(!dl.open) dl.showModal();
+  const r = await sb.rpc("owner_person_get", Object.assign({ p_id:null, p_key:null, p_lead:null, p_owner:null }, args));
+  if(r.error || !r.data){ dl.innerHTML = `<div class="pbox"><p>${esc(r.error ? niceE(r.error) : "No profile found for this owner yet.")}</p><button class="btn" data-pclose>Close</button></div>`; dl.querySelector("[data-pclose]").onclick = () => dl.close(); return; }
+  const d = r.data, p = d.person;
+  const tl = [];
+  (d.mail || []).forEach(m => tl.push({ at:m.mailed_on || m.drop_on, ic:"📬", t:`${FMT_L[m.format] || m.format}: ${m.batch} (${ST_L[m.status] || m.status})${m.scans ? ` · scanned ${m.scans}×` : ""}`, s:m.home }));
+  (d.notes || []).forEach(n => tl.push({ at:n.at, ic:{ call:"📞", email:"✉️", text:"💬", meeting:"🤝", mail:"📬" }[n.kind] || "📝", t:n.note, s:n.by_name }));
+  (d.leads || []).forEach(l => { tl.push({ at:l.created_at, ic:"🗂", t:`Added to Moose CRM (${l.stage || ""}${l.source ? ", " + l.source : ""})`, s:l.assigned_to }); (l.notes || []).forEach(n => tl.push({ at:n.at, ic:"🗂", t:n.note, s:"Moose CRM · " + (n.by || "") })); });
+  (d.events || []).forEach(e => tl.push({ at:e.at, ic:"⚙️", t:String(e.kind || "").replace(/_/g, " ") + (e.trigger_key ? " (" + e.trigger_key.replace(/_/g, " ") + ")" : ""), s:e.by_name }));
+  if(p.became_owner_on) tl.push({ at:p.became_owner_on, ic:"✅", t:"Became a Moose owner", s:(p.our_homes || []).join(", ") });
+  tl.sort((a, b) => String(b.at || "") < String(a.at || "") ? -1 : 1);
+  dl.innerHTML = `<div class="pbox"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+      <div><h2 style="margin:0">${esc(p.name || "")}</h2><div class="muted">${esc(p.mailing || "")}${(p.names || []).length > 1 ? " · also: " + esc(p.names.filter(x => x !== p.name).join(", ")) : ""}</div>
+      <div style="margin-top:6px"><span class="pill">${esc(STAGE_L[p.stage] || p.stage)}</span> ${(p.tags || []).map(t => `<span class="ptag">${esc(tagL(t))} <a href="#" data-ptoff="${esc(t)}" title="Take this tag off">×</a></span>`).join(" ")}
+        <a href="#" data-ptadd>+ tag</a></div></div><button class="btn small" data-pclose>✕</button></div>
+    ${(d.owner_profiles || []).length ? `<div class="card" style="background:#f4f9ec;margin-top:10px">✅ <b>Signed with Moose.</b> ${d.owner_profiles.map(o => `<a href="owner_profiles.html?owner=${o.owner_id}" target="_top">Open owner profile: ${esc(o.name || "")} (${esc((o.homes || []).join(", "))})</a>${o.headline ? `<div class="muted">${esc(o.headline)}</div>` : ""}`).join("<br>")}</div>` : ""}
+    <h3>🏠 Homes (${(d.homes || []).length})</h3><table><tbody>${(d.homes || []).map(h => `<tr><td><b>${esc(h.address || "")}</b>${h.our_home ? ` <span class="pill">Ours: ${esc(h.our_home)}</span>` : ""}</td>
+      <td class="muted">${esc(h.community || "")}</td><td>${h.beds ? esc(h.beds) + " bd" : ""}</td>
+      <td class="muted">${h.manager ? "Listed by " + esc(h.manager) : ""}${h.for_sale ? " · for sale" : ""}${h.new_buyer ? " · bought " + esc(fmtD(h.last_sale)) : ""}</td></tr>`).join("")}</tbody></table>
+    ${(d.campaigns || []).length ? `<h3>📣 Campaigns</h3><div>${d.campaigns.map(c => `<span class="ptag">${esc(c.name)} · ${esc(fmtS(c.start_on))}</span>`).join(" ")}</div>` : ""}
+    <h3>📝 Add to their profile</h3><div style="display:flex;gap:6px;flex-wrap:wrap"><select id="pnk"><option value="note">Note</option><option value="call">Call</option><option value="email">Email</option><option value="text">Text</option><option value="meeting">Meeting</option></select>
+      <input id="pnt" placeholder="What happened? (follows them when they sign)" style="flex:1;min-width:220px"><button class="btn small primary" data-pnadd>Add</button></div>
+    <h3>🕘 Everything so far</h3>${tl.length ? tl.map(x => `<div class="ptl"><span>${x.ic}</span><div><b>${esc(fmtD(x.at))}</b> ${esc(x.t)}${x.s ? `<div class="muted">${esc(x.s)}</div>` : ""}</div></div>`).join("") : `<p class="muted">Nothing yet. Letters, scans, calls and Moose CRM notes collect here.</p>`}</div>`;
+  dl.querySelector("[data-pclose]").onclick = () => dl.close();
+  dl.querySelector("[data-pnadd]").onclick = async () => { const t = $("#pnt").value.trim(); if(!t) return;
+    const x = await sb.rpc("owner_person_note", { p_id:p.id, p_note:t, p_kind:$("#pnk").value }); if(x.error) return (window.mmAlert || alert)(niceE(x.error)); personOpen({ p_id:p.id }); };
+  dl.querySelectorAll("[data-ptoff]").forEach(a => a.onclick = async e => { e.preventDefault();
+    if(!(await (window.mmConfirm ? mmConfirm(`Take the tag "${tagL(a.dataset.ptoff)}" off ${p.name}?`) : confirm("Take this tag off?")))) return;
+    const x = await sb.rpc("owner_person_tag", { p_id:p.id, p_tag:a.dataset.ptoff, p_on:false }); if(x.error) return (window.mmAlert || alert)(niceE(x.error)); personOpen({ p_id:p.id }); });
+  dl.querySelector("[data-ptadd]").onclick = async e => { e.preventDefault();
+    const t = await (window.mmAsk ? mmAsk("Tag to add (e.g. big fish, referral, wants lease)") : prompt("Tag to add")); if(!t) return;
+    const x = await sb.rpc("owner_person_tag", { p_id:p.id, p_tag:t, p_on:true }); if(x.error) return (window.mmAlert || alert)(niceE(x.error)); personOpen({ p_id:p.id }); };
 }
 
 /* ------------------------------------------------------------------ overview */
