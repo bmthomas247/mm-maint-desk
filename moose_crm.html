@@ -131,6 +131,17 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 .modal h2{margin:0 0 6px;font-size:19px}
 .mrow{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
 details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--ink-2)}
+.emfold>summary b{font-size:15px}
+.emadd{margin-top:10px;border-top:1px dashed #dfe6d8;padding-top:10px}
+.emsec{margin:8px 0;padding:8px 10px;border:1px solid #e6ebe1;border-radius:10px;background:#fbfcf9}
+.emtick{display:flex;gap:6px;align-items:center;font-weight:600;cursor:pointer;margin:2px 0}
+.emtick input,.emc input{width:auto;flex:none}
+.epgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:8px 0}
+.epgrid .f{margin:0}
+.emsum{margin:6px 0 0 22px;font-size:13px}
+.emcomps{display:flex;flex-direction:column;gap:8px;margin-top:6px;max-height:340px;overflow:auto}
+.emc{display:flex;gap:8px;align-items:flex-start;font-size:13px;font-weight:400;cursor:pointer}
+.empv{width:100%;height:440px;border:1px solid #dfe6d8;border-radius:10px;background:#fff}
 </style>
 </head>
 <body>
@@ -442,7 +453,7 @@ function drawLead(){
       <button class="btn light x" id="lx">✕</button></div>
     <div class="pb">
       <div class="contact">${c.phone ? `<a class="btn small" href="tel:${esc(phoneD)}">📞 ${esc(c.phone)}</a><a class="btn small" href="sms:${esc(phoneD)}">💬 Text</a>` : `<span class="muted small">No phone yet</span>`}
-        ${c.email ? `<a class="btn small" href="mailto:${esc(c.email)}">✉️ ${esc(c.email)}</a>` : `<span class="muted small">No email yet</span>`}</div>
+        <button class="btn small primary" id="emgo">✉️ Email from the hub</button>${c.email ? `<span class="muted small">${esc(c.email)}</span>` : `<span class="muted small">No email yet</span>`}</div>
 
       <div class="box next"><b>👉 What's next</b>
         <div class="grid2"><input id="nwhat" placeholder="Example: Call back after 3 pm" value="${esc(c.next_what || "")}"><input type="date" id="non" value="${esc(c.next_on || "")}"></div>
@@ -452,6 +463,8 @@ function drawLead(){
           ${(S.b.people || []).map(p => `<option value="${p.id}"${p.id === c.who ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
           <label class="f" style="margin:0"><span>Home size</span><select id="ltier"><option value="">${c.beds != null ? "From bedrooms" : "Not set"}</option>
           ${TIERS.map(x => `<option value="${x[0]}"${c.tier_set && c.tier === x[0] ? " selected" : ""}>${x[1]} (${x[2]})</option>`).join("")}</select></label></div></div>
+
+      <details class="box fold emfold" id="emfold"${S.emOpen === c.id ? " open" : ""}><summary><b>✉️ Email them · proforma & local data</b></summary><div id="embox"></div></details>
 
       ${homeBox(c, L.home)}
 
@@ -497,6 +510,11 @@ function drawLead(){
     </div></div>`;
 
   $("#lx", d).onclick = () => { d.close(); };
+  const ef = $("#emfold", d);
+  const emOpen = () => { S.emOpen = c.id; if(!ef.dataset.drawn){ ef.dataset.drawn = "1"; emDraw(c, L, $("#embox", d)); } };
+  ef.ontoggle = () => { if(ef.open) emOpen(); else S.emOpen = null; };
+  if(ef.open) emOpen();
+  $("#emgo", d).onclick = () => { ef.open = true; emOpen(); setTimeout(() => ef.scrollIntoView({ behavior:"smooth", block:"start" }), 50); };
   const ha = $("#hagain", d);
   if(ha) ha.onclick = async () => {
     ha.disabled = true; ha.textContent = "Looking it up…";
@@ -573,6 +591,212 @@ async function saveDoc(lead){
   const r = await sb.rpc("owner_lead_doc_add", { p:{ lead, kind:$("#dk", d).value, title, url:url || null, path, sent:$("#dsent", d).checked, how:$("#dhow", d).value } });
   if(r.error) return mmAlert(niceErr(r.error));
   toast("Saved on the card"); await load(); openLead(lead);
+}
+
+// ---------- ✉️ Email them: proforma + local data, from hello@ (Jeff 2026-12-14) ----------
+// The email goes through Edge Function owner-lead-email (Freshdesk, hello@moosemanagement.com, you as the agent): a reply on their
+// Freshdesk thread or a new email. Ticked sections are built from moose_lead_data (the home, homes we manage nearby, Key Data comps)
+// and our Revenue Estimator (the proforma); ticked files saved on the card go as attachments. Their reply lands on the card by itself.
+const EST_URL = "https://moose-estimator-api.moosemanagement.workers.dev/estimate";
+const EST_HUBS = { "pcmr":[40.6514,-111.5080], "canyons":[40.6853,-111.5562], "deer-valley":[40.6374,-111.4783], "dv-east":[40.6195,-111.4430],
+  "olympic-park":[40.7113,-111.5627], "soldier-hollow":[40.4840,-111.4970], "woodward":[40.7269,-111.5475] };
+const emMiles = (a, b) => { const R = 3958.8, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const EM = {};   // per lead: { data, est, inc:{pro,ours,comps}, compOn:Set, docOn:Set, follow }
+const emTickets = L => { const tk = {};
+  (L.notes || []).forEach(n => { if(n.kind !== "email") return; const m = /^(📤|📥)[^\n]*\(Freshdesk #(\d+)\)\nSubject: ([^\n]*)/u.exec(n.note || ""); if(!m) return;
+    if(!tk[m[2]] || n.at > tk[m[2]].at) tk[m[2]] = { id:m[2], subject:m[3].replace(/^((re|fwd?):\s*)+/i, ""), at:n.at }; });
+  return Object.values(tk).sort((a, b) => (a.at < b.at ? 1 : -1)); };
+const meName = () => { const p = ((S.b && S.b.people) || []).find(x => x.id === (S.b && S.b.me)); return p ? p.name : ""; };
+const nWord = n => ["zero","one","two","three","four","five","six","seven","eight","nine","ten"][n] || String(n);
+const emBox = (title, inner, src) => `<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:18px 0;border:1px solid #dfe6d8;border-radius:10px;overflow:hidden">
+  <div style="background:#2f5d1e;color:#ffffff;padding:11px 16px;font-weight:bold;font-size:15px">${title}</div>
+  <div style="padding:14px 16px;font-size:14px;color:#222;line-height:1.45">${inner}${src ? `<p style="font-size:11px;color:#777;margin:10px 0 0">${src}</p>` : ""}</div></div>`;
+const emRow = (k, v) => `<tr><td style="padding:5px 10px 5px 0;color:#555">${k}</td><td style="padding:5px 0;font-weight:bold">${v}</td></tr>`;
+function emProHtml(st){
+  const e = st.est, d = st.data, h = (d && d.home) || {}, L = (d && d.lead) || {};
+  const facts = [e.inputs.bedrooms + " bedrooms", (e.inputs.fullBaths + (e.inputs.halfBaths ? e.inputs.halfBaths * 0.5 : 0)) + " baths",
+    e.inputs.sqFeet ? Number(e.inputs.sqFeet).toLocaleString("en-US") + " sq ft" : "", (HTYPE[String(e.inputs.homeType).toLowerCase()] || e.inputs.homeType)].filter(Boolean).join(" · ");
+  const months = (e.months || []).filter(m => m.rev != null);
+  return emBox(`📈 Your proforma: ${esc(String(L.property || "your home").split(",")[0])}`,
+    `<div style="color:#555;margin-bottom:8px">${esc(facts)}</div>
+     <table style="border-collapse:collapse;font-size:14px">${emRow("Expected rent a year", money(e.expected))}${emRow("Likely range", money(e.low) + " to " + money(e.high))}
+       ${e.adr ? emRow("Average nightly rate", money(e.adr)) : ""}${e.nights ? emRow("Nights booked a year", "about " + Math.round(e.nights) + (e.occ ? ` (${Math.round(e.occ * (e.occ <= 1 ? 100 : 1))}% of the year)` : "")) : ""}</table>
+     ${months.length ? `<table style="border-collapse:collapse;font-size:12.5px;margin-top:10px;width:100%"><tr>${months.map(m => `<td style="text-align:center;color:#555;padding:2px">${esc(String(m.m).slice(0, 3))}</td>`).join("")}</tr>
+       <tr>${months.map(m => `<td style="text-align:center;padding:2px;font-weight:bold">${money(m.rev).replace(/,\d{3}$/, "k")}</td>`).join("")}</tr></table>` : ""}`,
+    `Source: Moose Revenue Estimator, ${esc(dlong(e.at))}. Rent before our management fee, cleaning and taxes.`);
+}
+function emOursHtml(o){
+  return emBox(`🏘 Homes we manage near you`,
+    `We manage ${nWord(o.n)} ${nWord(o.beds)}-bedroom homes in ${esc(o.community)}. Over the last 12 months the middle one took in about <b>${money(o.mid)}</b> in rent
+     (most between ${money(o.low)} and ${money(o.high)}) and was booked about <b>${o.nights} nights</b>.`, esc(o.src));
+}
+function emCompsHtml(st){
+  const d = st.data, rows = (d.comps || []).filter(c => st.compOn.has(c.id));
+  return emBox(`📊 Similar homes near you on Airbnb and Vrbo`,
+    `<table style="border-collapse:collapse;font-size:13px;width:100%"><tr style="color:#555;text-align:left"><th style="padding:4px 6px 4px 0">Listing</th><th style="padding:4px 6px">Size</th><th style="padding:4px 6px">Rent, last 12 months</th><th style="padding:4px 0">Nights booked</th></tr>
+     ${rows.map(c => `<tr style="border-top:1px solid #eee"><td style="padding:5px 6px 5px 0">${c.url ? `<a href="${esc(c.url)}" style="color:#2f5d1e">${esc(c.title)}</a>` : esc(c.title)} <span style="color:#888">(${esc(c.site)})</span></td>
+       <td style="padding:5px 6px;white-space:nowrap">${c.beds} bd${c.guests ? " · sleeps " + c.guests : ""}</td><td style="padding:5px 6px;font-weight:bold">about ${money(c.rent)}</td><td style="padding:5px 0">${c.nights ?? ""}</td></tr>`).join("")}</table>`,
+    esc(d.comps_src));
+}
+function emSections(st){
+  const out = [], note = [];
+  if(st.inc.pro && st.est){ out.push(emProHtml(st)); note.push("📈 Proforma"); }
+  if(st.inc.ours && st.data && st.data.ours && st.data.ours.n >= 2){ out.push(emOursHtml(st.data.ours)); note.push("🏘 Homes we manage nearby"); }
+  if(st.inc.comps && st.data && st.compOn.size){ out.push(emCompsHtml(st)); note.push(`📊 ${st.compOn.size} local comps`); }
+  return { html:out.join(""), note:note.join(" · ") };
+}
+async function emRunEst(c, st, box){
+  const g = id => $(id, box), num = id => { const v = +g(id).value; return isFinite(v) && v > 0 ? v : 0; };
+  const beds = num("#ep_beds"); if(!beds) return mmAlert("Add the bedrooms first.");
+  const h = (st.data && st.data.home) || {}, pt = h.lat && h.lng ? [+h.lat, +h.lng] : null;
+  let hub = "pcmr", mi = 2;
+  if(pt){ let best = 1e9; for(const [k, p] of Object.entries(EST_HUBS)){ const m = emMiles(pt, p); if(m < best){ best = m; hub = k; } } mi = Math.round(best * 100) / 100; }
+  const ht = g("#ep_hot").value;
+  const state = { address:c.property || "", ...(pt ? { coords:{ lat:pt[0], lng:pt[1] } } : {}), bedrooms:beds, homeType:g("#ep_type").value, finishLevel:g("#ep_fin").value,
+    sqFeet:num("#ep_sqft") || beds * 600, sleepsCount:num("#ep_sleeps") || beds * 3, remodelYears:5, homeValue:1000000, closestResort:hub, mgmtTier:"prime",
+    hotTubType:ht, poolType:"none", snowYear:0, isOlympicYear:false, milesToLift:mi, fullBaths:num("#ep_full") || 1, halfBaths:+g("#ep_half").value || 0,
+    isPetFriendly:false, onGolfCourse:false, skiInOut:false, isLakefront:false, furnishedKitchen:false, homeGym:false, gameRoom:false, luxeBath:false, workspace:false,
+    evCharger:false, bbq:false, laundry:false, firePit:false, fireplace:false, garage:g("#ep_gar").checked, daysOwnerUsed:0, ownerUseWhen:"peak", hoaMinStay:1, minPrice:0 };
+  const btn = g("#ep_go"); btn.disabled = true; btn.textContent = "Getting the numbers…";
+  try {
+    const r = await fetch(EST_URL, { method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify({ state, touched:true }) });
+    const t = await r.json().catch(() => ({}));
+    if(r.status === 403) throw new Error("The Revenue Estimator didn't let the hub in (403). Tell Brandon: crew.moosemanagement.com must stay on its allowed list.");
+    if(!r.ok || !t.ok || !t.r) throw new Error("The Revenue Estimator answered " + r.status + ".");
+    const x = t.r;
+    st.est = { low:Math.round(x.grossLow), expected:Math.round(x.grossRevenue), high:Math.round(x.grossHigh), adr:x.avgADR, occ:x.avgOccupancy, nights:x.bookedNights,
+      months:(x.monthlyData || []).map(m => ({ m:m.name, rev:Math.round(m.revenue) })), inputs:state, at:new Date().toISOString() };
+    st.inc.pro = true; emDraw2(c, box);
+  } catch(e){ btn.disabled = false; btn.textContent = "📈 Get the proforma numbers"; mmAlert(niceErr(e)); }
+}
+async function emDraw(c, L, box){
+  const st = EM[c.id] || (EM[c.id] = { data:null, est:null, inc:{ pro:false, ours:false, comps:false }, compOn:new Set(), docOn:new Set(), follow:null });
+  st.L = L;
+  if(!st.data){
+    box.innerHTML = `<p class="muted small">Getting the local data…</p>`;
+    const r = await sb.rpc("moose_lead_data", { p_lead:c.id });
+    if(r.error){ box.innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return; }
+    st.data = r.data; (st.data.comps || []).forEach(x => st.compOn.add(x.id));
+  }
+  emDraw2(c, box);
+}
+function emDraw2(c, box){
+  const st = EM[c.id], L = st.L, d = st.data, h = d.home || {}, tks = emTickets(L);
+  const recent = tks.length && (Date.now() - new Date(tks[0].at)) < 45 * 864e5;
+  const keep = { to:$("#em_to", box), cc:$("#em_cc", box), sub:$("#em_sub", box), body:$("#em_body", box), mode:$("#em_mode", box) };
+  const v = (el, dflt) => el ? el.value : dflt;
+  const me = first(meName()) || "Moose Management";
+  const docs = (L.docs || []);
+  const ours = d.ours || {}, comps = d.comps || [];
+  const hType = /condo/i.test(h.type || "") ? "condo" : /town/i.test(h.type || "") ? "townhome" : "house";
+  const ep = st.est ? st.est.inputs : null;
+  box.innerHTML = `
+    ${tks.length ? `<label class="f"><span>Send as</span><select id="em_mode">${tks.slice(0, 6).map((t, i) => `<option value="${esc(t.id)}">Reply on Freshdesk #${esc(t.id)} · ${esc(t.subject)} (last ${esc(dshort(t.at))})</option>`).join("")}
+      <option value="">A new email (starts a new Freshdesk thread)</option></select></label>` : ""}
+    <div id="em_new"><div class="grid2"><label class="f"><span>To</span><input id="em_to" type="email" maxlength="200" placeholder="owner@example.com"></label>
+      <label class="f"><span>Cc (optional)</span><input id="em_cc" maxlength="600" placeholder="kim@moosemanagement.com"></label></div>
+      <label class="f"><span>Subject</span><input id="em_sub" maxlength="200"></label></div>
+    <p class="muted small" id="em_rep" hidden>Goes to them on that Freshdesk thread, so it stays one conversation.</p>
+    <label class="f"><span>Your email</span><textarea id="em_body" maxlength="18000" style="min-height:170px"></textarea></label>
+
+    <div class="emadd"><b>Add to this email</b>
+      <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_pro"${st.inc.pro && st.est ? " checked" : ""}${st.est ? "" : " disabled"}> 📈 Proforma <span class="muted small">from our Revenue Estimator</span></label>
+        ${st.est ? `<div class="emsum">Expected <b>${money(st.est.expected)}</b> a year · range ${money(st.est.low)} to ${money(st.est.high)}${st.est.adr ? " · " + money(st.est.adr) + " a night" : ""} <button class="btn small" id="ep_redo">Change the inputs</button></div>` : ""}
+        <div id="ep_in"${st.est ? " hidden" : ""}><div class="epgrid">
+          <label class="f"><span>Bedrooms</span><input id="ep_beds" type="number" min="0" max="30" value="${esc(ep ? ep.bedrooms : (h.beds ?? c.beds ?? ""))}"></label>
+          <label class="f"><span>Full baths</span><input id="ep_full" type="number" min="0" max="20" value="${esc(ep ? ep.fullBaths : (h.baths != null ? Math.floor(h.baths) : ""))}"></label>
+          <label class="f"><span>Half baths</span><input id="ep_half" type="number" min="0" max="10" value="${esc(ep ? ep.halfBaths : (h.baths != null && h.baths % 1 ? 1 : 0))}"></label>
+          <label class="f"><span>Sq ft</span><input id="ep_sqft" type="number" min="0" max="50000" value="${esc(ep ? ep.sqFeet : (h.sqft ?? ""))}"></label>
+          <label class="f"><span>Sleeps</span><input id="ep_sleeps" type="number" min="0" max="60" value="${esc(ep ? ep.sleepsCount : "")}" placeholder="${esc((h.beds || c.beds || 0) * 3 || "")}"></label>
+          <label class="f"><span>Home type</span><select id="ep_type">${[["condo","Condo"],["townhome","Townhome"],["house","House"]].map(x => `<option value="${x[0]}"${(ep ? ep.homeType : hType) === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></label>
+          <label class="f"><span>Finish</span><select id="ep_fin">${[["standard","Standard"],["upgraded","Upgraded"],["luxury","Luxury"]].map(x => `<option value="${x[0]}"${(ep ? ep.finishLevel : "standard") === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></label>
+          <label class="f"><span>Hot tub</span><select id="ep_hot">${[["none","None"],["private","Private"],["shared","Shared"]].map(x => `<option value="${x[0]}"${(ep ? ep.hotTubType : "none") === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></label>
+          <label class="emtick" style="align-self:end"><input type="checkbox" id="ep_gar"${ep && ep.garage ? " checked" : ""}> Garage</label></div>
+          <button class="btn small primary" id="ep_go">📈 Get the proforma numbers</button></div></div>
+
+      <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_ours"${st.inc.ours ? " checked" : ""}${ours.n >= 2 ? "" : " disabled"}> 🏘 Homes we manage nearby</label>
+        <div class="muted small">${ours.n >= 2 ? `${nWord(ours.n)} ${nWord(ours.beds)}-bedroom homes in ${esc(ours.community)} · middle one ${money(ours.mid)} in rent last 12 months (most ${money(ours.low)} to ${money(ours.high)}) · about ${ours.nights} nights`
+          : esc(ours.why || "Nothing to show yet.")}</div></div>
+
+      <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_comps"${st.inc.comps ? " checked" : ""}${comps.length ? "" : " disabled"}> 📊 Local comps <span class="muted small">(${st.compOn.size} of ${comps.length} ticked · untick any that don't fit)</span></label>
+        ${comps.length ? `<details class="fold"><summary>See the comps</summary><div class="emcomps">${comps.map(x => `<label class="emc"><input type="checkbox" data-comp="${esc(x.id)}"${st.compOn.has(x.id) ? " checked" : ""}>
+          <span><b>${esc(x.title)}</b> <span class="muted">${esc(x.site)} · ${x.beds} bd${x.guests ? " · sleeps " + x.guests : ""}${x.m != null ? " · " + x.m + " m away" : ""}</span><br>
+          about ${money(x.rent)} rent · ${x.nights ?? "?"} nights booked${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">open</a>` : ""}</span></label>`).join("")}</div>
+          <p class="muted small">${esc(d.comps_src)}</p></details>` : `<div class="muted small">${h.beds || c.beds ? "No listings like it found nearby." : "Add the bedrooms to find comps."}</div>`}</div>
+
+      <div class="emsec"><b class="small">📎 Files saved on this card</b>
+        ${docs.length ? docs.map(x => `<label class="emtick"><input type="checkbox" data-edoc="${x.id}"${st.docOn.has(x.id) ? " checked" : ""}> ${esc(DOCL[x.kind] || x.kind)} v${x.version} · ${esc(x.title)} <span class="muted small">${x.path ? "attached as a file" : "sent as a link"}</span></label>`).join("")
+          : `<div class="muted small">None yet. Save a proforma or proposal under 📎 below and it can go with this email.</div>`}</div>
+    </div>
+
+    <div class="small" style="margin:10px 0 4px">Follow up after it goes out</div>
+    <div class="chips" id="emfc"><button type="button" class="chip${st.follow == null ? " on" : ""}" data-emf="">Keep as is</button>${[["2 days",2],["3 days",3],["1 week",7],["2 weeks",14]].map(([l, n]) => `<button type="button" class="chip${st.follow === n ? " on" : ""}" data-emf="${n}">${l}</button>`).join("")}</div>
+    <div class="mrow" style="gap:8px;flex-wrap:wrap"><button class="btn" id="em_prev">👀 Preview</button><button class="btn primary" id="em_send">Send from hello@</button><span class="err" id="em_err"></span></div>
+    <div id="em_pv" hidden></div>
+    <p class="muted small">Goes out from hello@moosemanagement.com through Freshdesk with you as the agent. It's added to this card right away, and their reply shows up here by itself. **bold** works; links turn clickable.</p>`;
+
+  // put back what was typed (a redraw after "Get the numbers" keeps the email)
+  const fn = first(c.name) || "there";
+  $("#em_to", box).value = v(keep.to, c.email || "");
+  $("#em_cc", box).value = v(keep.cc, "");
+  $("#em_sub", box).value = v(keep.sub, c.property ? "Your home at " + String(c.property).split(",")[0] : "Moose Management");
+  $("#em_body", box).value = v(keep.body, `Hi ${fn},\n\n\n\nThanks,\n${me}\nMoose Management\n435-714-6544 · hello@moosemanagement.com`);
+  const ms = $("#em_mode", box);
+  if(ms){ ms.value = keep.mode ? keep.mode.value : (recent ? tks[0].id : ""); }
+  const sync = () => { const rep = !!(ms && ms.value); $("#em_new", box).hidden = rep; $("#em_rep", box).hidden = !rep; };
+  sync(); if(ms) ms.onchange = sync;
+
+  const pro = $("#ei_pro", box); if(pro) pro.onchange = () => { st.inc.pro = pro.checked; };
+  $("#ei_ours", box).onchange = e => { st.inc.ours = e.target.checked; };
+  const ci = $("#ei_comps", box); if(ci) ci.onchange = e => { st.inc.comps = e.target.checked; };
+  $$("[data-comp]", box).forEach(i => i.onchange = () => { i.checked ? st.compOn.add(i.dataset.comp) : st.compOn.delete(i.dataset.comp);
+    const lab = ci && ci.closest(".emtick"); if(lab){ const s = lab.querySelector(".muted"); if(s) s.textContent = `(${st.compOn.size} of ${comps.length} ticked · untick any that don't fit)`; } });
+  $$("[data-edoc]", box).forEach(i => i.onchange = () => { i.checked ? st.docOn.add(+i.dataset.edoc) : st.docOn.delete(+i.dataset.edoc); });
+  const go = $("#ep_go", box); if(go) go.onclick = () => emRunEst(c, st, box);
+  const redo = $("#ep_redo", box); if(redo) redo.onclick = () => { $("#ep_in", box).hidden = false; redo.hidden = true; };
+  $$("[data-emf]", box).forEach(b => b.onclick = () => { st.follow = b.dataset.emf ? +b.dataset.emf : null; $$("[data-emf]", box).forEach(x => x.classList.toggle("on", x === b)); });
+
+  const bodyHtml = t => t.trim().split(/\n{2,}/).map(p => "<p>" + esc(p).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}">${u}</a>`).replace(/\n/g, "<br>") + "</p>").join("");
+  $("#em_prev", box).onclick = () => {
+    const pv = $("#em_pv", box), sec = emSections(st), files = docs.filter(x => st.docOn.has(x.id));
+    pv.hidden = false;
+    pv.innerHTML = `<div class="small muted" style="margin:8px 0 4px">This is what they'll get${files.length ? ` · with ${files.map(x => esc(x.title)).join(", ")}` : ""}:</div><iframe class="empv" sandbox></iframe>`;
+    $("iframe", pv).srcdoc = `<html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;margin:12px">${bodyHtml($("#em_body", box).value)}${sec.html}</body></html>`;
+  };
+  $("#em_send", box).onclick = async () => {
+    const err = $("#em_err", box); err.textContent = "";
+    const tk = ms ? ms.value : "", to = tk ? "" : $("#em_to", box).value.trim(), cc = $("#em_cc", box).value.trim();
+    const sub = tk ? "" : $("#em_sub", box).value.trim(), body = $("#em_body", box).value.trim();
+    if(!tk && !to){ err.textContent = "Add their email address."; return; }
+    if(!tk && sub.length < 3){ err.textContent = "Add a subject."; return; }
+    if(body.replace(/^Hi [^\n]*,/, "").replace(/Thanks,[\s\S]*$/, "").trim().length < 3){ err.textContent = "Write the email first."; return; }
+    const sec = emSections(st), files = docs.filter(x => st.docOn.has(x.id));
+    const withWhat = [sec.note, ...files.map(x => (x.path ? "📎 " : "🔗 ") + x.title)].filter(Boolean).join(" · ");
+    const who = tk ? `${c.name} (reply on Freshdesk #${tk})` : to;
+    if(!await mmConfirm(`Send this email to ${who} from hello@moosemanagement.com?${cc ? "\nCc: " + cc : ""}${withWhat ? "\n\nWith: " + withWhat : ""}`, { title:"Send this email?", yes:"Send it" })) return;
+    const btn = $("#em_send", box); btn.disabled = true; btn.textContent = "Sending…";
+    try {
+      const { data:{ session } } = await sb.auth.getSession();
+      const res = await fetch(C.url + "/functions/v1/owner-lead-email", { method:"POST",
+        headers:{ "content-type":"application/json", apikey:C.anonKey, authorization:"Bearer " + (session ? session.access_token : C.anonKey) },
+        body:JSON.stringify({ lead_id:c.id, to, cc, subject:sub, body, follow_days:st.follow, ticket:tk || null, extra_html:sec.html, extra_note:sec.note, docs:files.map(x => x.id) }) });
+      const j = await res.json().catch(() => ({}));
+      if(!res.ok || !j.ok) throw new Error(j.error || ("Couldn't send (" + res.status + ")"));
+      // ticked files = sent; the proforma / data sections are saved on the card as a copy (a sent proforma moves the card along)
+      for(const x of files) if(!x.sent_at) await sb.rpc("owner_lead_doc_sent", { p_id:x.id, p_how:"email" });
+      if(sec.html){
+        const page = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(c.name)}</title></head><body style="font-family:Arial,Helvetica,sans-serif;margin:20px">${sec.html}</body></html>`;
+        const path = `${c.id}/${Date.now()}-${st.inc.pro && st.est ? "proforma" : "local-data"}.html`;
+        const up = await sb.storage.from("owner-lead-files").upload(path, new Blob([page], { type:"text/html" }), { contentType:"text/html", upsert:false });
+        if(!up.error) await sb.rpc("owner_lead_doc_add", { p:{ lead:c.id, kind:st.inc.pro && st.est ? "proforma" : "other",
+          title:(st.inc.pro && st.est ? "Proforma" : "Local data") + ` emailed ${dlong(new Date().toISOString())}: ${sec.note}`, url:null, path, sent:true, how:"email" } });
+      }
+      toast(`Sent ✓ Freshdesk #${j.ticket || ""}`);
+      if(j.note) await mmAlert(j.note);
+      delete EM[c.id]; await load(); openLead(c.id);
+    } catch(e){ err.textContent = niceErr(e); btn.disabled = false; btn.textContent = "Send from hello@"; }
+  };
 }
 
 // ---------- An owner called / add a lead ----------
