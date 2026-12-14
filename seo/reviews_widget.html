@@ -1,0 +1,105 @@
+<!-- MM-REVIEWS 2026-12-14 (Brandon: "yes build 1, 3 and 4"): guest review quotes from site-feeds/reviews.json (reviews_feed.py, daily).
+ checkout = 2 quotes about that home above "Continue to payment"; home page = company score + quotes thanking staff under the hero;
+ any other page that lists our homes (guide + community pages) = those homes' score + 3 quotes before the list.
+ Tells Google Analytics (G-G6MQNPW0SV) reviews_shown_<where> / reviews_miss_<where>; reviews_check.py bells when they stop. Remove = delete this block. -->
+<style id="mm-rv-css">
+.mmrv{font-family:inherit;color:#1e2a1a;line-height:1.5;box-sizing:border-box}
+.mmrv *{box-sizing:border-box}
+.mmrv .st{color:#f2a900;letter-spacing:1px;white-space:nowrap}
+.mmrv q{quotes:none;display:block}
+.mmrv .who{display:block;color:#5d6b5f;font-size:13px;margin-top:4px}
+.mmrv-co{border:1px solid #dfe9d3;background:#f6faf1;border-radius:10px;padding:12px 14px;margin:0 0 4px}
+.mmrv-co b{font-size:15px}
+.mmrv-co .q{font-size:14px;margin-top:8px}
+.mmrv-band{max-width:1180px;margin:22px auto 8px;padding:0 16px;text-align:center}
+.mmrv-band .big{font-size:22px;font-weight:700}
+.mmrv-band .sub{color:#5d6b5f;font-size:14px;margin:2px 0 14px}
+.mmrv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;text-align:left}
+.mmrv-card{background:#fff;border:1px solid #e3e8dd;border-radius:12px;padding:14px 16px;font-size:15px}
+.mmrv-card .tag{display:inline-block;font-size:12px;font-weight:600;color:#3f6b1f;background:#eef6e4;border-radius:10px;padding:1px 8px;margin-bottom:6px}
+.mmrv-pg{max-width:1180px;margin:18px auto;padding:0 16px}
+.mmrv-pg h2{font-size:24px;margin:0 0 4px;color:#1e2a1a}
+.mmrv-pg .sub{color:#5d6b5f;font-size:14px;margin:0 0 12px}
+</style>
+<script id="mm-reviews">
+(function(){
+  var P = location.pathname, B = document.body;
+  var where = /\/booking-engine\/booking\//.test(P) ? "checkout" : (B && B.classList.contains("home")) ? "home" : /\/booking-engine\//.test(P) ? "" : "page";
+  if (!where) return;
+  var FEED = "https://ogugdhhiajebfdwpzofp.supabase.co/storage/v1/object/public/site-feeds/reviews.json", GA = "G-G6MQNPW0SV", told = {};
+  function ga(ev){ if (told[ev]) return; told[ev] = 1; try { if (typeof gtag === "function") gtag("event", ev, {send_to: GA}); } catch (e) {} }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function st(n){ n = Math.round(n); return '<span class="st" aria-hidden="true">' + "★★★★★".slice(0, n) + "</span>"; }
+  function who(q){ return '<span class="who">' + esc([q[2] ? "on " + q[2] : "", q[4]].filter(Boolean).join(" · ")) + "</span>"; }
+  function slugOf(a){ var m = (a.getAttribute("href") || "").match(/\/booking-engine\/unit\/([a-z0-9\-]+)/i); return m ? m[1].toLowerCase() : ""; }
+  function wait(fn, ms){
+    var t0 = Date.now();
+    (function tick(){ var ok = false; try { ok = fn(); } catch (e) {} if (ok) return; if (Date.now() - t0 > ms) { ga("reviews_miss_" + where); return; } setTimeout(tick, 500); })();
+  }
+  function keep(id, place){   // put our block back if the booking engine redraws the page
+    new MutationObserver(function(){ if (!document.getElementById(id)) { try { place(); } catch (e) {} } }).observe(document.body, {childList: true, subtree: true});
+  }
+  fetch(FEED).then(function(r){ return r.json(); }).then(go).catch(function(){ ga("reviews_miss_" + where); });
+
+  function go(D){
+    if (where === "checkout") {
+      var slug = (new URLSearchParams(location.search).get("unit") || "").toLowerCase(), H = D.h[slug];
+      var pool = H ? H.v.filter(function(v){ return v[0] >= 4 && v[1].length >= 30; }) : [];
+      pool.sort(function(a, b){ var r = /clean|communicat|responsive|easy|quick|helpful/i; return (r.test(b[1]) ? 1 : 0) - (r.test(a[1]) ? 1 : 0) || b[0] - a[0]; });
+      var qs = pool.slice(0, 2);
+      var head = H ? "<b>What guests say about " + esc(H.nm) + "</b>" : "<b>" + st(5) + " Guests rate Moose homes " + esc(D.company.r) + " out of 5</b>";
+      if (!qs.length) qs = (D.top || []).slice(0, 2);
+      if (!qs.length) return;
+      var html = head + qs.map(function(q){ return '<div class="q">' + st(q[0]) + " <q>" + esc(q[1]) + "</q>" + who(q) + "</div>"; }).join("");
+      var place = function(){
+        var b = [].slice.call(document.querySelectorAll("main button")).filter(function(x){ return /continue to payment|^\s*(book|pay|confirm|complete)/i.test(x.textContent || ""); })[0];
+        if (!b || !b.parentElement) return false;
+        var box = document.getElementById("mmrv-co") || document.createElement("div");
+        box.id = "mmrv-co"; box.className = "mmrv mmrv-co"; box.innerHTML = html;
+        b.parentElement.insertBefore(box, b);
+        ga("reviews_shown_checkout"); return true;
+      };
+      wait(place, 15000); keep("mmrv-co", place);
+    }
+    if (where === "home") {
+      var cards = (D.staff || []).slice(0, 2).map(function(q){ return '<div class="mmrv-card"><span class="tag">Thanks to our team</span><br>' + st(q[0]) + " <q>" + esc(q[1]) + "</q>" + who([0, 0, q[2], 0, q[4]]) + "</div>"; });
+      (D.top || []).slice(0, 3 - cards.length).forEach(function(q){ cards.push('<div class="mmrv-card">' + st(q[0]) + " <q>" + esc(q[1]) + "</q>" + '<span class="who">' + esc(q[3]) + (q[2] ? " · on " + esc(q[2]) : "") + "</span></div>"); });
+      var html2 = '<div class="big">' + st(5) + " " + esc(D.company.r) + " out of 5 from " + Number(D.company.n).toLocaleString() + ' guest reviews</div><div class="sub">Stays at our Park City homes, reviewed on Airbnb, Vrbo, Google and our own site</div><div class="mmrv-grid">' + cards.join("") + "</div>";
+      var placeH = function(){
+        var hero = document.querySelector(".hero-section") || document.querySelector("main h1") && document.querySelector("main h1").closest(".e-con, section");
+        if (!hero || !hero.parentElement) return false;
+        var box = document.getElementById("mmrv-home") || document.createElement("div");
+        box.id = "mmrv-home"; box.className = "mmrv mmrv-band"; box.innerHTML = html2;
+        hero.parentElement.insertBefore(box, hero.nextSibling);
+        ga("reviews_shown_home"); return true;
+      };
+      wait(placeH, 15000); keep("mmrv-home", placeH);
+    }
+    if (where === "page") {
+      var placeP = function(){
+        var links = [].slice.call(document.querySelectorAll('a[href*="/booking-engine/unit/"]')).filter(function(a){ return !a.closest("header,footer,nav,#mmrv-pg") && D.h[slugOf(a)]; });
+        var seen = {}, homes = [];
+        links.forEach(function(a){ var s = slugOf(a); if (!seen[s]) { seen[s] = 1; homes.push(D.h[s]); } });
+        if (homes.length < 2) return false;
+        var n = 0, sum = 0, qs = [];
+        homes.forEach(function(h){ n += h.n; sum += h.r * h.n; });
+        homes.forEach(function(h){ if (qs.length >= 3) return; var v = h.v.filter(function(x){ return x[0] >= 5 && x[1].length >= 50; })[0]; if (v) qs.push([v[0], v[1], v[3], h.nm, v[2]]); });
+        if (n < 10 || !qs.length) return false;
+        var avg = Math.round(sum / n * 10) / 10;
+        var first = links[0].closest(".elementor-widget, .e-con") || links[0].parentElement;
+        if (!first || !first.parentElement) return false;
+        var box = document.getElementById("mmrv-pg") || document.createElement("div");
+        box.id = "mmrv-pg"; box.className = "mmrv mmrv-pg";
+        box.innerHTML = "<h2>What guests say about these homes</h2><div class=\"sub\">" + st(5) + " " + avg + " out of 5 from " + n.toLocaleString() + " guest reviews of the homes below</div><div class=\"mmrv-grid\">" +
+          qs.map(function(q){ return '<div class="mmrv-card">' + st(q[0]) + " <q>" + esc(q[1]) + '</q><span class="who">' + esc(q[3]) + (q[2] ? " · on " + esc(q[2]) : "") + (q[4] ? " · " + esc(q[4]) : "") + "</span></div>"; }).join("") + "</div>";
+        first.parentElement.insertBefore(box, first);
+        ga("reviews_shown_page"); return true;
+      };
+      // pages with no home list never show it and never count as a miss
+      var t0 = Date.now();
+      (function tick(){ var ok = false; try { ok = placeP(); } catch (e) {} if (ok) { keep("mmrv-pg", placeP); return; } if (Date.now() - t0 < 15000) setTimeout(tick, 600); })();
+    }
+  }
+})();
+</script>
+<!-- MM-REVIEWS-END -->
