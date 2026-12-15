@@ -49,6 +49,8 @@ h2{font-size:16px;margin:0;font-weight:800}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
 .tile b{display:block;font-size:22px;font-weight:800;line-height:1.2} .tile span{font-size:12.5px;color:var(--muted);font-weight:700}
 .tile.on{outline:2px solid var(--forest-2)}
+.mvcols{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:860px){.mvcols{grid-template-columns:1fr}}
+.mv{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}.mv:last-child{border-bottom:0}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 14px}
 .bar input:where(:not([type=checkbox],[type=radio])),.bar select{font:inherit;font-size:14px;border:1px solid var(--line-2);border-radius:10px;padding:6px 9px;background:var(--card);color:var(--ink);min-height:38px}
 .bar input[type=search]{flex:1;min-width:170px}
@@ -129,7 +131,7 @@ const bwTime = s => { if(!s) return ""; const d = new Date(/[zZ]|[+-]\d\d:?\d\d$
 const hm = m => { m = +m || 0; return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 const KIND = { close:"Mark done", reopen:"Reopen", comment:"Comment", reschedule:"Move", assign:"Assign", priority:"Priority" };
 
-const S = { range:"today", day:pcDay(), depts:{ housekeeping:true, inspection:false }, view:"home", q:"", show:"", B:null, busy:false };
+const S = { range:"today", day:pcDay(), depts:{ housekeeping:true, inspection:false }, view:"home", q:"", show:"", B:null, busy:false, mode:(localStorage.getItem("mm_hk_mode")||"cleans"), M:null, mshow:"" };
 
 function span(){
   const t = pcDay();
@@ -143,6 +145,12 @@ async function load(quiet){
   if(S.busy) return; S.busy = true;
   const [a, b] = span(), depts = Object.keys(S.depts).filter(k => S.depts[k]);
   let r;
+  if(S.mode === "moves"){
+    try { r = await sb.rpc("hk_moves", { p_from:a, p_to:b }); } catch(e){ r = { error:e }; }
+    S.busy = false;
+    if(r.error){ if(!quiet) $("#app").innerHTML = `<h1>Housekeeping</h1><p class="err">${esc(errText(r.error))}</p>`; return; }
+    S.M = r.data; render(); return;
+  }
   try { r = await sb.rpc("hk_board", { p_from:a, p_to:b, p_depts:depts.length ? depts : ["housekeeping"] }); }
   catch(e){ r = { error:e }; }
   S.busy = false;
@@ -175,7 +183,69 @@ function counts(tasks){
 const pass = t => !S.show || (S.show === "turn" ? stayFlags(t.home, t.date).turn :
   S.show === "risk" ? (stayFlags(t.home, t.date).inn.length > 0 && state(t)[0] !== "done") : state(t)[0] === S.show);
 
+const modeBar = () => `<div class="tabs" style="margin-bottom:10px">${[["cleans","🧹 Cleans"],["moves","🧳 Arrivals & departures"]].map(([k, l]) =>
+  `<button class="tab${S.mode === k ? " on" : ""}" data-mode="${k}">${l}</button>`).join("")}</div>`;
+/* 2026-12-15 (Brandon, from Cheree): Arrivals & departures, each tagged with the housekeeper on its clean, or NONE */
+const MGRONLY = /managers only|no clean needed/i;
+function cleanFor(home, lo, hi, pickLast){
+  const ts = ((S.M && S.M.tasks) || []).filter(t => t.home === home && t.date >= lo && t.date <= hi && !/no clean needed/i.test(t.name || ""));
+  const real = ts.filter(t => !MGRONLY.test(t.name || "")), pool = real.length ? real : ts;
+  if(!pool.length) return null;
+  return pickLast ? pool[pool.length - 1] : pool[0];
+}
+function renderMoves(){
+  const M = S.M, [a, b] = span(), st = M.stays || [], names = M.names || {};
+  const days = []; for(let d = a; d <= b; d = addDays(d, 1)) days.push(d);
+  const rows = [];
+  days.forEach(d => {
+    st.filter(s => s.arrive === d).forEach(s => {
+      const prev = st.filter(x => x.home === s.home && x.depart <= d && x.res !== s.res).map(x => x.depart).sort().pop();
+      const lo = prev && prev > addDays(d, -4) ? prev : addDays(d, -4);
+      const turn = st.some(x => x.home === s.home && x.depart === d && x.res !== s.res);
+      rows.push({ k:"in", d, s, t:cleanFor(s.home, lo, d, true), turn });
+    });
+    st.filter(s => s.depart === d).forEach(s => {
+      const nxt = st.filter(x => x.home === s.home && x.arrive >= d && x.res !== s.res).map(x => x.arrive).sort()[0];
+      rows.push({ k:"out", d, s, t:cleanFor(s.home, d, addDays(d, 2), false), turn: nxt === d, next:nxt });
+    });
+  });
+  const q = S.q.toLowerCase();
+  const all = rows.filter(r => !q || [r.s.home, names[r.s.home], r.s.guest, (r.t && r.t.who || []).join(" ")].join(" ").toLowerCase().includes(q));
+  const done = r => r.t && state(r.t)[0] === "done", nohk = r => !(r.t && r.t.who && r.t.who.length);
+  const F = { "":() => true, in:r => r.k === "in", out:r => r.k === "out", turn:r => r.turn, risk:r => r.k === "in" && !done(r), own:r => r.s.owner, nohk };
+  const T = [["", "Coming & going"], ["in", "Arriving"], ["out", "Leaving"], ["turn", "Same-day turns"], ["risk", "Arriving, not clean yet"], ["own", "Owner stays"], ["nohk", "No cleaner assigned"]];
+  const list = all.filter(F[S.mshow] || F[""]);
+  const ago = M.pulled ? Math.max(0, Math.round((Date.now() - new Date(M.pulled)) / 60000)) : null;
+  const row = r => {
+    const s = r.s, t = r.t, who = s.owner ? (s.guest ? "Owner stay: " + s.guest : "Owner stay") : (s.guest || "Guest");
+    const occ = s.occ || {}, ppl = (+occ.adults || 0) + (+occ.children || 0);
+    const meta = [s.nights ? s.nights + " nights" : "", ppl ? ppl + " guests" : "", occ.pets ? "🐾 pet" : "",
+      r.k === "out" && !r.turn ? "next guest " + (r.next ? dayName(r.next).replace(/^\w+, /, "") : "none booked") : ""].filter(Boolean).join(" · ");
+    const [ck, cl] = t ? state(t) : ["none", "No clean in Breezeway"];
+    const tag = t && t.who && t.who.length ? `<span class="pill clean">🧹 ${esc(t.who.join(", "))}</span>` : `<span class="pill" style="background:var(--red);color:#fff">🧹 NONE</span>`;
+    const pc = ck === "done" ? "clean" : ck === "prog" ? "dirty" : "low";
+    return `<div class="mv"><div><b>${esc(s.home)}</b><div class="muted" style="font-size:12px">${esc(names[s.home] || "")}</div></div>
+      <div><div style="font-weight:700">${esc(who)}${s.vip ? " · VIP" : ""}</div><div class="muted" style="font-size:12.5px">${esc(meta)}</div>
+        ${r.turn ? `<span class="pill turn">🔁 Same-day turn</span>` : ""}${s.owner ? ` <span class="pill own">🏠 Owner</span>` : ""}</div>
+      <div style="text-align:right">${tag}<br><span class="pill ${pc}" style="margin-top:4px">${esc(t ? cl + (t.date ? " · " + dayName(t.date).replace(/^\w+, /, "") : "") : cl)}</span>
+        ${t ? `<br><a href="${esc(t.url)}" target="_blank" rel="noopener" class="muted">Open in Breezeway ↗</a>` : ""}</div></div>`;
+  };
+  const block = (d, k, title) => { const rs = list.filter(r => r.d === d && r.k === k).sort((x, y) => (y.turn - x.turn) || x.s.home.localeCompare(y.s.home));
+    return `<section class="card"><header><h2>${title}</h2><span class="right muted">${rs.length}</span></header>${rs.length ? rs.map(row).join("") : `<div class="empty">Nobody ${k === "in" ? "arriving" : "leaving"}.</div>`}</section>`; };
+  $("#app").innerHTML = `
+    <div class="head"><div><h1>Housekeeping</h1><p class="muted" style="margin:0">Every guest and owner arriving or leaving, with who is on the clean in Breezeway (NONE = nobody assigned).</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="fresh">${ago == null ? "" : "Last Breezeway change saved " + (ago < 1 ? "just now" : ago < 120 ? ago + " min ago" : Math.round(ago / 60) + " h ago")}</span>
+      <button class="btn sm" id="rf">↻ Refresh</button></div></div>
+    ${modeBar()}
+    <div class="tabs">${[["yesterday","Yesterday"],["today","Today"],["tomorrow","Tomorrow"],["week","Next 7 days"]].map(([k, l]) =>
+      `<button class="tab${S.range === k ? " on" : ""}" data-r="${k}">${l}</button>`).join("")}
+      <input type="date" id="pick" class="tab${S.range === "pick" ? " on" : ""}" value="${S.range === "pick" ? S.day : ""}" aria-label="Pick a day"></div>
+    <div class="tiles">${T.map(([k, l]) => `<button class="tile${S.mshow === k ? " on" : ""}" data-mshow="${k}"${k === "nohk" || k === "risk" ? ' style="color:var(--red)"' : ""}><b>${all.filter(F[k]).length}</b><span>${l}</span></button>`).join("")}</div>
+    <div class="bar"><input type="search" id="q" placeholder="Search home, guest or housekeeper…" value="${esc(S.q)}" aria-label="Search"></div>
+    ${days.map(d => `<div class="day">${esc(dayName(d))}</div><div class="mvcols">${block(d, "in", "🛬 Arriving")}${block(d, "out", "🛫 Leaving")}</div>`).join("")}`;
+}
 function render(){
+  if(S.mode === "moves"){ if(S.M) renderMoves(); return; }
   const B = S.B, [a, b] = span();
   const all = (B.tasks || []).filter(match), tasks = all.filter(pass), n = counts(all);
   const days = [...new Set(tasks.map(t => t.date))].sort();
@@ -187,6 +257,7 @@ function render(){
       <p class="muted" style="margin:0">Every clean${S.depts.inspection ? " and inspection" : ""} in Breezeway, with the stays at each home. Changes made in Breezeway show here within about a minute.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="fresh">${ago == null ? "" : "Last Breezeway change saved " + (ago < 1 ? "just now" : ago < 120 ? ago + " min ago" : Math.round(ago / 60) + " h ago")}</span>
       <button class="btn sm" id="rf">↻ Refresh</button></div></div>
+    ${modeBar()}
     <div class="tabs">${[["yesterday","Yesterday"],["today","Today"],["tomorrow","Tomorrow"],["week","Next 7 days"]].map(([k, l]) =>
       `<button class="tab${S.range === k ? " on" : ""}" data-r="${k}">${l}</button>`).join("")}
       <input type="date" id="pick" class="tab${S.range === "pick" ? " on" : ""}" value="${S.range === "pick" ? S.day : ""}" aria-label="Pick a day">
@@ -274,6 +345,8 @@ document.addEventListener("click", e => {
   const t = e.target.closest("button"); if(!t) return;
   if(t.id === "rf"){ load(); return; }
   if(t.dataset.r){ S.range = t.dataset.r; S.show = ""; load(); return; }
+  if(t.dataset.mode){ S.mode = t.dataset.mode; localStorage.setItem("mm_hk_mode", S.mode); S.show = ""; S.mshow = ""; load(); return; }
+  if(t.hasAttribute("data-mshow")){ S.mshow = S.mshow === t.dataset.mshow ? "" : t.dataset.mshow; render(); return; }
   if(t.hasAttribute("data-show")){ S.show = S.show === t.dataset.show ? "" : t.dataset.show; render(); return; }
   if(t.dataset.a){ act(+t.closest(".task").dataset.id, t.dataset.a); }
 });
