@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<script src="media.js?v=20261123"></script>
+<script src="confirm.js?v=20261120c"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Linen Calculator</title>
+<link rel="icon" href="moose-logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Housekeeping ▸ Linen Calculator (beta, rough draft 2026-12-15). Data = hub_linen_homes / hub_linen_settings (hub_linen_calc.sql),
+     first loaded from Cheree's "Laundry AND Linen 2027" sheet. See = hub_can('housekeeping'); change = admins + managers (checked in Supabase). -->
+<style>
+:root{--forest:#3c5f12;--forest-2:#5b8a1e;--moose-soft:#eef5e0;--moose-ink:#2f4710;--ground:#f5f7f0;--card:#fff;--ink:#15201a;--ink-2:#3d4a42;--muted:#6b776f;--line:#e1e7de;--line-2:#cfd8cb;
+ --red:#c8382b;--red-soft:#fbe7e4;--amber:#b5770a;--amber-soft:#fbf0d9;--shadow:0 1px 2px rgba(20,40,25,.06),0 4px 14px rgba(20,40,25,.06);
+ font-family:"Manrope",system-ui,"Segoe UI",sans-serif;color:var(--ink);background:var(--ground)}
+@media (prefers-color-scheme: dark){:root{--ground:#0d1410;--card:#151f19;--ink:#e8efe9;--ink-2:#b8c6bc;--muted:#8a998f;--line:#223028;--line-2:#2c3c33;--moose-soft:#1e2a10;--moose-ink:#cfe79a;--red-soft:#3a1714;--amber-soft:#33270c}}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);line-height:1.45}
+.wrap{max-width:1250px;margin:0 auto;padding:16px 16px 50px}body.inhub .wrap{padding-top:10px}
+.hero{background:linear-gradient(135deg,#25420d,#5b8a1e);color:#fff;border-radius:18px;padding:16px 20px;margin-bottom:12px}
+.hero h1{margin:0;font-size:22px;font-weight:800}.hero p{margin:3px 0 0;opacity:.88;font-size:13.5px}
+.beta{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff3c4;color:#6b5200;vertical-align:middle;margin-left:6px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.tab{border:1px solid var(--line-2);background:var(--card);color:var(--ink);padding:7px 15px;border-radius:999px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;min-height:40px}
+.tab.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px;box-shadow:var(--shadow)}
+h2{font-size:17px;margin:0 0 10px;font-weight:800}h3{font-size:15px;margin:14px 0 6px}
+input,select,textarea{font:inherit;padding:7px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--card);color:var(--ink)}
+input[type=number]{width:72px;text-align:right}
+.btn{appearance:none;border:1px solid var(--line-2);background:var(--card);color:var(--ink);border-radius:10px;min-height:38px;padding:0 13px;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer}
+.btn.primary{background:var(--forest-2);border-color:var(--forest-2);color:#fff}.btn:disabled{opacity:.5;cursor:default}
+table{border-collapse:collapse;width:100%}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:12px;text-transform:uppercase;color:var(--muted);letter-spacing:.03em;cursor:pointer;user-select:none}
+th:first-child,td:first-child{text-align:left}tr.tot td{font-weight:800;border-top:2px solid var(--line-2)}
+.tbl{overflow-x:auto}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);box-shadow:var(--shadow)}
+.tile b{display:block;font-size:23px;color:var(--forest-2);font-weight:800}.tile span{font-size:13px;color:var(--muted);font-weight:700}.tile.on{outline:2px solid var(--forest-2)}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0}
+.big div{background:var(--moose-soft);border-radius:12px;padding:12px}.big b{font-size:22px;display:block;color:var(--moose-ink)}.big span{font-size:12.5px;color:var(--muted)}
+.pill{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:99px;background:var(--line);color:var(--ink-2)}
+.pill.warn{background:var(--amber-soft);color:var(--amber)}.pill.bad{background:var(--red-soft);color:var(--red)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.muted{color:var(--muted);font-size:13px}.ok{color:var(--forest-2);font-weight:700}
+.list{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px}.list label{display:block;padding:3px 0}.hd{font-weight:800;margin-top:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+body.ro .ed{display:none!important}body:not(.ro) .ro-only{display:none}
+a{color:var(--forest-2)}
+</style></head><body>
+<div class="wrap">
+<div class="hero"><h1>🧺 Linen Calculator <span class="beta">beta · rough draft</span></h1><p>What each home uses per clean, what it weighs, what laundry costs, and what it costs to stock it.</p></div>
+<div class="tabs" id="tabs"></div>
+<div id="out"><p class="muted">Loading…</p></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+if(window.top !== window) document.body.classList.add("inhub");
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const errText = e => ((e && (e.message || e.error_description)) || String(e)).replace(/^.*?ERROR:\s*/, "");
+const m = n => "$" + (Math.round(n * 100) / 100).toLocaleString(undefined, { minimumFractionDigits:2, maximumFractionDigits:2 });
+const lb = n => (Math.round(n * 10) / 10) + " lbs";
+const ITEMS = [["ks","King set"],["kf","King triple sheet"],["qs","Queen set"],["qf","Queen triple sheet"],["ts","Twin set"],["tf","Twin triple sheet"],
+  ["bt","Bath towel"],["ht","Hand towel"],["wc","Wash cloth"],["bm","Bath mat"],["kt","Kitchen towel"],["hot","Hot tub towel"],["pc","Extra pillow case"]];
+const TABS = [["home","🏠 One home"],["all","📋 All homes"],["order","📦 Stock & order"],["new","✨ New home estimate"],["set","⚙️ Settings"]];
+const S = { tab:"home", code:null, filt:"all", sort:"code", dir:1, par:3, pick:new Set(), est:{ k:1, q:2, t:0, sleeps:6, hot:true, baths:2 }, draft:null };
+let D = null;   // { can, settings, homes, off, active }
+
+const ck = c => String(c || "").replace(/^(L|2H|M)-/i, "");   // sort without the back-office L-/2H-/M- prefixes
+const sleepsN = h => { const x = String(h.sleeps == null ? "" : h.sleeps).match(/\d+/); return x ? +x[0] : null; };
+const cnt = (h, k) => +(h.counts && h.counts[k]) || 0;
+const hasCounts = h => h.counts && Object.keys(h.counts).length > 0;
+function calc(h){ let w = 0, c = 0; ITEMS.forEach(([k]) => { const n = cnt(h, k); w += n * (+D.settings.weight[k] || 0); c += n * (+D.settings.price[k] || 0); }); return { w, cost:w * D.settings.perlb, setup:c }; }
+function rule(h){ const out = [], s = sleepsN(h); if(s == null || !hasCounts(h)) return out;
+  if(cnt(h,"bt") !== s + 2) out.push(`bath towels ${cnt(h,"bt")} (rule ${s + 2})`);
+  if(cnt(h,"wc") !== s + 2) out.push(`wash cloths ${cnt(h,"wc")} (rule ${s + 2})`);
+  if(cnt(h,"hot") && cnt(h,"hot") !== Math.ceil(s / 2)) out.push(`hot tub towels ${cnt(h,"hot")} (rule ${Math.ceil(s / 2)})`);
+  return out; }
+
+async function load(){
+  const r = await sb.rpc("linen_get");
+  if(r.error && /Not allowed/.test(errText(r.error))){ (window.top || window).location.hash = "#/home"; return; }
+  if(r.error){ $("#out").innerHTML = `<div class="card"><p class="muted">Couldn't load: ${esc(errText(r.error))}. Check your signal and try again.</p></div>`; return; }
+  D = r.data; D.homes = (D.homes || []).sort((a,b) => String(a.hood || "~").localeCompare(String(b.hood || "~")) || ck(a.code).localeCompare(ck(b.code), undefined, { numeric:true })); S.par = D.settings.par || 3;
+  document.body.classList.toggle("ro", !D.can);
+  if(!S.code || !D.homes.find(h => h.code === S.code)) S.code = (D.homes.find(hasCounts) || D.homes[0] || {}).code;
+  draw();
+}
+function tabs(){ $("#tabs").innerHTML = TABS.map(([k,t]) => `<button class="tab ${S.tab == k ? "on" : ""}" data-t="${k}">${t}</button>`).join(""); }
+function homeOpts(){ let o = "", hd = null; D.homes.forEach(h => { const g = h.hood || "Other"; if(g !== hd){ if(hd !== null) o += "</optgroup>"; hd = g; o += `<optgroup label="${esc(g)}">`; } o += `<option ${h.code == S.code ? "selected" : ""}>${esc(h.code)}</option>`; }); return o + "</optgroup>"; }
+
+function vHome(){
+  const h0 = D.homes.find(x => x.code == S.code); if(!h0) return `<div class="card">No homes yet.</div>`;
+  const h = S.draft && S.draft.code === h0.code ? S.draft : h0, r = calc(h), rl = rule(h), dirty = S.draft && S.draft.code === h0.code;
+  const rows = ITEMS.map(([k,t]) => { const n = cnt(h, k); return `<tr><td>${t}</td><td>${D.can ? `<input type="number" min="0" max="99" data-k="${k}" value="${h.counts && h.counts[k] != null ? h.counts[k] : ""}">` : (h.counts && h.counts[k] != null ? n : "")}</td>
+    <td>${lb(n * D.settings.weight[k])}</td><td>${m(n * D.settings.weight[k] * D.settings.perlb)}</td><td>${m(n * D.settings.price[k])}</td></tr>`; }).join("");
+  return `<div class="card"><div class="row"><b>Home</b><select id="hs">${homeOpts()}</select>
+    <span class="pill">${esc(h.beds ?? "?")} bd · ${esc(h.baths ?? "?")} ba · sleeps ${esc(h.sleeps ?? "?")}</span>
+    ${h.signed_on ? `<span class="muted">signed on ${esc(h.signed_on)}</span>` : ""}
+    <span class="muted" style="margin-left:auto">Last changed by ${esc(h0.updated_by || "?")} · ${h0.updated_at ? new Date(h0.updated_at).toLocaleDateString() : ""}</span></div>
+  ${!hasCounts(h) ? `<p><span class="pill warn">No counts on file for this home yet</span> <span class="muted">(leases and 2nd homes were left blank on Cheree's sheet on purpose)</span></p>` : ""}
+  <div class="big"><div><b>${lb(r.w)}</b><span>laundry per clean</span></div><div><b>${m(r.cost)}</b><span>laundry cost per clean (${m(D.settings.perlb)}/lb)</span></div>
+   <div><b>${m(r.setup)}</b><span>one full set of linens &amp; towels</span></div><div><b>${m(r.setup * S.par)}</b><span>stocked at ${S.par} sets</span></div></div>
+  ${rl.length ? `<p><span class="pill warn">Off the towel rule:</span> ${esc(rl.join(" · "))}</p>` : hasCounts(h) ? `<p class="ok">✓ Towels match the rule (bath towels + wash cloths = sleeps + 2, hot tub towels = half of sleeps)</p>` : ""}
+  <div class="tbl"><table><tr><th>Item</th><th>Count per clean</th><th>Weight</th><th>Laundry $</th><th>Buy price</th></tr>${rows}
+  <tr class="tot"><td>Total</td><td></td><td>${lb(r.w)}</td><td>${m(r.cost)}</td><td>${m(r.setup)}</td></tr></table></div>
+  <div class="row ed" style="margin-top:12px">
+    <label class="muted">Bedrooms <input type="number" min="0" step="1" data-f="beds" value="${esc(h.beds ?? "")}"></label>
+    <label class="muted">Baths <input style="width:110px" data-f="baths" value="${esc(h.baths ?? "")}"></label>
+    <label class="muted">Sleeps <input style="width:90px" data-f="sleeps" value="${esc(h.sleeps ?? "")}" title="First number counts for the towel rule; (number) = advertised max"></label>
+    <label class="muted">Signed on <input type="date" data-f="signed_on" value="${esc(h.signed_on || "")}"></label>
+    <button class="btn primary" id="save" ${dirty ? "" : "disabled"}>Save changes</button>
+    ${dirty ? `<button class="btn" id="undo">Undo</button>` : ""}
+    <button class="btn" id="hist">History</button>
+    <button class="btn" id="offh" style="margin-left:auto">Take this home off the list</button></div>
+  <p class="muted ro-only">You can look but not change counts. Managers and Cheree can change them.</p>
+  ${h0.sheet_code ? `<p class="muted">Called "${esc(h0.sheet_code)}" on Cheree's sheet.</p>` : ""}
+  <div id="histbox"></div></div>`;
+}
+function vAll(){
+  let hs = D.homes.map(h => Object.assign({}, h, calc(h), { rl:rule(h), has:hasCounts(h), sl:sleepsN(h) }));
+  const n = { all:hs.length, miss:hs.filter(h => !h.has).length, rule:hs.filter(h => h.rl.length).length, hot:hs.filter(h => cnt(h,"hot")).length };
+  if(S.filt == "miss") hs = hs.filter(h => !h.has); if(S.filt == "rule") hs = hs.filter(h => h.rl.length); if(S.filt == "hot") hs = hs.filter(h => cnt(h,"hot"));
+  hs.sort((a,b) => { const x = S.sort == "code" ? ck(a.code) : a[S.sort], y = S.sort == "code" ? ck(b.code) : b[S.sort]; return (typeof x == "string" || typeof y == "string" ? String(x ?? "").localeCompare(String(y ?? ""), undefined, { numeric:true }) : (x ?? -1) - (y ?? -1)) * S.dir; });
+  const tot = hs.reduce((s,h) => s + (h.has ? h.cost : 0), 0);
+  const T = (k,t,s) => `<button class="tile ${S.filt == k ? "on" : ""}" data-fl="${k}"><b>${t}</b><span>${s}</span></button>`;
+  const H = (k,t) => `<th data-s="${k}">${t}${S.sort == k ? (S.dir > 0 ? " ▲" : " ▼") : ""}</th>`;
+  const add = D.can && (D.active || []).length ? `<div class="card ed"><h2>Homes in Track with no linen counts yet (${D.active.length})</h2><div class="row">
+     <select id="addh">${D.active.map(a => `<option>${esc(a.code)}</option>`).join("")}</select><button class="btn primary" id="addgo">＋ Add it</button>
+     <span class="muted">Starts empty; fill the counts on One home.</span></div></div>` : "";
+  return `<div class="tiles">${T("all",n.all,"homes")}${T("rule",n.rule,"off the towel rule")}${T("miss",n.miss,"no counts yet")}${T("hot",n.hot,"with hot tub towels")}</div>
+  <div class="card tbl"><table><tr>${H("code","Home")}${H("hood","Area")}${H("beds","Bd")}${H("sl","Sleeps")}${H("w","Lbs / clean")}${H("cost","Laundry $ / clean")}${H("setup","1 set $")}<th>Check</th></tr>
+  ${hs.map(h => `<tr><td><a href="#" data-h="${esc(h.code)}">${esc(h.code)}</a></td><td>${esc(h.hood || "")}</td><td>${esc(h.beds ?? "")}</td><td>${esc(h.sleeps ?? "")}</td>
+    <td>${h.has ? lb(h.w) : ""}</td><td>${h.has ? m(h.cost) : ""}</td><td>${h.has ? m(h.setup) : ""}</td>
+    <td>${!h.has ? '<span class="pill bad">no counts</span>' : h.rl.length ? `<span class="pill warn" title="${esc(h.rl.join(", "))}">towels</span>` : '<span class="ok">✓</span>'}</td></tr>`).join("")}
+  <tr class="tot"><td>${hs.length} homes</td><td></td><td></td><td></td><td></td><td>${m(tot)}</td><td></td><td></td></tr></table></div>${add}
+  ${(D.off || []).length ? `<details class="card"><summary><b>Taken off the list (${D.off.length})</b></summary>${D.off.map(o => `<div class="row" style="margin-top:6px"><b>${esc(o.code)}</b><span class="muted">${esc(o.note || "")}</span><button class="btn ed" data-back="${esc(o.code)}">Put back</button></div>`).join("")}</details>` : ""}`;
+}
+function vOrder(){
+  let hd = null, L = ""; D.homes.filter(hasCounts).forEach(h => { const g = h.hood || "Other"; if(g !== hd){ hd = g; L += `<div class="hd"><label><input type="checkbox" data-hood="${esc(g)}"> ${esc(g)}</label></div>`; }
+    L += `<label><input type="checkbox" data-p="${esc(h.code)}" ${S.pick.has(h.code) ? "checked" : ""}> ${esc(h.code)} <span class="muted">${esc(h.beds ?? "")} bd</span></label>`; });
+  const sel = D.homes.filter(h => S.pick.has(h.code)), need = {}; ITEMS.forEach(([k]) => need[k] = sel.reduce((s,h) => s + cnt(h,k), 0) * S.par);
+  const cost = ITEMS.reduce((s,[k]) => s + need[k] * D.settings.price[k], 0);
+  return `<div class="grid2"><div class="card"><h2>1 · Pick homes</h2><div class="row" style="margin-bottom:8px"><button class="btn" id="pa">All</button><button class="btn" id="pn">None</button><span class="muted">${sel.length} picked</span></div><div class="list">${L}</div></div>
+  <div class="card"><h2>2 · How many sets each?</h2><div class="row">Sets per home <input type="number" id="par" min="1" max="8" value="${S.par}"> <span class="muted">(one on the beds, one in the wash, one spare = 3)</span></div>
+  <h3>Order list</h3><div class="tbl"><table><tr><th>Item</th><th>Qty</th><th>Each</th><th>Total</th></tr>
+  ${ITEMS.filter(([k]) => need[k]).map(([k,t]) => `<tr><td>${t}</td><td>${need[k]}</td><td>${m(D.settings.price[k])}</td><td>${m(need[k] * D.settings.price[k])}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Pick homes on the left.</td></tr>'}
+  <tr class="tot"><td>Total</td><td></td><td></td><td>${m(cost)}</td></tr></table></div>
+  <p class="muted">Prices = Rocky Mountain Linen + 25% for shipping and tax. Doesn't take off what's already in storage yet.</p></div></div>`;
+}
+function vNew(){
+  const e = S.est, s = +e.sleeps || 0, h = { counts:{ ks:+e.k, qs:+e.q, ts:+e.t, bt:s + 2, ht:Math.max(2, Math.round(+e.baths * 2)), wc:s + 2, bm:Math.ceil(+e.baths), kt:2, hot:e.hot ? Math.ceil(s / 2) : 0, pc:2 } }, r = calc(h);
+  return `<div class="card"><h2>New home: quick estimate</h2><p class="muted">For a home being set up. Uses Cheree's rules: bath towels + wash cloths = sleeps + 2, hot tub towels = half of sleeps. Hand towels (2 per bath), bath mats (1 per bath), 2 kitchen towels and 2 extra pillow cases are guesses for now: Cheree to set.</p>
+  <div class="row">King beds <input type="number" min="0" data-e="k" value="${e.k}"> Queen <input type="number" min="0" data-e="q" value="${e.q}"> Twin <input type="number" min="0" data-e="t" value="${e.t}">
+   Baths <input type="number" min="0" step=".5" data-e="baths" value="${e.baths}"> Sleeps <input type="number" min="1" data-e="sleeps" value="${e.sleeps}"> <label><input type="checkbox" id="eh" ${e.hot ? "checked" : ""}> hot tub</label></div>
+  <div class="big"><div><b>${lb(r.w)}</b><span>laundry per clean</span></div><div><b>${m(r.cost)}</b><span>laundry cost per clean</span></div><div><b>${m(r.setup)}</b><span>one set</span></div><div><b>${m(r.setup * S.par)}</b><span>${S.par} sets to stock it</span></div></div>
+  <div class="tbl"><table><tr><th>Item</th><th>Count</th></tr>${ITEMS.filter(([k]) => h.counts[k]).map(([k,t]) => `<tr><td>${t}</td><td>${h.counts[k]}</td></tr>`).join("")}</table></div></div>`;
+}
+function vSet(){
+  const st = D.settings;
+  return `<div class="card"><h2>Settings</h2><p class="muted">Change these and every home updates. Last changed by ${esc(st.updated_by || "?")} · ${st.updated_at ? new Date(st.updated_at).toLocaleDateString() : ""}. ${esc(st.src || "")}</p>
+  <div class="row" style="margin-bottom:10px">Laundry cost per lb <input type="number" step=".05" id="plb" value="${st.perlb}" ${D.can ? "" : "disabled"}>
+   Sets per home (stock) <input type="number" min="1" max="8" id="spar" value="${st.par}" ${D.can ? "" : "disabled"}></div>
+  <div class="tbl"><table><tr><th>Item</th><th>Weight (lbs)</th><th>Buy price ($)</th></tr>${ITEMS.map(([k,t]) => `<tr><td>${t}</td>
+   <td><input type="number" step=".05" data-w="${k}" value="${st.weight[k]}" ${D.can ? "" : "disabled"}></td><td><input type="number" step="1" data-pr="${k}" value="${st.price[k]}" ${D.can ? "" : "disabled"}></td></tr>`).join("")}</table></div>
+  <div class="row ed" style="margin-top:12px"><button class="btn primary" id="sset">Save settings</button><button class="btn" id="shist">History</button></div><div id="shbox"></div></div>`;
+}
+function draw(){ tabs(); $("#out").innerHTML = { home:vHome, all:vAll, order:vOrder, new:vNew, set:vSet }[S.tab](); }
+
+function histHtml(rows){ if(!rows.length) return `<p class="muted">No changes made in the hub yet.</p>`;
+  return `<h3>History</h3>` + rows.map(x => `<div class="muted">${new Date(x.at).toLocaleString()} · <b>${esc(x.by)}</b> · ${esc({ add:"added", edit:"changed", off:"took off the list", back:"put back", settings:"changed settings" }[x.what] || x.what)}${x.new && x.new.why ? " · " + esc(x.new.why) : ""}</div>`).join(""); }
+
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button,a,[data-fl],[data-s]"); if(!t) return;
+  if(t.dataset.t){ S.tab = t.dataset.t; draw(); return; }
+  if(t.dataset.fl){ S.filt = S.filt == t.dataset.fl ? "all" : t.dataset.fl; draw(); return; }
+  if(t.dataset.s){ S.dir = S.sort == t.dataset.s ? -S.dir : 1; S.sort = t.dataset.s; draw(); return; }
+  if(t.dataset.h){ e.preventDefault(); S.code = t.dataset.h; S.draft = null; S.tab = "home"; draw(); return; }
+  if(t.id == "undo"){ S.draft = null; draw(); return; }
+  if(t.id == "save"){ t.disabled = true; const d = S.draft;
+    const r = await sb.rpc("linen_home_save", { p_code:d.code, p:{ counts:d.counts, beds:d.beds ?? "", baths:d.baths ?? "", sleeps:d.sleeps ?? "", signed_on:d.signed_on || "" } });
+    if(r.error){ t.disabled = false; await mmAlert("Not saved: " + errText(r.error)); return; } S.draft = null; await load(); return; }
+  if(t.id == "hist" || t.id == "shist"){ const r = await sb.rpc("linen_history", { p_code:t.id == "hist" ? S.code : null }); $(t.id == "hist" ? "#histbox" : "#shbox").innerHTML = r.error ? esc(errText(r.error)) : histHtml(r.data || []); return; }
+  if(t.id == "offh"){ const why = await mmAsk(`Why take ${S.code} off the linen list? (It's kept, not deleted.)`, { placeholder:"e.g. no longer with Moose" }); if(!why) return;
+    const r = await sb.rpc("linen_home_off", { p_code:S.code, p_off:true, p_why:why }); if(r.error){ await mmAlert(errText(r.error)); return; } S.code = null; await load(); return; }
+  if(t.dataset.back){ const r = await sb.rpc("linen_home_off", { p_code:t.dataset.back, p_off:false, p_why:"" }); if(r.error){ await mmAlert(errText(r.error)); return; } await load(); return; }
+  if(t.id == "addgo"){ const code = $("#addh").value, a = (D.active || []).find(x => x.code == code) || {};
+    const r = await sb.rpc("linen_home_save", { p_code:code, p:{ hood:a.community || "", beds:a.beds ?? "", baths:a.baths != null ? String(a.baths) : "" } });
+    if(r.error){ await mmAlert(errText(r.error)); return; } S.code = code; S.tab = "home"; await load(); return; }
+  if(t.id == "pa"){ D.homes.filter(hasCounts).forEach(h => S.pick.add(h.code)); draw(); return; }
+  if(t.id == "pn"){ S.pick.clear(); draw(); return; }
+  if(t.id == "sset"){ const w = {}, p = {}; $$("[data-w]").forEach(i => w[i.dataset.w] = +i.value || 0); $$("[data-pr]").forEach(i => p[i.dataset.pr] = +i.value || 0);
+    if(!(await mmConfirm("Save these settings? Every home's laundry and stock numbers change with them."))) return;
+    const r = await sb.rpc("linen_settings_save", { p:{ weight:w, price:p, perlb:+$("#plb").value, par:+$("#spar").value } }); if(r.error){ await mmAlert(errText(r.error)); return; } await load(); return; }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if(t.id == "hs"){ S.code = t.value; S.draft = null; draw(); return; }
+  if(t.dataset.k || t.dataset.f){ const h0 = D.homes.find(x => x.code == S.code);
+    if(!S.draft || S.draft.code !== S.code) S.draft = JSON.parse(JSON.stringify(h0));
+    if(t.dataset.k){ if(t.value === "") delete S.draft.counts[t.dataset.k]; else S.draft.counts[t.dataset.k] = +t.value; }
+    else S.draft[t.dataset.f] = t.value;
+    draw(); return; }
+  if(t.dataset.p){ t.checked ? S.pick.add(t.dataset.p) : S.pick.delete(t.dataset.p); draw(); return; }
+  if(t.dataset.hood){ D.homes.filter(h => (h.hood || "Other") == t.dataset.hood && hasCounts(h)).forEach(h => t.checked ? S.pick.add(h.code) : S.pick.delete(h.code)); draw(); return; }
+  if(t.id == "par"){ S.par = Math.max(1, +t.value || 3); draw(); return; }
+  if(t.dataset.e){ S.est[t.dataset.e] = +t.value || 0; draw(); return; }
+  if(t.id == "eh"){ S.est.hot = t.checked; draw(); return; }
+});
+
+(async function boot(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ $("#out").innerHTML = `<div class="card"><h2>Please sign in</h2><a class="btn primary" href="hub.html" target="_top">Go to the Moose Hub</a></div>`; return; }
+  load();
+})();
+</script>
+</body></html>
