@@ -120,11 +120,39 @@ async function openOwner(id){
     <div class="box"><h3>📌 Still open</h3>${ul(p.open_items, "Nothing open.")}</div>
     <div class="box"><h3>👥 People</h3>${ul(p.people)}</div>
     <div class="box wide"><h3>🗓 Timeline</h3>${ul(p.timeline)}</div>
+    <div class="box wide" data-efk="owner" data-efr="${esc(String(o.owner_id || id))}"></div>
     <div class="box wide"><h3>🎓 What this owner teaches us</h3>${ul(p.lessons, "")}</div>
     <div class="box wide"><h3>❓ What we don't know yet</h3>${ul(p.gaps, "")}
       <p class="src">Read: ${st.emails || 0} Freshdesk email threads (${st.email_msgs || 0} messages), ${st.outlook || 0} older emails from Outlook (hello@ / info@), ${st.calls || 0} phone calls, ${st.asana || 0} Asana tasks, ${st.slack || 0} Slack messages, ${st.meeting_notes || 0} meeting notes, ${st.other_tickets || 0} other tickets naming the home, ${st.owner_stays || 0} owner stays, the home's Dropbox folder and Track money by year. Built ${new Date(o.built_at).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" })} by Claude. Slack DMs and private channels are included. Emails in staff's own inboxes, texts and Kim's and Jeff's own Zoom meetings aren't.</p></div>
   </div>`;
+  efLoad(d.querySelector('[data-efk="owner"]'));
 }
+/* Files on vendors + owners (Brandon 2026-12-15, Pyper #111): hub_entity_files + private bucket entity-files. Kept, never deleted (off). */
+function efSb(){ try{ if(typeof sb!=="undefined" && sb && sb.from) return sb; }catch(e){} return window.MM_SB; }
+function efEsc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function efSlug(s){ return String(s||"").replace(/[^A-Za-z0-9]+/g,"_"); }
+function efLoad(box){ if(!box) return; var c=efSb(); if(!c) return; var k=box.getAttribute("data-efk"), r=box.getAttribute("data-efr");
+  box.innerHTML='<div style="font-weight:800;margin:12px 0 6px">📎 Files</div><div style="opacity:.7">Loading…</div>';
+  c.rpc("entity_file_ok",{p_kind:k}).then(function(ok){ if(!ok || ok.data!==true){ box.innerHTML=""; return; }
+    c.from("hub_entity_files").select("id,title,path,by_name,at").eq("kind",k).eq("ref",r).eq("off",false).order("at",{ascending:false}).then(function(q){
+      var L=(q&&q.data)||[];
+      box.innerHTML='<div style="font-weight:800;margin:12px 0 6px">📎 Files <span style="font-weight:500;opacity:.65;font-size:12px">'+(k==="owner"?"people who open Owner profiles see these":"admins, managers and leasing see these")+'</span></div>'+
+        (L.length?L.map(function(f){ return '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><button type="button" class="btn sm" data-efopen="'+efEsc(f.path)+'">📄 '+efEsc(f.title)+'</button><span style="opacity:.6;font-size:12px">'+efEsc((f.by_name||"")+" · "+String(f.at||"").slice(0,10))+'</span><button type="button" class="btn sm ghost" data-efoff="'+f.id+'" title="Take it off (kept in history)">✕</button></div>'; }).join(""):'<div style="opacity:.7">No files yet.</div>')+
+        '<label class="btn sm" style="cursor:pointer;margin-top:8px;display:inline-block">⬆ Add a file<input type="file" data-efadd multiple hidden></label>'; }); }); }
+document.addEventListener("click",function(e){ var t=e.target.closest&&e.target.closest("[data-efopen],[data-efoff]"); if(!t) return; var c=efSb(); e.preventDefault();
+  if(t.getAttribute("data-efopen")){ var w=window.open("about:blank","_blank"); c.storage.from("entity-files").createSignedUrl(t.getAttribute("data-efopen"),300).then(function(r){ if(r.data&&r.data.signedUrl){ if(w) w.location=r.data.signedUrl; else location.href=r.data.signedUrl; } else { if(w) w.close(); alert("Couldn't open that file."); } }); return; }
+  var id=+t.getAttribute("data-efoff"), box=t.closest("[data-efk]");
+  Promise.resolve(window.mmConfirm?window.mmConfirm("Take this file off? It stays in the history.",{yes:"Take it off"}):confirm("Take this file off?")).then(function(yes){ if(!yes) return;
+    c.rpc("hub_entity_file_off",{p_id:id,p_off:true}).then(function(r){ if(r.error) alert(r.error.message); efLoad(box); }); }); });
+document.addEventListener("change",function(e){ if(!e.target.matches||!e.target.matches("[data-efadd]")) return; var box=e.target.closest("[data-efk]"), c=efSb(); var files=[].slice.call(e.target.files||[]); if(!files.length) return;
+  var k=box.getAttribute("data-efk"), r=box.getAttribute("data-efr");
+  c.auth.getUser().then(function(u){ var uid=u&&u.data&&u.data.user&&u.data.user.id; if(!uid) return alert("Sign in again first.");
+    var chain=Promise.resolve(), bad=[];
+    files.forEach(function(f){ chain=chain.then(function(){ if(f.size>25*1048576){ bad.push(f.name+" is over 25 MB"); return; }
+      var nm=f.name.replace(/[^A-Za-z0-9._-]+/g,"_").slice(-80), path=k+"/"+efSlug(r)+"/"+uid+"/"+Date.now()+"-"+nm;
+      return c.storage.from("entity-files").upload(path,f,{contentType:f.type||"application/octet-stream",upsert:false}).then(function(up){ if(up.error){ bad.push(f.name+": "+up.error.message); return; }
+        return c.from("hub_entity_files").insert({kind:k,ref:r,title:(f.name.replace(/\.[^.]+$/,"")||"File").slice(0,200),path:path,size:f.size,mime:f.type||null}).then(function(ins){ if(ins.error) bad.push(f.name+": "+ins.error.message); }); }); }); });
+    chain.then(function(){ if(bad.length) alert(bad.join("\n")); efLoad(box); }); }); });
 document.addEventListener("click", e => {
   const f = e.target.closest("[data-f]"); if(f){ S.f = f.dataset.f; render(); return; }
   const c = e.target.closest("[data-o]"); if(c){ openOwner(+c.dataset.o); return; }
