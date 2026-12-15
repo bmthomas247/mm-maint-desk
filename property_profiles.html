@@ -292,6 +292,8 @@ tr.qlr{cursor:pointer}tr.qlr:hover td{background:#f4f8ef}.qgo{color:#8aa66a;font
 .hoab{border-top:1px solid #eef1e8;padding:12px 2px}.hoab:first-of-type{border-top:0}
 body.inhub .banner{display:none}
 @media(max-width:700px){.tl2{min-width:calc(50% - 6px)}}
+
+.chit{font-size:12.5px;background:#fff6d6;border:1px solid #f0dd9a;border-radius:8px;padding:4px 8px;margin:4px 0;color:#5b4a10}
 </style></head>
 <body>
 <div class="banner" id="ban">Property Profiles</div>
@@ -318,7 +320,7 @@ const DOW = d => d.toLocaleDateString("en-US", { weekday:"short", month:"short",
 const WHEN = s => { try { return new Date(s).toLocaleString("en-US", { month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit" }); } catch(e){ return ""; } };
 const nerr = e => String((e && (e.message || e.error_description)) || e || "Something went wrong").replace(/^.*?ERROR:\s*/, "").replace(/\nCONTEXT.*$/s, "");
 const TRACK = "https://moosemanagement.trackhs.com";
-let L = null, H = [], Q = {}, P = {}, LNK = {}, URLS = {}, ME = null;
+let L = null, H = [], Q = {}, P = {}, LNK = {}, URLS = {}, ME = null, F = {};
 let S = { type:"str", q:"", hood:"", comm:"", view:"grid", sort:"code", tab:"info", tile:"" };
 const TYPES = [["str","Short-Term"],["lease","Lease"],["2h","2nd Home"]];
 const wfClean = v => String(v || "").replace(/^\s*(?:wi-?fi\s*)?(?:network(?:\s*name)?|ssid|name|password|pass(?:word)?|pw|key)\s*[:=-]\s*/i, "").trim();
@@ -341,12 +343,26 @@ function stLabel(h){
 const TILES = [["in","Guests in now",h => stLabel(h)[2] === "in"],["arr","Arriving in 3 days",h => stLabel(h)[2] === "arr"],["owner","Owner staying",h => stLabel(h)[2] === "owner"],
   ["lic","License due (60 days)",h => h.lic_exp && (D0(h.lic_exp) - D0(today())) / 864e5 <= 60],["pricing","On our pricing",h => h.pricing],["sale","For sale",h => h.sale]];
 
+/* ---------- search: name, code, owner name/email/phone, guests, tenants, contacts, HOA, address, Track # ---------- */
+const DIG = v => { let d = String(v || "").replace(/\D/g, ""); if(d.length === 11 && d[0] === "1") d = d.slice(1); return d; };
+function findHit(h, q){
+  const words = q.split(/\s+/).filter(Boolean), qd = DIG(q), phoneQ = qd.length >= 4 && /^[\d\s().+-]+$/.test(q);
+  const base = [h.code, h.code.replace(/\s/g, ""), h.name, h.community, h.neighborhood, h.owners, h.addr, h.city, h.zip].join(" ").toLowerCase();
+  if(!phoneQ && words.every(w => base.includes(w))) return true;
+  for(const [lbl, val] of (F[h.code] || [])){
+    if(phoneQ){ if(DIG(val).includes(qd)) return [lbl, val]; continue; }
+    const v = String(val).toLowerCase(), all = (base + " " + v);
+    if(words.every(w => all.includes(w)) && words.some(w => v.includes(w))) return [lbl, val];
+  }
+  return phoneQ && DIG(h.code + " " + h.track_id).includes(qd) ? true : null;
+}
+
 /* ---------- list ---------- */
 function list(){
   const q = S.q.trim().toLowerCase();
   const T = H.filter(h => h.kind === S.type);
-  let Lh = T.filter(h => (!S.hood || h.neighborhood === S.hood) && (!S.comm || h.community === S.comm)
-    && (!q || [h.code, h.code.replace(/\s/g, ""), h.name, h.community, h.neighborhood, h.owners, h.addr].join(" ").toLowerCase().includes(q)));
+  /* typing searches every home (short-term, lease, 2nd home) and everything on file for it */
+  let Lh = (q ? H : T).filter(h => (q || ((!S.hood || h.neighborhood === S.hood) && (!S.comm || h.community === S.comm))) && (!q || (h._hit = findHit(h, q))));
   const tf = TILES.find(x => x[0] === S.tile); if(tf) Lh = Lh.filter(tf[2]);
   Lh.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric:true }));
   const hoods = {}; T.forEach(h => hoods[h.neighborhood || "Other"] = (hoods[h.neighborhood || "Other"] || 0) + 1);
@@ -355,7 +371,7 @@ function list(){
   $("#app").innerHTML = `<div class="fade">
   <section class="hero"><div class="eyebrow">Moose Management · Park City</div><h1>Property Profiles · ${esc(tl)}</h1>
    <p>Every home's story in one place. The home keeps its data forever; owners come and go with their own profile. <a href="desk.html?only=homes&htype=${S.type}" style="color:#dfeec4">Open the old page ↗</a></p>
-   <div class="search"><div class="box">🔎<input id="q" placeholder="Search a home, community, neighborhood, owner or street…" value="${esc(S.q)}" autocomplete="off"><kbd>/</kbd></div></div></section>
+   <div class="search"><div class="box">🔎<input id="q" placeholder="Search anything: home, owner, phone, email, guest, tenant, address…" value="${esc(S.q)}" autocomplete="off"><kbd>/</kbd></div></div></section>
   <div class="tiles2">${TILES.map(x => { const n = T.filter(x[2]).length; return n ? `<button class="tl2 ${S.tile === x[0] ? "on" : ""}" data-tile="${x[0]}"><b>${n}</b><span>${x[1]}</span></button>` : ""; }).join("")}</div>
   <div class="lay"><aside class="side"><h4>Neighborhood</h4><button data-hood="" class="${!S.hood ? "on" : ""}">All neighborhoods<em>${T.length}</em></button>
    ${Object.entries(hoods).sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => { const open = S.hood === k, cm = {};
@@ -370,10 +386,11 @@ function list(){
 }
 function card(h){ const [sl, sc] = stLabel(h); const q = Q[h.code] || {};
   return `<a class="hc" style="text-decoration:none;color:inherit" href="${link(h.kind, h.code)}"><div class="ph" style="background-image:url('${esc(h.photo || "")}')">
-   <span class="st"><i style="background:${sc}"></i>${esc(sl)}</span><span class="code">${esc(h.code)}</span>${h.sale ? `<span class="fsc">🏷️ For sale</span>` : ""}</div>
+   <span class="st"><i style="background:${sc}"></i>${esc(sl)}</span><span class="code">${esc(h.code)}</span>${S.q.trim() && h.kind !== S.type ? `<span class="fsc" style="background:#2b4a12">${esc((TYPES.find(t => t[0] === h.kind) || [,h.kind])[1])}</span>` : ""}${h.sale ? `<span class="fsc">🏷️ For sale</span>` : ""}</div>
    <div class="hb"><div class="nm">${esc(h.name)}</div><div class="sp">${h.beds ?? "?"} bd · ${h.baths ?? "?"} ba${h.sleeps ? " · sleeps " + h.sleeps : ""}</div>
    ${h.addr ? `<div class="cadr">📍 ${esc([h.addr, h.city, h.zip].filter(Boolean).join(", "))}</div>` : ""}
    ${h.owners ? `<div class="cown">👤 ${esc(h.owners)}</div>` : ""}
+   ${Array.isArray(h._hit) && S.q.trim() ? `<div class="chit">🔎 <b>${esc(h._hit[0])}:</b> ${esc(h._hit[1])}</div>` : ""}
    <div class="cq"><div><span class="cql">🔑 Key box</span><b>${esc(kbc(q.keybox_code) || "—")}</b>${h.keybox_loc ? ` · ${esc(h.keybox_loc)}` : ""}</div>
    <div><span class="cql">📶 Wi-Fi</span><b>${esc(wfClean(q.wifi_name) || "—")}</b>${q.wifi_pass ? ` · ${esc(wfClean(q.wifi_pass))}` : ""}</div></div>
    <div class="ft"><span></span>${h.pricing ? `<span class="pill">On our pricing</span>` : ""}</div></div></a>`; }
@@ -708,6 +725,7 @@ addEventListener("hashchange", route);
   if(ty && TYPES.some(t => t[0] === ty)) S.type = ty;
   S.view = localStorage.getItem("pp_view") || "grid";
   const [r, q] = await Promise.all([sb.rpc("pp_list"), sb.rpc("home_quick")]);
+  sb.rpc("pp_find").then(f => { if(!f.error && f.data){ F = f.data; if(S.q.trim() && !parse().code) list(); } });
   if(r.error){ if(/Not allowed/.test(r.error.message)){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
     $("#app").innerHTML = `<div class="empty">Couldn't load. Check your signal and reload the page.</div>`; return; }
   L = r.data; H = L.homes || []; (q.data || []).forEach(x => { Q[x.home] = x; });
