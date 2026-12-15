@@ -71,6 +71,12 @@ label.f > span{display:block;font-size:12.5px;font-weight:700;color:var(--ink-2)
 .mc .ln{font-size:12.5px;color:var(--ink-2);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .mc .ln b{color:var(--ink);font-weight:700}
 .mc .foot{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:2px}
+.mc .hm{background:var(--moose-soft);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;gap:3px}
+.mc .ha{font-size:12.5px;font-weight:700;color:var(--ink);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mc .ha.none{font-weight:600;color:var(--muted)}
+.mc .hfx{display:flex;flex-wrap:wrap;gap:2px 6px;font-size:12px;color:var(--ink-2)}
+.mc .hfx i{font-style:normal;color:var(--muted)}
+.mc .hfx b{color:var(--ink);font-weight:800}
 .tag{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--pine);color:var(--moose-ink);white-space:nowrap}
 .tier{font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap;border:1px solid var(--line-2);color:var(--ink-2);background:var(--card)}
 .tier.papa{background:#2f4a0e;color:#fff;border-color:#2f4a0e}.tier.mama{background:#5b8a1e;color:#fff;border-color:#5b8a1e}
@@ -252,11 +258,26 @@ function nextLine(c){
   const late = c.next_on && c.next_on < today();
   return `${esc(c.next_what || "Follow up")}${c.next_on ? ` · <span class="${late ? "late" : ""}">${esc(dshort(c.next_on))}</span>` : ""}`;
 }
+// the home on a card: the look-up's clean address (else what was typed), then beds · baths · sq ft (beds typed by a person win)
+function homeFx(c){
+  const h = c.hf || {}, f = [], beds = c.beds != null ? c.beds : h.beds;
+  if(beds != null) f.push(+beds === 0 ? "<span><b>Studio</b></span>" : `<span><b>${esc(String(+beds))}</b> bd</span>`);
+  if(h.baths != null) f.push(`<span><b>${esc(String(+h.baths))}</b> ba</span>`);
+  if(h.sqft) f.push(`<span><b>${(+h.sqft).toLocaleString("en-US")}</b> sq ft</span>`);
+  if(h.type) f.push(`<span>${esc(HTYPE[String(h.type).toLowerCase()] || String(h.type).replace(/_/g, " "))}</span>`);
+  return f;
+}
+function homeCardHtml(c){
+  const h = c.hf || {}, full = h.addr || c.property || "", f = homeFx(c);
+  const short = full.replace(/,?\s*(UT|Utah)\b\.?(\s*\d{5})?(,?\s*USA)?\s*$/i, "").trim();
+  const a = [c.home, short].filter(Boolean).join(" · ");
+  const wait = !f.length && h.status === "pending" && full ? `<span class="muted">Looking up beds, baths and sq ft…</span>` : "";
+  return `<div class="hm"><div class="ha${a ? "" : " none"}" title="${esc([c.home, full].filter(Boolean).join(" · "))}">📍 ${a ? esc(a) : "No address yet"}</div>${f.length ? `<div class="hfx">${f.join("<i>·</i>")}</div>` : wait ? `<div class="hfx">${wait}</div>` : ""}</div>`;
+}
 function cardHtml(c){
-  const prop = [c.home, c.property].filter(Boolean).join(" · ");
   return `<div class="mc${isStale(c) ? " stale" : ""}" draggable="true" data-id="${c.id}" title="${isStale(c) ? "No contact for " + daysSince(touchAt(c)) + " days" : ""}">
     <div class="top"><span class="nm">${esc(c.name)}</span>${c.who_name ? `<span class="who" title="${esc(c.who_name)}">${esc(initials(c.who_name))}</span>` : ""}</div>
-    ${prop ? `<div class="ln muted">📍 ${esc(prop)}</div>` : ""}
+    ${homeCardHtml(c)}
     <div class="ln"><b>Sent:</b> ${sentLine(c)}</div>
     <div class="ln"><b>They said:</b> ${saidLine(c)}</div>
     <div class="ln"><b>Next:</b> ${nextLine(c)}</div>
@@ -418,7 +439,7 @@ async function listRows(){
         : c.stage === "drip" && !c.drip_at ? `<button class="btn small" data-startdrip="${c.id}">💧 Start the drip</button> <button class="btn small" data-back="${c.id}">🥾 Back on the trail</button>`
         : (kind === "drip" || kind === "lost") ? `<button class="btn small" data-back="${c.id}">🥾 Back on the trail</button>` : "";
       return `<div class="row"><div class="main" data-open="${c.id}"><div class="nm">${esc(c.name)} ${tierHtml(c)} ${srcHtml(c)} <span class="tag" style="background:var(--col)">${esc((st[c.stage] || {}).label || c.stage)}</span></div>
-        <div class="sub">${esc([c.home, c.property].filter(Boolean).join(" · "))}${c.who_name ? " · " + esc(first(c.who_name)) : ""}</div>
+        <div class="sub">${esc([c.home, (c.hf && c.hf.addr) || c.property].filter(Boolean).join(" · "))}${homeFx(c).length ? " · " + homeFx(c).join(" · ").replace(/<[^>]+>/g, "") : ""}${c.who_name ? " · " + esc(first(c.who_name)) : ""}</div>
         <div class="sub">Last from them: ${saidLine(c)} · Last from us: ${c.us ? esc(c.us.text) + " · " + esc(dshort(c.us.at)) : "—"}</div></div>${btn}</div>`; }).join("")}</div>`;
   wireRows(box);
   $$("[data-trail]", box).forEach(b => b.onclick = async () => {
