@@ -717,7 +717,7 @@ function abbCard(list){
       ${A.checked ? `<span class="muted">Last check ${esc(when(A.checked))}</span>` : ""}${A.last_line ? `<span class="muted">Newest Airbnb line ${esc(dayY(A.last_line))}</span>` : ""}
       ${up ? `<span class="muted">Last file: ${esc(up.file || "")} · ${esc(up.by || "")} · ${esc(when(up.at))}</span>` : ""}</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
-      <label class="btn small" style="cursor:pointer">⬆ Upload Airbnb's transaction file (.csv)<input type="file" id="rq_abbf" accept=".csv,text/csv" style="display:none"></label>
+      <label class="btn small" style="cursor:pointer">📎 Upload Airbnb's transaction file (.csv)<input type="file" id="rq_abbf" accept=".csv,text/csv" style="display:none"></label>
       <span class="muted" id="rq_abbm" style="font-size:13px">In Airbnb: Earnings ▸ Transaction history ▸ Export CSV. A file saved in Dropbox ▸ 12-TRACK Software ▸ Daily checks ▸ Airbnb payouts is read too, every 3 hours.</span></div>
     ${!B.money ? `<p class="muted" style="margin:6px 0 0;font-size:13px">A manager sees the dollar amounts.</p>` : ""}</div>`;
 }
