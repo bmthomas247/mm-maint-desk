@@ -369,7 +369,7 @@ const FLAGS = { no_shift:["🕒","Not on the clock that day","bought on a day th
 async function watchView(v, body){
   const to = new Date().toISOString().slice(0, 10), from = add(to, -CW.days);
   body.innerHTML = `<div class="card noprint"><div class="dates"><span class="note"><b>Look back</b></span>${[[30,"30 days"],[90,"90 days"],[180,"6 months"],[365,"12 months"]].map(([n, l]) => `<button type="button" class="chip ${CW.days === n ? "on" : ""}" data-cwd="${n}">${l}</button>`).join("")}
-      <span class="sp"></span><label class="btn2" style="cursor:pointer">⬆ Upload Capital One download (.csv)<input type="file" id="cwup" accept=".csv,text/csv" style="display:none"></label>
+      <span class="sp"></span><label class="btn2" style="cursor:pointer">📎 Upload Capital One download (.csv)<input type="file" id="cwup" accept=".csv,text/csv" style="display:none"></label>
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cwall" ${CW.all ? "checked" : ""} style="width:auto;min-height:0"> Include Brandon's and Kimberley B.'s cards</label></div></div><div id="cwb" class="card note">Checking every charge…</div>`;
   body.querySelectorAll("[data-cwd]").forEach(b => b.onclick = () => { CW.days = +b.dataset.cwd; watchView(v, body); });
   body.querySelector("#cwall").onchange = e => { CW.all = e.target.checked; watchView(v, body); };
@@ -837,11 +837,11 @@ async function updateData(){
     <h4 style="margin:6px 0">Upload or type in</h4>
     ${box("💳", "Capital One card", "Last charge in the hub: " + (card.last ? fper(card.last, "day") : "none"),
       `<p class="note" style="margin:6px 0">Capital One ▸ Transactions ▸ Download ▸ CSV (pick dates from the last charge above to today).</p>
-       <label class="btn2" style="cursor:pointer">⬆ Upload the card CSV<input type="file" id="updcard" accept=".csv,text/csv" style="display:none"></label>`, stale(card))}
+       <label class="btn2" style="cursor:pointer">📎 Upload the card CSV<input type="file" id="updcard" accept=".csv,text/csv" style="display:none"></label>`, stale(card))}
     ${box("🏦", "Chase bank accounts", "Business checking, office, Moose PM",
       `<p class="note" style="margin:6px 0">Chase ▸ the account ▸ Download account activity ▸ CSV. Same lines never load twice.</p>
        <select id="updacct" style="width:auto;display:inline-block;min-height:36px"><option value="">Which account?</option>${[["1895","VRPC Business (operating)"],["1005","Moose 1101 (office)"],["6039","Moose PM Business"],["0776","VRPC Client Trust"],["3612","VRPC RE Trust"],["7572","Moose PM Trust"]].map(([k, l]) => `<option value="${k}">…${k} ${l}</option>`).join("")}</select>
-       <label class="btn2" style="cursor:pointer">⬆ Upload the bank CSV<input type="file" id="updbank" accept=".csv,text/csv" style="display:none"></label>`)}
+       <label class="btn2" style="cursor:pointer">📎 Upload the bank CSV<input type="file" id="updbank" accept=".csv,text/csv" style="display:none"></label>`)}
     ${loans.map(l => box("🏛", H(l.name), l.how === "statement" ? `Balance ${$0(l.balance)} on ${fper(l.as_of, "day")} (from a statement)` : "Balance is an estimate: type the real one from the statement",
       `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><input id="ulb_${H(l.key)}" type="number" step="0.01" placeholder="Balance owed" style="width:160px"><input id="uld_${H(l.key)}" type="date" style="width:160px">
        <input id="uls_${H(l.key)}" placeholder="Where from (e.g. SBA statement Dec 2026)" style="width:280px"><button type="button" class="btn" data-ulsave="${H(l.key)}">Save</button></div>`, l.how !== "statement")).join("")}
@@ -851,7 +851,7 @@ async function updateData(){
        <button type="button" class="btn" id="upsave">Save</button></div>`)}
     ${box("📎", "Other files", "Payroll reports, loan statements, vendor invoices, Amazon orders, anything else",
       `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><select id="ufk" style="width:auto;min-height:36px">${["Payroll report","Loan statement","Vendor invoice","Bank / card statement","Amazon orders","Lease / Advantage report","Other"].map(x => `<option>${x}</option>`).join("")}</select>
-       <input id="ufn" placeholder="What is it? (optional)" style="width:260px"><label class="btn2" style="cursor:pointer">⬆ Upload a file<input type="file" id="uff" style="display:none"></label></div>
+       <input id="ufn" placeholder="What is it? (optional)" style="width:260px"><label class="btn2" style="cursor:pointer">📎 Upload a file<input type="file" id="uff" style="display:none"></label></div>
        ${ups.length ? `<table style="margin-top:8px"><thead><tr><th>File</th><th>What</th><th>By</th><th>Status</th><th></th></tr></thead><tbody>${ups.slice(0, 12).map(u => `<tr><td>${H(u.name || "")}<span class="sw">${H(String(u.at).slice(0, 10))}</span></td><td>${H(u.kind)}${u.note ? `<span class="sw">${H(u.note)}</span>` : ""}</td><td>${H(u.by_name || "")}</td>
          <td>${u.status === "new" ? `<span class="pill o">Waiting to be read in</span>` : u.status === "done" ? "✓ In the hub" : "Not needed"}${u.done_note ? `<span class="sw">${H(u.done_note)}</span>` : ""}</td>
          <td><button type="button" class="lnk" data-ufo="${H(u.path)}">Open</button>${u.status === "new" ? ` <button type="button" class="lnk" data-ufd="${u.id}">Mark read in</button>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}`)}
