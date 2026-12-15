@@ -1818,7 +1818,16 @@ const srRule = (k, d) => { const v = SR.rules?.[k]; return v == null || isNaN(+v
 function srDayF(k) { if (!srRule("dayrule_on", 1)) return null;
   const P = typeof PEAKS !== "undefined" ? PEAKS : []; if (P.some(([a, z]) => a <= k && k <= z)) return null;
   const D = x => new Date(x + "T12:00:00"), d = D(k).getDay();
-  let f = d === 0 ? 1 - srRule("day_sun_pct", 5) / 100 : d <= 3 ? 1 - srRule("day_midweek_pct", 10) / 100 : 1, w = d === 0 ? "Sunday" : d <= 3 ? "Mon-Wed" : "";
+  let f = d === 0 ? 1 - srRule("day_sun_pct", 5) / 100 : d <= 3 ? 1 - srRule("day_midweek_pct", 10) / 100 : d === 4 ? 1 - srRule("day_thu_pct", 0) / 100 : 1, w = d === 0 ? "Sunday" : d <= 3 ? "Mon-Wed" : d === 4 ? "Thursday" : "";
+  if (srRule("hol_simple_on", 0)) {   // Brandon 2026-12-15 (same as rates_set_auto.py): holidays vs the comps' middle
+    const HR = P.concat(typeof HOLIDAYS !== "undefined" ? HOLIDAYS.filter(h => srPriced(h[2])) : []), ad = (x, n) => { const t = D(x); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); };
+    if (HR.some(([a, z]) => a <= k && k <= z)) return null;
+    const nx = ad(k, 1), pv = ad(k, -1);
+    if (HR.some(([a]) => a === nx)) { f = 1 - srRule("hol_before_pct", 0) / 100; w = "Night before a holiday"; }
+    else if (HR.some(([a, z]) => z === pv)) { f = 1 - srRule("hol_after_pct", 15) / 100; w = "Night after a holiday"; }
+    else if (d === 5 || d === 6) { const sat = ad(k, 6 - d), wkd = (a, z) => { for (let x = a; x <= z; x = ad(x, 1)) { const g = D(x).getDay(); if (g === 5 || g === 6) return true; } return false; };
+      if (HR.some(([a, z]) => { const g = Math.round((D(a) - D(sat)) / 864e5); return g >= 1 && g <= 7 && wkd(a, z); })) { f = 1 - srRule("hol_wkbefore_pct", 15) / 100; w = "Weekend before a holiday weekend"; } }
+    return f !== 1 ? { f, w } : null; }
   for (const [a, z, n] of P) { if (!/^(Christmas|New Year|MLK|Presidents)/.test(n)) continue;
     if (d >= 4) { const sat = D(k); sat.setDate(sat.getDate() + 6 - d); const gap = (D(a) - sat) / 864e5; if (gap > 0 && gap <= 7) { f = 1 - srRule("day_prehol_pct", 10) / 100; w = "Thu-Sat before a big holiday"; } }
     else if (d >= 1) { const g = Math.round((D(k) - D(z)) / 864e5); if (g >= 1 && g <= 6) { f = 1 - srRule("day_posthol_pct", 20) / 100; w = "Mon-Wed after a big holiday"; } } }
@@ -3497,6 +3506,7 @@ function srWire(R) {
       const ct = srCompTot(r.k), clo = A && ct ? srCompLow(r.k, LP) : null, out0 = Math.round((new Date(r.k + "T12:00:00") - new Date(today + "T12:00:00")) / 864e5);
       const hN = (typeof holOf === "function" && holOf(r.k).filter(srPriced)[0]) || (typeof peakOf === "function" && peakOf(r.k)) || "", gF = srRule("hol_glide_from", 45), gN = srRule("hol_normal_days", 7), hQ = 0.5 + (srRule("hol_pct_far", 0.75) - 0.5) * Math.max(0, Math.min(1, (out0 - gN) / Math.max(1, gF - gN)));   /* Brandon 2026-12-01: holidays glide down to normal (same as rates_set_auto.py) */
       const hV = A && ct && hN && out0 > gN ? srCompLow(r.k, hQ) : null; let cv = hV != null && hV > ct.v ? hV : ct?.v;
+      const HS = A && ct && srRule("hol_simple_on", 0); if (HS) { const md_ = srCompLow(r.k, 0.5) || ct.v; cv = hN && out0 > srRule("hol_over_days", 30) ? md_ * (1 + srRule("hol_over_pct", 10) / 100) : md_; }   /* Brandon 2026-12-15: the comps' middle */
       { const CP = Y.compPct == null || Y.compPct === "" ? null : Math.max(2, Math.min(98, +Y.compPct));   // 2026-12-02: Comp sets "Sit at N% of the comps" (same as rates_set_auto.py)
         if (A && ct && CP != null && Math.abs(CP - 50) > 0.1) { const v_ = srCompLow(r.k, hN && out0 > gN ? Math.max(0.02, Math.min(0.98, hQ + (CP - 50) / 100)) : CP / 100); if (v_) cv = v_; } }
       // standard = comps' average − $under (holidays: the comps' high end), moved by what bookings taught us; last minute slides toward the cheaper comps (not on holidays)
@@ -3507,8 +3517,8 @@ function srWire(R) {
       const b0 = A ? srRackFor(tgt, ct?.nt) : Y.base === "s" ? r.s?.price : Y.base === "b" ? r.b : Y.base === "t" ? (r.t ? +r.t.rate : null) : Y.base === "c" ? r.c?.adr : (SR.ours_n[r.k] ? +SR.ours_n[r.k].rate : null);
       let far = null; if (b0 == null || out0 >= (+Y.farDays || 180)) { far = srLyRate(r.k); if (!far && b0 == null) continue; }
       const why = far ? [`${out0} days out (comps too far out): last year at ${far.who} ${fmt(far.v)}/night (our rate, ${far.n} stays around ${far.near.slice(5)}) + ${Y.farLY ?? 20}% = ${fmt(far.v * (1 + (Y.farLY ?? 20) / 100))}`]
-        : A ? [cv !== ct.v ? `${hN.replace(/^event: /, "")}: comps' high end (${Math.round(hQ * 100)}th percentile) ${fmt(cv)}/night (average ${fmt(ct.v)})` : `comps' average total ${fmt(ct.v)}/night${ct.est ? " (estimated from their daily rate)" : ` (${ct.n} comps' Airbnb checkout)`}`, `${O ? `+${O}% over the comps, ` : ""}$${U} under${L ? `, learned ${L > 0 ? "+" : ""}${L.toFixed(1)}%` : ""}${RV ? `, ${RB.short} ${RV > 0 ? "+" : ""}${RV.toFixed(1)}%` : ""}${RRp ? `, ${RC.txt} ${RRp > 0 ? "+" : ""}${RRp.toFixed(1)}%` : ""}${RB0 && !RB ? ", no reviews bonus (our reviews trail the comps)" : ""} = ${fmt(std)}`,
-          ...(mix && low != null && low < std ? [`${out0} days out: ${Math.round(mix * 100)}% toward the cheaper comps (${fmt(clo)}) = ${fmt(tgt)}`] : []), ...(dF ? [`${dF.w} ${pc((dF.f - 1) * 100)} vs the comps' average = ${fmt(tgt)}`] : []), `guest total ${fmt(tgt)} → our rate ${fmt(b0)}`]
+        : A ? [HS ? (hN && out0 > srRule("hol_over_days", 30) ? `${hN.replace(/^event: /, "")}: comps' middle +${srRule("hol_over_pct", 10)}% = ${fmt(cv)}/night` : `comps' middle ${fmt(cv)}/night${hN ? ` (${hN.replace(/^event: /, "")}, within ${srRule("hol_over_days", 30)} days)` : ""}`) : cv !== ct.v ? `${hN.replace(/^event: /, "")}: comps' high end (${Math.round(hQ * 100)}th percentile) ${fmt(cv)}/night (average ${fmt(ct.v)})` : `comps' average total ${fmt(ct.v)}/night${ct.est ? " (estimated from their daily rate)" : ` (${ct.n} comps' Airbnb checkout)`}`, `${O ? `+${O}% over the comps, ` : ""}$${U} under${L ? `, learned ${L > 0 ? "+" : ""}${L.toFixed(1)}%` : ""}${RV ? `, ${RB.short} ${RV > 0 ? "+" : ""}${RV.toFixed(1)}%` : ""}${RRp ? `, ${RC.txt} ${RRp > 0 ? "+" : ""}${RRp.toFixed(1)}%` : ""}${RB0 && !RB ? ", no reviews bonus (our reviews trail the comps)" : ""} = ${fmt(std)}`,
+          ...(mix && low != null && low < std ? [`${out0} days out: ${Math.round(mix * 100)}% toward the cheaper comps (${fmt(clo)}) = ${fmt(tgt)}`] : []), ...(dF ? [`${dF.w} ${pc((dF.f - 1) * 100)} vs the comps' ${HS ? "middle" : "average"} = ${fmt(tgt)}`] : []), `guest total ${fmt(tgt)} → our rate ${fmt(b0)}`]
         : [`start: ${{ s: "engine", c: "comps' daily rate", b: "our other homes' average", t: "Track now", o: "our saved rate" }[Y.base]} ${fmt(b0)}`]; let v = far ? far.v * (1 + (Y.farLY ?? 20) / 100) : b0;
       const step = (f, t) => { if (far || !f || f === 1) return; v *= f; why.push(`${t} ${pc((f - 1) * 100)} → ${fmt(v)}`); };
       step(1 + Y.lvl / 100, "level");
@@ -3539,6 +3549,8 @@ function srWire(R) {
       let mn = Math.max(gapMin == null && mr?.one ? 1 : srMinLo(Y), gapMin ?? min ?? 2);
       { const lmv = out <= 3 && Y.minLm3 !== "" && Y.minLm3 != null ? +Y.minLm3 : out <= 7 && Y.minLm7 !== "" && Y.minLm7 != null ? +Y.minLm7 : null;
         if (lmv && lmv < mn) { mn = Math.max(srMinLo(Y), lmv); why.push(`last minute: min stay ${mn}`); } }
+      if (srRule("min_midweek_lowest", 0) && (dw >= 1 && dw <= 3 || out <= srRule("min_lowest_all_days", 7) || (out <= srRule("min_lowest_wk_days", 15) && dw !== 5 && dw !== 6)) && !hol && !srHolMin(r.k, out) && !(Y.minSeasons || []).some(x => x.hold && x.from <= r.k && r.k <= x.to)) {
+        const lw = srBeds() <= 1 ? 1 : srMinLo(Y); if (mn > lw) { mn = lw; why.push(`min stay ${lw} (${dw >= 1 && dw <= 3 ? "Mon-Wed" : out <= srRule("min_lowest_all_days", 7) ? `within ${srRule("min_lowest_all_days", 7)} days` : `within ${srRule("min_lowest_wk_days", 15)} days, not Fri/Sat`}: lowest allowed)`); } }   /* Brandon 2026-12-15, same as rates_set_auto.py */
       { const st = srLadder(Y, out), gf = +Y.gapFill || 0, seH = (Y.minSeasons || []).find(x => x.hold && x.from <= r.k && r.k <= x.to && +x.min > 0); if (seH) { const nd = +seH.nearDays || 0, nm = +seH.nearMin || 0, near = nd && nm && out <= nd; mn = Math.max(srMinLo(Y), near ? nm : +seH.min); why.push(`min stay ${mn} (${seH.name || "holiday"}, holds${near ? `; ${nm} within ${nd} days` : ""})`); } else if (gapMin != null && gf && gapMin === gf) { mn = gf; why.push(`min stay ${mn} (fills a ${gf}-night gap)`); } else if (st) { const lo = +st.lo || 1, hi = +st.hi || 30; mn = Math.min(hi, Math.max(lo, mn)); why.push(`min stay ${mn} (${out} days out: ${lo}${hi !== lo ? "-" + hi : ""} nights)`); } }
       built.push({ dayf: dF ? dF.f : 1, r, v, why, ct, clo, hn: hN, out: out0, ly: !!far, hol: !!hol, gap: gapMin != null, dw, min: mn /* 2+ nights unless the home allows 1 (Brandon 2026-11-09) */ }); n++; }
     // smoothing: no jump bigger than Y.jump% from the night before (holidays left alone)
