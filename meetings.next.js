@@ -486,6 +486,8 @@ const ORCSS = `
 .orc2l .orhall{padding:0 0 0 4px;font-size:12.5px} .orc2 .orhist{margin-left:34px}
 .orc2w{display:flex;gap:6px;align-items:flex-start;padding-left:34px;margin-top:4px} .orc2w textarea{flex:1;min-height:32px;padding:5px 8px;font-size:13px;box-sizing:border-box}
 .oroutline .orhd{margin-top:14px} .oroutline .orsum.ol1{font-size:14px;margin:4px 0 2px}
+.oroutline .mtask{display:flex;gap:6px;align-items:center;flex-wrap:wrap} .oroutline .mtask input[data-tf=text]{flex:1 1 320px;min-width:0}
+.oroutline .mtask select,.oroutline .mtask input[type=date]{width:auto;flex:0 0 auto} .oroutline textarea[data-note="_notes"]{min-height:50px!important}
 @media(max-width:700px){.orc2r,.orc2w{padding-left:0} .orc2w{flex-wrap:wrap}}
 @media print{ .orc2b,.orc2w,.orc2 .orhall{display:none!important} .orc2{break-inside:avoid} .orcb,.orrb,.ornote,.orhall{display:none!important} .orc{break-inside:avoid;box-shadow:none} .orfold{display:none} }`;
 let orCssDone = false;
