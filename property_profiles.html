@@ -294,6 +294,8 @@ body.inhub .banner{display:none}
 @media(max-width:700px){.tl2{min-width:calc(50% - 6px)}}
 
 .chit{font-size:12.5px;background:#fff6d6;border:1px solid #f0dd9a;border-radius:8px;padding:4px 8px;margin:4px 0;color:#5b4a10}
+
+.dd{margin-top:6px}.dd>summary{cursor:pointer;padding:6px 0}.ddtop{margin:6px 0 10px}.ddf{margin:6px 0}.ddg{border-top:1px solid #e6ebdf;padding:10px 0}.ddel{font-weight:800;color:var(--forest,#3c5f12);margin-bottom:4px}.ddi{margin:6px 0 10px}.ddap{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}.ddap th,.ddap td{text-align:left;padding:5px 6px;border-bottom:1px solid #eef1ea;vertical-align:top}
 </style></head>
 <body>
 <div class="banner" id="ban">Property Profiles</div>
@@ -469,6 +471,7 @@ function draw(h){
    <div id="tabbody">${tab(h)}</div></section>
    <aside class="panel rn" style="margin:0">${nextSec(h)}</aside></div>
   ${tenantSec(h)}
+  ${filesSec(h)}
   ${h.can && h.can.owners ? `<section class="panel"><div class="ph3"><h2>Owner</h2><span>current owner from Track · past owners keep their own profiles</span></div>${ownerSec(h)}</section>` : ""}
   ${hoaSec(h)}
   </div>`;
@@ -563,8 +566,22 @@ function staysTab(h){ const st = (h.stays || []).filter(s => s.out >= today());
     : `<div class="src">No stays in the next 120 days.</div>`}`; }
 function inspTab(h){ const n = h.npi || {}, I = h.insp || [];
   return `<div class="fcard"><div class="fch"><b>🔎 Inspections</b><span class="src">reports for this home</span>${h.can.edit ? `<label class="gbtn" style="cursor:pointer">⬆ Upload a report<input type="file" id="inspf" accept=".pdf,image/*,.doc,.docx" multiple hidden></label>` : ""}</div>
-  ${n.url ? `<div class="inr"><b>New-property inspection (deep dive)</b><div class="src">Breezeway · ${esc(n.date || "")} · ${n.n || 0} items checked</div><a class="tap" href="${esc(n.url)}" target="_blank" rel="noopener">Open the full report ↗</a></div>` : `<div class="src">No new-property inspection on file yet.</div>`}
+  ${n.url ? ddCard(n) : `<div class="src">No new-property inspection (deep dive) on file yet. When one is finished in Breezeway it shows here on its own within a few hours.</div>`}
   ${I.length ? I.map(x => `<div class="inr"><b>${esc(x.title || x.kind || "Inspection")}</b><div class="src">${esc(x.kind || "")}${x.date ? " · " + esc(x.date) : ""}${x.by ? " · " + esc(x.by) : ""}</div>${x.note ? `<div>${esc(x.note)}</div>` : ""}<button class="tap" data-insp="${esc(x.path)}">Open ↗</button></div>`).join("") : `<div class="src" style="margin-top:10px">No uploaded reports yet.</div>`}</div>`; }
+/* Deep dive inside the profile (Brandon 2026-12-15): every checklist item, answer and photo from the Breezeway new-property inspection,
+   pulled automatically (fetch_npi.py -> feeds/bw-npi-*), plus the appliance labels read from its photos (feeds/bw-npi-appl). */
+function ddCard(n){ const it = n.items || [], ap = n.appl || {}, f = n.facts || {};
+  const ans = x => { const yn = (x.yn || "").toLowerCase(); return [yn ? (yn === "yes" ? "✅ Yes" : yn === "no" ? "❌ No" : esc(x.yn)) : "", x.a ? esc(x.a) : "", x.n ? `<i>${esc(x.n)}</i>` : ""].filter(Boolean).join(" · "); };
+  const groups = []; it.forEach(x => { const g = groups.find(y => y.el === (x.el || "Other")); if(g) g.L.push(x); else groups.push({ el:x.el || "Other", L:[x] }); });
+  const apl = Object.keys(ap).filter(k => ap[k] && (ap[k].brand || ap[k].model || ap[k].note)).map(k => { const a = ap[k]; const nm = k.replace(/^npi-/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
+    return `<tr><td><b>${esc(nm[0].toUpperCase() + nm.slice(1))}</b></td><td>${esc([a.brand, a.model].filter(Boolean).join(" "))}${a.serial ? `<div class="src">Serial ${esc(a.serial)}</div>` : ""}</td><td>${esc(a.mfg || "")}</td><td class="src">${esc(a.note || "")}</td></tr>`; });
+  const photos = it.reduce((t, x) => t + (x.ph || []).length, 0);
+  return `<details class="dd" open><summary><b>New-property inspection (deep dive)</b> <span class="src">Breezeway · ${esc(n.date || "")} · ${it.length} items · ${photos} photos</span></summary>
+   <div class="ddtop"><a class="tap" href="${esc(n.url)}" target="_blank" rel="noopener">Open the Breezeway report ↗</a>${n.task ? ` · <a class="tap" href="https://app.breezeway.io/task/${esc(n.task)}" target="_blank" rel="noopener">Task in Breezeway ↗</a>` : ""}</div>
+   ${f.waterShutoff ? `<div class="ddf"><b>Water shut-off:</b> ${esc(f.waterShutoff)}</div>` : ""}
+   ${apl.length ? `<div class="hih" style="margin-top:12px">Appliances read from the photos</div><table class="ddap"><tr><th>Appliance</th><th>Brand · model</th><th>Made</th><th>Note</th></tr>${apl.join("")}</table>` : ""}
+   ${groups.map(g => `<div class="ddg"><div class="ddel">${esc(g.el)}</div>${g.L.map(x => `<div class="ddi"><div class="src">${esc(x.q || "")}</div>${ans(x) ? `<div>${ans(x)}</div>` : ""}${(x.ph || []).length ? `<div class="fst">${x.ph.map(u => `<a class="fth" href="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u)}" alt="${esc(g.el)}"></a>`).join("")}</div>` : ""}</div>`).join("")}</div>`).join("")}
+  </details>`; }
 function bwTab(h){ const B = (h.bw || []).slice().sort((a, b) => String(b.done || b.date || "").localeCompare(String(a.done || a.date || "")));
   return `<div class="src" style="margin-bottom:8px">Breezeway: finished in the last 60 days and scheduled for the next 45.</div>
   ${B.length ? `<div class="bwl">${B.map(b => `<a class="bwr" href="https://app.breezeway.io/task/${b.id}" target="_blank" rel="noopener"><span class="bwi">${DEPT[b.dept] || "📋"}</span><div class="bwm"><b>${esc(b.name)}</b><div class="src">${esc(b.dept || "")}${(b.who || []).length ? " · " + esc(b.who.join(", ")) : ""}${b.min ? " · " + b.min + " min" : ""}</div></div>
@@ -578,13 +595,12 @@ function licTab(h){ const Lc = h.lic || [];
   <div style="margin-top:10px"><a class="tap" href="#" data-top="#/licensing">Open Licensing →</a></div>`; }
 function histTab(h){ const Hs = h.hist || [];
   return Hs.length ? `<div class="tl">${Hs.map(x => `<div class="e"><span class="w">${esc(WHEN(x.at))}</span><b>${esc(x.what || "")}</b><div>${esc(x.who || "")}${(x.fields || []).length ? " · " + esc(x.fields.join(", ")) : ""}</div></div>`).join("")}</div>` : `<div class="src">No changes recorded yet.</div>`; }
-function tenantSec(h){ if(h.kind === "str" || !h.can.tenant) return ""; const T = (h.tenants || []).filter(t => !t.off), F = h.files || [];
+function tenantSec(h){ if(h.kind === "str" || !h.can.tenant) return ""; const T = (h.tenants || []).filter(t => !t.off);
   return `<section class="panel"><div class="ph3"><h2>Tenant</h2><span>${h.kind === "2h" ? "2nd home" : "lease home"} · managers, leasing and front desk see this</span>${`<button class="btn ghost sm" data-tadd>＋ Add tenant</button>`}</div>
   ${T.length ? T.map(t => `<div class="tcard"><div class="own"><div class="av">${esc((t.name || "?")[0])}</div><div style="flex:1"><h3>${esc(t.name)}</h3>
    <div class="oc"><div class="ocr">${t.phone ? `<a class="occ" href="tel:${esc(t.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(t.phone)}</a>` : ""}${t.email ? `<a class="occ" href="mailto:${esc(t.email)}">✉ ${esc(t.email)}</a>` : ""}<button class="occ cp" data-ted="${t.id}">✎</button></div></div>
    <div class="src">${t.move_in ? "Moved in " + esc(FMTY(D0(t.move_in))) : ""}${t.lease_end ? " · lease ends " + esc(FMTY(D0(t.lease_end))) : ""}${t.pets ? " · pets: " + esc(t.pets) : ""}</div>${t.note ? `<div>${esc(t.note)}</div>` : ""}</div></div></div>`).join("") : `<div class="src">No tenant on file.</div>`}
-  ${h.can.files ? `<div class="hih" style="margin-top:14px">📎 Files</div>${F.length ? `<div class="fdoc">${F.map(f => `<button class="occ" data-hf="${esc(f.path)}">📄 ${esc(f.title)}</button>`).join("")}</div>` : `<div class="src">No files yet.</div>`}
-   <label class="btn ghost sm" style="cursor:pointer;margin-top:8px">⬆ Add a file<input type="file" id="hff" hidden></label>` : ""}</section>`; }
+  </section>`; }
 function ownerSec(h){ const O = h.owners || [], hub = h.owners_hub, C = (h.contacts || []).filter(c => !c.off);
   const tel = p => String(p || "").replace(/[^\d+]/g, "");
   const prof = (h.oprof || [])[0], pr = prof && prof.profile;
@@ -607,6 +623,11 @@ function hoaSec(h){ const Hs = h.hoas || []; if(!Hs.length) return "";
    <div class="ocr">${o.phone ? `<a class="occ" href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}">📞 ${esc(o.phone)}</a>` : ""}${o.email ? `<a class="occ" href="mailto:${esc(o.email)}">✉ ${esc(o.email)}</a>` : ""}${o.portal ? `<a class="occ" href="${esc(o.portal)}" target="_blank" rel="noopener">🌐 Website</a>` : ""}</div>
    ${o.info ? `<div class="hit">${esc(o.info)}</div>` : ""}</div>`).join("")}
   <div style="margin-top:8px"><a class="tap" href="#" data-top="#/homes_hoa">Open the HOA page →</a></div></details>`; }
+
+/* Files on every home (Brandon 2026-12-15, Pyper #112): was only inside the lease/2nd-home tenant box. */
+function filesSec(h){ if(!h.can || !h.can.files) return ""; const F = h.files || [];
+  return `<section class="panel"><div class="ph3"><h2>📎 Files</h2><span>papers and photos for this home · admins, managers and leasing see these</span><label class="btn ghost sm" style="cursor:pointer">⬆ Add a file<input type="file" id="hff" hidden></label></div>
+  ${F.length ? `<div class="fdoc">${F.map(f => `<button class="occ" data-hf="${esc(f.path)}">📄 ${esc(f.title)}</button>`).join("")}</div>` : `<div class="src">No files yet.</div>`}</section>`; }
 
 /* ---------- small pop-up form ---------- */
 function form(title, fields, okText, onOk){
