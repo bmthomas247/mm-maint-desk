@@ -393,7 +393,7 @@ window.MM_LIC = function(A){
           '<button type="button" class="btn sm pri" data-lwnadd="'+r.id+'">Add note</button></div><div class="lwnl" id="lwnl">'+notesHtml(r.code)+'</div></div>'+
         '<div class="lwpane" data-pane="copies" hidden><div class="lwdocs" id="lwdocs">'+docsHtml(r)+'</div>'+
           '<div class="lwup"><input type="file" id="lw_file" accept=".pdf,image/*" aria-label="Pick a file"><select id="lw_fk" aria-label="What it is"><option>License</option><option>Inspection report</option><option>Other</option></select>'+
-          '<input type="number" id="lw_fy" placeholder="Year" min="2000" max="2100" style="width:90px" aria-label="Year"><button type="button" class="btn sm" data-lwup="'+r.id+'">Upload</button></div></div>'+
+          '<input type="number" id="lw_fy" placeholder="Year" min="2000" max="2100" style="width:90px" aria-label="Year"><button type="button" class="btn sm" data-lwup="'+r.id+'">📎 Upload</button></div></div>'+
         '<div class="lwpane" data-pane="hist" hidden><div id="lwhl" class="lwnl">Loading…</div></div>' : '')+'</div>';
     A.openModal(r.code+" · "+kName(r), body, ed ? function(){ var p = { step:A.fv("lw_step"), step_on:A.fv("lw_on"), follow_up:A.fv("lw_fu"), lic_no:A.fv("lw_no"), expires:A.fv("lw_exp"), paid:A.fv("lw_paid") };
         return rpc("lic_save", { p_id:r.id, p:p }).then(function(x){ if(!x) return; A.toast("Saved"); A.closeModal(); return loadLic(); }); } : null, "Save",
