@@ -2387,9 +2387,17 @@ function srAmen(Y) { Y = Y || Object.assign({ htOff: 12, petUp: 5, petDown: 5, p
 // and add like 15-25% more to it so we save our calendar"). Same weekday 52 weeks back, ±7 days: guest rent per night at this home
 // (2+ stays), else its comp-set group (3+ stays), turned back into our Track rate with this home's channel markups. ESTIMATE.
 const srChSite = ch => /abb|airbnb/i.test(ch || "") ? "Airbnb" : /vrbo|homeaway/i.test(ch || "") ? "VRBO" : "Direct";
+// Brandon 2026-12-15: last year's events that aren't happening this year are skipped (same list as rates_set_auto.py LY_SKIP)
+const SR_LY_SKIP = [["2026-01-22", "2026-02-02", "Sundance 2026 (moved to Boulder)"]];
+const srLySkip = b => SR_LY_SKIP.some(([a, z]) => b.arrival < z && b.departure > a);
 function srLyRate(k) { if (!SR.ly?.length) return null; const k0 = addD(k, -364), a = addD(k0, -7), z = addD(k0, 8), cid = SR.homes?.find(x => x.code === SR.code)?.comp_id;
-  const pick = rows => rows.filter(b => b.arrival < z && b.departure > a).map(b => { const f = SR.fee?.[srChSite(b.channel)]; return (+b.gross_rent / b.nights) / (f?.mult || 1); }).sort((x, y) => x - y);
+  const pick = (rows, a_ = a, z_ = z) => rows.filter(b => b.arrival < z_ && b.departure > a_ && !srLySkip(b)).map(b => { const f = SR.fee?.[srChSite(b.channel)]; return (+b.gross_rent / b.nights) / (f?.mult || 1); }).sort((x, y) => x - y);
   let v = pick(SR.ly.filter(b => b.comp_id === cid)), who = "this home";
+  // Brandon 2026-12-15: a Dec-Mar night whose week was a skipped event (or had too few stays) = this home's normal ski-season nights last winter
+  const mo = +k.slice(5, 7);
+  if (v.length < 2 && [12, 1, 2, 3].includes(mo)) { const y0 = +k0.slice(0, 4) + (mo === 12 ? 1 : 0);
+    const v2 = pick(SR.ly.filter(b => b.comp_id === cid), `${y0}-01-05`, `${y0}-04-01`);
+    if (v2.length >= 3) return { v: v2[v2.length >> 1], n: v2.length, who: "this home (normal ski-season nights)", near: k0 }; }
   if (v.length < 2) { v = pick(SR.ly.filter(b => b.comp_id !== cid)); who = "our homes in its group"; if (v.length < 3) return null; }
   return { v: v[v.length >> 1], n: v.length, who, near: k0 }; }
 // Walk-away default (Brandon 2026-11-09: "a base min of $40 per bedroom per night ... business wide rule for now, some can be
@@ -3515,11 +3523,11 @@ function srWire(R) {
       let tgt = std == null ? null : low != null && low < std ? std + (low - std) * mix : std;
       const dF = A && ct && tgt != null ? srDayF(r.k) : null; if (dF) tgt *= dF.f;
       const b0 = A ? srRackFor(tgt, ct?.nt) : Y.base === "s" ? r.s?.price : Y.base === "b" ? r.b : Y.base === "t" ? (r.t ? +r.t.rate : null) : Y.base === "c" ? r.c?.adr : (SR.ours_n[r.k] ? +SR.ours_n[r.k].rate : null);
-      let far = null; if (b0 == null || out0 >= (+Y.farDays || 180)) { far = srLyRate(r.k); if (!far && b0 == null) continue; }
-      const why = far ? [`${out0} days out (comps too far out): last year at ${far.who} ${fmt(far.v)}/night (our rate, ${far.n} stays around ${far.near.slice(5)}) + ${Y.farLY ?? 20}% = ${fmt(far.v * (1 + (Y.farLY ?? 20) / 100))}`]
+      let far = null; if (b0 == null || out0 >= (+Y.farDays || 180)) { far = srLyRate(r.k); if (!far && b0 == null) continue; } const fLY = out0 >= (+Y.farDays || 180) ? (Y.farLY ?? 20) : 0;   // Brandon 2026-12-15: plain normal price inside farDays
+      const why = far ? [`${out0} days out (comps too far out): last year at ${far.who} ${fmt(far.v)}/night (our rate, ${far.n} stays around ${far.near.slice(5)}) + ${fLY}% = ${fmt(far.v * (1 + fLY / 100))}`]
         : A ? [HS ? (hN && out0 > srRule("hol_over_days", 30) ? `${hN.replace(/^event: /, "")}: comps' middle +${srRule("hol_over_pct", 10)}% = ${fmt(cv)}/night` : `comps' middle ${fmt(cv)}/night${hN ? ` (${hN.replace(/^event: /, "")}, within ${srRule("hol_over_days", 30)} days)` : ""}`) : cv !== ct.v ? `${hN.replace(/^event: /, "")}: comps' high end (${Math.round(hQ * 100)}th percentile) ${fmt(cv)}/night (average ${fmt(ct.v)})` : `comps' average total ${fmt(ct.v)}/night${ct.est ? " (estimated from their daily rate)" : ` (${ct.n} comps' Airbnb checkout)`}`, `${O ? `+${O}% over the comps, ` : ""}$${U} under${L ? `, learned ${L > 0 ? "+" : ""}${L.toFixed(1)}%` : ""}${RV ? `, ${RB.short} ${RV > 0 ? "+" : ""}${RV.toFixed(1)}%` : ""}${RRp ? `, ${RC.txt} ${RRp > 0 ? "+" : ""}${RRp.toFixed(1)}%` : ""}${RB0 && !RB ? ", no reviews bonus (our reviews trail the comps)" : ""} = ${fmt(std)}`,
           ...(mix && low != null && low < std ? [`${out0} days out: ${Math.round(mix * 100)}% toward the cheaper comps (${fmt(clo)}) = ${fmt(tgt)}`] : []), ...(dF ? [`${dF.w} ${pc((dF.f - 1) * 100)} vs the comps' ${HS ? "middle" : "average"} = ${fmt(tgt)}`] : []), `guest total ${fmt(tgt)} → our rate ${fmt(b0)}`]
-        : [`start: ${{ s: "engine", c: "comps' daily rate", b: "our other homes' average", t: "Track now", o: "our saved rate" }[Y.base]} ${fmt(b0)}`]; let v = far ? far.v * (1 + (Y.farLY ?? 20) / 100) : b0;
+        : [`start: ${{ s: "engine", c: "comps' daily rate", b: "our other homes' average", t: "Track now", o: "our saved rate" }[Y.base]} ${fmt(b0)}`]; let v = far ? far.v * (1 + fLY / 100) : b0;
       const step = (f, t) => { if (far || !f || f === 1) return; v *= f; why.push(`${t} ${pc((f - 1) * 100)} → ${fmt(v)}`); };
       step(1 + Y.lvl / 100, "level");
       if (!A) { if (HPp) step(1 + HPp / 100, "this home vs its comps (set by hand)"); if (SSp) step(1 + SSp / 100, "staff votes"); if (VWp) step(1 + VWp / 100, "website views, no bookings"); }
