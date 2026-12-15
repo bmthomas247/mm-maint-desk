@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="media.js?v=20261123"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Housekeeping dashboard</title>
+<link rel="icon" href="moose-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Housekeeping ▸ Dashboard (Brandon 2026-12-15): overview of the whole HK department; data hk_dash() + hk_moves() (hub_hk_dash.sql, hub_hk_moves.sql), layout dash_prefs_get/set('hk'). -->
+<style>
+:root{
+  --moose:#88B535; --moose-soft:#eef5e0; --moose-ink:#2f4710; --forest:#3c5f12; --forest-2:#5b8a1e;
+  --ground:#f5f7f0; --card:#ffffff; --ink:#15201a; --ink-2:#3d4a42; --muted:#6b776f; --line:#e1e7de; --line-2:#cfd8cb;
+  --red:#c8382b; --red-soft:#fbe7e4; --amber:#b5770a; --amber-soft:#fbf0d9; --blue:#2463a0; --blue-soft:#e3edf8; --violet:#6b4bb0; --violet-soft:#eee8f8;
+  --radius:16px; --shadow:0 1px 2px rgba(20,40,25,.06), 0 4px 14px rgba(20,40,25,.06);
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--ground);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); } }
+:root[data-theme="dark"]{
+  --ground:#0d1410; --card:#151f19; --ink:#e8efe9; --ink-2:#b8c6bc; --muted:#8a998f; --line:#223028; --line-2:#2c3c33;
+  --moose-soft:#1e2a10; --moose-ink:#cfe79a; --red-soft:#3a1714; --amber-soft:#33270c; --blue-soft:#13283d; --violet-soft:#241c36; --shadow:0 1px 2px rgba(0,0,0,.3); }
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground);-webkit-font-smoothing:antialiased;line-height:1.45}
+.wrap{max-width:1800px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:0;font-weight:800;letter-spacing:-.01em}
+.muted{color:var(--muted);font-size:13px}
+.btn{appearance:none;border:1px solid var(--line-2);background:var(--card);color:var(--ink);border-radius:10px;min-height:36px;padding:0 12px;
+  font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn.primary{background:var(--forest-2);border-color:var(--forest-2);color:#fff} .btn.sm{min-height:30px;padding:0 9px;font-size:12.5px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-2)} .btn.danger{color:var(--red)}
+.hero{background:linear-gradient(135deg,var(--forest),var(--forest-2));color:#fff;border-radius:18px;padding:16px 18px;box-shadow:var(--shadow)}
+.hero .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hero .top .right{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.hero .btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#fff}
+.hero .sub{font-size:13px;opacity:.9;margin-top:2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:14px}
+.tile{background:rgba(255,255,255,.96);color:var(--ink);border:0;border-radius:14px;padding:9px 13px;text-align:left;font:inherit;cursor:pointer}
+.tile b{display:block;font-size:22px;font-weight:800;line-height:1.15} .tile span{font-size:12px;color:var(--muted);font-weight:700}
+.tile.on{outline:3px solid var(--moose)}
+.layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;margin-top:14px;align-items:start}
+.side{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);position:sticky;top:10px;max-height:calc(100vh - 20px);display:flex;flex-direction:column}
+.side header{padding:12px 12px 8px;border-bottom:1px solid var(--line)}
+.side .pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.pt{border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:3px 10px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;color:var(--ink)}
+.pt.on{background:var(--forest);border-color:var(--forest);color:#fff}
+.side input:where(:not([type=checkbox],[type=radio])){width:100%;font:inherit;font-size:14px;border:1px solid var(--line-2);border-radius:10px;padding:6px 9px;background:var(--card);color:var(--ink);margin-top:8px}
+.side .list{overflow:auto;padding:8px;display:flex;flex-direction:column;gap:6px;min-height:80px}
+.side.drop{outline:2px dashed var(--forest-2)}
+.board{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:auto}
+table.g{border-collapse:separate;border-spacing:0;width:100%;min-width:980px;table-layout:fixed}
+.g th,.g td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top;padding:6px}
+.g thead th{position:sticky;top:0;background:var(--card);z-index:2;font-size:12.5px;text-align:left;font-weight:800}
+.g thead th.today{background:var(--moose-soft);color:var(--moose-ink)}
+.g th.who{width:150px;position:sticky;left:0;background:var(--card);z-index:1;font-size:13.5px}
+.g thead th.who{z-index:3}
+.g th.who small{display:block;font-weight:600;color:var(--muted);font-size:11.5px}
+.g td{min-height:90px;height:96px}
+.g td.today{background:color-mix(in srgb,var(--moose-soft) 45%,transparent)}
+.g td.off{background:repeating-linear-gradient(135deg,transparent 0 8px,var(--line) 8px 9px)}
+.g td.drop{outline:2px solid var(--forest-2);outline-offset:-2px;background:var(--moose-soft)}
+.shift{font-size:11px;font-weight:800;color:var(--muted);margin-bottom:4px;display:flex;justify-content:space-between;gap:4px}
+.shift .load.over{color:var(--red)}
+.chip{display:block;background:var(--ground);border:1px solid var(--line-2);border-left:4px solid var(--line-2);border-radius:9px;padding:4px 7px;margin-bottom:4px;
+  font-size:12px;line-height:1.3;cursor:grab;user-select:none;text-align:left;width:100%;font-family:inherit;color:var(--ink)}
+.chip b{font-weight:800} .chip .nm{display:block;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.urgent,.chip.high{border-left-color:var(--red)} .chip.normal{border-left-color:var(--forest-2)} .chip.low,.chip.watch{border-left-color:var(--blue)}
+.chip.done{opacity:.55;text-decoration:line-through} .chip.prog{background:var(--blue-soft)}
+.chip.pend{outline:2px dashed var(--amber)} .chip.fail{outline:2px solid var(--red)}
+.chip .tg{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:0 5px;margin-left:3px}
+.tg.stay{background:var(--amber-soft);color:var(--amber)} .tg.late{background:var(--red-soft);color:var(--red)} .tg.more{background:var(--violet-soft);color:var(--violet)}
+.chip.dragging{opacity:.4}
+.ppl2{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px} .ppl2 i{font-style:normal;font-size:10.5px;font-weight:800;background:var(--moose-soft);color:var(--moose-ink);border-radius:999px;padding:0 7px}
+.ppl2 i.none{background:var(--amber-soft);color:var(--amber)}
+.seg{display:inline-flex;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;color:#fff;font:inherit;font-weight:800;font-size:12.5px;padding:5px 11px;cursor:pointer}
+.seg button.on{background:#fff;color:var(--forest)}
+.mi{font-size:11px;color:var(--muted);font-weight:700;margin-top:2px}
+.empty{padding:16px;color:var(--muted);font-size:13.5px;text-align:center}
+.note{background:var(--blue-soft);border-radius:12px;padding:9px 13px;font-size:13px;margin:12px 0 0}
+.warn{background:var(--amber-soft);color:var(--amber);border-radius:12px;padding:9px 13px;font-size:13px;margin:12px 0 0;font-weight:700}
+dialog{border:1px solid var(--line);border-radius:16px;padding:0;max-width:520px;width:calc(100% - 24px);background:var(--card);color:var(--ink);max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog .dbody{padding:18px 20px;overflow:auto;max-height:calc(100vh - 110px)}
+dialog h3{margin:0 0 4px;font-size:18px}
+dialog label{display:block;margin:10px 0;font-size:13px;font-weight:800;color:var(--ink-2)}
+dialog input:where(:not([type=checkbox],[type=radio])),dialog select,dialog textarea{display:block;width:100%;font:inherit;font-size:15px;border:1px solid var(--line-2);border-radius:10px;padding:7px 10px;margin-top:4px;background:var(--card);color:var(--ink)}
+dialog textarea{min-height:60px;resize:vertical}
+.ppl{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;border:1px solid var(--line);border-radius:10px;padding:8px;max-height:200px;overflow:auto}
+.ppl label{display:flex;gap:6px;align-items:center;margin:0;font-weight:700} .ppl input{width:auto;margin:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.dfoot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
+.err{color:var(--red);font-size:13px;min-height:1em}
+.desc{font-size:13px;color:var(--ink-2);white-space:pre-wrap;background:var(--ground);border-radius:10px;padding:8px 10px;margin:8px 0}
+@media (max-width:900px){ .layout{grid-template-columns:1fr} .side{position:static;max-height:360px} }
+body.inhub .wrap{padding-top:10px}
+/* fill-in inspections (hub_crew_fill.sql) */
+.chip.fill{border-left-color:var(--violet);background:var(--violet-soft)} .chip.fill.given{opacity:.6}
+.tg.fill{background:var(--violet-soft);color:var(--violet)} .tg.near{background:var(--moose-soft);color:var(--moose-ink)} .tg.soon{background:var(--blue-soft);color:var(--blue)}
+.nearbtn{display:block;width:100%;margin-top:3px;border:1px dashed var(--violet);background:transparent;color:var(--violet);border-radius:8px;font:inherit;font-size:11px;font-weight:800;padding:2px 5px;cursor:pointer;text-align:left}
+.fl table{width:100%;border-collapse:collapse;font-size:13px} .fl td,.fl th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+.fl input[type=number]{width:70px;display:inline-block;padding:3px 6px;margin:0} .fl input[type=checkbox]{width:auto;display:inline-block;margin:0}
+</style>
+<style>
+.dhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.dhead h1{flex:1}
+.sw{display:flex;gap:6px;margin:12px 0}
+.tiles2{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+.t2{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
+.t2 b{display:block;font-size:26px;font-weight:800;line-height:1.1} .t2 span{font-size:12.5px;color:var(--muted);font-weight:700}
+.t2.warn b{color:var(--red)}
+button.t2{font:inherit;color:var(--ink);text-align:left;cursor:pointer;width:100%} button.t2:hover{border-color:var(--moose)}
+button.t2 span::after{content:" ›";font-weight:800}
+.tlrow{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.tlrow .g{flex:1;min-width:200px}.tlrow .g b{font-size:14px}.tlrow .muted{font-size:12.5px}
+.tlpill{border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:800;background:#eee;color:#555;white-space:nowrap}
+.tlpill.prog{background:#e3edf8;color:#2463a0}.tlpill.done{background:var(--moose-soft);color:var(--moose-ink)}.tlpill.hi{background:#fde8e3;color:#a63c22}
+.dg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:820px){ .dg{grid-template-columns:1fr} }
+.cd{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;position:relative;min-width:0}
+.cd h3{margin:0 0 10px;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);font-weight:800}
+.cd.edit{border:2px dashed var(--moose);cursor:grab}
+.cd.drag{opacity:.4}
+.ctools{position:absolute;top:10px;right:10px;display:flex;gap:4px}
+.ctools button{border:0;background:var(--moose-soft);color:var(--moose-ink);border-radius:8px;width:28px;height:28px;font:inherit;font-weight:800;cursor:pointer}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)} .row:last-child{border-bottom:0}
+.row .g{flex:1;min-width:0} .row .g b{font-weight:800} .row .g .muted{font-size:12.5px}
+.row a{color:inherit;text-decoration:none}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;white-space:nowrap}
+.pill.red{background:var(--red-soft);color:var(--red)} .pill.amber{background:var(--amber-soft);color:var(--amber)} .pill.green{background:var(--moose-soft);color:var(--moose-ink)}
+.pill.blue{background:var(--blue-soft);color:var(--blue)} .pill.grey{background:var(--line);color:var(--ink-2)}
+.bars{display:flex;align-items:flex-end;gap:8px;height:150px;padding-top:20px}
+.bars div{flex:1;background:var(--forest-2);border-radius:6px 6px 0 0;position:relative;min-height:3px}
+.bars div span{position:absolute;top:-19px;left:0;right:0;text-align:center;font-size:12px;font-weight:800;color:var(--ink)}
+.bl{display:flex;gap:8px;font-size:11.5px;color:var(--muted);margin-top:5px}.bl span{flex:1;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dayh{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:4px 0 2px}
+.add{margin-top:14px}
+.sw .chip,.add .chip{width:auto;display:inline-flex;align-items:center}
+.chip{border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:6px 12px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:var(--ink);margin:0 6px 6px 0}
+.chip.on{background:var(--forest);border-color:var(--forest);color:#fff}
+iframe.jobs{width:100%;height:calc(100vh - 150px);min-height:600px;border:0;border-radius:var(--radius);background:var(--card)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="dhead"><h1 id="ttl">Housekeeping dashboard</h1><span id="savedmsg" class="muted"></span><button class="btn" id="cz">✎ Customize</button></div>
+  <div class="muted" id="sub"></div>
+  <div class="sw" id="sw"></div>
+  <div id="out"><p class="muted">Loading…</p></div>
+<style>
+.cd .lk{display:flex;flex-wrap:wrap;gap:6px}
+.cd .lk a{border:1px solid var(--line-2);border-radius:999px;padding:6px 12px;font-weight:800;font-size:13px;text-decoration:none;color:var(--ink)}
+.big{font-size:30px;font-weight:800;line-height:1.1} .q{font-style:italic;color:var(--ink-2);font-size:13px;margin-top:3px}
+.pill.none{background:var(--red);color:#fff}
+.bars div.fut{background:var(--moose)} .bars div.todayb{outline:3px solid var(--amber)}
+</style>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="confirm.js?v=20261120c"></script>
+<script>
+"use strict";
+/* Housekeeping ▸ Dashboard (Brandon 2026-12-15: "an overview of the full hk department").
+   Data = hk_dash() + hk_moves(today, today+6); each person's cards = dash_prefs_get/set('hk'). Read only: work is done on
+   Arrivals & departures, Cleans, Inventory, Improvements and in Breezeway. */
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const errText = e => ((e && (e.message || e.error_description)) || String(e)).replace(/^.*?ERROR:\s*/, "");
+if(window.top !== window) document.body.classList.add("inhub");
+const dLabel = iso => new Date(String(iso).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { weekday:"short", month:"short", day:"numeric", timeZone:"UTC" });
+const dShort = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { weekday:"short", timeZone:"UTC" });
+const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const bwLink = id => `https://app.breezeway.io/task/${id}`;
+const openTop = h => { try { if(window.top !== window){ window.top.location.hash = h; return; } } catch(e){} location.href = "hub.html" + h; };
+
+const CARDS = {
+  arrivals:  { t:"🛬 Arrivals today & tomorrow", d:"Every guest and owner arriving, with the clean and who's on it" },
+  by_day:    { t:"🧹 Housekeeping tasks per day", d:"Cleans + manager checks per day, last 7 days and the next 7" },
+  cleaners:  { t:"👥 Cleaners & companies", d:"Who has cleans today, in the next 2 weeks, and done in 30 days" },
+  owners:    { t:"🏠 Owners coming (2 weeks)", d:"Owner stays arriving, with their pre-clean" },
+  clean:     { t:"⭐ Guest cleanliness", d:"Cleanliness stars from guest reviews, last 30 days vs before" },
+  complaints:{ t:"🗣 Cleaning complaints", d:"Recent reviews about cleaning, with who cleaned last" },
+  past:      { t:"⏰ Past due", d:"Housekeeping tasks scheduled before today, not finished" },
+  improve:   { t:"🔁 Repeat cleaning problems", d:"Homes where guests mention the same cleaning problem" },
+  inventory: { t:"📦 Linens & supplies running low", d:"Housekeeping inventory under its low mark" },
+  crew:      { t:"⏱ In-house team", d:"Who's clocked in and hours this week", mgr:true },
+  spend:     { t:"🧾 Supplies spend", d:"HK Daily Receipts this month", mgr:true },
+  links:     { t:"🔗 Jump to", d:"The rest of Housekeeping" }
+};
+const DEF_MGR = ["arrivals","by_day","cleaners","owners","clean","complaints","past","crew","improve","inventory","spend","links"];
+const DEF_ALL = ["arrivals","by_day","cleaners","owners","clean","complaints","past","inventory","links"];
+const S = { D:null, M:null, rows:null, cards:null, edit:false };
+
+/* same clean-matching as Arrivals & departures (housekeeping.html cleanFor) */
+const MGRONLY = /managers only|no clean needed/i;
+function cleanFor(home, lo, hi, pickLast){
+  const ts = ((S.M && S.M.tasks) || []).filter(t => t.home === home && t.date >= lo && t.date <= hi && !/no clean needed/i.test(t.name || ""));
+  const real = ts.filter(t => !MGRONLY.test(t.name || "")), pool = real.length ? real : ts;
+  if(!pool.length) return null;
+  return pickLast ? pool[pool.length - 1] : pool[0];
+}
+const tState = t => !t ? ["none", "No clean in Breezeway"] : t.stage === "finished" ? ["done", "Clean done"] : t.stage === "in_progress" ? ["prog", "Cleaning now"] : ["new", "Not started"];
+function buildRows(){
+  const M = S.M || {}, st = M.stays || [], today = S.D.today, rows = [];
+  for(let i = 0; i <= 6; i++){ const d = addDays(today, i);
+    st.filter(s => s.arrive === d).forEach(s => {
+      const prev = st.filter(x => x.home === s.home && x.depart <= d && x.res !== s.res).map(x => x.depart).sort().pop();
+      const lo = prev && prev > addDays(d, -4) ? prev : addDays(d, -4);
+      rows.push({ d, s, t:cleanFor(s.home, lo, d, true), turn: st.some(x => x.home === s.home && x.depart === d && x.res !== s.res) });
+    });
+  }
+  S.rows = rows;
+}
+const done = r => r.t && r.t.stage === "finished", nohk = r => !(r.t && r.t.who && r.t.who.length);
+
+async function load(){
+  const today = new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
+  const [r, m, p] = await Promise.all([sb.rpc("hk_dash"), sb.rpc("hk_moves", { p_from:today, p_to:addDays(today, 6) }), sb.rpc("dash_prefs_get", { p_dash:"hk" })]);
+  if(r.error){ $("#out").innerHTML = `<p class="muted">${/not allowed/i.test(r.error.message) ? "This page isn't set up for you yet." : "Couldn't load: " + esc(errText(r.error))}</p>`; return; }
+  S.D = r.data; S.M = m.error ? { stays:[], tasks:[], names:{} } : m.data; buildRows();
+  const ok = k => CARDS[k] && (!CARDS[k].mgr || S.D.me.mgr);
+  const saved = !p.error && Array.isArray(p.data) ? p.data.filter(ok) : null;
+  S.cards = saved && saved.length ? saved : (S.D.me.mgr ? DEF_MGR : DEF_ALL).filter(ok);
+  draw();
+}
+function bars(list, label, cls){
+  const m = Math.max(1, ...list.map(x => +x.n || 0));
+  return `<div class="bars">${list.map(x => `<div class="${cls ? cls(x) : ""}" style="height:${Math.round((+x.n || 0) / m * 120) + 3}px" title="${esc(x.tip || "")}"><span>${esc(x.lab != null ? x.lab : (+x.n || 0))}</span></div>`).join("")}</div>
+    <div class="bl">${list.map(x => `<span>${esc(label(x))}</span>`).join("")}</div>`;
+}
+function line(list){
+  if(!list.length) return '<p class="muted">No reviews with a cleanliness score yet.</p>';
+  const n = list.length, lo = 3, X = i => n === 1 ? 240 : i * 460 / (n - 1) + 10, Y = v => 130 - (v - lo) / 2 * 110;
+  return `<svg viewBox="0 0 480 150" style="width:100%;height:150px"><line x1="0" x2="480" y1="${Y(4.8)}" y2="${Y(4.8)}" stroke="var(--amber)" stroke-dasharray="5 4"/>
+    <polyline points="${list.map((x, i) => `${X(i).toFixed(0)},${Y(+x.avg).toFixed(0)}`).join(" ")}" fill="none" stroke="var(--forest-2)" stroke-width="3"/>
+    ${list.map((x, i) => `<circle cx="${X(i).toFixed(0)}" cy="${Y(+x.avg).toFixed(0)}" r="4" fill="var(--forest-2)"><title>Week of ${esc(dLabel(x.d))}: ${x.avg} from ${x.n} reviews</title></circle>`).join("")}</svg>
+    <div class="muted">Weekly average, last 12 weeks · dashed line = 4.8 (Airbnb's Superhost mark)</div>`;
+}
+const arrRow = r => {
+  const s = r.s, t = r.t, [ck, cl] = tState(t), names = (S.M && S.M.names) || {};
+  const who = s.owner ? "Owner stay" + (s.guest ? ": " + s.guest : "") : (s.guest || "Guest");
+  const tag = t && t.who && t.who.length ? `<span class="pill green">🧹 ${esc(t.who.join(", "))}</span>` : `<span class="pill none">🧹 NONE</span>`;
+  const sp = ck === "done" ? "green" : ck === "prog" ? "blue" : "red";
+  return `<div class="row"><div class="g"><b>${esc(s.home)}</b> <span class="muted">${esc(names[s.home] || "")}</span>
+    <div class="muted">${esc(who)}${r.turn ? " · 🔁 same-day turn" : ""}${s.nights ? " · " + esc(s.nights) + " nights" : ""}</div>
+    <div style="margin-top:3px">${tag} <span class="pill ${sp}">${esc(cl)}</span>${t ? ` <a class="muted" href="${esc(t.url || bwLink(t.id))}" target="_blank" rel="noopener">Breezeway ↗</a>` : ""}</div></div></div>`;
+};
+function cardBody(k){
+  const D = S.D, today = D.today;
+  if(k === "arrivals"){
+    const sec = (d, title) => { const rs = S.rows.filter(r => r.d === d).sort((a, b) => (done(a) - done(b)) || a.s.home.localeCompare(b.s.home));
+      return `<div class="dayh">${title} · ${rs.filter(done).length} of ${rs.length} clean</div>${rs.length ? rs.slice(0, 8).map(arrRow).join("") + (rs.length > 8 ? `<p class="muted">${rs.length - 8} more on Arrivals & departures.</p>` : "") : '<p class="muted">Nobody arriving.</p>'}`; };
+    return sec(today, "Today") + '<div style="height:8px"></div>' + sec(addDays(today, 1), "Tomorrow");
+  }
+  if(k === "by_day") return bars((D.by_day || []).map(x => ({ n:x.total, lab:x.d <= today ? `${x.done}/${x.total}` : x.total, d:x.d, tip:`${dLabel(x.d)}: ${x.done} of ${x.total} done (${x.cleans} cleans)` })),
+      x => dShort(x.d), x => (x.d > today ? "fut" : "") + (x.d === today ? " todayb" : "")) + '<div class="muted" style="margin-top:6px">Dark = past (done/total), light = coming up. Counts cleans and manager pre/post checks.</div>';
+  if(k === "cleaners"){ const L = (D.cleaners || []).filter(c => c.next14 || c.today || c.done30);
+    return L.length ? L.slice(0, 12).map(c => `<div class="row"><div class="g"><b>${esc(c.who)}</b><div class="muted">${c.done30} done in 30 days · ${c.next14} in the next 2 weeks</div></div>
+      ${c.today ? `<span class="pill ${c.today_done >= c.today ? "green" : "blue"}">Today ${c.today_done}/${c.today}</span>` : '<span class="pill grey">Off today</span>'}</div>`).join("") : '<p class="muted">No cleans found.</p>'; }
+  if(k === "owners"){ const L = D.owners || [];
+    return L.length ? L.slice(0, 10).map(o => { const p = o.preclean, pc = !p ? '<span class="pill none">No pre-clean</span>' : p.stage === "finished" ? '<span class="pill green">Pre-clean done</span>' : `<span class="pill amber">Pre-clean ${esc(dLabel(p.date))}</span>`;
+      return `<div class="row"><div class="g"><b>${esc(o.home)}</b>${o.guest ? " · " + esc(o.guest) : ""}<div class="muted">${esc(dLabel(o.arrive))} – ${esc(dLabel(o.depart))}${p && p.who && p.who.length ? " · " + esc(p.who.join(", ")) : ""}</div></div>
+        ${p ? `<a href="${bwLink(p.id)}" target="_blank" rel="noopener">${pc}</a>` : pc}</div>`; }).join("") + (L.length > 10 ? `<p class="muted">${L.length - 10} more.</p>` : "") : '<p class="muted">No owner stays in the next 2 weeks.</p>'; }
+  if(k === "clean"){ const c = D.clean || {}, diff = c.avg30 != null && c.avg_before != null ? (c.avg30 - c.avg_before) : null;
+    return `<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px"><div><div class="big">${c.avg30 != null ? esc(c.avg30) + "★" : "—"}</div><div class="muted">last 30 days · ${c.n30} reviews</div></div>
+      <div><div class="big" style="font-size:20px">${c.avg_before != null ? esc(c.avg_before) + "★" : "—"}</div><div class="muted">the 90 days before · ${c.n_before}</div></div>
+      ${diff != null ? `<span class="pill ${diff >= 0 ? "green" : "red"}">${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)}</span>` : ""}
+      <span class="pill ${c.low30 ? "red" : "green"}">${c.low30} at 3★ or less (30 days)</span></div>${line(c.weeks || [])}`; }
+  if(k === "complaints"){ const L = (D.clean || {}).recent || [];
+    return L.length ? L.map(x => `<div class="row"><div class="g"><b>${esc(x.home)}</b> · ${esc(dLabel(x.sub))} · ${x.stars}★${x.cl != null ? " · clean " + x.cl + "★" : ""}
+      ${x.quote ? `<div class="q">"${esc(x.quote)}"</div>` : ""}<div class="muted">Last clean: ${esc((x.cleaners || []).join(", ") || "not found")}${x.cleaned_at ? " · " + esc(dLabel(x.cleaned_at)) : ""}</div></div></div>`).join("")
+      + '<p class="muted">Full list: Housekeeping ▸ Improvements ▸ Cleaner reviews.</p>' : '<p class="muted">No cleaning complaints in the last 60 days. 👍</p>'; }
+  if(k === "past"){ const L = D.past || [];
+    return L.length ? L.map(t => `<div class="row"><div class="g"><a href="${bwLink(t.id)}" target="_blank" rel="noopener"><b>${esc(t.home || "No home")} · ${esc((t.name || "").trim())}</b></a>
+      <div class="muted">${esc(dLabel(t.date))} · ${esc((t.who || []).join(", ") || "nobody assigned")}</div></div><span class="pill ${t.stage === "in_progress" ? "blue" : "red"}">${t.stage === "in_progress" ? "Still open" : "Not started"}</span></div>`).join("") : '<p class="muted">Nothing past due. 👍</p>'; }
+  if(k === "improve"){ const L = D.improve || [];
+    return L.length ? L.slice(0, 8).map(x => `<div class="row"><div class="g"><b>${esc(x.home)}</b> · ${esc(x.topic)}<div class="muted">${x.n} reviews · last ${esc(dLabel(x.last))}</div></div><span class="pill amber">${esc(x.status)}</span></div>`).join("") : '<p class="muted">No open repeat cleaning problems.</p>'; }
+  if(k === "inventory"){ const I = D.inventory || {}, L = I.low || [];
+    if(!I.items) return '<p class="muted">Nothing counted in Housekeeping inventory yet. Add linens and soaps on Housekeeping ▸ Inventory and set a "low at" number to see them here.</p>';
+    return L.length ? L.map(x => `<div class="row"><div class="g"><b>${esc(x.name)}</b><div class="muted">${esc(x.where || "")}</div></div><span class="pill red">${esc(x.qty)} ${esc(x.unit || "")} (low at ${esc(x.low_at)})</span></div>`).join("") : `<p class="muted">All ${I.items} items are above their low mark. 👍</p>`; }
+  if(k === "crew") return (D.crew || []).map(c => `<div class="row"><div class="g"><b>${esc(c.name)}</b><div class="muted">${c.in_at ? "In since " + esc(new Date(c.in_at).toLocaleTimeString("en-US", { timeZone:"America/Denver", hour:"numeric", minute:"2-digit" })) : c.out_today ? "Clocked out" : "Not clocked in today"} · ${c.hours_7} h last 7 days</div></div>
+      <span class="pill ${c.in_at ? "green" : "grey"}">${c.in_at ? "On" : "Off"}</span></div>`).join("") || '<p class="muted">No in-house team found.</p>';
+  if(k === "spend"){ const sp = D.spend || {}, $f = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits:2, maximumFractionDigits:2 });
+    return `<div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:6px"><div><div class="big">${$f(sp.month)}</div><div class="muted">this month</div></div><div><div class="big" style="font-size:20px">${$f(sp.last_month)}</div><div class="muted">last month</div></div></div>
+      ${(sp.by_cat || []).map(c => `<div class="row"><div class="g">${esc(c.cat)}</div><b>${$f(c.amt)}</b></div>`).join("")}<p class="muted">Last 30 days by kind. From HK Daily Receipts the hub has read.</p>`; }
+  if(k === "links") return `<div class="lk"><a href="#" data-go="#/hk_moves">Arrivals & departures</a><a href="#" data-go="#/hk_inv">Inventory</a><a href="#" data-go="#/rev_improve">Improvements</a><a href="#" data-go="#/cal_res">Reservations calendar</a></div>`;
+  return "";
+}
+function tiles(){
+  const D = S.D, today = D.today, R = S.rows, tom = addDays(today, 1);
+  const td = R.filter(r => r.d === today), risk = R.filter(r => (r.d === today || r.d === tom) && !done(r)), none = R.filter(nohk), turns = R.filter(r => r.turn);
+  const t = (n, l, warn, k) => `<button class="t2 ${warn ? "warn" : ""}" data-tl="${k}" title="Show the list"><b>${esc(n)}</b><span>${esc(l)}</span></button>`;
+  const c = D.clean || {};
+  return t(`${td.filter(done).length} / ${td.length}`, "Arrivals today clean", false, "today") + t(risk.length, "Arriving today/tomorrow, not clean", risk.length > 0, "risk")
+    + t(none.length, "No cleaner assigned (7 days)", none.length > 0, "none") + t(turns.length, "Same-day turns (7 days)", false, "turn")
+    + t((D.past || []).length, "Past due", (D.past || []).length > 0, "past") + `<div class="t2"><b>${c.avg30 != null ? esc(c.avg30) + "★" : "—"}</b><span>Cleanliness, 30 days</span></div>`;
+}
+function draw(){
+  const D = S.D;
+  $("#sub").textContent = S.edit ? "Drag a card to move it (or use ↑ ↓), ✕ to hide it, or add one below." : `${dLabel(D.today)} · the whole housekeeping department at a glance`;
+  $("#cz").textContent = S.edit ? "✓ Done" : "✎ Customize"; $("#cz").classList.toggle("primary", S.edit);
+  const hidden = Object.keys(CARDS).filter(k => !S.cards.includes(k) && (!CARDS[k].mgr || D.me.mgr));
+  $("#out").innerHTML = `<div class="tiles2">${tiles()}</div><div class="dg" id="dg">${S.cards.map((k, i) => `<div class="cd ${S.edit ? "edit" : ""}" data-k="${k}" ${S.edit ? 'draggable="true"' : ""}>
+      ${S.edit ? `<div class="ctools"><button data-up="${i}" title="Move up">↑</button><button data-dn="${i}" title="Move down">↓</button><button data-x="${k}" title="Hide this card">✕</button></div>` : ""}
+      <h3>${esc(CARDS[k].t)}</h3>${cardBody(k)}</div>`).join("")}</div>
+    ${S.edit ? `<div class="cd add"><h3>＋ Add a card</h3>${hidden.length ? hidden.map(k => `<button class="chip" data-add="${k}" title="${esc(CARDS[k].d)}">${esc(CARDS[k].t)}</button>`).join("") : '<p class="muted">Every card is already on your dashboard.</p>'}
+      <div style="margin-top:8px"><button class="btn sm ghost" id="reset">Reset to the standard layout</button></div></div>` : ""}`;
+  wire();
+}
+let saveT = null;
+function save(){ clearTimeout(saveT); saveT = setTimeout(async () => {
+  const r = await sb.rpc("dash_prefs_set", { p_dash:"hk", p_cards:S.cards });
+  $("#savedmsg").textContent = r.error ? "Not saved: " + errText(r.error) : "Saved ✓"; setTimeout(() => { $("#savedmsg").textContent = ""; }, 2500); }, 400); }
+function move(from, to){ if(to < 0 || to >= S.cards.length) return; const [k] = S.cards.splice(from, 1); S.cards.splice(to, 0, k); save(); draw(); }
+function wire(){
+  $$("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); openTop(a.dataset.go); });
+  if(!S.edit) return;
+  $$("[data-up]").forEach(b => b.onclick = () => move(+b.dataset.up, +b.dataset.up - 1));
+  $$("[data-dn]").forEach(b => b.onclick = () => move(+b.dataset.dn, +b.dataset.dn + 1));
+  $$("[data-x]").forEach(b => b.onclick = () => { S.cards = S.cards.filter(k => k !== b.dataset.x); save(); draw(); });
+  $$("[data-add]").forEach(b => b.onclick = () => { S.cards.push(b.dataset.add); save(); draw(); });
+  const rs = $("#reset"); if(rs) rs.onclick = () => { S.cards = (S.D.me.mgr ? DEF_MGR : DEF_ALL).slice(); save(); draw(); };
+  let dragK = null;
+  $$("#dg .cd").forEach(el => {
+    el.addEventListener("dragstart", e => { dragK = el.dataset.k; el.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; });
+    el.addEventListener("dragend", () => el.classList.remove("drag"));
+    el.addEventListener("dragover", e => { e.preventDefault(); });
+    el.addEventListener("drop", e => { e.preventDefault(); if(!dragK || dragK === el.dataset.k) return; move(S.cards.indexOf(dragK), S.cards.indexOf(el.dataset.k)); dragK = null; });
+  });
+}
+$("#cz").onclick = () => { S.edit = !S.edit; draw(); };
+
+/* clickable tiles: each opens its list */
+function tileList(k){
+  const D = S.D, today = D.today, tom = addDays(today, 1), R = S.rows;
+  let title, body;
+  if(k === "past"){ title = "Past due housekeeping tasks"; body = cardBody("past"); }
+  else {
+    const L = { today:R.filter(r => r.d === today), risk:R.filter(r => (r.d === today || r.d === tom) && !done(r)), none:R.filter(nohk), turn:R.filter(r => r.turn) }[k] || [];
+    title = { today:"Arrivals today", risk:"Arriving today or tomorrow, not clean yet", none:"Arrivals with no cleaner assigned (next 7 days)", turn:"Same-day turns (next 7 days)" }[k];
+    body = L.map(r => `<div class="dayh">${esc(dLabel(r.d))}</div>` + arrRow(r)).join("");
+  }
+  let d = $("#tldlg"); if(!d){ d = document.createElement("dialog"); d.id = "tldlg"; document.body.appendChild(d); d.addEventListener("click", e => { if(e.target === d) d.close(); }); }
+  d.style.maxWidth = "760px";
+  d.innerHTML = `<div class="dbody"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1">${esc(title)}</h3><button class="btn sm" id="tlx">✕</button></div>${body || `<p class="muted">Nothing here right now.</p>`}</div>`;
+  d.querySelector("#tlx").onclick = () => d.close(); if(!d.open) d.showModal();
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-tl]"); if(b){ e.preventDefault(); tileList(b.dataset.tl); } });
+
+(async () => {
+  const { data } = await sb.auth.getSession();
+  if(!data.session){ $("#out").innerHTML = '<p class="muted">Please sign in to the Moose Hub first.</p>'; return; }
+  load();
+  setInterval(() => { if(!S.edit && document.visibilityState === "visible") load(); }, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
