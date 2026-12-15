@@ -476,6 +476,15 @@ const ORCSS = `
 .lichr .lichw{margin-top:1px} .lichr.hot .lichw{color:#b42318;font-weight:600} .lichr small{display:block;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
 .lichr .ortag{margin-left:4px} .lichlp{display:block;margin-top:6px;font-size:12.5px} .lichsum{font-size:12.5px;margin:0 0 6px}
 .oroutline .orcl{display:flex;flex-direction:column;gap:8px}
+.orql2{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.orq{display:flex;gap:10px;align-items:center;padding:7px 12px;border-top:1px solid #efefea} .orq:first-child{border-top:0}
+.orq.say{background:#fbfcf8} .orq:hover{background:#f4f8ec}
+.orqd{flex:0 0 auto;width:30px;height:30px;border-radius:50%;border:2px solid #6f9a3a;background:#fff;color:#3c5f12;font-weight:800;font-size:15px;cursor:pointer;line-height:1}
+.orqd:hover{background:#3c7d1e;color:#fff;border-color:#3c7d1e} .orqd:disabled{opacity:.5}
+.orqm{flex:1 1 auto;min-width:0;font-size:14px;line-height:1.35} .orql{font-size:12.5px;color:var(--ink-2,#555);overflow-wrap:anywhere}
+.orqn{flex:0 0 300px;min-width:0;padding:5px 9px!important;font-size:13px!important;height:auto!important;min-height:0!important}
+.orqo{flex:0 0 auto} .oroutline .orqh{margin-top:16px} .oroutline .orqh .ornum{background:#eef3e6;font-size:14px}
+@media(max-width:900px){.orq{flex-wrap:wrap} .orqn{flex:1 1 100%;order:3}}
 .orc2{background:var(--card,#fff);border:1px solid var(--line);border-left:4px solid #6f9a3a;border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
 .orc2.must{border-left-color:#c2410c}
 .orc2h{display:flex;gap:8px;align-items:flex-start} .orc2i{font-style:normal;width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:14px;flex:0 0 auto;background:#eef3e6}
@@ -687,6 +696,23 @@ function render(v, key, data, ppl){
       if(e.target && e.target.closest && e.target.closest("input,textarea,select")) return;
       if(e.key === "ArrowRight") p.querySelector('[data-ornav="1"]:not([disabled])')?.click(); if(e.key === "ArrowLeft") p.querySelector('[data-ornav="-1"]:not([disabled])')?.click(); }); }
   }
+  /* quick list row (Jeff 2026-12-15 round 2: "say it out loud and move on ... quick and easy to go through and add quick notes").
+     📣 = the prep note starts with 📣 (set in Monday prep) or the topic is waiting/scheduled: say it, tick it. Everything else: talk it through. */
+  const orSay = it => { const pp = orPrep()[it.key]; return !!(pp && /^📣/.test(String(pp.note || ""))) || /^(waiting|scheduled)$/.test(stItem(it)); };
+  function orQuick(it){
+    try {
+    const k = kindOf(it), P = isPsu(it) ? psuInfo(it) : null, S = k === "sale" ? saleOf(it) : null, pp = orPrep()[it.key], say = orSay(it);
+    const title = P ? P.home + (P.owner ? " · " + P.owner : "") : S ? S.home : it.title;
+    const line = pp && pp.note ? String(pp.note).replace(/^📣\s*/, "")
+      : P ? P.pct + "% set up" + (P.next[0] ? " · next: " + P.next[0] : "") : S ? [S.price, S.listed].filter(Boolean).join(" · ")
+      : it.lichSum || (it.lines || []).filter(l => l && !/^Owner: /.test(l)).join(" · ");
+    const dv = ST.drafts[key + "|" + it.key];
+    return `<div class="orq${say ? " say" : ""}"><button class="orqd" data-ocov="${esc(it.key)}" title="Done: saves your note (if any) and moves on">✓</button>
+      <div class="orqm"><b>${esc(title)}</b>${line ? `<div class="orql">${esc(short(line, 260))}</div>` : ""}</div>
+      <input class="orqn" data-note="${esc(it.key)}" data-qn="${esc(it.key)}" placeholder="${say ? "Note (optional)" : "Quick note, Enter = done"}" value="${esc(dv != null ? dv : "")}">
+      <button class="orib" data-owait="${esc(it.key)}" title="Still waiting: keeps it for next week">⏳</button><button class="orib orqo" data-open="${esc(it.key)}" title="Everything on this topic: tasks, Slack, history">Open</button></div>`;
+    } catch(e){ return orLine(it, { tags:[], must:false, skip:false }); }
+  }
   /* compact card for the outline view (Jeff 2026-12-15: "like the Maintenance meeting outline, just much more compact") */
   function orCard(it, W){
     try {
@@ -742,7 +768,7 @@ function render(v, key, data, ppl){
       used.forEach(b => { out += head(b); out += b.items.length ? `<div class="card" style="padding:4px 14px">${b.items.map(it => orRow(it, orWhy(it, OR), "prep")).join("")}</div>` : `<p class="muted ornone">Nothing this week.</p>`; });
       orNum = n + 1; return out;
     }
-    let body = ""; const ord = [], allK = [], olRest = [];
+    let body = ""; const ord = [], allK = [], olRest = [], olSay = [], olTalk = [];
     used.forEach((b, bi) => {
       const W = b.items.map(it => ({ it, W:orWhy(it, OR) })), id = "b" + bi;
       const skip = noFold ? [] : W.filter(x => x.W.skip && !x.W.must), rest = W.filter(x => !skip.includes(x));
@@ -750,8 +776,8 @@ function render(v, key, data, ppl){
       talk.sort((a, c) => (c.W.must ? 1 : 0) - (a.W.must ? 1 : 0));
       nTalk += talk.length; nFold += fold.length; nMust += W.filter(x => x.W.must).length; nSkip += skip.length;
       ord.push(...talk.map(x => x.it.key)); allK.push(...talk.map(x => x.it.key), ...fold.map(x => x.it.key), ...skip.map(x => x.it.key));
-      if(MX.oline){   // outline: only sections with something to talk about; everything else goes in one fold at the end
-        if(talk.length) body += head(b) + `<div class="orcl">${talk.map(x => orCard(x.it, x.W)).join("")}</div>`;
+      if(MX.oline){   // quick list: every item one line, 📣 say-it items first, then talk-it-through; everything else in one fold
+        talk.forEach(x => (orSay(x.it) ? olSay : olTalk).push(x.it));
         olRest.push(...fold.map(x => orRow(x.it, x.W, "fold")), ...skip.map(x => orRow(x.it, x.W, "skip")));
         return; }
       body += head(b);
@@ -761,9 +787,13 @@ function render(v, key, data, ppl){
     });
     MX.orOrder = ord; MX.orAll = allK;
     if(MX.oline){
-      const mins = nTalk * 3 + (open.length ? 3 : 0) + 3;
+      const mins = Math.ceil(olSay.length * 0.5 + olTalk.length * 3 + (open.length ? 3 : 0) + 3);
+      MX.orOrder = olSay.concat(olTalk).map(it => it.key);
+      if(olSay.length) body += `<h3 class="mg orhd orqh"><span class="ornum">📣</span>Say it, tick it <span class="muted orhm">${olSay.length} · about ${Math.ceil(olSay.length * 0.5)} min</span></h3><div class="orql2">${olSay.map(orQuick).join("")}</div>`;
+      if(olTalk.length) body += `<h3 class="mg orhd orqh"><span class="ornum">💬</span>Talk it through <span class="muted orhm">${olTalk.length} · about ${olTalk.length * 3} min</span></h3><div class="orql2">${olTalk.map(orQuick).join("")}</div>`;
+      if(!olSay.length && !olTalk.length) body += `<p class="muted ornone" style="margin:14px 0">All done. Anything else goes in the wrap-up box below.</p>`;
       if(olRest.length) body += `<details class="orfold" data-orfold="olrest"${MX.orf.olrest ? " open" : ""}><summary>Not on today's list (${olRest.length}): nothing new, or skipped this week</summary><div>${olRest.join("")}</div></details>`;
-      out += `<div class="orsum ol1"><b>${nTalk}</b> topic${nTalk === 1 ? "" : "s"} to talk about · about <b>${mins} min</b> · ${covered} covered · ${open.length} open task${open.length === 1 ? "" : "s"}${overdue.length ? ` (<span style="color:#b42318">${overdue.length} overdue</span>)` : ""}${prevDay ? ` · last met ${esc(dshort2(prevDay))}` : ""}</div>`;
+      out += `<div class="orsum ol1"><b>${nTalk}</b> to go · about <b>${mins} min</b> · ${covered} covered · ${open.length} open task${open.length === 1 ? "" : "s"}${overdue.length ? ` (<span style="color:#b42318">${overdue.length} overdue</span>)` : ""}${prevDay ? ` · last met ${esc(dshort2(prevDay))}` : ""}</div>`;
       orNum = n + 1; return out + body; }
     const plan = used.reduce((s, b) => s + (b.min || 0), 0) + 10;
     /* one summary line instead of the 4 tiles (Jeff 2026-11-16: "Yes, shrink it") */
@@ -796,15 +826,17 @@ function render(v, key, data, ppl){
     v.querySelectorAll("[data-oh2]").forEach(b => b.onclick = e => { e.stopPropagation(); MX.orh2[b.dataset.oh2] = !MX.orh2[b.dataset.oh2]; render(v, key, data, ppl); });
     v.querySelectorAll("[data-ocov],[data-owait]").forEach(b => b.onclick = async e => { e.stopPropagation();
       const cov = "ocov" in b.dataset, k = b.dataset.ocov || b.dataset.owait, it = items.find(x => x.key === k); if(!it) return;
-      const ta = v.querySelector(`textarea[data-note="${CSS.escape(k)}"]`), tx = ta ? ta.value.trim() : "";
-      if(!cov && !tx){ if(ta) ta.focus(); return; }
+      const ta = v.querySelector(`[data-note="${CSS.escape(k)}"]`), tx = ta ? ta.value.trim() : "";
+      if(!cov && !tx && ta && ta.tagName === "TEXTAREA"){ ta.focus(); return; }
       b.disabled = true;
       const lq = cov && isPsu(it) ? licToSave(it) : "";
       if(lq){ const r0 = await sb.rpc("meeting_psu_note", { p_meet:key, p_day:day, p_job:String(it.key).split(":")[1], p_text:lq });
         if(r0.error){ b.disabled = false; return await mmAlert("Couldn't save: " + (window.niceErr ? niceErr(r0.error) : r0.error.message)); } }
-      const r = await sb.rpc("meeting_note", { p_meet:key, p_day:day, p_item:k, p_text:tx || "Covered in the meeting.", p_state:cov ? "covered" : "waiting" });
+      const r = await sb.rpc("meeting_note", { p_meet:key, p_day:day, p_item:k, p_text:tx || (cov ? "Covered in the meeting." : "Still waiting."), p_state:cov ? "covered" : "waiting" });
       if(r.error){ b.disabled = false; return await mmAlert("Couldn't save: " + (window.niceErr ? niceErr(r.error) : r.error.message)); }
       delete ST.drafts[key + "|" + k]; redraw(); });
+    v.querySelectorAll("input[data-qn]").forEach(i => { i.oninput = () => { ST.drafts[key + "|" + i.dataset.qn] = i.value; };
+      i.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); v.querySelector(`[data-ocov="${CSS.escape(i.dataset.qn)}"]`)?.click(); } }; });
     const olb = $("#moline"); if(olb) olb.onclick = () => { MX.oline = !MX.oline; try { localStorage.setItem("mm_or_outline", MX.oline ? "1" : "0"); } catch(e){}
       MX.open = null; document.getElementById("mpov")?.remove(); render(v, key, data, ppl); };
     const pb = $("#mprep"); if(pb) pb.onclick = () => { MX.prep = !MX.prep; MX.open = null; document.getElementById("mpov")?.remove(); render(v, key, data, ppl); const pg = v.querySelector(".page"); if(pg) pg.scrollTop = 0; };
