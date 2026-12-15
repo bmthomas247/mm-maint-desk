@@ -721,7 +721,7 @@ function render(v, key, data, ppl){
   function orQuick(it){
     try {
     const k = kindOf(it), P = isPsu(it) ? psuInfo(it) : null, S = k === "sale" ? saleOf(it) : null, pp = orPrep()[it.key], say = orSay(it);
-    const title = P ? P.home + (P.owner ? " · " + P.owner : "") : S ? S.home : it.title;
+    const title = (P ? P.home + (P.owner ? " · " + P.owner : "") : S ? S.home : it.title).replace(/^Licensing ·\s*/, "");
     const line = pp && pp.note ? String(pp.note).replace(/^📣\s*/, "")
       : P ? P.pct + "% set up" + (P.next[0] ? " · next: " + P.next[0] : "") : S ? [S.price, S.listed].filter(Boolean).join(" · ")
       : it.lichSum || (it.lines || []).filter(l => l && !/^Owner: /.test(l)).join(" · ");
@@ -787,7 +787,7 @@ function render(v, key, data, ppl){
       used.forEach(b => { out += head(b); out += b.items.length ? `<div class="card" style="padding:4px 14px">${b.items.map(it => orRow(it, orWhy(it, OR), "prep")).join("")}</div>` : `<p class="muted ornone">Nothing this week.</p>`; });
       orNum = n + 1; return out;
     }
-    let body = ""; const ord = [], allK = [], olRest = [], olSay = [], olTalk = [];
+    let body = ""; const ord = [], allK = [], olRest = [], olSay = [], olTalk = [], olLic = [];
     used.forEach((b, bi) => {
       const W = b.items.map(it => ({ it, W:orWhy(it, OR) })), id = "b" + bi;
       const skip = noFold ? [] : W.filter(x => x.W.skip && !x.W.must), rest = W.filter(x => !skip.includes(x));
@@ -796,7 +796,7 @@ function render(v, key, data, ppl){
       nTalk += talk.length; nFold += fold.length; nMust += W.filter(x => x.W.must).length; nSkip += skip.length;
       ord.push(...talk.map(x => x.it.key)); allK.push(...talk.map(x => x.it.key), ...fold.map(x => x.it.key), ...skip.map(x => x.it.key));
       if(MX.oline){   // quick list: every item one line, 📣 say-it items first, then talk-it-through; everything else in one fold
-        talk.forEach(x => (orSay(x.it) ? olSay : olTalk).push(x.it));
+        talk.forEach(x => (/^Licensing ·/.test(x.it.title) ? olLic : orSay(x.it) ? olSay : olTalk).push(x.it));
         olRest.push(...fold.map(x => orRow(x.it, x.W, "fold")), ...skip.map(x => orRow(x.it, x.W, "skip")));
         return; }
       body += head(b);
@@ -806,8 +806,10 @@ function render(v, key, data, ppl){
     });
     MX.orOrder = ord; MX.orAll = allK;
     if(MX.oline){
-      const mins = Math.ceil(olSay.length * 0.5 + olTalk.length * 3 + (open.length ? 3 : 0) + 3);
-      MX.orOrder = olSay.concat(olTalk).map(it => it.key);
+      const licMin = Math.ceil(olLic.reduce((a, it) => a + (orSay(it) ? 0.5 : 2), 0));
+      const mins = Math.ceil(licMin + olSay.length * 0.5 + olTalk.length * 3 + (open.length ? 3 : 0) + 3);
+      MX.orOrder = olLic.concat(olSay, olTalk).map(it => it.key);
+      if(olLic.length) body += `<h3 class="mg orhd orqh"><span class="ornum">📄</span>Licensing, one step at a time <span class="muted orhm">${olLic.length} · about ${licMin} min</span></h3><div class="orql2">${olLic.map(orQuick).join("")}</div>`;
       if(olSay.length) body += `<h3 class="mg orhd orqh"><span class="ornum">📣</span>Say it, tick it <span class="muted orhm">${olSay.length} · about ${Math.ceil(olSay.length * 0.5)} min</span></h3><div class="orql2">${olSay.map(orQuick).join("")}</div>`;
       if(olTalk.length) body += `<h3 class="mg orhd orqh"><span class="ornum">💬</span>Talk it through <span class="muted orhm">${olTalk.length} · about ${olTalk.length * 3} min</span></h3><div class="orql2">${olTalk.map(orQuick).join("")}</div>`;
       if(!olSay.length && !olTalk.length) body += `<p class="muted ornone" style="margin:14px 0">All done. Anything else goes in the wrap-up box below.</p>`;
