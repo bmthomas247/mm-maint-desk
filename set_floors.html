@@ -92,22 +92,24 @@ const errTxt = e => window.niceErr ? niceErr(e) : (e && e.message) || String(e);
 if(window.top !== window) document.body.classList.add("inhub");
 const S = { d: null, f: "", q: "", sort: { k: "code", d: 1 } };
 const NOT_BED = ["sofa", "sleeper", "air", "roll", "futon", "floor", "crib", "pack"];
-function bedsOf(cfg){
+function bedsOf(cfg, comm){
+  // Brandon 2026-12-15: in the communities in floor_twin_comms (Coyote Ridge) a twin counts as floor_twin_share (half) a bed - same as rates_set_auto.py
+  const tc = (S.d && S.d.rules && S.d.rules.floor_twin_comms) || [], tw = Array.isArray(tc) && tc.includes(comm) ? Number(S.d.rules.floor_twin_share ?? 1) : 1;
   let n = 0;
-  String(cfg || "").split("·").forEach(p => { const m = p.match(/^\s*(\d+)\s+(.*)$/); if(m && !NOT_BED.some(w => m[2].toLowerCase().includes(w))) n += +m[1]; });
+  String(cfg || "").split("·").forEach(p => { const m = p.match(/^\s*(\d+)\s+(.*)$/); if(m && !NOT_BED.some(w => m[2].toLowerCase().includes(w))) n += +m[1] * (/twin/i.test(m[2]) ? tw : 1); });
   return n;
 }
 const rv = k => { const v = S.d && S.d.rules && S.d.rules[k]; return v == null ? null : Number(v); };
 function calc(h){
   const per = rv("floor_per_bed") ?? 25, one = rv("floor_one_bed") ?? 35, pct = rv("floor_star_pct") ?? 10;
-  const n = bedsOf(h.bed_config), st = h.star || 0;
+  const n = bedsOf(h.bed_config, h.community), st = h.star || 0, twh = /twin/i.test(h.bed_config || "") && Array.isArray((S.d.rules || {}).floor_twin_comms) && S.d.rules.floor_twin_comms.includes(h.community);
   const base = n === 1 ? one : per * n;
   const rule = n > 0 ? Math.round(base * (1 + pct / 100 * st)) : null;
   const fix = h.fix != null && h.fix !== "" ? Number(h.fix) : null;
   const o = h.own || {}, om = o.min_price != null ? Number(o.min_price) : null, opk = o.min_price_peak != null ? Number(o.min_price_peak) : null;
   const used = fix != null ? fix : rule;
   const ownHigh = Math.max(om || 0, opk || 0);
-  const how = n ? (n === 1 ? `$${one} (1 bed)` : `$${per} × ${n} beds = $${base}`) + (st ? ` + ${st}★ × ${pct}%` : "") : "no bed list in Track";
+  const how = n ? (n === 1 ? `$${one} (1 bed)` : `$${per} × ${n} beds${twh ? " (twins count half)" : ""} = $${base}`) + (st ? ` + ${st}★ × ${pct}%` : "") : "no bed list in Track";
   return { n, st, base, rule, fix, om, opk, used, ownWins: ownHigh > (used || 0), how };
 }
 const F = {
