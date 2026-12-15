@@ -476,6 +476,11 @@ const ORCSS = `
 .lichr .lichw{margin-top:1px} .lichr.hot .lichw{color:#b42318;font-weight:600} .lichr small{display:block;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
 .lichr .ortag{margin-left:4px} .lichlp{display:block;margin-top:6px;font-size:12.5px} .lichsum{font-size:12.5px;margin:0 0 6px}
 .oroutline .orcl{display:flex;flex-direction:column;gap:8px}
+.mpov.orwide .mpanel{width:min(760px,96vw)!important;max-width:96vw!important}
+.orpv{font-size:15.5px;line-height:1.5} .orpvh{font-weight:700;margin:2px 0 4px} .orpvl{margin:0 0 10px;padding-left:22px} .orpvl li{margin:4px 0} .orpvp{margin:0 0 10px}
+.orpvn0{font-size:13.5px;background:#f6f7f2;border-radius:10px;padding:8px 12px;margin:6px 0 10px;display:flex;flex-direction:column;gap:4px}
+.orpvbox{border:1px solid var(--line);border-radius:12px;padding:10px;margin:6px 0 12px} .orpvbox textarea{width:100%;box-sizing:border-box;font-size:14.5px}
+.orpvm>summary{cursor:pointer;font-size:13.5px;color:#3c5f12;font-weight:600;padding:6px 0}
 .orql2{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .orq{display:flex;gap:10px;align-items:center;padding:7px 12px;border-top:1px solid #efefea} .orq:first-child{border-top:0}
 .orq.say{background:#fbfcf8} .orq:hover{background:#f4f8ec}
@@ -659,6 +664,20 @@ function render(v, key, data, ppl){
         <small class="muted orls">${sub}</small></div></div>`;
   }
   /* top of the side window's Overview: why it's up, prep note, Next up, history (what the big cards showed) */
+  function orPanelSimple(it, rest){
+    const pp = orPrep()[it.key], pn = pp && pp.note ? String(pp.note).replace(/^📣\s*/, "") : "";
+    const bl = t => { t = String(t); const m = t.match(/^([^·•]{3,90}?):\s+([\s\S]*)$/), head = m && /·|•/.test(m[2]) ? m[1] : "", body = head ? m[2] : t;
+      const parts = body.split(/\s+·\s+|\s*•\s*/).map(x => x.trim()).filter(Boolean);
+      return (head ? `<div class="orpvh">${esc(head)}:</div>` : "") + (parts.length > 1 ? `<ul class="orpvl">${parts.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="orpvp">${esc(body)}</p>`); };
+    const lines = it.lich ? [] : (it.lines || []).filter(l => l && !/^Owner: /.test(l) && !(pn && pn.includes(String(l).trim().slice(0, 50))));
+    const AUTO = /^(Covered in the meeting\.?|Brought back to the agenda\.?|Still waiting\.?)$/i;
+    const hist = notesOf(null, it.key).filter(n => !AUTO.test(String(n.text || "").trim())).slice(-3), dv = ST.drafts[key + "|" + it.key];
+    return `<div class="orpv">${pn ? bl(pn) : ""}${lines.map(bl).join("")}
+      ${hist.length ? `<div class="orpvn0"><b>Earlier notes</b>${hist.map(n => `<div><span class="muted">${esc(dshort2(n.day))} · ${esc(n.by || "Someone")}:</span> ${esc(n.text)}</div>`).join("")}</div>` : ""}
+      <div class="orpvbox"><textarea id="orpvn" rows="3" placeholder="Quick note: what did we decide? Who does it?">${esc(dv != null ? dv : "")}</textarea>
+        <div class="macts"><button class="btn primary" id="orpvd">✓ Done</button><button class="btn" id="orpvw">⏳ Still waiting</button><span class="muted" style="font-size:12.5px">Ctrl+Enter = Done</span></div></div>
+      <details class="orpvm"><summary>More: next steps, history, Breezeway, message someone</summary>${rest}</details></div>`;
+  }
   function orPanelTop(it){
     const W = orWhy(it, data.or || {}), tk = tasks.filter(t => t.item_key === it.key && !t.off && !t.done_at), P = isPsu(it) ? psuInfo(it) : null, pp = orPrep()[it.key], nx = orNextUp(it, tk, P);
     const tags = orTags(it, W);
@@ -985,8 +1004,10 @@ function render(v, key, data, ppl){
         <div class="mact">${act.map(a => `<div class="maci"><i>${a.ic}</i><div><div>${a.h}<span class="muted"> · ${esc(tm(a.at))}</span></div><div class="mab">${a.b}</div></div></div>`).join("") || `<p class="muted">Nothing yet.</p>`}</div>`;
     }
     if(key === "meet_or" && MX.tab === "ov") b = orPanelTop(it) + b;   // Next up + history (Jeff 2026-11-16)
+    if(key === "meet_or" && MX.oline && !MX.prep && MX.tab === "ov") b = orPanelSimple(it, b);   // simple pop-up (Jeff 2026-12-15)
     const dock = key === "meet_or" && !MX.prep ? document.getElementById("ordock") : null, docked = !!(dock && dock.offsetParent);
     const o = document.createElement("div"); o.id = docked ? "mpovd" : "mpov"; o.className = docked ? "mpovd" : "mpov";
+    if(key === "meet_or" && MX.oline && !docked) o.classList.add("orwide");
     o.innerHTML = `<div class="mpanel" role="dialog" aria-label="${esc(it.title)}"><div class="mph"><div>${pill(st)}<h3>${esc(it.title)}</h3>${ownerOf(it) ? `<div class="mown">👤 ${esc(ownerOf(it))}</div>` : ""}<span class="muted">${esc(it.grp)}</span></div><div style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end">${key === "meet_or" ? orNav(it) : ""}<button class="btn small" data-pclose aria-label="Close">✕</button></div></div>
       <div class="mptabs">${tabs.map(([k2, l, n]) => `<button class="${MX.tab === k2 ? "on" : ""}" data-ptab="${k2}">${l}${n !== "" ? ` <span>${n}</span>` : ""}</button>`).join("")}</div><div class="mpb">${b}</div></div>`;
     if(docked){ dock.innerHTML = ""; dock.appendChild(o); dock.scrollTop = 0; orDockFit();
@@ -994,6 +1015,17 @@ function render(v, key, data, ppl){
     else document.body.appendChild(o);
     if(!docked) o.onclick = e => { if(e.target === o) close(); };
     o.querySelector("[data-pclose]").onclick = close;
+    const pvn = o.querySelector("#orpvn");
+    if(pvn){ pvn.oninput = () => { ST.drafts[key + "|" + it.key] = pvn.value; };
+      const pvSave = async cov => { const tx = pvn.value.trim(), bt = o.querySelector(cov ? "#orpvd" : "#orpvw"); bt.disabled = true;
+        const lq = cov && isPsu(it) ? licToSave(it) : "";
+        if(lq){ const r0 = await sb.rpc("meeting_psu_note", { p_meet:key, p_day:day, p_job:String(it.key).split(":")[1], p_text:lq });
+          if(r0.error){ bt.disabled = false; return await mmAlert("Couldn't save: " + (window.niceErr ? niceErr(r0.error) : r0.error.message)); } }
+        const r = await sb.rpc("meeting_note", { p_meet:key, p_day:day, p_item:it.key, p_text:tx || (cov ? "Covered in the meeting." : "Still waiting."), p_state:cov ? "covered" : "waiting" });
+        if(r.error){ bt.disabled = false; return await mmAlert("Couldn't save: " + (window.niceErr ? niceErr(r.error) : r.error.message)); }
+        delete ST.drafts[key + "|" + it.key]; close(); redraw(); };
+      o.querySelector("#orpvd").onclick = () => pvSave(true); o.querySelector("#orpvw").onclick = () => pvSave(false);
+      pvn.onkeydown = e => { if(e.key === "Enter" && (e.ctrlKey || e.metaKey)){ e.preventDefault(); pvSave(true); } }; }
     o.querySelectorAll("[data-ptab]").forEach(x => x.onclick = () => { MX.tab = x.dataset.ptab; panel(); });
     o.querySelectorAll("[data-tf2]").forEach(x => x.onclick = () => { MX.tf = x.dataset.tf2; panel(); });
     o.querySelectorAll("[data-sug]").forEach(x => x.onclick = () => { const s = sg[+x.dataset.sug]; MX.sug[it.key] = { text:s.text, due:addDays(T, s.days) }; panel();
