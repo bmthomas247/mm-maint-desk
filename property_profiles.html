@@ -296,6 +296,7 @@ body.inhub .banner{display:none}
 .chit{font-size:12.5px;background:#fff6d6;border:1px solid #f0dd9a;border-radius:8px;padding:4px 8px;margin:4px 0;color:#5b4a10}
 
 .dd{margin-top:6px}.dd>summary{cursor:pointer;padding:6px 0}.ddtop{margin:6px 0 10px}.ddf{margin:6px 0}.ddg{border-top:1px solid #e6ebdf;padding:10px 0}.ddel{font-weight:800;color:var(--forest,#3c5f12);margin-bottom:4px}.ddi{margin:6px 0 10px}.ddap{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}.ddap th,.ddap td{text-align:left;padding:5px 6px;border-bottom:1px solid #eef1ea;vertical-align:top}
+.ddtag{display:inline-block;font-size:11px;font-weight:700;color:#3c5f12;background:#eef5e3;border-radius:8px;padding:1px 7px;margin-left:4px;white-space:nowrap}
 </style></head>
 <body>
 <div class="banner" id="ban">Property Profiles</div>
@@ -419,6 +420,24 @@ const FCT = [["yearBuilt","Year built"],["sqft","Square feet"],["plan","Floor pl
   ["bbqType","BBQ type"],["hotTubKind","Hot tub"],["hotTubSeats","Hot tub seats"],["keybox","Key box location"]];
 const BBQ = { propane:"Propane tank", natgas:"Natural gas line", pellet:"Pellet", charcoal:"Charcoal", electric:"Electric", shared:"Shared only", none:"No BBQ", other:"Other" };
 const HTK = { private:"Private", shared:"Shared (community)", both:"Both", none:"None" };
+/* Deep dive facts (Brandon 2026-12-15: "take the information from the deep dive inspection and build our property profiles").
+   h.dd = [{f,l,v,g,d}] from hub_home_dd; used only where nobody typed the fact in the hub. */
+const DDF = { fuse:"fuse", water:"water", heatTapeYN:"heatTape", bbqType:"bbqFuel", hotTubKind:"hotTub" };
+function ddv(h, f){ const x = (h.dd || []).find(y => y.f === f); return x ? x.v : ""; }
+function ddDate(h){ const x = (h.dd || [])[0]; return x && x.d ? FMTY(D0(x.d)) : ""; }
+const DDTAG = h => `<span class="ddtag" title="From the Breezeway new-property inspection${ddDate(h) ? " on " + ddDate(h) : ""}. Edit it to make it the hub's own.">🔎 deep dive</span>`;
+function ddFact(h, k){ const f = DDF[k]; if(!f) return "";
+  if(k === "bbqType"){ const yn = ddv(h, "bbqYN"), fu = ddv(h, "bbqFuel"); return yn === "No" ? "No BBQ" : [yn === "Yes" ? "Yes" : "", fu].filter(Boolean).join(" · "); }
+  if(k === "hotTubKind") return ddv(h, "hotTub") ? "Yes (private or shared not set)" + (ddv(h, "hotTubLock") ? " · lock: " + ddv(h, "hotTubLock") : "") : "";
+  return ddv(h, f); }
+const DDG = [["house","🏠 Inside the home"],["outside","🌲 Outside"],["parking","🅿️ Parking & clubhouse"],["tech","📺 TV & internet"],["access","🔑 Closet & lockouts"]];
+function ddSection(h){ const D = h.dd || [], ap = ((h.npi || {}).appl) || {};
+  const apl = Object.keys(ap).filter(k => ap[k] && (ap[k].brand || ap[k].model)).map(k => { const a = ap[k]; const nm = k.replace(/^npi-/, "").replace(/watersoftener/, "water softener").replace(/rangeoven/, "range / oven").replace(/soundbar/, "sound bar");
+    return `<tr><td>${esc(nm[0].toUpperCase() + nm.slice(1))}</td><td>${esc([a.brand, a.model].filter(Boolean).join(" "))}${a.serial ? `<div class="src">Serial ${esc(a.serial)}${a.mfg ? " · made " + esc(a.mfg) : ""}</div>` : a.mfg ? `<div class="src">Made ${esc(a.mfg)}</div>` : ""}</td></tr>`; });
+  if(!D.length && !apl.length) return "";
+  return `<div class="src" style="margin:0 2px 8px">From the Breezeway new-property inspection${ddDate(h) ? " on " + esc(ddDate(h)) : ""}. It fills itself in when a new one is finished. Anything typed in the hub wins.</div>
+   ${DDG.map(([g, t]) => { const L2 = D.filter(x => x.g === g); return L2.length ? `<div class="hih" style="margin-top:8px">${t}</div><table class="kv">${L2.map(x => `<tr><td>${esc(x.l)}</td><td>${esc(x.v)}</td></tr>`).join("")}</table>` : ""; }).join("")}
+   ${apl.length ? `<div class="hih" style="margin-top:8px">🧊 Appliances read from the photos</div><table class="kv">${apl.join("")}</table>` : ""}`; }
 const isCode = t => /••••|\bcode\b|password|combo/i.test(t || "");
 const fnorm = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const cur = () => P[parse().code];
@@ -486,7 +505,7 @@ function tab(h){ const t = S.tab;
 /* ---------- Home info ---------- */
 function quickRows(h){ const q = Q[h.code] || {}, pe = h.pe || {};
   const R = [["🔑 Key box", [kbc(q.keybox_code), pe.keybox].filter(Boolean).join(" · "), kbc(q.keybox_code)], ["📶 Wi-Fi network", wfClean(q.wifi_name)], ["🔒 Wi-Fi password", wfClean(q.wifi_pass)],
-    ["🚪 Front door", kbc(q.door_code)], ["🅿️ Garage", kbc(q.garage_code).replace(/^garage\s*code\s*[:#-]\s*/i, "")], ["⛩️ Gate", kbc(q.gate_code)], ["💧 Water shut-off", pe.water], ["⚡ Breakers", pe.fuse]];
+    ["🚪 Front door", kbc(q.door_code)], ["🅿️ Garage", kbc(q.garage_code).replace(/^garage\s*code\s*[:#-]\s*/i, "")], ["⛩️ Gate", kbc(q.gate_code)], ["💧 Water shut-off", pe.water || ddv(h, "water")], ["⚡ Breakers", pe.fuse || ddv(h, "fuse")]];
   return R.filter(r => r[1]); }
 function infoTab(h){ const ro = quickRows(h);
   return `${h.can.edit ? `<div class="src" style="margin:-4px 2px 8px">Tap ✎ to change anything. Every change keeps who and when.</div>` : ""}
@@ -495,7 +514,7 @@ function infoTab(h){ const ro = quickRows(h);
 function homeFacts(h){ const pe = h.pe || {}, ac = h.ac, kb = (h.npi || {}).kb || [];
   const val = (k, v) => k === "bbqType" ? (BBQ[v] || v) : k === "heatTapeYN" ? (v === "yes" ? "Yes" : v === "no" ? "No" : v) : k === "hotTubKind" ? (HTK[v] || v) : v;
   return `<div class="fcard"><div class="fch"><b>🏠 The home</b><span class="src">the facts that don't change much</span>${h.can.edit ? `<button class="gbtn" data-peed>✎ Edit</button>` : ""}</div>
-  <div class="fgrid">${FCT.map(([k, l]) => `<div><div class="fl">${l}</div><div class="fv">${pe[k] ? esc(String(val(k, pe[k])).slice(0, 160)) : '<span class="src">Not filled in</span>'}</div></div>`).join("")}
+  <div class="fgrid">${FCT.map(([k, l]) => `<div><div class="fl">${l}</div><div class="fv">${pe[k] ? esc(String(val(k, pe[k])).slice(0, 160)) : ddFact(h, k) ? esc(String(ddFact(h, k)).slice(0, 160)) + " " + DDTAG(h) : '<span class="src">Not filled in</span>'}</div></div>`).join("")}
   <div><div class="fl">Portable AC</div><div class="fv">${ac ? ({ installed:"In the window now", stored:"Stored for the season", keep:"Stays in all year" }[ac.state] || esc(ac.state)) + (ac.note ? `<div class="src">${esc(ac.note)}</div>` : "") : '<span class="src">No portable AC</span>'}</div></div></div>
   ${kb.length ? `<div class="fl" style="margin-top:12px">Key box photos <span class="src">from the new-property inspection</span></div><div class="fst">${kb.map(u => `<a class="fth" href="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u)}" alt="Key box"></a>`).join("")}</div>` : ""}
   ${olkBox(h)}</div>`; }
@@ -538,6 +557,7 @@ function homeInfoList(h){ const out = [], used = new Set(), tn = (h.track || {})
   const ap = (h.profile || {}).appliances || [], apf = filesFor(h, "", 1), rc = h.recalls || [];
   out.push(["Appliances", hiSec("x:appl", "Appliances", fileStrip(apf) + (ap.length ? `<table class="kv">${ap.map(a => { const r = rc.find(x => fnorm(x.type).slice(0, 5) === fnorm(a.type).slice(0, 5));
     return `<tr><td>${esc(a.type || "")}${r ? ` <a class="rcall" href="${esc(r.url || "#")}" target="_blank" rel="noopener">Recall ↗</a>` : ""}</td><td>${esc([a.brand, a.model].filter(Boolean).join(" "))}${a.location ? ` · ${esc(a.location)}` : ""}<div class="src">${esc(String(a.notes || "").replace(/\[photo\]/g, ""))}</div></td></tr>`; }).join("")}</table>` : txt("")), { count:ap.length, pics:apf.length })]);
+  const dds = ddSection(h); if(dds) out.push(["Deep dive", hiSec("x:dd", "🔎 From the deep dive inspection", dds, { count:(h.dd || []).length + " facts", src:"Breezeway" })]);
   const pc = h.paint || [];
   if(pc.length) out.push(["Paint colors", hiSec("x:paint", "Paint colors", `<table class="kv">${pc.map(c => `<tr><td>${esc(c.where || "")}</td><td>${esc([c.brand, c.code, c.name, c.sheen].filter(Boolean).join(" "))}</td><td><span>${c.sure === "yes" ? "Read from the can" : "Check the can label"}</span></td></tr>`).join("")}</table>`, { count:pc.length, src:"Can photos" })]);
   const rest = Object.keys(tn).filter(k => !used.has(k) && !/_private$/.test(k));
@@ -674,7 +694,7 @@ document.addEventListener("click", async e => {
   if(d.peed != null){ const pe = h.pe || {};
     form("The home · " + h.code, FCT.map(([k, l]) => k === "bbqType" ? { k, label:l, type:"select", v:pe[k], opts:[["", "—"], ...Object.entries(BBQ)] }
       : k === "hotTubKind" ? { k, label:l, type:"select", v:pe[k], opts:[["", "—"], ...Object.entries(HTK)] }
-      : k === "heatTapeYN" ? { k, label:l, type:"select", v:pe[k], opts:[["", "—"], ["yes", "Yes"], ["no", "No"]] } : { k, label:l, v:pe[k] }), "Save",
+      : k === "heatTapeYN" ? { k, label:l, type:"select", v:pe[k], opts:[["", "—"], ["yes", "Yes"], ["no", "No"]] } : { k, label:l, v:pe[k] || ((k === "fuse" || k === "water") ? ddv(h, k) : "") }), "Save",
       async v => { const n = {}; FCT.forEach(([k]) => { if((v[k] || "") !== (pe[k] || "")) n[k] = v[k]; }); if(!Object.keys(n).length){ toast("Nothing changed"); return; }
         await rpc("pp_facts_set", { p_home:h.code, p:n }); toast("Saved"); await reload(h.code); }); return; }
   if(d.olk != null){ if(!await mmConfirm("Viewing the owner lockout and closet sends a note to Chris and the admins. Open them?")) return;
