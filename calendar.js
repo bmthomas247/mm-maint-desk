@@ -1431,12 +1431,12 @@ function soonDraw(){
   const now = Date.now(), at = x => new Date(x.d + "T" + x.s + ":00").getTime();
   const on = (SOON.data || []).filter(x => now >= at(x) - 15 * 60000 && now < at(x) + x.min * 60000).sort((x, y) => at(x) - at(y));
   if(!on.length){ el.innerHTML = ""; return; }
-  el.innerHTML = `<div class="card" style="border:2px solid #5a8a1f;background:linear-gradient(135deg,#f3f8ec,#fff)">${on.map((x, i) => { const m = Math.round((at(x) - now) / 60000);
+  el.innerHTML = `<div class="card" style="border:2px solid #5a8a1f;background:linear-gradient(135deg,#f3f8ec,#fff);color:#1d2a12">${on.map((x, i) => { const m = Math.round((at(x) - now) / 60000);
     const when = m > 1 ? `Starts in ${m} minutes` : m >= 0 ? "Starting now" : `Started ${-m} minute${m === -1 ? "" : "s"} ago`;
     return `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap${i ? ";border-top:1px solid #dfe8d2;margin-top:10px;padding-top:10px" : ""}">
       <div style="flex:1;min-width:200px"><div style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:${m <= 0 ? "#b42318" : "#3c5f12"}">🎥 ${esc(when)}</div>
         <div style="font-size:18px;font-weight:700;margin-top:2px">${esc(x.title)}</div>
-        <div class="muted">${esc(ftime(x.s))} – ${esc(ftime(endTime(x.s, x.min)))}${x.where ? " · " + esc(x.where) : ""}${!x.join && !x.where ? " · no join link saved" : ""}</div></div>
+        <div style="color:#55634a">${esc(ftime(x.s))} – ${esc(ftime(endTime(x.s, x.min)))}${x.where ? " · " + esc(x.where) : ""}${!x.join && !x.where ? " · no join link saved" : ""}</div></div>
       ${x.open ? `<a class="btn" href="${esc(x.open)}">${x.agenda ? "Open the agenda" : "Details"}</a>` : ""}
       ${x.join ? `<a class="btn primary" style="font-size:17px;padding:12px 26px" href="${esc(x.join)}" target="_blank" rel="noopener noreferrer">Join now</a>` : ""}</div>`; }).join("")}</div>`;
 }
