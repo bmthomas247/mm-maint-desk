@@ -102,7 +102,11 @@ async function openOwner(id){
   const d = $("#dlg"); d.innerHTML = `<div class="dh"><h2>Loading…</h2><button data-close>✕</button></div>`; d.showModal();
   const r = await sb.rpc("owner_profile_get", { p_owner: id });
   const o = (r.data || [])[0]; if(r.error || !o){ d.innerHTML = `<div class="dh"><h2>Couldn't load</h2><button data-close>✕</button></div>`; return; }
-  const p = o.profile || {}, st = o.stats || {};
+  const p = Object.assign({}, o.profile || {}), st = o.stats || {};
+  try { const cl = (await sb.rpc("owner_open_closed", { p_owner: id })).data || [];   // closed on Property Profiles (2026-12-15)
+    const key = t => String(t || "").replace(/\[[^\]]*\]/g, "").replace(/\([^)]*\d{4}[^)]*\)/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").slice(0, 70), ks = new Set(cl.map(c => c.key));
+    if(Array.isArray(p.open_items)) p.open_items = p.open_items.filter(x => !ks.has(key(x)));
+    p.closed_note = cl.length ? cl.length + " closed by staff" : ""; } catch(_){}
   d.innerHTML = `<div class="dh"><h2>${esc(o.name)} · ${esc((o.homes || []).join(", "))}${o.plan ? ` · ${esc(o.plan)}` : ""}</h2><button data-close>✕</button></div>
   <div class="db">
     <div class="box wide"><p style="font-size:15px"><b>${esc(p.headline || "")}</b></p>
@@ -117,7 +121,7 @@ async function openOwner(id){
     <div class="box"><h3>💬 How to talk with them</h3><p>${link(p.communication || "")}</p>${ul(p.comm_tips, "")}</div>
     <div class="box"><h3>💲 Revenue</h3><p>${link(p.revenue || "")}</p></div>
     <div class="box"><h3>🧹 Home care</h3><p>${link(p.home_care || "")}</p>${ul(p.standing_requests, "No standing requests on file.")}</div>
-    <div class="box"><h3>📌 Still open</h3>${ul(p.open_items, "Nothing open.")}</div>
+    <div class="box"><h3>📌 Still open${p.closed_note ? ` <span style="font-weight:600;font-size:12px;color:#6f6a5e">· ${esc(p.closed_note)}</span>` : ""}</h3>${ul(p.open_items, "Nothing open.")}</div>
     <div class="box"><h3>👥 People</h3>${ul(p.people)}</div>
     <div class="box wide"><h3>🗓 Timeline</h3>${ul(p.timeline)}</div>
     <div class="box wide" data-efk="owner" data-efr="${esc(String(o.owner_id || id))}"></div>
