@@ -2693,8 +2693,10 @@ function mVendorProfile(id){ var v=D.vendors.filter(function(x){ return x.id===i
     '<div class="lbl" style="margin-top:12px">Work for us</div><div class="note"><b>'+done.length+'</b> done · '+(vj.length-done.length)+' open'+(done[0]?' · last '+esc(fmtD(done[0].finished||done[0].updated||done[0].when)):'')+(hk.length?' · '+hk.length+' homes':'')+'</div>'+
     (hk.length?'<div class="note">Most at: '+hk.slice(0,6).map(function(h){ return esc(h)+(homes[h]>1?' ('+homes[h]+')':''); }).join(", ")+'</div>':'')+
     '<div style="max-height:34vh;overflow:auto;margin-top:6px">'+(vj.length?'<table class="t"><tbody>'+vj.slice(0,80).map(function(j){ return '<tr><td class="mono">'+esc(fmtD(j.finished||j.due||j.when))+'</td><td>'+esc(j.prop||"")+'</td><td>'+(j.srcUrl?'<a href="'+esc(j.srcUrl)+'" target="_blank" rel="noopener">'+esc(j.title)+'</a>':esc(j.title))+'</td><td>'+esc(SRCNAME[j.src]||j.src)+'</td><td>'+(j.status==="done"?'<span class="pill done">done</span>':'<span class="pill">'+esc(j.status)+'</span>')+'</td></tr>'; }).join("")+'</tbody></table>':'<div class="note">No jobs found under this name in Breezeway, Asana or Slack.</div>')+'</div>'+
-    (v.notes?'<details style="margin-top:8px"><summary class="note" style="cursor:pointer">From Asana</summary><div class="vmeta">'+esc(v.notes)+'</div></details>':'');
-  openModal(v.name,body,null,null,'<button class="btn" data-vedit="'+esc(v.id)+'">Edit</button>'+(v.asanaProject?'<a class="btn ghost" href="'+esc(v.asanaProject)+'" target="_blank" rel="noopener">Asana ↗</a>':'')); }
+    (v.notes?'<details style="margin-top:8px"><summary class="note" style="cursor:pointer">From Asana</summary><div class="vmeta">'+esc(v.notes)+'</div></details>':'')+
+    '<div data-efk="vendor" data-efr="'+esc(v.id)+'"></div>';
+  openModal(v.name,body,null,null,'<button class="btn" data-vedit="'+esc(v.id)+'">Edit</button>'+(v.asanaProject?'<a class="btn ghost" href="'+esc(v.asanaProject)+'" target="_blank" rel="noopener">Asana ↗</a>':''));
+  setTimeout(function(){ efLoad(document.querySelector('[data-efk="vendor"]')); },0); }
 
 /* key box, fuse box, water shut off, bedrooms, heat tape: desk edit > Breezeway home page > new-property inspection > Asana */
 function homeInfo(code){ var pe=pedit(code), p=profile(code)||{}, bw=fromFeed(((S.feeds["bw-homeinfo"]||{}).homes)||{},code)||{}, n=(typeof npiOf==="function"?npiOf(code):null)||{}, f=n.facts||{}, it=n.items||[];
@@ -2728,6 +2730,32 @@ function ownerRelBlock(jobs){ var r=jobs.filter(function(j){ return /^Owner Rela
     return '<div style="border:1px solid var(--line-2);border-radius:8px;margin-bottom:8px"><div class="row" data-xo="'+esc(k)+'" style="display:flex;gap:8px;align-items:center;padding:8px 12px;cursor:pointer">'+xcaret(op)+'<b style="flex:1">'+esc(j.title)+'</b>'+
       (j.updated?'<span class="note">updated '+esc(fmtD(j.updated))+'</span>':'')+'<a class="golink" href="'+esc(j.srcUrl)+'" target="_blank" rel="noopener">Asana ↗</a></div>'+
       (op?'<div class="pad"><div class="prose" style="white-space:pre-wrap">'+linkify((j.detail||"").replace(/ \/ /g,"\n"))+'</div>'+((j.links||[]).length?'<div class="note" style="margin-top:6px">'+j.links.map(function(u){ return linkify(u); }).join(" · ")+'</div>':'')+(j.props&&j.props.length>1?'<div class="note" style="margin-top:6px">Also on: '+j.props.slice(0,12).map(esc).join(", ")+'</div>':'')+'</div>':'')+'</div>'; }).join("")+'</div>'; }
+/* Files on vendors + owners (Brandon 2026-12-15, Pyper #111): hub_entity_files + private bucket entity-files. Kept, never deleted (off). */
+function efSb(){ try{ if(typeof sb!=="undefined" && sb && sb.from) return sb; }catch(e){} return window.MM_SB; }
+function efEsc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function efSlug(s){ return String(s||"").replace(/[^A-Za-z0-9]+/g,"_"); }
+function efLoad(box){ if(!box) return; var c=efSb(); if(!c) return; var k=box.getAttribute("data-efk"), r=box.getAttribute("data-efr");
+  box.innerHTML='<div style="font-weight:800;margin:12px 0 6px">📎 Files</div><div style="opacity:.7">Loading…</div>';
+  c.rpc("entity_file_ok",{p_kind:k}).then(function(ok){ if(!ok || ok.data!==true){ box.innerHTML=""; return; }
+    c.from("hub_entity_files").select("id,title,path,by_name,at").eq("kind",k).eq("ref",r).eq("off",false).order("at",{ascending:false}).then(function(q){
+      var L=(q&&q.data)||[];
+      box.innerHTML='<div style="font-weight:800;margin:12px 0 6px">📎 Files <span style="font-weight:500;opacity:.65;font-size:12px">'+(k==="owner"?"people who open Owner profiles see these":"admins, managers and leasing see these")+'</span></div>'+
+        (L.length?L.map(function(f){ return '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><button type="button" class="btn sm" data-efopen="'+efEsc(f.path)+'">📄 '+efEsc(f.title)+'</button><span style="opacity:.6;font-size:12px">'+efEsc((f.by_name||"")+" · "+String(f.at||"").slice(0,10))+'</span><button type="button" class="btn sm ghost" data-efoff="'+f.id+'" title="Take it off (kept in history)">✕</button></div>'; }).join(""):'<div style="opacity:.7">No files yet.</div>')+
+        '<label class="btn sm" style="cursor:pointer;margin-top:8px;display:inline-block">⬆ Add a file<input type="file" data-efadd multiple hidden></label>'; }); }); }
+document.addEventListener("click",function(e){ var t=e.target.closest&&e.target.closest("[data-efopen],[data-efoff]"); if(!t) return; var c=efSb(); e.preventDefault();
+  if(t.getAttribute("data-efopen")){ var w=window.open("about:blank","_blank"); c.storage.from("entity-files").createSignedUrl(t.getAttribute("data-efopen"),300).then(function(r){ if(r.data&&r.data.signedUrl){ if(w) w.location=r.data.signedUrl; else location.href=r.data.signedUrl; } else { if(w) w.close(); alert("Couldn't open that file."); } }); return; }
+  var id=+t.getAttribute("data-efoff"), box=t.closest("[data-efk]");
+  Promise.resolve(window.mmConfirm?window.mmConfirm("Take this file off? It stays in the history.",{yes:"Take it off"}):confirm("Take this file off?")).then(function(yes){ if(!yes) return;
+    c.rpc("hub_entity_file_off",{p_id:id,p_off:true}).then(function(r){ if(r.error) alert(r.error.message); efLoad(box); }); }); });
+document.addEventListener("change",function(e){ if(!e.target.matches||!e.target.matches("[data-efadd]")) return; var box=e.target.closest("[data-efk]"), c=efSb(); var files=[].slice.call(e.target.files||[]); if(!files.length) return;
+  var k=box.getAttribute("data-efk"), r=box.getAttribute("data-efr");
+  c.auth.getUser().then(function(u){ var uid=u&&u.data&&u.data.user&&u.data.user.id; if(!uid) return alert("Sign in again first.");
+    var chain=Promise.resolve(), bad=[];
+    files.forEach(function(f){ chain=chain.then(function(){ if(f.size>25*1048576){ bad.push(f.name+" is over 25 MB"); return; }
+      var nm=f.name.replace(/[^A-Za-z0-9._-]+/g,"_").slice(-80), path=k+"/"+efSlug(r)+"/"+uid+"/"+Date.now()+"-"+nm;
+      return c.storage.from("entity-files").upload(path,f,{contentType:f.type||"application/octet-stream",upsert:false}).then(function(up){ if(up.error){ bad.push(f.name+": "+up.error.message); return; }
+        return c.from("hub_entity_files").insert({kind:k,ref:r,title:(f.name.replace(/\.[^.]+$/,"")||"File").slice(0,200),path:path,size:f.size,mime:f.type||null}).then(function(ins){ if(ins.error) bad.push(f.name+": "+ins.error.message); }); }); }); });
+    chain.then(function(){ if(bad.length) alert(bad.join("\n")); efLoad(box); }); }); });
 /* vendor notes from Asana, shown on the card and in the profile */
 function vAsanaNotes(v){ var n=(v.notes||"").trim(); return /^Asana project:/i.test(n)?"":n; }
 function mVendorRemove(id){ var v=D.vendors.filter(function(x){ return x.id===id; })[0]; if(!v||!need()) return;
