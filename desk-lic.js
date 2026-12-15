@@ -555,6 +555,8 @@ window.MM_LIC = function(A){
   document.addEventListener("change", function(ev){ var t = ev.target; if(!t || !t.dataset || !t.dataset.lwsel) return;
     S.licSel[t.dataset.lwsel] = t.checked; var c = t.closest(".lwc"); if(c) c.classList.toggle("sel", t.checked);
     var b = document.getElementById("lwbulkw"); if(b) b.innerHTML = bulkHtml(); });
+  /* Property Profiles "Open in Licensing" (2026-12-15): opens with that home in the search box */
+  try { var mmOL = localStorage.getItem("mm_open_lic"); if(mmOL){ localStorage.removeItem("mm_open_lic"); S.ui.lwQ = mmOL; } } catch(e){}
   document.addEventListener("input", function(ev){ if(ev.target && ev.target.id === "lwq"){ S.ui.lwQ = ev.target.value; redrawList(); } });
   document.addEventListener("keydown", function(ev){ if(ev.key !== "Enter" && ev.key !== " ") return; var t = ev.target; if(t && t.classList && t.classList.contains("lwc") && t.dataset.lwopen){ ev.preventDefault(); mRec(t.dataset.lwopen); } });
   document.addEventListener("toggle", function(ev){ var t = ev.target; if(!t || !t.dataset || !t.dataset.lwhist || !t.open) return;
