@@ -133,11 +133,21 @@ const KIND = { close:"Mark done", reopen:"Reopen", comment:"Comment", reschedule
 
 const S = { range:"today", day:pcDay(), depts:{ housekeeping:true, inspection:false }, view:"home", q:"", show:"", B:null, busy:false, mode:(/[?&]mode=moves/.test(location.search) ? "moves" : "cleans"), M:null, mshow:"" };
 
+/* 2026-12-15 (Brandon): Next 15 / Next 30 days + a From–To range (max 31 days) */
+function rangeTabs(){
+  return [["yesterday","Yesterday"],["today","Today"],["tomorrow","Tomorrow"],["week","Next 7 days"],["d15","Next 15 days"],["d30","Next 30 days"]].map(([k, l]) =>
+      `<button class="tab${S.range === k ? " on" : ""}" data-r="${k}">${l}</button>`).join("") +
+    `<span class="tab${S.range === "pick" ? " on" : ""}" style="display:inline-flex;align-items:center;gap:6px">One day <input type="date" id="pick" value="${S.range === "pick" ? S.day : ""}" aria-label="Pick a day" style="border:0;background:transparent;font:inherit;color:inherit"></span>` +
+    `<span class="tab${S.range === "span" ? " on" : ""}" style="display:inline-flex;align-items:center;gap:6px">From <input type="date" id="rf1" value="${S.f || ""}" aria-label="From" style="border:0;background:transparent;font:inherit;color:inherit"> to <input type="date" id="rf2" value="${S.t || ""}" aria-label="To" style="border:0;background:transparent;font:inherit;color:inherit"></span>`;
+}
 function span(){
   const t = pcDay();
   if(S.range === "yesterday") return [addDays(t, -1), addDays(t, -1)];
   if(S.range === "tomorrow") return [addDays(t, 1), addDays(t, 1)];
   if(S.range === "week") return [t, addDays(t, 6)];
+  if(S.range === "d15") return [t, addDays(t, 14)];
+  if(S.range === "d30") return [t, addDays(t, 29)];
+  if(S.range === "span" && S.f && S.t) return [S.f, S.t];
   if(S.range === "pick") return [S.day, S.day];
   return [t, t];
 }
@@ -183,7 +193,7 @@ function counts(tasks){
 const pass = t => !S.show || (S.show === "turn" ? stayFlags(t.home, t.date).turn :
   S.show === "risk" ? (stayFlags(t.home, t.date).inn.length > 0 && state(t)[0] !== "done") : state(t)[0] === S.show);
 
-const modeBar = () => `<div class="tabs" style="margin-bottom:10px">${[["cleans","🧹 Cleans"],["moves","🧳 Arrivals & departures"]].map(([k, l]) =>
+const modeBar = () => `<div class="tabs" style="margin-bottom:10px">${[["cleans","🧹 Cleans"],["moves","Arrivals & departures"]].map(([k, l]) =>
   `<button class="tab${S.mode === k ? " on" : ""}" data-mode="${k}">${l}</button>`).join("")}</div>`;
 /* 2026-12-15 (Brandon, from Cheree): Arrivals & departures, each tagged with the housekeeper on its clean, or NONE */
 const MGRONLY = /managers only|no clean needed/i;
@@ -237,9 +247,7 @@ function renderMoves(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="fresh">${ago == null ? "" : "Last Breezeway change saved " + (ago < 1 ? "just now" : ago < 120 ? ago + " min ago" : Math.round(ago / 60) + " h ago")}</span>
       <button class="btn sm" id="rf">↻ Refresh</button></div></div>
     ${modeBar()}
-    <div class="tabs">${[["yesterday","Yesterday"],["today","Today"],["tomorrow","Tomorrow"],["week","Next 7 days"]].map(([k, l]) =>
-      `<button class="tab${S.range === k ? " on" : ""}" data-r="${k}">${l}</button>`).join("")}
-      <input type="date" id="pick" class="tab${S.range === "pick" ? " on" : ""}" value="${S.range === "pick" ? S.day : ""}" aria-label="Pick a day"></div>
+    <div class="tabs">${rangeTabs()}</div>
     <div class="tiles">${T.map(([k, l]) => `<button class="tile${S.mshow === k ? " on" : ""}" data-mshow="${k}"${k === "nohk" || k === "risk" ? ' style="color:var(--red)"' : ""}><b>${all.filter(F[k]).length}</b><span>${l}</span></button>`).join("")}</div>
     <div class="bar"><input type="search" id="q" placeholder="Search home, guest or housekeeper…" value="${esc(S.q)}" aria-label="Search"></div>
     ${days.map(d => `<div class="day">${esc(dayName(d))}</div><div class="mvcols">${block(d, "in", "🛬 Arriving")}${block(d, "out", "🛫 Leaving")}</div>`).join("")}`;
@@ -258,9 +266,7 @@ function render(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="fresh">${ago == null ? "" : "Last Breezeway change saved " + (ago < 1 ? "just now" : ago < 120 ? ago + " min ago" : Math.round(ago / 60) + " h ago")}</span>
       <button class="btn sm" id="rf">↻ Refresh</button></div></div>
     ${modeBar()}
-    <div class="tabs">${[["yesterday","Yesterday"],["today","Today"],["tomorrow","Tomorrow"],["week","Next 7 days"]].map(([k, l]) =>
-      `<button class="tab${S.range === k ? " on" : ""}" data-r="${k}">${l}</button>`).join("")}
-      <input type="date" id="pick" class="tab${S.range === "pick" ? " on" : ""}" value="${S.range === "pick" ? S.day : ""}" aria-label="Pick a day">
+    <div class="tabs">${rangeTabs()}
       ${S.impr ? `<a class="tab" href="improvements.html?area=housekeeping" style="text-decoration:none;display:inline-flex;align-items:center">Improvements</a>
       <a class="tab" href="improvements.html?area=housekeeping&tab=cleaners" style="text-decoration:none;display:inline-flex;align-items:center">Cleaning reviews by cleaner</a>` : ""}</div>
     <div class="tiles">${T.map(([k, l, v]) => `<button class="tile${S.show === k ? " on" : ""}" data-show="${k}"><b>${v}</b><span>${l}</span></button>`).join("")}</div>
@@ -352,6 +358,12 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
+  if((t.id === "rf1" || t.id === "rf2") && t.value){
+    if(t.id === "rf1") S.f = t.value; else S.t = t.value;
+    if(S.f && !S.t) S.t = S.f; if(S.t && !S.f) S.f = S.t;
+    if(S.t < S.f){ const x = S.f; S.f = S.t; S.t = x; }
+    if(addDays(S.f, 30) < S.t){ S.t = addDays(S.f, 30); if(window.mmAlert) window.mmAlert("Ranges can be up to 31 days, so it ends " + S.t + "."); }
+    S.range = "span"; S.show = ""; S.mshow = ""; load(); return; }
   if(t.id === "pick" && t.value){ S.range = "pick"; S.day = t.value; S.show = ""; load(); }
   if(t.id === "dhk"){ S.depts.housekeeping = t.checked; load(); }
   if(t.id === "din"){ S.depts.inspection = t.checked; load(); }
