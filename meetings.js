@@ -276,7 +276,7 @@ function upShow(res, from, key, items, redraw){
    Next steps = suggested tasks built from the topic (one tap fills the task form) + the topic's tasks (All / Today / This week / Overdue).
    Tasks go to a person (meeting_task_add2, hub_meeting_actions.sql): they see it on Home + the bell, and get a Slack DM when that's on.
    Owner follow-ups close from the panel (meeting_ofb_set). Wrap up = what was decided + who does what, to copy. */
-const MX = { tp:{}, filt:"all", q:"", open:null, tab:"ov", tf:"all", sug:{}, bw:{}, bwp:{}, bwopen:false, chg:null, psu:{}, psuAt:0, orh:{}, orf:{}, orsnap:{}, prep:false, orOrder:[], orAll:[] };
+const MX = { tp:{}, filt:"all", q:"", open:null, tab:"ov", tf:"all", sug:{}, bw:{}, bwp:{}, bwopen:false, chg:null, psu:{}, psuAt:0, orh:{}, orf:{}, orsnap:{}, prep:false, orOrder:[], orAll:[], orh2:{}, oline:(() => { try { return localStorage.getItem("mm_or_outline") !== "0"; } catch(e){ return true; } })() };
 async function psuLoad(){ try { const r = await sb.from("psu_progress").select("job_id,log"); (r.data || []).forEach(x => MX.psu[x.job_id] = x.log || []); MX.psuAt = Date.now(); } catch(e){} }
 /* Breezeway from the meeting (hub_meeting_breezeway.sql): tasks this meeting sent + the Breezeway people list */
 async function bwLoad(key){ try { const [a, b] = await Promise.all([sb.rpc("meeting_bw_list", { p_meet:key }), MX.bwp[key] ? null : sb.rpc("meeting_bw_people", { p_meet:key })]);
@@ -475,7 +475,21 @@ const ORCSS = `
 .lichb .lichr{padding:7px 0;border-top:1px solid #efefea;font-size:13.5px} .lichb .lichr:first-of-type{border-top:0} .mtg .mbox.lichb.hot{border-left:4px solid #d97706}
 .lichr .lichw{margin-top:1px} .lichr.hot .lichw{color:#b42318;font-weight:600} .lichr small{display:block;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
 .lichr .ortag{margin-left:4px} .lichlp{display:block;margin-top:6px;font-size:12.5px} .lichsum{font-size:12.5px;margin:0 0 6px}
-@media print{ .orcb,.orrb,.ornote,.orhall{display:none!important} .orc{break-inside:avoid;box-shadow:none} .orfold{display:none} }`;
+.oroutline .orcl{display:flex;flex-direction:column;gap:8px}
+.orc2{background:var(--card,#fff);border:1px solid var(--line);border-left:4px solid #6f9a3a;border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.orc2.must{border-left-color:#c2410c}
+.orc2h{display:flex;gap:8px;align-items:flex-start} .orc2i{font-style:normal;width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:14px;flex:0 0 auto;background:#eef3e6}
+.orc2tt{flex:1;min-width:0;font-size:14.5px;line-height:1.35;padding-top:2px} .orc2tt .ortag{font-size:11px;padding:1px 6px;margin-left:2px}
+.orc2b{display:flex;gap:4px;flex:0 0 auto}
+.orc2r{font-size:13px;line-height:1.4;padding-left:34px;overflow-wrap:anywhere} .orc2p{color:#7c2d12} .orc2n{color:#5b3b00}
+.orc2f2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.orc2l .orhall{padding:0 0 0 4px;font-size:12.5px} .orc2 .orhist{margin-left:34px}
+.orc2w{display:flex;gap:6px;align-items:flex-start;padding-left:34px;margin-top:4px} .orc2w textarea{flex:1;min-height:32px;padding:5px 8px;font-size:13px;box-sizing:border-box}
+.oroutline .orhd{margin-top:14px} .oroutline .orsum.ol1{font-size:14px;margin:4px 0 2px}
+.oroutline .mtask{display:flex;gap:6px;align-items:center;flex-wrap:wrap} .oroutline .mtask input[data-tf=text]{flex:1 1 320px;min-width:0}
+.oroutline .mtask select,.oroutline .mtask input[type=date]{width:auto;flex:0 0 auto} .oroutline textarea[data-note="_notes"]{min-height:50px!important}
+@media(max-width:700px){.orc2r,.orc2w{padding-left:0} .orc2w{flex-wrap:wrap}}
+@media print{ .orc2b,.orc2w,.orc2 .orhall{display:none!important} .orc2{break-inside:avoid} .orcb,.orrb,.ornote,.orhall{display:none!important} .orc{break-inside:avoid;box-shadow:none} .orfold{display:none} }`;
 let orCssDone = false;
 const orCss = () => { if(orCssDone) return; orCssDone = true; const s = document.createElement("style"); s.textContent = ORCSS; document.head.appendChild(s); };
 function render(v, key, data, ppl){
@@ -673,6 +687,32 @@ function render(v, key, data, ppl){
       if(e.target && e.target.closest && e.target.closest("input,textarea,select")) return;
       if(e.key === "ArrowRight") p.querySelector('[data-ornav="1"]:not([disabled])')?.click(); if(e.key === "ArrowLeft") p.querySelector('[data-ornav="-1"]:not([disabled])')?.click(); }); }
   }
+  /* compact card for the outline view (Jeff 2026-12-15: "like the Maintenance meeting outline, just much more compact") */
+  function orCard(it, W){
+    try {
+    const k = kindOf(it), st = stItem(it), P = isPsu(it) ? psuInfo(it) : null, S = k === "sale" ? saleOf(it) : null, pp = orPrep()[it.key];
+    const own = P ? P.owner : ownerOf(it), title = P ? P.home : S ? S.home : it.title;
+    const ic = P ? psuIcon(it) : S ? "🏷️" : { behind:"📉", big:"🛠", ofb:"📞", ownerstays:"🧳", new:"🆕", lich:"📄" }[k] || "💬";
+    const tags = orTags(it, W).filter(t => t[0] !== "must").slice(0, 2).map(([c, l]) => `<span class="ortag ${c}">${esc(l)}</span>`).join("");
+    const tk = tasks.filter(t => t.item_key === it.key && !t.off && !t.done_at), nx = orNextUp(it, tk, P);
+    const AUTO = /^(Covered in the meeting\.?|Brought back to the agenda\.?)$/i;
+    const hist = notesOf(null, it.key).filter(n => !AUTO.test(String(n.text || "").trim())), last = hist[hist.length - 1];
+    const fact = P ? P.pct + "% set up" + (P.next[0] ? " · next: " + P.next[0] : "")
+      : S ? [S.price, S.listed].filter(Boolean).join(" · ")
+      : it.lichSum || (it.lines || []).filter(l => l && !/^Owner: /.test(l)).join(" · ");
+    const dv = ST.drafts[key + "|" + it.key], hOpen = !!MX.orh2[it.key];
+    return `<div class="orc2${W.must ? " must" : ""}">
+      <div class="orc2h"><i class="orc2i">${ic}</i><div class="orc2tt"><b>${esc(title)}</b>${own ? `<span class="muted"> · ${esc(own)}</span>` : ""}${st ? " " + pill(st) : ""} ${tags}</div>
+        <span class="orc2b"><button class="orib${W.must ? " on" : ""}" data-prep="must" data-pk="${esc(it.key)}" title="Must talk">★</button><button class="orib" data-prep="skip" data-pk="${esc(it.key)}" title="Skip this week">⏭</button><button class="orib" data-open="${esc(it.key)}" title="Everything on this topic: tasks, Slack, history">Open ↗</button></span></div>
+      ${pp && pp.note ? `<div class="orc2r orc2p">📌 ${esc(pp.note)}</div>` : ""}
+      ${fact ? `<div class="orc2r orc2f2 muted">${esc(short(fact, 300))}</div>` : ""}
+      ${nx ? `<div class="orc2r orc2n">👉 ${nx}</div>` : ""}
+      ${last ? `<div class="orc2r orc2l"><span class="muted">${esc(dshort2(last.day))} · ${esc(last.by || "Someone")}:</span> ${esc(short(last.text, 220))}${hist.length > 1 ? ` <button class="orhall" data-oh2="${esc(it.key)}">${hOpen ? "Hide history" : "History (" + hist.length + ")"}</button>` : ""}</div>` : ""}
+      ${hOpen ? orHist(it) : ""}
+      <div class="orc2w"><textarea data-note="${esc(it.key)}" rows="1" placeholder="What did we decide?">${esc(dv != null ? dv : "")}</textarea><button class="btn small primary" data-ocov="${esc(it.key)}" title="Saves your note (or 'Covered') and marks this topic done">✓ Covered</button><button class="btn small" data-owait="${esc(it.key)}" title="Saves your note and marks it waiting on the owner">⏳ Waiting</button></div>
+    </div>`;
+    } catch(e){ return orLine(it, W); }
+  }
   function orRow(it, W, mode){
     const P = isPsu(it) ? psuInfo(it) : null, S = kindOf(it) === "sale" ? saleOf(it) : null, pp = orPrep()[it.key];
     const t = P ? P.home + (P.owner ? " · " + P.owner : "") : it.title + (ownerOf(it) ? " · " + ownerOf(it) : "");
@@ -702,20 +742,29 @@ function render(v, key, data, ppl){
       used.forEach(b => { out += head(b); out += b.items.length ? `<div class="card" style="padding:4px 14px">${b.items.map(it => orRow(it, orWhy(it, OR), "prep")).join("")}</div>` : `<p class="muted ornone">Nothing this week.</p>`; });
       orNum = n + 1; return out;
     }
-    let body = ""; const ord = [], allK = [];
+    let body = ""; const ord = [], allK = [], olRest = [];
     used.forEach((b, bi) => {
       const W = b.items.map(it => ({ it, W:orWhy(it, OR) })), id = "b" + bi;
       const skip = noFold ? [] : W.filter(x => x.W.skip && !x.W.must), rest = W.filter(x => !skip.includes(x));
       const talk = noFold ? rest : rest.filter(x => x.W.show), fold = noFold ? [] : rest.filter(x => !x.W.show);
       talk.sort((a, c) => (c.W.must ? 1 : 0) - (a.W.must ? 1 : 0));
       nTalk += talk.length; nFold += fold.length; nMust += W.filter(x => x.W.must).length; nSkip += skip.length;
-      body += head(b);
       ord.push(...talk.map(x => x.it.key)); allK.push(...talk.map(x => x.it.key), ...fold.map(x => x.it.key), ...skip.map(x => x.it.key));
+      if(MX.oline){   // outline: only sections with something to talk about; everything else goes in one fold at the end
+        if(talk.length) body += head(b) + `<div class="orcl">${talk.map(x => orCard(x.it, x.W)).join("")}</div>`;
+        olRest.push(...fold.map(x => orRow(x.it, x.W, "fold")), ...skip.map(x => orRow(x.it, x.W, "skip")));
+        return; }
+      body += head(b);
       body += talk.length ? `<div class="card mpsul orlist">${talk.map(x => orLine(x.it, x.W)).join("")}</div>` : `<p class="muted ornone">${b.items.length ? "Nothing new here this week." : "Nothing this week."}</p>`;
       if(fold.length) body += `<details class="orfold" data-orfold="${id}"${MX.orf[id] ? " open" : ""}><summary>Nothing new since ${esc(prevDay ? fmt(prevDay) : "last week")} (${fold.length})</summary><div>${fold.map(x => orRow(x.it, x.W, "fold")).join("")}</div></details>`;
       if(skip.length) body += `<details class="orfold" data-orfold="${id}s"${MX.orf[id + "s"] ? " open" : ""}><summary>⏭ Skipped this week (${skip.length})</summary><div>${skip.map(x => orRow(x.it, x.W, "skip")).join("")}</div></details>`;
     });
     MX.orOrder = ord; MX.orAll = allK;
+    if(MX.oline){
+      const mins = nTalk * 3 + (open.length ? 3 : 0) + 3;
+      if(olRest.length) body += `<details class="orfold" data-orfold="olrest"${MX.orf.olrest ? " open" : ""}><summary>Not on today's list (${olRest.length}): nothing new, or skipped this week</summary><div>${olRest.join("")}</div></details>`;
+      out += `<div class="orsum ol1"><b>${nTalk}</b> topic${nTalk === 1 ? "" : "s"} to talk about · about <b>${mins} min</b> · ${covered} covered · ${open.length} open task${open.length === 1 ? "" : "s"}${overdue.length ? ` (<span style="color:#b42318">${overdue.length} overdue</span>)` : ""}${prevDay ? ` · last met ${esc(dshort2(prevDay))}` : ""}</div>`;
+      orNum = n + 1; return out + body; }
     const plan = used.reduce((s, b) => s + (b.min || 0), 0) + 10;
     /* one summary line instead of the 4 tiles (Jeff 2026-11-16: "Yes, shrink it") */
     const firstNote = !OR.prev_day && prevDay && !noFold ? "This week: topics covered on " + fmt(prevDay) + " with no new note or task are folded. From next week the hub also checks each topic's facts against last Tuesday's." : "";
@@ -744,6 +793,20 @@ function render(v, key, data, ppl){
       await orState(); render(v, key, data, ppl); });
     v.querySelectorAll("[data-orh]").forEach(b => b.onclick = e => { e.stopPropagation(); MX.orh[b.dataset.orh] = !MX.orh[b.dataset.orh]; render(v, key, data, ppl); });
     v.querySelectorAll("details[data-orfold]").forEach(d => d.ontoggle = () => { MX.orf[d.dataset.orfold] = d.open; });
+    v.querySelectorAll("[data-oh2]").forEach(b => b.onclick = e => { e.stopPropagation(); MX.orh2[b.dataset.oh2] = !MX.orh2[b.dataset.oh2]; render(v, key, data, ppl); });
+    v.querySelectorAll("[data-ocov],[data-owait]").forEach(b => b.onclick = async e => { e.stopPropagation();
+      const cov = "ocov" in b.dataset, k = b.dataset.ocov || b.dataset.owait, it = items.find(x => x.key === k); if(!it) return;
+      const ta = v.querySelector(`textarea[data-note="${CSS.escape(k)}"]`), tx = ta ? ta.value.trim() : "";
+      if(!cov && !tx){ if(ta) ta.focus(); return; }
+      b.disabled = true;
+      const lq = cov && isPsu(it) ? licToSave(it) : "";
+      if(lq){ const r0 = await sb.rpc("meeting_psu_note", { p_meet:key, p_day:day, p_job:String(it.key).split(":")[1], p_text:lq });
+        if(r0.error){ b.disabled = false; return await mmAlert("Couldn't save: " + (window.niceErr ? niceErr(r0.error) : r0.error.message)); } }
+      const r = await sb.rpc("meeting_note", { p_meet:key, p_day:day, p_item:k, p_text:tx || "Covered in the meeting.", p_state:cov ? "covered" : "waiting" });
+      if(r.error){ b.disabled = false; return await mmAlert("Couldn't save: " + (window.niceErr ? niceErr(r.error) : r.error.message)); }
+      delete ST.drafts[key + "|" + k]; redraw(); });
+    const olb = $("#moline"); if(olb) olb.onclick = () => { MX.oline = !MX.oline; try { localStorage.setItem("mm_or_outline", MX.oline ? "1" : "0"); } catch(e){}
+      MX.open = null; document.getElementById("mpov")?.remove(); render(v, key, data, ppl); };
     const pb = $("#mprep"); if(pb) pb.onclick = () => { MX.prep = !MX.prep; MX.open = null; document.getElementById("mpov")?.remove(); render(v, key, data, ppl); const pg = v.querySelector(".page"); if(pg) pg.scrollTop = 0; };
     /* split view (Jeff 2026-11-16 picked "list on the left, the topic always open on the right"): pick the first topic when none is open */
     const dk = document.getElementById("ordock");
@@ -760,15 +823,15 @@ function render(v, key, data, ppl){
       if(!MX.open || !items.some(x => x.key === MX.open)) MX.open = MX.orOrder[0] || MX.orAll[0] || null;
       if(MX.open){ document.getElementById("mpov")?.remove(); panel(); } } }
   const tile = (n, l, ic, cls) => `<div class="mtile${cls ? " " + cls : ""}"><div><b>${n}</b><span>${l}</span></div><i>${ic}</i></div>`;
-  let h = `<div class="page mtg${key === "meet_or" && !MX.prep ? " orpage" : ""}"><div class="mhead"><div><h2>${esc(m.name)} meeting · ${esc(fmt(day))}</h2>
+  let h = `<div class="page mtg${key === "meet_or" && !MX.prep ? " orpage" + (MX.oline ? " oroutline" : "") : ""}"><div class="mhead"><div><h2>${esc(m.name)} meeting · ${esc(fmt(day))}</h2>
       <p class="muted">${esc(m.who)} · ${m.nth ? ["first","second","third","fourth","fifth"][m.nth - 1] + " " + DAYS[m.dow] + " of the month" : m.every === 14 ? "every other " + DAYS[m.dow] : "every " + DAYS[m.dow]}${m.when ? ", " + esc(key === "meet_or" ? m.when.replace(/ \(.*\)$/, "") : m.when) : ""}</p></div>
-    <div class="mtools">${data.link ? `<a class="btn small primary" href="${esc(data.link.url)}" target="_blank" rel="noopener">▶ Join${data.link.label ? " " + esc(data.link.label) : ""}</a>` : ""}${data.admin ? `<button class="btn small" id="mlink">${data.link ? "Change link" : "+ Join link"}</button>` : ""}<input type="date" id="mday" value="${esc(day)}" aria-label="Meeting date"><button class="btn small" id="mref">↻</button><button class="btn small" id="mup">📎 Upload recording / notes</button>${key === "meet_or" ? `<button class="btn small${MX.prep ? " primary" : ""}" id="mprep">${MX.prep ? "✓ Done prepping" : "📋 Monday prep"}</button>` : ""}<button class="btn small" id="mprint">Print</button><button class="btn small primary" id="mwrap">✅ Wrap up</button><button class="btn small primary mplus" id="mplus" title="Add a topic or bring back a covered one" aria-label="Add or bring back a topic">+</button></div></div>
+    <div class="mtools">${data.link ? `<a class="btn small primary" href="${esc(data.link.url)}" target="_blank" rel="noopener">▶ Join${data.link.label ? " " + esc(data.link.label) : ""}</a>` : ""}${data.admin ? `<button class="btn small" id="mlink">${data.link ? "Change link" : "+ Join link"}</button>` : ""}<input type="date" id="mday" value="${esc(day)}" aria-label="Meeting date"><button class="btn small" id="mref">↻</button><button class="btn small" id="mup">📎 Upload recording / notes</button>${key === "meet_or" ? `<button class="btn small${MX.prep ? " primary" : ""}" id="mprep">${MX.prep ? "✓ Done prepping" : "📋 Monday prep"}</button>` : ""}${key === "meet_or" && !MX.prep ? `<button class="btn small" id="moline" title="Switch how the topics are laid out">${MX.oline ? "⧉ Side-by-side" : "☰ Outline"}</button>` : ""}<button class="btn small" id="mprint">Print</button><button class="btn small primary" id="mwrap">✅ Wrap up</button><button class="btn small primary mplus" id="mplus" title="Add a topic or bring back a covered one" aria-label="Add or bring back a topic">+</button></div></div>
     <div class="mtiles">${tile(items.length, "Topics", "📋")}${tile(covered + " / " + items.length, "Covered", "✓", "g")}${tile(waiting, "Waiting / scheduled", "⏳")}${tile(open.length, overdue.length ? `Open tasks · <em>${overdue.length} overdue</em>` : "Open tasks", "☐", overdue.length ? "r" : "")}</div>
     <div class="mprog"><i style="width:${items.length ? covered / items.length * 100 : 0}%"></i></div>
     <div class="mbar"><div class="mfts">${fbtn("all", "All", items.length)}${fbtn("todo", "To cover", items.length - covered - waiting)}${fbtn("wait", "Waiting", waiting)}${fbtn("tasks", "Has tasks", items.filter(it => open.some(t => t.item_key === it.key)).length)}</div>
       <input id="mq" placeholder="🔍 Search topics" value="${esc(MX.q)}"></div>`;
   if(!items.length) h += `<div class="card"><p class="muted" style="margin:0">Nothing came up from the data this week. Use "Anything else" below.</p></div>`;
-  if(key === "meet_or") h += (MX.prep ? "" : `<div class="orsplit"><div class="orleft">`) + orBody(); else {
+  if(key === "meet_or") h += (MX.prep || MX.oline ? "" : `<div class="orsplit"><div class="orleft">`) + orBody(); else {
   const grps = {}; shown.forEach(it => (grps[it.grp] = grps[it.grp] || []).push(it));
   Object.keys(grps).forEach(g => {
     if(grps[g].every(isPsu)){
@@ -804,7 +867,7 @@ function render(v, key, data, ppl){
   h += `<h3 class="mg${key === "meet_or" ? " orhd" : ""}">${key === "meet_or" ? `<span class="ornum">${orNum + 1}</span>Anything else + wrap up <span class="muted orhm">5 min</span>` : "Anything else"}</h3><div class="card">${feedHtml(notesOf(day, "_notes"), "_notes")}<textarea data-note="_notes" style="width:100%;min-height:90px" placeholder="Add a note: other topics, ideas, decisions">${esc(gdv != null ? gdv : "")}</textarea>
       <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="btn small primary" data-nsave="_notes">Add note</button><button class="btn small" data-nattach="_notes" title="Attach a photo, PDF or document">📎 Attach</button></div>
       ${past.length ? `<p class="muted" style="margin:10px 0 0;font-size:13px">Past meetings: ${past.slice(0, 12).map(d => `<a href="#" data-mday="${esc(d)}">${esc(fmt(d))}</a>`).join(" · ")}</p>` : ""}</div>
-    <p class="muted" style="font-size:12px">Agenda built ${esc(new Date(data.built).toLocaleString())} from hub data. Each topic shows where it came from.</p>${key === "meet_or" && !MX.prep ? `</div><aside class="orright"><div id="ordock"></div></aside></div>` : ""}</div>`;
+    <p class="muted" style="font-size:12px">Agenda built ${esc(new Date(data.built).toLocaleString())} from hub data. Each topic shows where it came from.</p>${key === "meet_or" && !MX.prep && !MX.oline ? `</div><aside class="orright"><div id="ordock"></div></aside></div>` : ""}</div>`;
   function feedHtml(a, k){ return (a.length ? `<div class="mfeed">${a.map(n => `<div class="mfn"><b>${esc(n.by || "Someone")}${n.mine ? " (you)" : ""}</b><span class="muted"> · ${esc(tm(n.at))}</span><div>${esc(n.text)}</div></div>`).join("")}</div>` : "") + (k == null ? "" : filesHtml(iFiles(k))); }
   v.innerHTML = h;
   if(orKeep){ const pg1 = v.querySelector(".page"); if(pg1) pg1.scrollTop = orKeep; }
