@@ -338,6 +338,18 @@ window.MM_LIC = function(A){
     var t = !e ? "No date" : st.k === "late" ? "Expired "+md(e) : st.k === "soon" ? "Due "+new Date(e+"T12:00:00").toLocaleDateString(undefined, { month:"short", day:"numeric" }) : "Good to "+md(e);
     return '<span class="pill '+cls+'">'+esc(t)+'</span>'; }
   function psuShort(r){ var j = psuOf(r.code)[0]; return j ? (PSU_LBL[j.kind] || "In Property Set Up")+(j.started ? " · "+A.fmtD(j.started) : "") : ""; }
+  /* every copy of a home's license papers, newest license first (Dropbox copies + copies added in the hub) */
+  function licCopies(code){ var dd = [].concat((A.licDocs ? A.licDocs(code) : []) || []); oldNames(code).forEach(function(o){ dd = dd.concat((A.licDocs ? A.licDocs(o) : []) || []); });
+    var all = dd.map(function(x){ return { path:x.path, name:x.name || "", kind:x.kind === "License" ? "License" : "Inspection report", year:+x.year || 0, at:"", from:"From Dropbox" }; })
+      .concat(S.licFiles.filter(function(f){ return f.code === code; }).map(function(x){ return { path:x.path, name:x.name || "", kind:x.kind || "License", year:+x.year || 0, at:x.at || "",
+        from:"Added by "+(first(x.by_name) || "someone")+(x.at ? " · "+fmtTime(x.at) : "") }; }));
+    return all.sort(function(a, b){ return (a.kind === "License" ? 0 : 1) - (b.kind === "License" ? 0 : 1) || b.year - a.year || String(b.at).localeCompare(String(a.at)); }); }
+  /* the card's copy line: the newest license opens with one tap; Add goes straight to the file picker */
+  function copyStrip(r){ var cs = licCopies(r.code), n = cs.length, add = canNote() ? '<button type="button" class="lwclink" data-lwaddcopy="'+r.id+'">+ Add'+(n ? '' : ' one')+'</button>' : '';
+    if(!n) return '<div class="lwcopy none"><span>No license copy on file</span>'+add+'</div>';
+    var f = cs[0];
+    return '<div class="lwcopy"><span class="lwclab">On file:</span><a href="#" class="lwcdoc" data-ldoc="'+esc(f.path)+'" title="Open '+esc(f.name || 'this copy')+'">'+esc(f.kind)+(f.year ? ' '+f.year : '')+'</a>'+
+      (n > 1 ? '<button type="button" class="lwclink" data-lwopentab="'+r.id+'|copies">'+(n - 1)+' more</button>' : '')+add+'</div>'; }
   function card(it, ed){ var r = it.r, c = it.c, ln = r.virtual ? null : lastNote(r), sc = sheetChanged(r), meta = [], ps = psuShort(r), hl = homeLine(r.code), nC = r.virtual ? 0 : copiesN(r.code);
     var tone = c.g === "today" ? "stop" : c.g === "renew" ? "wait" : c.g === "good" ? "go" : c.g === "park" ? "mute" : "info";
     if(r.lic_no) meta.push('License # <b class="mono">'+esc(r.lic_no)+'</b>');
@@ -350,15 +362,13 @@ window.MM_LIC = function(A){
     return '<div class="lwc t-'+tone+(S.licSel[r.id] ? ' sel' : '')+'"'+(r.virtual ? '' : ' data-lwopen="'+r.id+'" tabindex="0" role="button" aria-label="Open '+esc(r.code)+' '+esc(kName(r))+'"')+'>'+
       '<div class="lwc1">'+(ed && !r.virtual ? '<label class="lwsel" title="Pick to change several at once"><input type="checkbox" data-lwsel="'+r.id+'"'+(S.licSel[r.id] ? ' checked' : '')+' aria-label="Pick '+esc(r.code)+'"></label>' : '')+
         '<b class="lwcode">'+esc(r.code)+'</b>'+(r.virtual ? '<span class="pill mute">'+(r.miss ? 'No '+esc(kName(r))+' yet' : 'No license')+'</span>' : shortPill(r))+'</div>'+
-      '<div class="lwc2"><span class="lwk k-'+esc(r.kind)+'">'+esc(kName(r))+'</span>'+(ps ? '<span class="lwk lwkpsu">'+esc(ps)+'</span>' : '')+'</div>'+(hl ? '<div class="lwhome">'+esc(hl)+'</div>' : '')+
+      '<div class="lwc2"><span class="lwk k-'+esc(r.kind)+'">'+esc(kName(r))+'</span>'+(ps ? '<span class="lwk lwkpsu">'+esc(ps)+'</span>' : '')+'</div>'+(hl || !c.gone ? '<div class="lwhome"><span class="lwht">'+esc(hl)+'</span>'+(c.gone ? '' : '<button type="button" class="lwclink" data-lwprof="'+esc(r.code)+'" title="Open '+esc(r.code)+'\'s Property Profile">Home profile ›</button>')+'</div>' : '')+
       '<div class="lwwhy">'+esc(c.why)+'</div>'+(meta.length ? '<div class="lwmeta">'+meta.join(' · ')+'</div>' : '')+
-      (ln ? '<div class="lwnote" title="'+esc(nt)+'">💬 <b>'+esc(noteWho(ln))+'</b>'+(noteWhen(ln) ? ', '+esc(noteWhen(ln)) : '')+': '+linky(nt)+'</div>' : '')+
+      (ln ? '<div class="lwnote" title="'+esc(nt)+'">💬 <b>'+esc(noteWho(ln))+'</b>'+(noteWhen(ln) ? ', '+esc(noteWhen(ln)) : '')+': '+linky(nt)+'</div>' : '')+(r.virtual ? '' : copyStrip(r))+
       '<div class="lwact">'+(c.gone && ed ? '<button class="btn sm pri" data-lwren="'+esc(r.code)+'">Move to the right home</button>' : '')+(r.virtual ? (ed ? '<button class="btn sm pri" data-lwstart="'+esc(r.code)+'|'+esc(r.kind && r.kind !== "other" ? r.kind : guessKind(r.code))+'">+ Start '+(r.miss ? esc(kName(r)) : 'a license')+'</button>' : '') :
         '<button class="btn sm'+(ed && c.g !== "good" ? ' pri' : '')+'" data-lwopenb="'+r.id+'">'+(ed ? 'Update' : 'Open')+'</button>'+
         (ed && /^(today|renew|waiting)$/.test(c.g) ? '<button class="btn sm ghost" data-lwrenew="'+r.id+'">✓ Renewed</button>' : '')+
-        (canNote() ? '<button class="btn sm ghost lwnb" data-lwnq="'+r.id+'" title="Add a note" aria-label="Add a note">📝</button>' : '')+
-        (nC && canNote() ? '<button class="btn sm ghost lwnb" data-lwopentab="'+r.id+'|copies" title="See the license copies" aria-label="'+nC+' license copies">📎 '+nC+'</button>' : ''))+
-        (c.gone ? '' : '<button class="btn sm ghost lwnb lwprof" data-lwprof="'+esc(r.code)+'" title="Open '+esc(r.code)+'\'s Property Profile" aria-label="Open the Property Profile">🏠</button>')+'</div></div>'; }
+        (canNote() ? '<button class="btn sm ghost lwnb" data-lwnq="'+r.id+'" title="Add a note">+ Note</button>' : ''))+'</div></div>'; }
 
   function filtered(all){ var u = S.ui, q = String(u.lwQ || "").trim().toLowerCase();
     return all.filter(function(it){ var r = it.r;
@@ -424,10 +434,9 @@ window.MM_LIC = function(A){
   var PATH = ["need_apply","applied","fee_paid","insp_wait","insp_sched","insp_passed","licensed"], OTHER = ["insp_failed","renew_sent","bldg_hold","owner","hold","stop"];
   function stepChips(r, ed){ var chip = function(k){ return '<button type="button" class="chip" data-lwstepc="'+k+'" aria-pressed="'+(r.step === k)+'" title="'+esc(lstepName(k))+'"'+(ed ? '' : ' disabled')+'>'+esc(LSHORT[k] || lstepName(k))+'</button>'; };
     return '<div class="lwpath" aria-label="Where it stands"><span class="lwor">Stage:</span>'+PATH.map(chip).join('<span class="lwar">›</span>')+'</div><div class="lwpath lwother"><span class="lwor">Or:</span>'+OTHER.map(chip).join("")+'</div>'; }
-  function docsHtml(r){ var dd = [].concat((A.licDocs ? A.licDocs(r.code) : []) || []); oldNames(r.code).forEach(function(o){ dd = dd.concat((A.licDocs ? A.licDocs(o) : []) || []); }); var hf = S.licFiles.filter(function(f){ return f.code === r.code; });
-    var a = dd.map(function(x){ return '<a href="#" class="ldoc" data-ldoc="'+esc(x.path)+'" title="'+esc(x.name)+'">📄 '+esc(x.kind === "License" ? "License" : "Inspection")+(x.year ? ' '+x.year : '')+'</a>'; })
-      .concat(hf.map(function(x){ return '<a href="#" class="ldoc" data-ldoc="'+esc(x.path)+'" title="Added by '+esc(x.by_name || "")+' '+esc(fmtTime(x.at))+'">📄 '+esc(x.kind === "License" ? "License" : x.kind)+(x.year ? ' '+x.year : '')+' · '+esc(x.name.length > 28 ? x.name.slice(0, 28)+"…" : x.name)+'</a>'; }));
-    return a.length ? a.join("") : '<span class="muted">No copies yet.</span>'; }
+  function docsHtml(r){ var cs = licCopies(r.code);
+    return cs.length ? cs.map(function(x){ return '<div class="lwcrow"><a href="#" class="ldoc" data-ldoc="'+esc(x.path)+'" title="'+esc(x.name)+'">'+esc(x.kind)+(x.year ? ' '+x.year : '')+'</a><span class="muted">'+esc(x.from)+'</span><a href="#" class="lwclink" data-ldoc="'+esc(x.path)+'">Open ›</a></div>'; }).join("") :
+      '<div class="muted" style="padding:6px 0">No copies yet. Add the license certificate below.</div>'; }
   function notesHtml(code){ var ns = S.licNotes.filter(function(n){ return n.code === code; }), me = (S.licMe || {}).name || "";
     if(!ns.length) return '<div class="muted" style="padding:6px 0">No notes yet.</div>';
     return ns.map(function(n){ var lr = n.license_id ? recById(n.license_id) : null;
@@ -461,8 +470,8 @@ window.MM_LIC = function(A){
         '<div class="lwpane" data-pane="notes"><div class="lwaddn"><textarea id="lw_nt" rows="1" placeholder="Add a note: what happened? Ticket numbers like #106066 become links."></textarea>'+
           '<button type="button" class="btn sm pri" data-lwnadd="'+r.id+'">Add note</button></div><div class="lwnl" id="lwnl">'+notesHtml(r.code)+'</div></div>'+
         '<div class="lwpane" data-pane="copies" hidden><div class="lwdocs" id="lwdocs">'+docsHtml(r)+'</div>'+
-          '<div class="lwup"><input type="file" id="lw_file" accept=".pdf,image/*" aria-label="Pick a file"><select id="lw_fk" aria-label="What it is"><option>License</option><option>Inspection report</option><option>Other</option></select>'+
-          '<input type="number" id="lw_fy" placeholder="Year" min="2000" max="2100" style="width:90px" aria-label="Year"><button type="button" class="btn sm" data-lwup="'+r.id+'">📎 Upload</button></div></div>'+
+          '<div class="lwup"><label class="btn sm lwpick">📎 Choose a file<input type="file" id="lw_file" accept=".pdf,image/*" aria-label="Pick a file"></label><span class="lwfname muted" id="lw_fname">No file picked</span><select id="lw_fk" aria-label="What it is"><option>License</option><option>Inspection report</option><option>Other</option></select>'+
+          '<input type="number" id="lw_fy" placeholder="Year" min="2000" max="2100" style="width:90px" aria-label="Year"><button type="button" class="btn sm" data-lwup="'+r.id+'">Upload</button></div></div>'+
         '<div class="lwpane" data-pane="hist" hidden><div id="lwhl" class="lwnl">Loading…</div></div>' : '')+'</div>';
     A.openModal(r.code+" · "+kName(r), body, ed ? function(){ var p = { step:A.fv("lw_step"), step_on:A.fv("lw_on"), follow_up:A.fv("lw_fu"), lic_no:A.fv("lw_no"), expires:A.fv("lw_exp"), paid:A.fv("lw_paid") };
         return rpc("lic_save", { p_id:r.id, p:p }).then(function(x){ if(!x) return; A.toast("Saved"); A.closeModal(); return loadLic(); }); } : null, "Save",
@@ -511,7 +520,7 @@ window.MM_LIC = function(A){
     return sb().storage.from("license-docs").upload(path, file, { contentType:file.type || "application/octet-stream", upsert:false }).then(function(u){
       if(u.error){ A.toast("Didn't upload: "+u.error.message); return; }
       return rpc("lic_file_add", { p_code:r.code, p_license:r.id, p_path:path, p_name:file.name, p_kind:A.fv("lw_fk") || "License", p_year:yr, p_bytes:file.size }).then(function(x){
-        if(!x) return; A.toast("Copy added"); f.value = ""; return loadLic().then(function(){ refreshModal(r); }); }); }); }
+        if(!x) return; A.toast("Copy added"); f.value = ""; var fnm = document.getElementById("lw_fname"); if(fnm) fnm.textContent = "No file picked"; return loadLic().then(function(){ refreshModal(r); }); }); }); }
   /* Licenses table (desk.html vFire): Haylee gets Update instead of "Ask Haylee" */
   var GRP_KIND = { "Park City":"pc", "Summit":"summit", "Wasatch Clerk":"wasatch_clerk", "Wasatch Health Department":"wasatch_health" };
   function rowBtn(code, county){ var k = GRP_KIND[county], r = (S.licBy[code] || []).filter(function(x){ return !k || x.kind === k; })[0];
@@ -547,6 +556,12 @@ window.MM_LIC = function(A){
       '.lwwhy{font-weight:700;font-size:14.5px;line-height:1.3}.lwmeta{font-size:12.5px;color:var(--muted);line-height:1.35}.lwbad{color:var(--stop);font-weight:700}'+
       '.lwnote{font-size:12.5px;background:var(--surface-2);border-radius:10px;padding:6px 9px;color:var(--ink-2);line-height:1.35;white-space:pre-line;overflow-wrap:anywhere}'+
       '.lwact{display:flex;gap:6px;align-items:center;margin-top:auto;padding-top:6px}.lw .lwact .btn{padding:0 10px!important;min-height:34px;font-size:13px;white-space:nowrap}.lw .lwact .lwnb{margin-left:auto;padding:0 9px!important}'+
+      '.lwclink{background:none;border:0;padding:0;font:inherit;font-weight:800;color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer;white-space:nowrap}'+
+      '.lwcopy{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--accent-soft);font-size:13px}'+
+      '.lwcopy.none{background:transparent;border-style:dashed;color:var(--muted)}a.lwcdoc{font-weight:800;color:var(--accent-ink);text-decoration:none}a.lwcdoc:hover{text-decoration:underline}.lwcopy .lwclink{font-size:12.5px;font-weight:700}'+
+      '.lwcrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}.lwcrow a.ldoc{background:none;padding:0;font-size:14px}.lwcrow .muted{font-size:12px;text-align:right;margin-left:auto}.lwclab{color:var(--muted);font-weight:600}'+
+      '.lw .lwhome{display:flex;gap:8px;align-items:baseline;white-space:normal;overflow:visible}.lwht{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lwhome .lwclink{flex:none;font-size:12px}'+
+      '.lwpick{position:relative;overflow:hidden;cursor:pointer}.lwpick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.lwfname{font-size:12.5px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'+
       '.lwsel{display:inline-flex}.lwsel input{width:18px;height:18px;margin:0;cursor:pointer}'+
       '.lwbulk{position:sticky;bottom:10px;z-index:5;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#17300c;color:#fff;border-radius:16px;padding:10px 14px;margin-top:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)}'+
       '.lwbulk label{display:inline-flex;gap:5px;align-items:center;font-size:12.5px}.lwbulk select,.lwbulk input{width:auto;border-radius:10px;border:0;padding:6px 8px;font:inherit;font-size:13px}'+
@@ -586,12 +601,13 @@ window.MM_LIC = function(A){
 
   /* ---- clicks, typing, picking ---- */
   document.addEventListener("click", function(ev){
-    if(ev.target.closest(".lwsel") || ev.target.closest('a[target="_blank"]')) return;   // the pick box has its own change handler; outside links just open
-    var t = ev.target.closest("[data-lwt],[data-lwc],[data-lwadd],[data-lwstart],[data-lwopenb],[data-lwrenew],[data-lwnq],[data-lwselall],[data-lwbapply],[data-lwbclear],[data-lwnote-open],[data-lwstepc],[data-lwfu],[data-lwnext],[data-lwnadd],[data-lwnoff],[data-lwup],[data-lwoff],[data-lwsheet],[data-lwtab],[data-lwopen],[data-lwprof],[data-lwopentab],[data-lwren],[data-lwview]");
+    if(ev.target.closest(".lwsel") || ev.target.closest('a[target="_blank"]') || ev.target.closest("[data-ldoc]")) return;   // the pick box has its own change handler; outside links just open
+    var t = ev.target.closest("[data-lwt],[data-lwc],[data-lwadd],[data-lwstart],[data-lwopenb],[data-lwrenew],[data-lwnq],[data-lwselall],[data-lwbapply],[data-lwbclear],[data-lwnote-open],[data-lwstepc],[data-lwfu],[data-lwnext],[data-lwnadd],[data-lwnoff],[data-lwup],[data-lwoff],[data-lwsheet],[data-lwtab],[data-lwopen],[data-lwprof],[data-lwopentab],[data-lwren],[data-lwview],[data-lwaddcopy]");
     if(!t) return; var d = t.dataset;
     if(t.tagName === "A" || t.tagName === "BUTTON") ev.preventDefault();
     if(d.lwprof){ if(A.closeModal) A.closeModal(); return goProfile(d.lwprof); }
     if(d.lwopentab){ var ot = d.lwopentab.split("|"); return mRec(ot[0], ot[1]); }
+    if(d.lwaddcopy){ mRec(d.lwaddcopy, "copies"); var fi = document.getElementById("lw_file"); if(fi) try{ fi.click(); }catch(e){} return; }
     if(d.lwren){ if(A.closeModal) A.closeModal(); return mRename(d.lwren); }
     if(d.lwview){ S.ui.licView = d.lwview; try{ localStorage.setItem("mm_lic_view", d.lwview); }catch(e){} return A.render(); }
     if(d.lwt){ S.ui.lwT = d.lwt; return redraw(); }
@@ -637,7 +653,9 @@ window.MM_LIC = function(A){
         var noteP = d.lwsheet === "use" && e && e.note && e.note !== ((sr.sheet || {}).note || "") ? rpc("lic_note_add", { p_code:sr.code, p_license:sr.id, p_note:"On the sheet now: "+e.note }) : Promise.resolve(1);
         return noteP.then(function(){ A.toast(d.lwsheet === "use" ? "Took the sheet's" : "Kept the hub's"); A.closeModal(); return loadLic(); }); }); }
     if(d.lwopen) return mRec(d.lwopen); });
-  document.addEventListener("change", function(ev){ var t = ev.target; if(!t || !t.dataset || !t.dataset.lwsel) return;
+  document.addEventListener("change", function(ev){ var t = ev.target;
+    if(t && t.id === "lw_file"){ var fn = document.getElementById("lw_fname"); if(fn) fn.textContent = t.files && t.files[0] ? t.files[0].name : "No file picked"; return; }
+    if(!t || !t.dataset || !t.dataset.lwsel) return;
     S.licSel[t.dataset.lwsel] = t.checked; var c = t.closest(".lwc"); if(c) c.classList.toggle("sel", t.checked);
     var b = document.getElementById("lwbulkw"); if(b) b.innerHTML = bulkHtml(); });
   /* Property Profiles "Open in Licensing" (2026-12-15): opens with that home in the search box */
