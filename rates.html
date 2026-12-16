@@ -2991,6 +2991,42 @@ function srSendOpen(R, go) {
   document.addEventListener("keydown", esc);
   el.addEventListener("click", e => { if (e.target === el || e.target.closest(".sdx") || e.target.dataset.sd === "close") return close();
     if (e.target.dataset.sd === "send") { close(); go(); } }); }
+// 2026-12-16 (Brandon: "bring Build prices fully in line with the morning run"): ⚡ Build prices asks the morning re-price itself.
+// The page first reads the settings on screen (srFillLocal, no pop-up), queues them for the office PC (rates_build_ask), which runs
+// rates_set_auto.py for this one home with those settings, then shows exactly those prices. If the office PC doesn't answer in 4 minutes,
+// the page's own quick estimate is shown instead (it lacks some newer steps).
+async function srBuildReal() {
+  const tok = (SR.buildTok = (SR.buildTok || 0) + 1);
+  SR.quietBuild = true; try { srFillLocal(); } finally { SR.quietBuild = false; }
+  const quick = { edits: SR.edits, diff: SR.diff };
+  const today = iso(new Date(new Date().setHours(12, 0, 0, 0))), days = Math.min(400, Math.max(30, Math.round((new Date(SR.to + "T12:00:00") - new Date(today + "T12:00:00")) / 864e5) + 1));
+  const dyn = Object.assign({}, SR.dyn || {}); delete dyn.learn;
+  const fallback = why => { if (tok !== SR.buildTok) return; SR.edits = quick.edits; SR.diff = quick.diff; SR.dynMsg = `⚠ ${why} Showing the page's quick estimate instead (it can differ from the morning re-price). Not saved yet.`; srDraw(); setTimeout(srDiffOpen, 0); };
+  const q = await sb.rpc("rates_build_ask", { p_code: SR.code, p_dyn: dyn, p_days: days });
+  if (q.error) return fallback(niceE(q.error) + ".");
+  const id = q.data, t0 = Date.now();
+  SR.edits = {}; SR.diff = null; SR.dynMsg = "⏳ Building with the morning re-price on the office PC (same steps as every morning)… usually under a minute."; srDraw();
+  while (Date.now() - t0 < 240000) {
+    await new Promise(r => setTimeout(r, 4000)); if (tok !== SR.buildTok) return;
+    const g = await sb.rpc("rates_build_get", { p_id: id }); const b = g.data;
+    if (g.error || !b) continue;
+    if (b.status === "failed") return fallback(`The office PC couldn't build it (${String(b.error || "").slice(0, 160)}).`);
+    if (b.status !== "done") { const el = document.getElementById("dyMsg"); SR.dynMsg = `⏳ Building with the morning re-price on the office PC… ${b.status === "running" ? "working on it" : b.ahead ? `${b.ahead} ahead of you` : "waiting for the PC to pick it up"} (${Math.round((Date.now() - t0) / 1000)} s)`; if (el) el.textContent = SR.dynMsg; continue; }
+    const N = (b.result?.nights || []).filter(x => x.night >= SR.from && x.night <= SR.to && !SR.bkd?.[x.night] && !x.person && x.rate != null);
+    const which = SR.dyn?.which; let moved = 0, last = null; SR.edits = {}; SR.diff = [];
+    for (const x of N) {
+      const k = x.night, sv = SR.ours_n[k], tk = SR.track?.[k];
+      if (which === "empty" && sv) continue;
+      const why = (x.parts || []).filter(p => p.s).map(p => p.v != null && p.g !== "min" ? `${p.s} → ${fmt(+p.v)}` : p.s);
+      const rate = Math.round(+x.rate), min = x.min != null ? +x.min : null;
+      SR.edits[k] = { rate, min, why };
+      SR.diff.push({ k, before: sv ? +sv.rate : tk ? +tk.rate : null, after: rate, bmin: sv ? sv.min_nights ?? null : tk?.min_nights ?? null, amin: min, src: sv ? "saved" : tk ? "Track" : "", why });
+      if (last != null && rate !== last) moved++; last = rate; }
+    const n = SR.diff.length;
+    SR.dynMsg = n ? `Built ${n} night${n > 1 ? "s" : ""} with the morning re-price (exactly what it would send). Not saved yet — check the chart and table (ⓘ = the steps), then Save.` : "Nothing to build in these dates (booked or set by hand).";
+    srDraw(); if (n) setTimeout(srDiffOpen, 0); return; }
+  fallback("The office PC didn't answer in 4 minutes (is it on and signed in?).");
+}
 function srDiffOpen() { const D = (SR.diff || []), ch = D.filter(d => d.before == null || Math.abs(d.after - d.before) >= 1 || (d.amin ?? null) !== (d.bmin ?? null));
   document.getElementById("srDiff")?.remove();
   const up = ch.filter(d => d.before != null && d.after > d.before), dn = ch.filter(d => d.before != null && d.after < d.before), avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
@@ -3481,7 +3517,8 @@ function srWire(R) {
     { const r0 = R.find(x => x.k === k); if (r0) { r0.v = srVal(k); const tmp = document.createElement("tbody"); tmp.innerHTML = `<tr>${srGuestCells(r0)}</tr>`;
         const cells = [...tr.querySelectorAll(".gpw")]; if (cells[0]) { let n = cells[0]; const fresh = [...tmp.querySelector("tr").children]; const old = [n]; for (let j = 1; j < fresh.length; j++) { n = n.nextElementSibling; old.push(n); } old.forEach((o, j) => o.replaceWith(fresh[j])); } } }
     const sv = $("srSave"); sv.disabled = false; sv.textContent = "💾 Save as suggested " + Object.keys(SR.edits).length; i.classList.remove("pre"); });
-  on("srFill", "onclick", () => {
+  on("srFill", "onclick", () => srBuildReal());
+  window.srFillLocal = () => {
     const g = id => $(id) ? $(id).value : "", nz = id => +g(id) || 0;
     Object.assign(SR.dyn, { base: g("dyBase"), lvl: nz("dyLvl"), follow: +g("dyFollow"), hiD: nz("dyHi"), loD: nz("dyLo"), paceD: nz("dyPaceD"), paceU: nz("dyPaceU"),
       dow: [...document.querySelectorAll("[data-dow]")].map(i => +i.value || 0), hol: nz("dyHol"), gapMax: Math.max(2, nz("dyGapMax") || 3), gapD: nz("dyGapD"), adjD: nz("dyAdjD"),
@@ -3627,10 +3664,10 @@ function srWire(R) {
       { const sv = SR.ours_n[x.r.k], tk = SR.track?.[x.r.k], bef = sv ? +sv.rate : tk ? +tk.rate : null, bmin = sv ? sv.min_nights ?? null : tk?.min_nights ?? null;
         (SR.diff ||= []).push({ k: x.r.k, before: bef, after: rate, bmin, amin: x.min, src: sv ? "saved" : tk ? "Track" : "", why: x.why }); }
       SR.edits[x.r.k] = { rate, min: x.min, why: x.why }; if (last != null && rate !== last) moved++; last = rate; }
-    setTimeout(srDiffOpen, 0);
+    if (!SR.quietBuild) setTimeout(srDiffOpen, 0);
     SR.dynMsg = n ? `Built ${n} night${n > 1 ? "s" : ""}: the price changes on ${moved} of them.${pace != null ? ` Our home is ${Math.abs(Math.round(pace))} pts ${pace < 0 ? "behind" : "ahead of"} the comps' booking over the next 30 nights.` : ""} Not saved yet — check the chart and table (ⓘ = the steps), then Save.` : "No nights had a starting price. Try another \"Start from\".";
     srDraw();
-  });
+  };
   on("srReset", "onclick", () => { const n = Object.keys(SR.edits).length;
     if (n && !confirm(`Throw away ${n} unsaved night${n > 1 ? "s" : ""} and go back to the saved prices and settings?`)) return;
     SR.edits = {}; SR.dyn = null; SR.dynMsg = ""; srDraw(); });
