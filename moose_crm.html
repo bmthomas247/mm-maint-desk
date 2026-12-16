@@ -132,6 +132,16 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 .hsrc a{color:inherit}
 .doc .dn{flex:1;min-width:180px;font-size:13.5px}
 .kinds{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.wh textarea{min-height:76px}
+.whr{margin-top:10px;background:var(--card);border:1px solid var(--pine);border-radius:12px;padding:10px 12px}
+.whr .whh{font-weight:800;font-size:13.5px;color:var(--forest);margin-bottom:4px}
+@media (prefers-color-scheme: dark){ .whr .whh{color:var(--moose-ink)} }
+.whr ul{margin:0 0 4px;padding-left:18px;font-size:13.5px}
+.whr .whask{font-size:13.5px;margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.whr .whq{font-size:13px;color:var(--muted);margin-top:4px}
+.whn{margin-top:10px}
+.whn > summary{font-weight:600}
+.micon{background:#fde7e7 !important;border-color:#e88 !important}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--forest);color:#fff;padding:10px 16px;border-radius:999px;font-weight:700;z-index:99;box-shadow:var(--shadow)}
 .modal{background:var(--card);border-radius:18px;padding:18px;width:min(560px,94vw);max-height:90vh;overflow:auto}
 .modal h2{margin:0 0 6px;font-size:19px}
@@ -280,7 +290,7 @@ function cardHtml(c){
     ${homeCardHtml(c)}
     <div class="ln"><b>Sent:</b> ${sentLine(c)}</div>
     <div class="ln"><b>They said:</b> ${saidLine(c)}</div>
-    <div class="ln"><b>Next:</b> ${nextLine(c)}</div>
+    ${c.next_what || c.next_on ? `<div class="ln"><b>Next:</b> ${nextLine(c)}</div>` : ""}
     <div class="foot">${tierHtml(c)}${srcHtml(c)}${yourTurn(c) ? `<span class="turn">🙋 Your turn</span>` : ""}</div></div>`;
 }
 
@@ -453,6 +463,85 @@ async function listRows(){
 }
 
 // ---------- One lead, opened ----------
+// ✍️ What happened? (Jeff 2026-12-15): one box, the person's own words; Edge Function owner-lead-happened saves them as one note and files the
+// rest (kind of contact, step on the trail, new facts, a check-back date only when the words give one). Changes to signed / not a fit / drip and
+// facts that would overwrite something are only suggested here. An email the words ask for opens in the email box, never sent by itself.
+const FLBL = { property:"Address", beds:"Bedrooms", phone:"Phone", email:"Email", community:"Community" };
+const SLBL = { setup:"Signed", lost:"Not a fit", drip:"Moose Drip", talking:"Talking", proforma:"Proforma sent", proposal:"Proposal sent", agreement:"Contract sent" };
+function whResHtml(c){
+  const w = S.wh; if(!w || w.id !== c.id) return "";
+  const r = w.r || {}, did = r.did || [], ask = (r.ask || []).filter((a, i) => !(w.doneAsk || []).includes(i));
+  return `<div class="whr"><div class="whh">${r.sorted === false ? "📝 Saved your note" : "✓ Here's what I filed"}</div>
+    ${did.length ? `<ul>${did.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${r.error ? `<div class="small err">${esc(r.error)}</div>` : ""}
+    ${ask.map(a => { const i = (r.ask || []).indexOf(a);
+      return a.type === "stage" ? `<div class="whask">Move to <b>${esc(SLBL[a.stage] || a.stage)}</b>?${a.why ? ` <span class="muted">${esc(a.why)}</span>` : ""} <button class="btn small primary" data-wha="${i}">Yes, move it</button></div>`
+        : `<div class="whask">${esc(FLBL[a.field] || a.field)}: <b>${esc(String(a.value))}</b> <span class="muted">(the card says ${esc(String(a.now))})</span> <button class="btn small" data-wha="${i}">Use it</button></div>`; }).join("")}
+    ${(r.questions || []).map(q => `<div class="whq">❓ ${esc(q)}</div>`).join("")}${(r.questions || []).length ? `<div class="whq">Answer by writing another note.</div>` : ""}
+    ${r.email && !w.emailOpened ? `<div class="whask">✉️ I wrote the email you asked for. <button class="btn small primary" id="whem">Open it to check and send</button></div>` : ""}
+    <div class="mrow" style="margin-top:6px">${r.undo && Object.keys(r.undo).length && !w.undone ? `<button class="btn small" id="whundo">↩ Undo the card changes</button>` : ""}<button class="btn small" id="whx">Hide</button></div></div>`;
+}
+function whWire(c, d){
+  const tx = $("#whtx", d);
+  tx.oninput = () => { (S.whDraft = S.whDraft || {})[c.id] = tx.value; };
+  const go = $("#whgo", d);
+  go.onclick = async () => {
+    const text = tx.value.trim(); if(!text) return mmAlert("Write what happened first.");
+    go.disabled = true; go.textContent = "Saving and sorting…";
+    try {
+      const { data:{ session } } = await sb.auth.getSession();
+      const res = await fetch(C.url + "/functions/v1/owner-lead-happened", { method:"POST",
+        headers:{ "content-type":"application/json", apikey:C.anonKey, authorization:"Bearer " + (session ? session.access_token : C.anonKey) },
+        body:JSON.stringify({ lead_id:c.id, text }) });
+      const j = await res.json().catch(() => ({}));
+      if(!j.saved) throw new Error(j.error || ("Couldn't save (" + res.status + ")"));
+      if(S.whDraft) delete S.whDraft[c.id];
+      S.wh = { id:c.id, r:j, doneAsk:[] };
+      toast(j.sorted === false ? "Saved your note" : "Saved and filed");
+      await load(); openLead(c.id);
+    } catch(e){ go.disabled = false; go.textContent = "Save it"; mmAlert(niceErr(e)); }
+  };
+  const w = S.wh && S.wh.id === c.id ? S.wh : null;
+  const x = $("#whx", d); if(x) x.onclick = () => { S.wh = null; drawLead(); };
+  const un = $("#whundo", d);
+  if(un) un.onclick = async () => {
+    if(!(await mmConfirm("Put the card back the way it was? Your note stays in the timeline.", { yes:"Undo" }))) return;
+    w.undone = true; saveLead(w.r.undo, "Card changes undone");
+  };
+  $$("[data-wha]", d).forEach(b => b.onclick = async () => {
+    const i = +b.dataset.wha, a = w.r.ask[i];
+    if(a.type === "stage"){
+      if(a.stage === "lost"){ const why = await mmAsk("Why isn't it a fit? (so we learn from it)", { value:a.why || "" }); if(!why) return; w.doneAsk.push(i); return setStage(c.id, "lost", { lost_why:why }); }
+      if(!(await mmConfirm(`Move ${c.name} to ${SLBL[a.stage] || a.stage}?`, { yes:"Move it" }))) return;
+      w.doneAsk.push(i); return setStage(c.id, a.stage);
+    }
+    w.doneAsk.push(i); saveLead({ [a.field]:a.value }, (FLBL[a.field] || a.field) + " saved");
+  });
+  const em = $("#whem", d);
+  if(em) em.onclick = () => {
+    const ef = $("#emfold", d); w.emailOpened = true; em.closest(".whask").remove();
+    ef.open = true; ef.dispatchEvent(new Event("toggle"));
+    let n = 0; const fill = () => { const sub = $("#em_sub", d), body = $("#em_body", d);
+      if(!body){ if(++n < 40) setTimeout(fill, 150); return; }
+      if(sub && !sub.value) sub.value = w.r.email.subject || ""; body.value = w.r.email.body || "";
+      body.dispatchEvent(new Event("input", { bubbles:true })); ef.scrollIntoView({ behavior:"smooth", block:"start" }); };
+    fill();
+  };
+  // 🎤 talk instead of typing (Chrome / Edge)
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $("#whmic", d);
+  if(SR && mic){
+    mic.hidden = false;
+    mic.onclick = () => {
+      if(S.rec){ S.rec.stop(); return; }
+      const rec = new SR(); rec.lang = "en-US"; rec.continuous = true; rec.interimResults = false;
+      rec.onresult = e => { for(let k = e.resultIndex; k < e.results.length; k++) if(e.results[k].isFinal){
+        const t = e.results[k][0].transcript.trim(); tx.value = (tx.value.trim() ? tx.value.trim() + " " : "") + t.charAt(0).toUpperCase() + t.slice(1); tx.oninput(); } };
+      rec.onend = () => { S.rec = null; mic.classList.remove("micon"); mic.textContent = "🎤 Talk"; };
+      rec.onerror = ev => { if(ev.error === "not-allowed") mmAlert("Chrome needs permission to use the microphone for this page."); };
+      S.rec = rec; rec.start(); mic.classList.add("micon"); mic.textContent = "⏹ Stop";
+    };
+  }
+}
 async function openLead(id){
   S.open = id;
   const d = $("#lead");
@@ -476,14 +565,15 @@ function drawLead(){
       <div class="contact">${c.phone ? `<a class="btn small" href="tel:${esc(phoneD)}">📞 ${esc(c.phone)}</a><a class="btn small" href="sms:${esc(phoneD)}">💬 Text</a>` : `<span class="muted small">No phone yet</span>`}
         <button class="btn small primary" id="emgo">✉️ Email from the hub</button>${c.email ? `<span class="muted small">${esc(c.email)}</span>` : `<span class="muted small">No email yet</span>`}</div>
 
-      <div class="box next"><b>👉 What's next</b>
-        <div class="grid2"><input id="nwhat" placeholder="Example: Call back after 3 pm" value="${esc(c.next_what || "")}"><input type="date" id="non" value="${esc(c.next_on || "")}"></div>
-        <div class="chips" style="margin-top:8px">${[["Today",0],["Tomorrow",1],["In 2 days",2],["In a week",7]].map(x => `<button class="chip" data-nd="${x[1]}">${x[0]}</button>`).join("")}
-          <span style="flex:1"></span><button class="btn small primary" id="nsave">Save</button></div>
-        <div class="grid2" style="margin-top:8px"><label class="f" style="margin:0"><span>Who's working it</span><select id="lwho"><option value="">Nobody yet</option>
-          ${(S.b.people || []).map(p => `<option value="${p.id}"${p.id === c.who ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
-          <label class="f" style="margin:0"><span>Home size</span><select id="ltier"><option value="">${c.beds != null ? "From bedrooms" : "Not set"}</option>
-          ${TIERS.map(x => `<option value="${x[0]}"${c.tier_set && c.tier === x[0] ? " selected" : ""}>${x[1]} (${x[2]})</option>`).join("")}</select></label></div></div>
+      <div class="box next wh"><b>✍️ What happened?</b>
+        <textarea id="whtx" placeholder="Say it like you'd tell a coworker. Example: Called Matt, left a voicemail, followed up with an email. Giving him a couple days.">${esc((S.whDraft || {})[c.id] || "")}</textarea>
+        <div class="mrow" style="justify-content:space-between;margin-top:8px"><button class="btn small" id="whmic" hidden>🎤 Talk</button><span style="flex:1"></span><button class="btn primary" id="whgo">Save it</button></div>
+        <div class="small muted" style="margin-top:4px">The hub saves your words and files the rest: call, email or text, the step on the trail, new facts, and a check-back date only if you give one.</div>
+        ${whResHtml(c)}
+        <details class="fold whn" id="whn"${S.whnOpen === c.id ? " open" : ""}><summary>📅 ${c.next_on || c.next_what ? `Check back: ${esc(c.next_what || "Follow up")}${c.next_on ? " · " + esc(dshort(c.next_on)) : ""}` : "No check-back date (that's fine)"}</summary>
+          <div class="grid2" style="margin-top:8px"><input id="nwhat" placeholder="Example: Check if he picked a time" value="${esc(c.next_what || "")}"><input type="date" id="non" value="${esc(c.next_on || "")}"></div>
+          <div class="chips" style="margin-top:8px">${[["Tomorrow",1],["In 2 days",2],["In a week",7]].map(x => `<button class="chip" data-nd="${x[1]}">${x[0]}</button>`).join("")}
+            <span style="flex:1"></span>${c.next_on || c.next_what ? `<button class="btn small" id="nclear">Clear it</button>` : ""}<button class="btn small primary" id="nsave">Save</button></div></details></div>
 
       <details class="box fold emfold" id="emfold"${S.emOpen === c.id ? " open" : ""}><summary><b>✉️ Email them · proforma & local data</b></summary><div id="embox"></div></details>
 
@@ -496,7 +586,11 @@ function drawLead(){
           ${kind !== "won" ? `<button class="btn small" data-mv="setup">✅ Signed</button>` : ""}
           ${kind !== "lost" ? `<button class="btn small red" data-mv="lost">🚫 Not a fit</button>` : ""}
           ${!onTrail && kind === "open" ? `<button class="btn small primary" data-puttrail="1">Put on the board</button>` : ""}</div>
-        ${c.lost_why ? `<p class="small muted">Why not: ${esc(c.lost_why)}</p>` : ""}</div>
+        ${c.lost_why ? `<p class="small muted">Why not: ${esc(c.lost_why)}</p>` : ""}
+        <div class="grid2" style="margin-top:8px"><label class="f" style="margin:0"><span>Who's working it</span><select id="lwho"><option value="">Nobody yet</option>
+          ${(S.b.people || []).map(p => `<option value="${p.id}"${p.id === c.who ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+          <label class="f" style="margin:0"><span>Home size</span><select id="ltier"><option value="">${c.beds != null ? "From bedrooms" : "Not set"}</option>
+          ${TIERS.map(x => `<option value="${x[0]}"${c.tier_set && c.tier === x[0] ? " selected" : ""}>${x[1]} (${x[2]})</option>`).join("")}</select></label></div></div>
 
       <div class="box"><b>📎 Proforma, proposal & contract</b>
         ${(L.docs || []).length ? (L.docs || []).map(x => `<div class="doc"><div class="dn"><b>${esc(DOCL[x.kind] || x.kind)} v${x.version}</b> · ${esc(x.title)}<div class="small muted">${x.sent_at ? "Sent " + esc(dtime(x.sent_at)) + (x.sent_how ? " by " + esc(x.sent_how) : "") : "Saved, not sent yet"} · ${esc(x.by_name || "")}</div></div>
@@ -510,13 +604,7 @@ function drawLead(){
             <select id="dhow" style="width:auto"><option value="email">email</option><option value="text">text</option><option value="meeting">in person</option><option value="mail">mail</option></select></label>
           <div class="mrow"><button class="btn primary" id="dsave">Save</button></div></details></div>
 
-      <div class="box"><b>✍️ Log what happened</b>
-        <div class="kinds" id="lk">${[["call","📞 We called"],["theycalled","📞 They called"],["text","💬 Text"],["email","✉️ Email"],["meeting","🤝 Met"],["note","📝 Note"]]
-          .map(k => `<button class="chip${S.logK === k[0] ? " on" : ""}" data-lk="${k[0]}">${k[1]}</button>`).join("")}</div>
-        <textarea id="lnote" placeholder="What was said? Short is fine."></textarea>
-        <div class="mrow"><button class="btn primary" id="lsave">Save</button></div></div>
-
-      <div class="box"><b>🕘 What's happened</b>
+      <div class="box"><b>🕘 Timeline</b>
         <div class="tl">${recent.map(ev).join("") || `<p class="muted small">Nothing yet.</p>`}</div>
         ${old.length ? `<details class="fold" style="margin-top:10px"><summary>Older history from the old system (${old.length})</summary><div class="tl" style="margin-top:8px">${old.map(ev).join("")}</div></details>` : ""}</div>
 
@@ -547,7 +635,10 @@ function drawLead(){
     await load(); openLead(c.id);
   };
   $$("[data-nd]", d).forEach(b => b.onclick = () => { $("#non", d).value = addDays(t, +b.dataset.nd); });
-  $("#nsave", d).onclick = () => saveLead({ next_what:$("#nwhat", d).value.trim() || null, next_on:$("#non", d).value || null }, "Next step saved");
+  $("#whn", d).ontoggle = e => { S.whnOpen = e.target.open ? c.id : null; };
+  $("#nsave", d).onclick = () => saveLead({ next_what:$("#nwhat", d).value.trim() || null, next_on:$("#non", d).value || null }, "Check-back saved");
+  const ncl = $("#nclear", d); if(ncl) ncl.onclick = () => saveLead({ next_what:null, next_on:null }, "Check-back cleared");
+  whWire(c, d);
   $("#lwho", d).onchange = e => saveLead({ assigned_to:e.target.value || null }, "Saved");
   $("#ltier", d).onchange = e => saveLead({ tier:e.target.value || null }, "Saved");
   $$("[data-step]", d).forEach(b => b.onclick = () => { if(b.dataset.step !== c.stage) setStage(c.id, b.dataset.step); });
@@ -559,16 +650,6 @@ function drawLead(){
     setStage(c.id, to);
   });
   const pt = $("[data-puttrail]", d); if(pt) pt.onclick = () => saveLead({ trail_at:new Date().toISOString() }, "On the Moose Trail");
-  $$("[data-lk]", d).forEach(b => b.onclick = () => { S.logK = b.dataset.lk; $$("[data-lk]", d).forEach(x => x.classList.toggle("on", x === b)); });
-  $("#lsave", d).onclick = async () => {
-    const txt = $("#lnote", d).value.trim(); if(!txt) return mmAlert("Type what happened first.");
-    const k = S.logK === "theycalled" ? "call" : S.logK;
-    const note = S.logK === "theycalled" ? "📞 They called: " + txt : txt;
-    const r = await sb.from("hub_owner_lead_notes").insert({ lead_id:c.id, kind:k, note });
-    if(r.error) return mmAlert(niceErr(r.error));
-    if(c.stage === "new" && k !== "note") await sb.from("hub_owner_leads").update({ stage:"talking" }).eq("id", c.id);
-    toast("Saved"); await load(); openLead(c.id);
-  };
   $$("[data-dopen]", d).forEach(b => b.onclick = () => openDoc(+b.dataset.dopen));
   $$("[data-dsent]", d).forEach(b => b.onclick = async () => {
     const how = await mmAsk("How did it go out? (email, text, in person or mail)", { value:"email" }); if(how == null) return;
