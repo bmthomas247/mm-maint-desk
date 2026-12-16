@@ -17,7 +17,7 @@ window.MM_LIC = function(A){
   function isLicPage(){ return ["fire","firesys","lease"].indexOf(A.ONLY) >= 0; }
   function load(){ var c = sb(); if(!c) return Promise.resolve();
     var lic = isLicPage();
-    var jobs = [c.from("hub_homes").select("code,track_id,name,active,bookable,kind,community,neighborhood,address,city,postal,beds,baths,track_created").limit(5000),
+    var jobs = [c.from("hub_homes").select("code,track_id,name,active,bookable,kind,community,neighborhood,address,city,postal,beds,baths,track_created,photo").limit(5000),
                 c.from("hub_licenses").select("*").eq("off", false).limit(3000)];
     if(lic) jobs.push(c.from("lic_fire").select("*").limit(5000), c.from("lic_lease").select("*").limit(5000),
                       c.from("lic_new_homes").select("*").eq("off", false).order("added_at", { ascending:false }).limit(500),
@@ -331,12 +331,13 @@ window.MM_LIC = function(A){
   function lastNote(r){ return S.licNotes.filter(function(n){ return n.code === r.code && (!n.license_id || n.license_id === r.id); })[0] || null; }
 
   /* one license = one box; boxes run 4 across in ONE grid (no county breaks = no half-empty rows). Jeff 2026-11-18. */
-  function shortPill(r){ var e = r.expires, st = A.dueState(e), cls = { late:"stop", soon:"waiting", ok:"done", none:"mute" }[st.k];
+  function pillOf(r){ var e = r.expires, st = A.dueState(e), cls = { late:"stop", soon:"waiting", ok:"done", none:"mute" }[st.k];
     /* short dates so the pill fits beside the home code: Jan 15 this year, 9/30/27 another year */
     var md = function(d){ try{ var x = new Date(d+"T12:00:00");
         return d.slice(0, 4) === A.today().slice(0, 4) ? x.toLocaleDateString(undefined, { month:"short", day:"numeric" }) : (x.getMonth() + 1)+"/"+x.getDate()+"/"+String(x.getFullYear()).slice(2); }catch(z){ return A.fmtD(d); } };
     var t = !e ? "No date" : st.k === "late" ? "Expired "+md(e) : st.k === "soon" ? "Due "+new Date(e+"T12:00:00").toLocaleDateString(undefined, { month:"short", day:"numeric" }) : "Good to "+md(e);
-    return '<span class="pill '+cls+'">'+esc(t)+'</span>'; }
+    return { t:t, cls:cls }; }
+  function shortPill(r){ var p = pillOf(r); return '<span class="pill '+p.cls+'">'+esc(p.t)+'</span>'; }
   function psuShort(r){ var j = psuOf(r.code)[0]; return j ? (PSU_LBL[j.kind] || "In Property Set Up")+(j.started ? " · "+A.fmtD(j.started) : "") : ""; }
   /* every copy of a home's license papers, newest license first (Dropbox copies + copies added in the hub) */
   function licCopies(code){ var dd = [].concat((A.licDocs ? A.licDocs(code) : []) || []); oldNames(code).forEach(function(o){ dd = dd.concat((A.licDocs ? A.licDocs(o) : []) || []); });
@@ -344,13 +345,15 @@ window.MM_LIC = function(A){
       .concat(S.licFiles.filter(function(f){ return f.code === code; }).map(function(x){ return { path:x.path, name:x.name || "", kind:x.kind || "License", year:+x.year || 0, at:x.at || "",
         from:"Added by "+(first(x.by_name) || "someone")+(x.at ? " · "+fmtTime(x.at) : "") }; }));
     return all.sort(function(a, b){ return (a.kind === "License" ? 0 : 1) - (b.kind === "License" ? 0 : 1) || b.year - a.year || String(b.at).localeCompare(String(a.at)); }); }
+  /* Property Profiles look (Jeff 2026-12-16): each card leads with the home's photo, like a Property Profiles card */
+  function photoOf(code){ var t = trackHome(code) || {}; return t.photo || ""; }
   /* the card's copy line: the newest license opens with one tap; Add goes straight to the file picker */
   function copyStrip(r){ var cs = licCopies(r.code), n = cs.length, add = canNote() ? '<button type="button" class="lwclink" data-lwaddcopy="'+r.id+'">+ Add'+(n ? '' : ' one')+'</button>' : '';
     if(!n) return '<div class="lwcopy none"><span>No license copy on file</span>'+add+'</div>';
     var f = cs[0];
     return '<div class="lwcopy"><span class="lwclab">On file:</span><a href="#" class="lwcdoc" data-ldoc="'+esc(f.path)+'" title="Open '+esc(f.name || 'this copy')+'">'+esc(f.kind)+(f.year ? ' '+f.year : '')+'</a>'+
       (n > 1 ? '<button type="button" class="lwclink" data-lwopentab="'+r.id+'|copies">'+(n - 1)+' more</button>' : '')+add+'</div>'; }
-  function card(it, ed){ var r = it.r, c = it.c, ln = r.virtual ? null : lastNote(r), sc = sheetChanged(r), meta = [], ps = psuShort(r), hl = homeLine(r.code), nC = r.virtual ? 0 : copiesN(r.code);
+  function card(it, ed){ var r = it.r, c = it.c, ln = r.virtual ? null : lastNote(r), sc = sheetChanged(r), meta = [], ps = psuShort(r), hl = homeLine(r.code);
     var tone = c.g === "today" ? "stop" : c.g === "renew" ? "wait" : c.g === "good" ? "go" : c.g === "park" ? "mute" : "info";
     if(r.lic_no) meta.push('License # <b class="mono">'+esc(r.lic_no)+'</b>');
     if(r.paid === "not_paid") meta.push('<span class="lwbad">not paid</span>');
@@ -358,18 +361,20 @@ window.MM_LIC = function(A){
     var lpd = psuOf(r.code).filter(function(j){ return j.insp_on && !(r.step === "insp_sched" && r.step_on === j.insp_on); })[0];
     if(lpd) meta.push('Property Set Up has the county on '+esc(A.fmtD(lpd.insp_on)));
     if(sc) meta.push('<span class="lwbad">Dropbox sheet changed</span>');
-    var nt = ln ? noteText(ln) : "";
-    return '<div class="lwc t-'+tone+(S.licSel[r.id] ? ' sel' : '')+'"'+(r.virtual ? '' : ' data-lwopen="'+r.id+'" tabindex="0" role="button" aria-label="Open '+esc(r.code)+' '+esc(kName(r))+'"')+'>'+
-      '<div class="lwc1">'+(ed && !r.virtual ? '<label class="lwsel" title="Pick to change several at once"><input type="checkbox" data-lwsel="'+r.id+'"'+(S.licSel[r.id] ? ' checked' : '')+' aria-label="Pick '+esc(r.code)+'"></label>' : '')+
-        '<b class="lwcode">'+esc(r.code)+'</b>'+(r.virtual ? '<span class="pill mute">'+(r.miss ? 'No '+esc(kName(r))+' yet' : 'No license')+'</span>' : shortPill(r))+'</div>'+
-      '<div class="lwc2"><span class="lwk k-'+esc(r.kind)+'">'+esc(kName(r))+'</span>'+(ps ? '<span class="lwk lwkpsu">'+esc(ps)+'</span>' : '')+'</div>'+(hl || !c.gone ? '<div class="lwhome"><span class="lwht">'+esc(hl)+'</span>'+(c.gone ? '' : '<button type="button" class="lwclink" data-lwprof="'+esc(r.code)+'" title="Open '+esc(r.code)+'\'s Property Profile">Home profile ›</button>')+'</div>' : '')+
-      '<div class="lwwhy">'+esc(c.why)+'</div>'+(meta.length ? '<div class="lwmeta">'+meta.join(' · ')+'</div>' : '')+
-      (ln ? '<div class="lwnote" title="'+esc(nt)+'">💬 <b>'+esc(noteWho(ln))+'</b>'+(noteWhen(ln) ? ', '+esc(noteWhen(ln)) : '')+': '+linky(nt)+'</div>' : '')+(r.virtual ? '' : copyStrip(r))+
-      '<div class="lwact">'+(c.gone && ed ? '<button class="btn sm pri" data-lwren="'+esc(r.code)+'">Move to the right home</button>' : '')+(r.virtual ? (ed ? '<button class="btn sm pri" data-lwstart="'+esc(r.code)+'|'+esc(r.kind && r.kind !== "other" ? r.kind : guessKind(r.code))+'">+ Start '+(r.miss ? esc(kName(r)) : 'a license')+'</button>' : '') :
-        '<button class="btn sm'+(ed && c.g !== "good" ? ' pri' : '')+'" data-lwopenb="'+r.id+'">'+(ed ? 'Update' : 'Open')+'</button>'+
-        (ed && /^(today|renew|waiting)$/.test(c.g) ? '<button class="btn sm ghost" data-lwrenew="'+r.id+'">✓ Renewed</button>' : '')+
-        (canNote() ? '<button class="btn sm ghost lwnb" data-lwnq="'+r.id+'" title="Add a note">+ Note</button>' : ''))+'</div></div>'; }
-
+    var nt = ln ? noteText(ln) : "", pl = r.virtual ? { t:r.miss ? "No "+kName(r)+" yet" : "No license", cls:"mute" } : pillOf(r), ph = photoOf(r.code);
+    return '<div class="lwc lwpc t-'+tone+(S.licSel[r.id] ? ' sel' : '')+'"'+(r.virtual ? '' : ' data-lwopen="'+r.id+'" tabindex="0" role="button" aria-label="Open '+esc(r.code)+' '+esc(kName(r))+'"')+'>'+
+      '<div class="lwph'+(ph ? '' : ' nophoto')+'"'+(ph ? ' style="background-image:url(\''+esc(ph)+'\')"' : '')+'>'+
+        '<span class="lwst"><i class="d-'+pl.cls+'"></i>'+esc(pl.t)+'</span>'+
+        (ed && !r.virtual ? '<label class="lwsel" title="Pick to change several at once"><input type="checkbox" data-lwsel="'+r.id+'"'+(S.licSel[r.id] ? ' checked' : '')+' aria-label="Pick '+esc(r.code)+'"></label>' : '')+
+        '<b class="lwcode">'+esc(r.code)+'</b></div>'+
+      '<div class="lwhb"><div class="lwc2"><span class="lwk k-'+esc(r.kind)+'">'+esc(kName(r))+'</span>'+(ps ? '<span class="lwk lwkpsu">'+esc(ps)+'</span>' : '')+'</div>'+
+        '<div class="lwwhy">'+esc(c.why)+'</div>'+(meta.length ? '<div class="lwmeta">'+meta.join(' · ')+'</div>' : '')+
+        (hl || !c.gone ? '<div class="lwhome"><span class="lwht">'+esc(hl)+'</span>'+(c.gone ? '' : '<button type="button" class="lwclink" data-lwprof="'+esc(r.code)+'" title="Open '+esc(r.code)+'\'s Property Profile">Home profile ›</button>')+'</div>' : '')+
+        (ln ? '<div class="lwnote" title="'+esc(nt)+'">💬 <b>'+esc(noteWho(ln))+'</b>'+(noteWhen(ln) ? ', '+esc(noteWhen(ln)) : '')+': '+linky(nt)+'</div>' : '')+(r.virtual ? '' : copyStrip(r))+
+        '<div class="lwact">'+(c.gone && ed ? '<button class="btn sm pri" data-lwren="'+esc(r.code)+'">Move to the right home</button>' : '')+(r.virtual ? (ed ? '<button class="btn sm pri" data-lwstart="'+esc(r.code)+'|'+esc(r.kind && r.kind !== "other" ? r.kind : guessKind(r.code))+'">+ Start '+(r.miss ? esc(kName(r)) : 'a license')+'</button>' : '') :
+          '<button class="btn sm'+(ed && c.g !== "good" ? ' pri' : '')+'" data-lwopenb="'+r.id+'">'+(ed ? 'Update' : 'Open')+'</button>'+
+          (ed && /^(today|renew|waiting)$/.test(c.g) ? '<button class="btn sm ghost" data-lwrenew="'+r.id+'">✓ Renewed</button>' : '')+
+          (canNote() ? '<button class="btn sm ghost lwnb" data-lwnq="'+r.id+'" title="Add a note">+ Note</button>' : ''))+'</div></div></div>'; }
   function filtered(all){ var u = S.ui, q = String(u.lwQ || "").trim().toLowerCase();
     return all.filter(function(it){ var r = it.r;
       if(u.lwC && (KIND[r.kind] || KIND.other).grp !== u.lwC) return false;
@@ -380,8 +385,11 @@ window.MM_LIC = function(A){
     if(!show.length) return '<div class="lwempty">'+(tile === "today" ? "Nothing to do today. 🎉 Pick another tile above." : "Nothing here.")+'</div>';
     show.sort(function(a, b){ return KORD.indexOf(a.r.kind) - KORD.indexOf(b.r.kind) || String(a.c.at || "").localeCompare(String(b.c.at || "")) || a.r.code.localeCompare(b.r.code, undefined, { numeric:true }); });
     var ids = show.filter(function(it){ return !it.r.virtual; }).map(function(it){ return it.r.id; });
-    return '<div class="lwtool"><span>'+show.length+' shown</span>'+(ed && ids.length > 1 ? '<button type="button" class="lwlink" data-lwselall="'+ids.join(",")+'">Pick all '+ids.length+'</button>' : '')+'</div>'+
-      '<div class="lwgrid">'+show.map(function(it){ return card(it, ed); }).join("")+'</div>'; }
+    var tn = (TILES.filter(function(t){ return t[0] === tile; })[0] || [0, ""])[1], lm = listMode();
+    return '<div class="lwtool"><span class="lwcnt"><b>'+show.length+'</b> license'+(show.length === 1 ? '' : 's')+(tn && tile !== "all" ? ' · '+esc(tn) : '')+'</span>'+(ed && ids.length > 1 ? '<button type="button" class="lwlink" data-lwselall="'+ids.join(",")+'">Pick all '+ids.length+'</button>' : '')+
+      '<span class="lwseg">'+[["grid","▦ Cards"],["rows","☰ List"]].map(function(x){ return '<button type="button" data-lwlist="'+x[0]+'" class="'+(lm === x[0] ? 'on' : '')+'">'+x[1]+'</button>'; }).join("")+'</span></div>'+
+      '<div class="lwgrid'+(lm === "rows" ? ' rows' : '')+'">'+show.map(function(it){ return card(it, ed); }).join("")+'</div>'; }
+  function listMode(){ var v = S.ui.lwList; if(!v){ try{ v = localStorage.getItem("mm_lic_list"); }catch(e){} } return v === "rows" ? "rows" : "grid"; }
   function bulkHtml(){ var ids = Object.keys(S.licSel).filter(function(k){ return S.licSel[k]; }); if(!ids.length || !canEdit()) return "";
     return '<div class="lwbulk"><b>'+ids.length+' picked</b>'+
       '<select id="lwb_step" aria-label="Where it stands"><option value="">Where it stands…</option>'+LSTEP.map(function(s){ return '<option value="'+s[0]+'">'+esc(s[1])+'</option>'; }).join("")+'</select>'+
@@ -391,25 +399,27 @@ window.MM_LIC = function(A){
   function newNotesHtml(){ var me = (S.licMe || {}).name || "", cut = Date.now() - 7 * 864e5;
     var ns = S.licNotes.filter(function(n){ return n.src !== "import" && n.by_name !== me && Date.parse(n.at) > cut; }).slice(0, 6);
     if(!ns.length) return "";
-    return '<div class="lwnew"><b>💬 New notes from the team (last 7 days)</b>'+ns.map(function(n){
-      return '<button type="button" class="lwnr" data-lwnote-open="'+(n.license_id || "")+'" data-lwhome="'+esc(n.code)+'"><b>'+esc(n.code)+'</b> · '+esc(first(n.by_name))+', '+esc(fmtTime(n.at))+': '+esc(n.note.length > 160 ? n.note.slice(0, 160)+"…" : n.note)+'</button>'; }).join("")+'</div>'; }
+    return '<details class="lwnew"><summary><b>💬 '+ns.length+' new note'+(ns.length === 1 ? '' : 's')+' from the team</b> · last 7 days</summary>'+ns.map(function(n){
+      return '<button type="button" class="lwnr" data-lwnote-open="'+(n.license_id || "")+'" data-lwhome="'+esc(n.code)+'"><b>'+esc(n.code)+'</b> · '+esc(first(n.by_name))+', '+esc(fmtTime(n.at))+': '+esc(n.note.length > 160 ? n.note.slice(0, 160)+"…" : n.note)+'</button>'; }).join("")+'</details>'; }
   var VIEWS = [["work","📋 To-do list"],["area","🗺 By county"],["table","📑 Every license"]];
   function view(){ if(!hubOn()) return "all"; var v = S.ui.licView; if(!v){ try{ v = localStorage.getItem("mm_lic_view"); }catch(e){} } return /^(work|area|table)$/.test(v || "") ? v : "work"; }
   function viewBar(){ var v = view(); return '<div class="lwviews" role="tablist" aria-label="How to look at licenses">'+VIEWS.map(function(x){
       return '<button type="button" role="tab" class="lwvw'+(v === x[0] ? ' on' : '')+'" aria-selected="'+(v === x[0])+'" data-lwview="'+x[0]+'">'+x[1]+'</button>'; }).join("")+'</div>'; }
-  function viewHead(){ return '<div class="lwhead lwhead2">'+viewBar()+'<p>'+(view() === "area" ? "Every home by county, then neighborhood." : "Every Short-Term home's license # and expiration.")+' Work through what needs doing in the <b>To-do list</b>.</p></div>'; }
+  function viewHead(){ return '<div class="lwhero lwhero2"><div class="lwkick">Moose Management · Park City</div><h1>Licensing</h1><p>'+(view() === "area" ? "Every home by county, then neighborhood." : "Every Short-Term home's license # and expiration.")+' Work through what needs doing in the <b>To-do list</b>.</p>'+viewBar()+'</div>'; }
   function workInner(){ if(view() !== "work") return viewHead(); var u = S.ui, ed = canEdit(), me = S.licMe || {}, tile = u.lwT || "today", all = filtered(items().filter(function(it){ return !u.lwC || (KIND[it.r.kind] || KIND.other).grp === u.lwC; }));
     var cnt = {}; TILES.forEach(function(t){ cnt[t[0]] = 0; }); all.forEach(function(it){ cnt[it.c.g] = (cnt[it.c.g] || 0) + 1; }); cnt.all = all.length;
     var grpCnt = {}; items().forEach(function(it){ var g = (KIND[it.r.kind] || KIND.other).grp; grpCnt[g] = (grpCnt[g] || 0) + 1; });
     var hi = ed && first(me.name) ? "Hi "+esc(first(me.name))+" — " : "";
-    return '<div class="lwhead">'+viewBar()+'<div class="lwtop"><div><h2>Licensing work</h2><p>'+hi+(cnt.today || 0)+' to do today · '+(cnt.renew || 0)+' renewal'+(cnt.renew === 1 ? '' : 's')+' in the next 60 days · '+(cnt.waiting || 0)+' waiting on the county.'+
-        (ed ? ' Tap a card to update it; tick cards to change several at once; 🏠 opens the home\'s Property Profile.' : ' You can add notes and license copies; Haylee changes the records. 🏠 opens the home\'s Property Profile.')+'</p></div>'+
-        (ed ? '<div>'+fillBtn("lic")+'<button type="button" class="lwadd" data-lwadd="1" style="margin-left:8px">+ Add a license</button></div>' : '')+'</div>'+
-      '<div class="lwtiles">'+TILES.map(function(t){ return '<button type="button" class="lwt'+(tile === t[0] ? ' on' : '')+(t[0] === "today" && cnt.today ? ' hot' : '')+'" data-lwt="'+t[0]+'"><b>'+(cnt[t[0]] || 0)+'</b><span>'+esc(t[1])+'</span></button>'; }).join("")+'</div></div>'+
-      '<div class="lwbar"><input type="search" id="lwq" placeholder="Find a home, owner, neighborhood, license # or step" value="'+esc(u.lwQ || "")+'" aria-label="Find">'+
-        ['', 'Park City', 'Summit County', 'Wasatch Clerk', 'Wasatch Health Department', 'Other licenses'].filter(function(g){ return !g || grpCnt[g]; }).map(function(g){
-          return '<button type="button" class="lwpill'+((u.lwC || "") === g ? ' on' : '')+'" data-lwc="'+esc(g)+'">'+(g ? esc(g)+'<i>'+grpCnt[g]+'</i>' : 'All licenses')+'</button>'; }).join("")+'</div>'+
-      newNotesHtml()+'<div id="lwlist">'+listHtml()+'</div><div id="lwbulkw">'+bulkHtml()+'</div>'; }
+    var G = ['', 'Park City', 'Summit County', 'Wasatch Clerk', 'Wasatch Health Department', 'Other licenses'].filter(function(g){ return !g || grpCnt[g]; });
+    return '<div class="lwhero"><div class="lwkick">Moose Management · Park City</div>'+
+        '<div class="lwtop"><div><h1>Licensing</h1><p>'+hi+(cnt.today || 0)+' to do today · '+(cnt.renew || 0)+' renewal'+(cnt.renew === 1 ? '' : 's')+' in the next 60 days · '+(cnt.waiting || 0)+' waiting on the county.'+
+          (ed ? '' : ' You can add notes and license copies; Haylee changes the records.')+'</p></div>'+
+          (ed ? '<div class="lwhbtns">'+fillBtn("lic")+'<button type="button" class="lwadd" data-lwadd="1">+ Add a license</button></div>' : '')+'</div>'+viewBar()+
+        '<div class="lwsrch"><span aria-hidden="true">🔎</span><input type="search" id="lwq" placeholder="Search anything: home, owner, neighborhood, license #, step…" value="'+esc(u.lwQ || "")+'" aria-label="Find"></div></div>'+
+      '<div class="lwtiles">'+TILES.map(function(t){ return '<button type="button" class="lwt'+(tile === t[0] ? ' on' : '')+(t[0] === "today" && cnt.today ? ' hot' : '')+'" data-lwt="'+t[0]+'"><b>'+(cnt[t[0]] || 0)+'</b><span>'+esc(t[1])+'</span></button>'; }).join("")+'</div>'+
+      '<div class="lwlay"><aside class="lwside" aria-label="County"><h4>County</h4>'+G.map(function(g){
+          return '<button type="button" class="lwpill lwsb'+((u.lwC || "") === g ? ' on' : '')+'" data-lwc="'+esc(g)+'"><span>'+(g ? esc(g) : 'All licenses')+'</span><i>'+(g ? grpCnt[g] : items().length)+'</i></button>'; }).join("")+'</aside>'+
+        '<div class="lwmain">'+newNotesHtml()+'<div id="lwlist">'+listHtml()+'</div><div id="lwbulkw">'+bulkHtml()+'</div></div></div>'; }
   function workSection(){ if(view() !== "work") return '<div class="lw" id="lwwrap">'+viewHead()+'</div>'; var mc = {}; S.licNew.forEach(function(n){ mc[n.code] = 1; });
     var so = sheetOnly(mc), man = manTable(S.licNew);
     return '<div class="lw" id="lwwrap">'+workInner()+'</div>'+
@@ -451,11 +461,11 @@ window.MM_LIC = function(A){
     ensureCss(); var ed = canEdit(), sc = sheetChanged(r), fe = sheetEntry(r), ps = psuShort(r), nN = S.licNotes.filter(function(n){ return n.code === r.code; }).length,
       nC = copiesN(r.code), hf = homeFacts(r.code);
     var lpd = psuOf(r.code).filter(function(j){ return j.insp_on; })[0];
-    var body = '<div class="lwm"><div class="lwmhead"><span class="lwk">'+esc(r.kind === "other" ? (r.kind_other || "Other license") : KIND[r.kind].label)+'</span>'+shortPill(r)+
+    var mph = photoOf(r.code), body = '<div class="lwm"><div class="lwmhead lwmhero'+(mph ? '' : ' nophoto')+'"'+(mph ? ' style="--ph:url(\''+esc(mph)+'\')"' : '')+'><span class="lwk">'+esc(r.kind === "other" ? (r.kind_other || "Other license") : KIND[r.kind].label)+'</span>'+shortPill(r)+
         (ps ? '<span class="lwk lwkpsu">'+esc(ps)+'</span>' : '')+(lpd ? '<span class="lwk lwkpsu">Property Set Up: county '+esc(A.fmtD(lpd.insp_on))+'</span>' : '')+
         '<span class="lwplinks"><button type="button" class="lwplink" data-lwprof="'+esc(r.code)+'">🏠 Property Profile</button>'+
-        (S.ownOk && owners(r.code).length ? '<a href="owner_profiles.html?home='+encodeURIComponent(r.code)+'" target="_blank" rel="noopener" class="lwplink">👤 Owner profile ↗</a>' : '')+'</span></div>'+
-      (hf ? '<div class="lwmhome">'+hf+'</div>' : '')+
+        (S.ownOk && owners(r.code).length ? '<a href="owner_profiles.html?home='+encodeURIComponent(r.code)+'" target="_blank" rel="noopener" class="lwplink">👤 Owner profile ↗</a>' : '')+'</span>'+(hf ? '<div class="lwmhome">'+hf+'</div>' : '')+'</div>'+
+      
       (sc ? '<div class="lwsheet"><b>The Dropbox sheet changed.</b> Sheet: '+esc(sheetLine(fe))+' · Hub: '+esc(hubLine(r))+
         (ed ? ' <button type="button" class="btn sm pri" data-lwsheet="use" data-id="'+r.id+'">Use the sheet\'s</button> <button type="button" class="btn sm ghost" data-lwsheet="keep" data-id="'+r.id+'">Keep the hub\'s</button>' : '')+'</div>' : '')+
       stepChips(r, ed)+'<input type="hidden" id="lw_step" value="'+esc(r.step || "")+'">'+
@@ -596,19 +606,21 @@ window.MM_LIC = function(A){
       '.lwnl .lwn{border-top:1px solid var(--line);padding:8px 0;font-size:13.5px;overflow-wrap:anywhere}.lwnby{font-size:12px;color:var(--muted);margin-top:2px}'+
       '.lwdocs a{display:inline-block;margin:0 10px 6px 0}.lwup{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}.lwup input[type=file]{width:auto;flex:1 1 200px}.lwup select{width:auto}'+
       '.lwhist{margin-top:12px}.lwhist>summary{cursor:pointer;font-weight:800;font-size:13px}'+
-      '@media (max-width:640px){.lwtiles{grid-template-columns:repeat(3,minmax(0,1fr))}.lwt{padding:8px 9px}.lwt b{font-size:20px}.lwt span{font-size:11px}.lwhead{padding:16px 14px 12px}}';
+      '@media (max-width:640px){.lwtiles{grid-template-columns:repeat(3,minmax(0,1fr))}.lwt{padding:8px 9px}.lwt b{font-size:20px}.lwt span{font-size:11px}.lwhead{padding:16px 14px 12px}}'+
+      '.lwhero:after{content:"";position:absolute;right:-60px;bottom:-90px;width:420px;height:300px;background:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 400 200\'%3E%3Cpath d=\'M0 200 L90 70 L140 120 L210 30 L300 140 L340 100 L400 170 L400 200Z\' fill=\'%23ffffff\' fill-opacity=\'.07\'/%3E%3Cpath d=\'M190 52 L210 30 L230 58 L218 52 L210 60 L200 50Z\' fill=\'%23fff\' fill-opacity=\'.18\'/%3E%3C/svg%3E") no-repeat center/contain;pointer-events:none}.lwhero{position:relative;border-radius:26px;overflow:hidden;background:radial-gradient(1200px 400px at 85% -40%,#6f9a33 0%,transparent 60%),linear-gradient(135deg,#27400c,#3c5f12 55%,#4f7a1c);color:#fff;padding:26px 30px 24px;margin-bottom:4px}.lwhero>*{position:relative;z-index:1}.lwkick{font-size:11px;letter-spacing:.14em;font-weight:800;text-transform:uppercase;color:#c8e68a}.lwhero h1{margin:6px 0 4px;font-size:34px;letter-spacing:-.02em;font-weight:800;color:#fff;line-height:1.1}.lwhero p{margin:0;opacity:.9;font-size:14.5px;max-width:720px;color:#fff}.lwhbtns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.lwhero .lwviews{margin:16px 0 0}.lwhero2{padding:22px 28px 18px}.lwsrch{margin-top:16px;display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:0 16px;height:52px;box-shadow:0 10px 30px rgba(0,0,0,.18)}.lw .lwsrch input{border:0!important;outline:0;font:inherit;font-size:16px;flex:1;width:auto;color:#1d2416;background:transparent!important;box-shadow:none!important;padding:0!important;min-height:0!important;height:40px}.lw .lwtiles{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:10px;margin:16px 0}.lw .lwt{background:#fff;border:1px solid #e6e4da;border-radius:16px;padding:12px 14px;color:#1d2416;transition:.15s}.lw .lwt:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(47,74,15,.08)}.lw .lwt b{font-size:24px;color:#1d2416}.lw .lwt span{color:#6b7363;font-size:12.5px;font-weight:600;line-height:1.25;display:block}.lw .lwt.on{border-color:#3c5f12;box-shadow:0 0 0 2px #3c5f12 inset;background:#f0f4e6}.lw .lwt.on span{color:#3c5f12}.lw .lwt.hot b{color:#c8382b}@media (max-width:1050px){.lw .lwtiles{grid-template-columns:repeat(5,minmax(0,1fr))}}@media (max-width:700px){.lw .lwtiles{grid-template-columns:repeat(3,minmax(0,1fr))}}.lwlay{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start}@media (max-width:980px){.lwlay{grid-template-columns:1fr}}.lwside{position:sticky;top:12px;background:#fff;border:1px solid #e6e4da;border-radius:18px;padding:14px 10px}.lwside h4{margin:4px 10px 8px;font-size:11px;letter-spacing:.12em;color:#6b7363;text-transform:uppercase}.lw .lwside .lwpill{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;background:transparent;padding:8px 10px;border-radius:10px;font-weight:600;font-size:13.5px;color:#1d2416;text-align:left;margin:0 0 2px}.lw .lwside .lwpill:hover{background:#f4f3ec}.lw .lwside .lwpill.on{background:#3c5f12;color:#fff}.lw .lwside .lwpill i{font-style:normal;opacity:.75;font-size:12.5px;font-weight:700;margin:0}@media (max-width:980px){.lwside{position:static;display:flex;flex-wrap:wrap;gap:6px;padding:10px}.lwside h4{width:100%;margin:0 4px 4px}.lw .lwside .lwpill{width:auto}}.lw .lwtool{margin:0 2px 12px;font-size:14px;flex-wrap:wrap}.lwcnt{color:#6b7363;font-weight:700}.lwcnt b{color:#1d2416}.lwseg{margin-left:auto;display:inline-flex;background:#fff;border:1px solid #e6e4da;border-radius:12px;padding:3px}.lwseg button{appearance:none;border:0;background:transparent;border-radius:9px;padding:6px 12px;font:inherit;font-weight:700;font-size:13px;color:#6b7363;cursor:pointer}.lwseg button.on{background:#3c5f12;color:#fff}.lw .lwgrid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}.lw .lwpc{padding:0;gap:0;border:1px solid #e6e4da;border-radius:20px;overflow:hidden;min-height:0;box-shadow:none;transition:.18s;background:#fff}.lw .lwpc:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(30,45,10,.12)}.lw .lwpc.sel{box-shadow:0 0 0 3px #3c5f12}.lwph{position:relative;aspect-ratio:16/8;background:#dfe6cf center/cover;flex:none}.lwph:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.04) 35%,rgba(0,0,0,.58));pointer-events:none}.lwph.nophoto{background:radial-gradient(500px 200px at 85% -40%,#6f9a33 0%,transparent 60%),linear-gradient(135deg,#27400c,#4f7a1c)}.lwst{position:absolute;left:10px;top:10px;z-index:1;font-size:11.5px;font-weight:800;border-radius:999px;padding:4px 10px;background:rgba(255,255,255,.95);color:#2f4a0f;display:flex;gap:6px;align-items:center;white-space:nowrap}.lwst i{width:7px;height:7px;border-radius:50%;display:inline-block;background:#9aa39a}.lwst i.d-stop{background:#d6493a}.lwst i.d-waiting{background:#e0a321}.lwst i.d-done{background:#4f9a2a}.lw .lwph .lwcode{position:absolute;left:12px;bottom:8px;z-index:1;color:#fff;font-size:22px;font-weight:800;letter-spacing:-.01em;text-shadow:0 1px 8px rgba(0,0,0,.35);white-space:nowrap}.lw .lwph .lwsel{position:absolute;right:10px;top:10px;z-index:1;background:rgba(255,255,255,.95);border-radius:8px;padding:4px}.lwhb{padding:12px 14px;display:flex;flex-direction:column;gap:7px;flex:1;min-width:0}.lw .lwpc .lwact{border-top:1px dashed #e6e4da;padding-top:10px;margin-top:auto}.lw .lwpc .lwcopy{margin-top:0}.lw .lwgrid.rows{grid-template-columns:1fr;gap:10px}.lw .lwgrid.rows .lwpc{flex-direction:row;border-radius:16px}.lw .lwgrid.rows .lwph{width:200px;aspect-ratio:auto;min-height:140px}@media (max-width:560px){.lw .lwgrid.rows .lwph{width:110px}}.lwmhero{background:linear-gradient(90deg,#27400c 0%,#3c5f12 48%,rgba(60,95,18,.8) 66%,rgba(60,95,18,.2) 100%),var(--ph) right center/cover no-repeat;border-radius:18px;padding:14px 16px;color:#fff;min-height:86px;align-content:flex-start}.lwmhero.nophoto{background:linear-gradient(135deg,#27400c,#3c5f12 55%,#4f7a1c)}.lwmhero .lwk{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.22)}.lwmhero .lwk.lwkpsu{background:#e7eefb;color:#2c4a8a}.lwmhero .lwplinks .lwplink{background:#c8e68a;color:#17300c;border-color:#c8e68a}.lwmhero .lwmhome{flex-basis:100%;color:rgba(255,255,255,.92);margin:6px 0 0}.lwnew>summary{cursor:pointer;list-style:none;font-size:13.5px;color:#6b7363}.lwnew>summary::-webkit-details-marker{display:none}.lwnew>summary b{color:#1d2416}.lwnew>summary:after{content:" ▸"}.lwnew[open]>summary:after{content:" ▾"}.lwnew[open]>summary{margin-bottom:6px}@media (max-width:640px){.lwhero{padding:18px 16px}.lwhero h1{font-size:26px}}';
     document.head.appendChild(s); }
 
   /* ---- clicks, typing, picking ---- */
   document.addEventListener("click", function(ev){
     if(ev.target.closest(".lwsel") || ev.target.closest('a[target="_blank"]') || ev.target.closest("[data-ldoc]")) return;   // the pick box has its own change handler; outside links just open
-    var t = ev.target.closest("[data-lwt],[data-lwc],[data-lwadd],[data-lwstart],[data-lwopenb],[data-lwrenew],[data-lwnq],[data-lwselall],[data-lwbapply],[data-lwbclear],[data-lwnote-open],[data-lwstepc],[data-lwfu],[data-lwnext],[data-lwnadd],[data-lwnoff],[data-lwup],[data-lwoff],[data-lwsheet],[data-lwtab],[data-lwopen],[data-lwprof],[data-lwopentab],[data-lwren],[data-lwview],[data-lwaddcopy]");
+    var t = ev.target.closest("[data-lwt],[data-lwc],[data-lwadd],[data-lwstart],[data-lwopenb],[data-lwrenew],[data-lwnq],[data-lwselall],[data-lwbapply],[data-lwbclear],[data-lwnote-open],[data-lwstepc],[data-lwfu],[data-lwnext],[data-lwnadd],[data-lwnoff],[data-lwup],[data-lwoff],[data-lwsheet],[data-lwtab],[data-lwopen],[data-lwprof],[data-lwopentab],[data-lwren],[data-lwview],[data-lwaddcopy],[data-lwlist]");
     if(!t) return; var d = t.dataset;
     if(t.tagName === "A" || t.tagName === "BUTTON") ev.preventDefault();
     if(d.lwprof){ if(A.closeModal) A.closeModal(); return goProfile(d.lwprof); }
     if(d.lwopentab){ var ot = d.lwopentab.split("|"); return mRec(ot[0], ot[1]); }
     if(d.lwaddcopy){ mRec(d.lwaddcopy, "copies"); var fi = document.getElementById("lw_file"); if(fi) try{ fi.click(); }catch(e){} return; }
     if(d.lwren){ if(A.closeModal) A.closeModal(); return mRename(d.lwren); }
+    if(d.lwlist){ S.ui.lwList = d.lwlist; try{ localStorage.setItem("mm_lic_list", d.lwlist); }catch(e){} return redrawList(); }
     if(d.lwview){ S.ui.licView = d.lwview; try{ localStorage.setItem("mm_lic_view", d.lwview); }catch(e){} return A.render(); }
     if(d.lwt){ S.ui.lwT = d.lwt; return redraw(); }
     if(d.lwc != null && t.classList.contains("lwpill")){ S.ui.lwC = d.lwc; return redraw(); }
