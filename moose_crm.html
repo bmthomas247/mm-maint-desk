@@ -160,6 +160,22 @@ details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var
 .snitem .snb{flex:1;min-width:0}
 .snitem .snp{font-size:12.5px;color:var(--muted);margin:3px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .snitem .snbtn{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.sent .sdocs{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin-top:8px}
+.sdoc{display:flex;gap:10px;align-items:center;text-align:left;width:100%;padding:10px 12px;border:1px solid #dfe6d8;border-radius:12px;background:#fff;cursor:pointer;font:inherit;color:inherit}
+.sdoc:hover{border-color:var(--forest-2);background:#f4f8ee}
+.sdoc .si{font-size:22px;line-height:1}
+.sdoc .st{display:flex;flex-direction:column;min-width:0;flex:1}
+.sdoc .st span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sdoc .arr{color:var(--forest-2);font-weight:700;font-size:13px;white-space:nowrap}
+.tagbtn{cursor:pointer;border:0;font:inherit}
+.tagbtn:hover{text-decoration:underline}
+.dpeek{border:1px solid #cfe0c2;background:#fff;border-radius:999px;padding:3px 8px;margin-left:-4px;cursor:pointer;font-size:13px}
+.dpeek:hover{background:#eef5e6}
+#docdlg{margin:auto;width:min(1000px,96vw);height:min(94vh,980px)}
+#docdlg .empane{background:var(--ground);height:100%;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+#docdlg .dvbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 16px;border-bottom:1px solid #e3e9dc;background:#fff}
+#docdlg iframe{flex:1;width:100%;border:0;background:#eef1ea}
+#docdlg .dvmsg{padding:30px;text-align:center}
 .snitem .pill{font-size:11px;padding:1px 8px;border-radius:10px;background:#eef2e8;color:var(--muted);font-weight:600}
 @media (prefers-color-scheme: dark){ .snrow{background:rgba(255,255,255,.04)} }
 #pfdlg .empane{background:var(--ground);height:100%;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
@@ -197,6 +213,7 @@ details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var
 <dialog id="emdlg"></dialog>
 <dialog id="pfdlg"></dialog>
 <dialog id="sndlg"></dialog>
+<dialog id="docdlg"></dialog>
 <dialog id="dlg"></dialog>
 <script src="confirm.js?v=20261120c"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -583,15 +600,17 @@ function drawLead(){
   const phoneD = String(c.phone || "").replace(/[^\d+]/g, "");
   const notes = L.notes || [], recent = notes.filter(n => !n.old), old = notes.filter(n => n.old);
   const ev = n => `<div class="ev${n.dir === "them" ? " them" : ""}"><div class="h">${KIND_I[n.kind] || "•"} ${n.dir === "them" ? "From them" : n.dir === "us" ? "From us" : "Note"} · ${esc(n.by || "")} · ${esc(dtime(n.at))}${n.edited ? " · edited" : ""}</div><div class="t">${esc(n.note)}</div></div>`;
-  const onTrail = TRAILK.includes(c.stage) && !!c.trail_at, kind = (st[c.stage] || {}).kind;
+  const onTrail = TRAILK.includes(c.stage) && !!c.trail_at, kind = (st[c.stage] || {}).kind, sdoc = stageDoc(L, c.stage);
   d.innerHTML = `<div class="pane">
     <div class="ph"><div><h2>${esc(c.name)}</h2><div class="sub">${esc([c.home, c.property].filter(Boolean).join(" · ") || "No property yet")}</div>
-      <div class="sub" style="margin-top:6px">${tierHtml(c)} ${srcHtml(c)} <span class="tag" style="background:rgba(255,255,255,.18);color:#fff">${esc((st[c.stage] || {}).label || c.stage)}</span></div></div>
+      <div class="sub" style="margin-top:6px">${tierHtml(c)} ${srcHtml(c)} ${sdoc ? `<button type="button" class="tag tagbtn" data-dview="${sdoc.id}" title="See the ${esc(DOCL[sdoc.kind].toLowerCase())} you sent" style="background:rgba(255,255,255,.18);color:#fff">${esc((st[c.stage] || {}).label || c.stage)} · 📄 see it</button>`
+        : `<span class="tag" style="background:rgba(255,255,255,.18);color:#fff">${esc((st[c.stage] || {}).label || c.stage)}</span>`}</div></div>
       <button class="btn light x" id="lx">✕</button></div>
     <div class="pb">
       <div class="contact">${c.phone ? `<a class="btn small" href="tel:${esc(phoneD)}">📞 ${esc(c.phone)}</a><a class="btn small" href="sms:${esc(phoneD)}">💬 Text</a>` : `<span class="muted small">No phone yet</span>`}
         <button class="btn small primary" id="emgo">✉️ Email from the hub</button>${c.email ? `<span class="muted small">${esc(c.email)}</span>` : `<span class="muted small">No email yet</span>`}</div>
 
+      ${sentStrip(c, L, (st[c.stage] || {}).label)}
       <div class="box next wh"><b>✍️ What happened?</b>
         <textarea id="whtx" placeholder="Say it like you'd tell a coworker. Example: Called Matt, left a voicemail, followed up with an email. Giving him a couple days.">${esc((S.whDraft || {})[c.id] || "")}</textarea>
         <div class="mrow" style="justify-content:space-between;margin-top:8px"><button class="btn small" id="whmic" hidden>🎤 Talk</button><span style="flex:1"></span><button class="btn primary" id="whgo">Save it</button></div>
@@ -607,7 +626,7 @@ function drawLead(){
       ${homeBox(c, L.home)}
 
       <div class="box"><b>🥾 Moose Trail</b>
-        <div class="steps">${TRAIL.map(([k, lbl]) => `<button class="chip${c.stage === k ? " on" : ""}" data-step="${k}">${esc(lbl)}</button>`).join("")}</div>
+        <div class="steps">${TRAIL.map(([k, lbl]) => { const dx = stageDoc(L, k); return `<button class="chip${c.stage === k ? " on" : ""}" data-step="${k}">${esc(lbl)}</button>${dx ? `<button type="button" class="dpeek" data-dview="${dx.id}" title="See the ${esc(DOCL[dx.kind].toLowerCase())} you sent ${esc(dshort(dx.sent_at))}">📄</button>` : ""}`; }).join("")}</div>
         <div class="chips" style="margin-top:8px">
           ${c.stage !== "drip" ? `<button class="btn small" data-mv="drip">💧 Move to Moose Drip</button>` : `<span class="muted small">In the Moose Drip · next check-in ${esc(dshort(c.drip_due))}</span> <button class="btn small" data-mv="talking">🥾 Back on the trail</button>`}
           ${kind !== "won" ? `<button class="btn small" data-mv="setup">✅ Signed</button>` : ""}
@@ -674,7 +693,11 @@ function drawLead(){
     setStage(c.id, to);
   });
   const pt = $("[data-puttrail]", d); if(pt) pt.onclick = () => saveLead({ trail_at:new Date().toISOString() }, "On the Moose Trail");
-  $$("[data-dopen]", d).forEach(b => b.onclick = () => openDoc(+b.dataset.dopen));
+  $$("[data-dopen]", d).forEach(b => b.onclick = () => viewDoc(+b.dataset.dopen));
+  $$("[data-dview]", d).forEach(b => b.onclick = e => { e.stopPropagation(); viewDoc(+b.dataset.dview); });
+  const sa = $("#sadd", d);
+  if(sa) sa.onclick = () => { const f = $("#docadd", d); f.open = true; $("#dk", d).value = sa.dataset.kind; const ds = $("#dsent", d); if(ds) ds.checked = true;
+    f.scrollIntoView({ behavior:"smooth", block:"center" }); setTimeout(() => $("#df", d).focus(), 300); };
   $$("[data-dsent]", d).forEach(b => b.onclick = async () => {
     const how = await mmAsk("How did it go out? (email, text, in person or mail)", { value:"email" }); if(how == null) return;
     const h = /text/i.test(how) ? "text" : /person|meet/i.test(how) ? "meeting" : /mail/i.test(how) && !/e-?mail/i.test(how) ? "mail" : "email";
@@ -692,6 +715,63 @@ async function saveLead(upd, msg){
   if(r.error) return mmAlert(niceErr(r.error));
   toast(msg); await load(); if($("#lead").open) openLead(S.open);
 }
+// 📄 What we sent them (Jeff 2026-12-16: "once it's sent ... I should be able to just click on it and it can show me the PDF that I sent them").
+// Every file marked sent shows near the top of the lead; the stage tag and the Trail step open the newest one that matches; the viewer
+// shows it inside the hub (PDF in the browser's own viewer, an emailed copy as the page the owner got).
+const HOWL = { email:"email", text:"text", meeting:"in person", mail:"mail" };
+const docType = x => x.url ? "link" : /\.pdf$/i.test(x.path || "") ? "pdf" : /\.html?$/i.test(x.path || "") ? "page" : "file";
+const DTRANK = { pdf:0, file:1, link:2, page:3 };
+const sentDocs = L => (L.docs || []).filter(x => x.sent_at && !x.off).sort((a, b) => {
+  const ma = String(a.sent_at).slice(0, 16), mb = String(b.sent_at).slice(0, 16);
+  return ma !== mb ? (ma < mb ? 1 : -1) : DTRANK[docType(a)] - DTRANK[docType(b)]; });
+const docIcon = x => ({ link:"🔗", pdf:"📕", page:"✉️", file:"📎" })[docType(x)];
+const STAGE_DOC = { proforma:["proforma"], proposal:["proposal", "proforma"], contract:["contract", "addendum"] };
+function stageDoc(L, stage){ const ks = STAGE_DOC[stage]; if(!ks) return null; const s = sentDocs(L);
+  for(const k of ks){ const x = s.find(y => y.kind === k && docType(y) !== "page") || s.find(y => y.kind === k); if(x) return x; } return null; }
+function sentStrip(c, L, stLabel){
+  const sent = sentDocs(L), want = STAGE_DOC[c.stage], missing = want && !stageDoc(L, c.stage);
+  if(!sent.length && !missing) return "";
+  return `<div class="box sent"><b>📄 What we sent them</b>
+    ${sent.length ? `<div class="sdocs">${sent.slice(0, 6).map(x => `<button type="button" class="sdoc" data-dview="${x.id}"><span class="si">${docIcon(x)}</span>
+      <span class="st"><b>${esc(DOCL[x.kind] || x.kind)}${x.version > 1 ? " v" + x.version : ""}${docType(x) === "page" ? " (the email)" : docType(x) === "pdf" ? " PDF" : ""}</b>
+      <span class="small muted">Sent ${esc(dshort(x.sent_at))}${x.sent_how ? " by " + esc(HOWL[x.sent_how] || x.sent_how) : ""}${x.by_name ? " · " + esc(x.by_name) : ""}</span>
+      <span class="small" title="${esc(x.title)}">${esc(x.title)}</span></span><span class="arr">👀 See it</span></button>`).join("")}</div>
+      ${sent.length > 6 ? `<div class="small muted" style="margin-top:6px">${sent.length - 6} more under 📎 below.</div>` : ""}` : ""}
+    ${missing ? `<div class="mrow" style="gap:8px;margin-top:8px;flex-wrap:wrap"><span class="small muted">The card says ${esc(stLabel || c.stage)}, but what you sent isn't saved here yet.</span>
+      <button type="button" class="btn small" id="sadd" data-kind="${want[0]}">＋ Add the ${esc(DOCL[want[0]].toLowerCase())} you sent</button></div>` : ""}</div>`;
+}
+async function docUrl(x){
+  if(x.url) return x.url;
+  const r = await sb.storage.from("owner-lead-files").createSignedUrl(x.path, 3600);
+  if(r.error) throw r.error; return r.data.signedUrl;
+}
+async function viewDoc(id){
+  const L = S.lead, x = (L.docs || []).find(y => y.id === id); if(!x) return;
+  const g = $("#docdlg"), t = docType(x);
+  g.innerHTML = `<div class="empane"><div class="ph"><div><h2>${docIcon(x)} ${esc(DOCL[x.kind] || x.kind)}${x.version > 1 ? " v" + x.version : ""} · ${esc(L.card.name)}</h2>
+      <div class="sub">${esc(x.title)} · ${x.sent_at ? `sent ${esc(dtime(x.sent_at))}${x.sent_how ? " by " + esc(HOWL[x.sent_how] || x.sent_how) : ""}` : "saved, not sent yet"}${x.by_name ? " · " + esc(x.by_name) : ""}</div></div>
+      <button class="btn light x" id="dvx">✕</button></div>
+    <div class="dvbar"><button class="btn small" id="dvtab">↗ Open in a new tab</button>${t === "pdf" || t === "file" ? `<button class="btn small" id="dvdl">⬇ Download</button>` : ""}
+      <span style="flex:1"></span>${x.path ? `<button class="btn small primary" id="dvsend">✉️ Send it again</button>` : ""}</div>
+    <div class="dvmsg muted" id="dvmsg">Loading…</div><iframe id="dvf" hidden title="What we sent"></iframe></div>`;
+  $("#dvx", g).onclick = () => g.close();
+  g.onclick = e => { if(e.target === g) g.close(); };
+  if(!g.open) g.showModal();
+  let url; try { url = await docUrl(x); } catch(e){ $("#dvmsg", g).textContent = niceErr(e); return; }
+  $("#dvtab", g).onclick = () => window.open(url, "_blank", "noopener");
+  const dl = $("#dvdl", g);
+  if(dl) dl.onclick = async () => { const r = await sb.storage.from("owner-lead-files").createSignedUrl(x.path, 600, { download:(x.path.split("/").pop() || "file").replace(/^\d+-/, "") });
+    if(r.error) return mmAlert(niceErr(r.error)); location.href = r.data.signedUrl; };
+  const sd = $("#dvsend", g);
+  if(sd) sd.onclick = () => { g.close(); const st = EM[L.card.id]; if(st) st.docOn.add(x.id); else EM_PRE[L.card.id] = x.id; openEmail(L.card, L); };
+  const f = $("#dvf", g), msg = $("#dvmsg", g);
+  if(t === "link"){ msg.innerHTML = `This one is a link, so it opens on its own site. <button class="btn small primary" id="dvgo">Open it</button>`; $("#dvgo", g).onclick = () => window.open(url, "_blank", "noopener"); return; }
+  if(t === "page"){ try { const h = await (await fetch(url)).text(); f.setAttribute("sandbox", ""); f.srcdoc = h; } catch(e){ msg.textContent = "Couldn't load it. Try Open in a new tab."; return; } }
+  else if(t === "pdf") f.src = url + "#view=Fit";
+  else { msg.innerHTML = `This file can't be shown here. <button class="btn small primary" id="dvgo">Open it</button>`; $("#dvgo", g).onclick = () => window.open(url, "_blank", "noopener"); return; }
+  msg.hidden = true; f.hidden = false;
+}
+const EM_PRE = {};
 async function openDoc(id){
   const x = (S.lead.docs || []).find(y => y.id === id); if(!x) return;
   if(x.url){ window.open(x.url, "_blank", "noopener"); return; }
@@ -1222,6 +1302,7 @@ async function openEmail(c, L, fill){
 }
 async function emDraw(c, L, box){
   const st = EM[c.id] || (EM[c.id] = { data:null, est:null, inc:{ pro:false, ours:false, comps:false }, compOn:new Set(), docOn:new Set(), follow:null });
+  if(EM_PRE[c.id]){ st.docOn.add(EM_PRE[c.id]); EM_PRE[c.id] = null; }
   st.L = L;
   if(!st.data){
     box.innerHTML = `<p class="muted small">Getting the local data…</p>`;
@@ -1280,7 +1361,7 @@ function emDraw2(c, box){
           : !h.lat ? "No address or community on the card, so the hub can't tell where the home is. Add the address to the card." : "No listings like it found within 2 miles."}</div>`}</div>
 
       <div class="emsec"><b class="small">📎 Files saved on this card</b>
-        ${docs.length ? docs.map(x => `<label class="emtick"><input type="checkbox" data-edoc="${x.id}"${st.docOn.has(x.id) ? " checked" : ""}> ${esc(DOCL[x.kind] || x.kind)} v${x.version} · ${esc(x.title)} <span class="muted small">${x.path ? "attached as a file" : "sent as a link"}</span></label>`).join("")
+        ${docs.length ? docs.map(x => `<label class="emtick"><input type="checkbox" data-edoc="${x.id}"${st.docOn.has(x.id) ? " checked" : ""}> ${esc(DOCL[x.kind] || x.kind)} v${x.version} · ${esc(x.title)} <span class="muted small">${x.path ? "attached as a file" : "sent as a link"}</span> <button type="button" class="btn small" data-eview="${x.id}" title="See it">👀</button></label>`).join("")
           : `<div class="muted small">None yet. Save a proforma or proposal under 📎 below and it can go with this email.</div>`}</div>
     </div>
 
@@ -1304,6 +1385,7 @@ function emDraw2(c, box){
   const sync = () => { const rep = !!(ms && ms.value); $("#em_new", box).hidden = rep; $("#em_rep", box).hidden = !rep; };
   sync(); if(ms) ms.onchange = sync;
   snWire(c, st, box);
+  $$("[data-eview]", box).forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); viewDoc(+b.dataset.eview); });
 
   const pro = $("#ei_pro", box); if(pro) pro.onchange = () => { st.inc.pro = pro.checked; };
   $("#ei_ours", box).onchange = e => { st.inc.ours = e.target.checked; };
