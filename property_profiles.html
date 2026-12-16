@@ -77,7 +77,7 @@ button{font:inherit;cursor:pointer}a{color:inherit}
 .empty{background:#fff;border:1px dashed var(--line);border-radius:20px;padding:40px;text-align:center;color:var(--mut)}
 /* ---------- profile ---------- */
 .crumb{font-size:13px;color:var(--mut);font-weight:600;margin:4px 2px 12px;display:flex;gap:8px;align-items:center}
-.crumb a{cursor:pointer;text-decoration:none}.crumb a:hover{color:var(--f2);text-decoration:underline}
+.hjump{position:relative;margin-left:auto;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #d6dfcb;border-radius:999px;padding:4px 12px;width:min(380px,48vw)}.hjump input{border:0;outline:0;background:transparent;font:inherit;font-weight:500;color:var(--ink);width:100%;min-height:0;padding:2px 0}.hjl{display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#fff;border:1px solid #d6dfcb;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:60;max-height:360px;overflow:auto}.hjr{display:flex;flex-wrap:wrap;gap:2px 8px;padding:8px 12px;color:var(--ink)!important;text-decoration:none!important;border-bottom:1px solid #f0f2ec}.hjr span{color:var(--mut);font-weight:500}.hjr em{flex-basis:100%;font-size:12px;color:#5b6b4a;font-style:normal}.hjr.on,.hjr:hover{background:#f1f7e8}.crumb a.tap{margin-left:8px}@media(max-width:700px){.crumb{flex-wrap:wrap}.hjump{width:100%;order:9}}.crumb a{cursor:pointer;text-decoration:none}.crumb a:hover{color:var(--f2);text-decoration:underline}
 .ph2{position:relative;border-radius:26px;overflow:hidden;color:#fff;min-height:230px;display:flex;background:var(--f)}
 .ph2 .img{position:absolute;inset:0 0 0 45%;background:center/cover}
 .ph2 .img:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--f) 0%,rgba(47,74,15,.75) 30%,rgba(47,74,15,.1) 70%)}
@@ -576,7 +576,7 @@ function draw(h){
   const licT = lic ? (D0(lic.expires) < D0(today()) ? "License expired " + FMTY(D0(lic.expires)) : "License good to " + FMTY(D0(lic.expires))) : "";
   const tku = h.track && h.track.facts && h.track.facts.website;
   $("#app").innerHTML = `<div class="fade">
-  <div class="crumb"><a href="${link(S.type)}">← Property Profiles</a> › <span>${esc(h.neighborhood || "")}</span> › <span>${esc(h.community || "")}</span> › <b style="color:var(--ink)">${esc(h.code)}</b><a style="float:right" class="tap" href="desk.html?only=homes&htype=${h.kind}&home=${encodeURIComponent(h.code)}">Old page ↗</a></div>
+  <div class="crumb"><a href="${link(S.type)}">← Property Profiles</a> › <span>${esc(h.neighborhood || "")}</span> › <span>${esc(h.community || "")}</span> › <b style="color:var(--ink)">${esc(h.code)}</b><div class="hjump">🔎<input id="hj" placeholder="Search another home, owner, phone, guest…" autocomplete="off"><div id="hjl" class="hjl"></div></div><a style="float:right" class="tap" href="desk.html?only=homes&htype=${h.kind}&home=${encodeURIComponent(h.code)}">Old page ↗</a></div>
   <section class="ph2"><div class="img" style="background-image:url('${esc(h.photo || "")}')"></div><div class="in">
    <div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></div>
    <div><div class="eyebrow">${esc(h.community || "")} · ${esc(h.neighborhood || "")}</div><h1>${esc(h.code)}</h1>
@@ -1511,7 +1511,16 @@ document.addEventListener("change", async e => {
   if(e.target.dataset.penp != null && S.pen){ S.pen.parts[+e.target.dataset.penp].on = e.target.checked; reTab(); }
 });
 document.addEventListener("input", e => { if(e.target.id === "lkq" && S.lnk){ S.lnk.q = e.target.value; reTab(); const q = $("#lkq"); if(q){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return; } });
-document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; list(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
+/* Search from inside a home (Brandon 2026-12-16): same search as the list, jump straight to the home */
+function hjDraw(){ const el = $("#hj"), box = $("#hjl"); if(!el || !box) return; const q = el.value.trim().toLowerCase(); if(!q){ box.innerHTML = ""; box.style.display = "none"; return; }
+  const R = H.map(h => [h, findHit(h, q)]).filter(x => x[1]).sort((a, b) => { const pa = a[0].code.toLowerCase().startsWith(q) ? 0 : 1, pb = b[0].code.toLowerCase().startsWith(q) ? 0 : 1; return pa - pb || a[0].code.localeCompare(b[0].code, undefined, { numeric:true }); }).slice(0, 10);
+  box.style.display = "block"; box.innerHTML = R.length ? R.map(([h, hit], i) => `<a class="hjr${i ? "" : " on"}" href="${link(h.kind, h.code)}"><b>${esc(h.code)}</b><span>${esc(h.community || "")}${h.kind !== "str" ? " · " + esc((TYPES.find(t => t[0] === h.kind) || [0, h.kind])[1]) : ""}</span>${Array.isArray(hit) ? `<em>${esc(hit[0])}: ${esc(String(hit[1]).slice(0, 60))}</em>` : ""}</a>`).join("") : `<div class="src" style="padding:8px 10px">No home matches</div>`; }
+document.addEventListener("keydown", e => { if(e.target.id !== "hj") return; const rows = [...document.querySelectorAll("#hjl .hjr")], i = rows.findIndex(r => r.classList.contains("on"));
+  if(e.key === "ArrowDown" || e.key === "ArrowUp"){ e.preventDefault(); if(!rows.length) return; const n = (i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length; rows.forEach((r, k) => r.classList.toggle("on", k === n)); }
+  else if(e.key === "Enter" && rows.length){ e.preventDefault(); location.hash = rows[Math.max(0, i)].getAttribute("href").replace(/^[^#]*/, ""); }
+  else if(e.key === "Escape"){ e.target.value = ""; hjDraw(); } });
+document.addEventListener("click", e => { if(!e.target.closest(".hjump")){ const b = $("#hjl"); if(b) b.style.display = "none"; } });
+document.addEventListener("input", e => { if(e.target.id === "hj"){ hjDraw(); return; } if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; list(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
 document.addEventListener("keydown", e => { if(e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !parse().code){ e.preventDefault(); $("#q") && $("#q").focus(); } });
 addEventListener("hashchange", route);
 
