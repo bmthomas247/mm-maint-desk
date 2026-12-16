@@ -752,18 +752,22 @@ function emProHtml(st){
        <tr>${months.map(m => `<td style="text-align:center;padding:2px;font-weight:bold">${m.rev >= 1000 ? "$" + (m.rev / 1000).toFixed(1) + "k" : money(m.rev)}</td>`).join("")}</tr></table>` : ""}`,
     `Source: Moose Revenue Estimator, ${esc(dloc(e.at))}. Rent before our management fee, cleaning and taxes.`);
 }
+// distance in words people use (feet under ~0.2 mi, else miles)
+const distW = m => m == null ? "" : m < 300 ? Math.max(50, Math.round(m * 3.281 / 50) * 50).toLocaleString("en-US") + " ft" : (Math.round(m / 160.9) / 10).toFixed(1) + " mi";
+// where our homes are, in words: "in Racquet Club" / "within about a mile of yours"
+const oursWhere = (o, owner) => o.how === "near" ? (owner ? "within about a mile of your home" : "within about a mile") : "in " + esc(o.community);
 function emOursHtml(o){
   return emBox(`🏘 Homes we manage near you`,
-    `We manage ${nWord(o.n)} ${nWord(o.beds)}-bedroom homes in ${esc(o.community)}. Over the last 12 months the middle one took in about <b>${money(o.mid)}</b> in rent
+    `We manage ${nWord(o.n)} ${nWord(o.beds)}-bedroom homes ${oursWhere(o, true)}. Over the last 12 months the middle one took in about <b>${money(o.mid)}</b> in rent
      (most between ${money(o.low)} and ${money(o.high)}) and was booked about <b>${o.nights} nights</b>.`,
     `Source: our own booking records for those homes, last 12 months. Rent before our management fee, cleaning and taxes.`);
 }
 function emCompsHtml(st){
   const d = st.data, rows = (d.comps || []).filter(c => st.compOn.has(c.id));
   return emBox(`📊 Similar homes near you on Airbnb and Vrbo`,
-    `<table style="border-collapse:collapse;font-size:13px;width:100%"><tr style="color:#555;text-align:left"><th style="padding:4px 6px 4px 0">Listing</th><th style="padding:4px 6px">Size</th><th style="padding:4px 6px">Rent, last 12 months</th><th style="padding:4px 0">Nights booked</th></tr>
+    `<table style="border-collapse:collapse;font-size:13px;width:100%"><tr style="color:#555;text-align:left"><th style="padding:4px 6px 4px 0">Listing</th><th style="padding:4px 6px">Size</th><th style="padding:4px 6px">Away</th><th style="padding:4px 6px">Rent, last 12 months</th><th style="padding:4px 0">Nights booked</th></tr>
      ${rows.map(c => `<tr style="border-top:1px solid #eee"><td style="padding:5px 6px 5px 0">${c.url ? `<a href="${esc(c.url)}" style="color:#2f5d1e">${esc(c.title)}</a>` : esc(c.title)} <span style="color:#888">(${esc(c.site)})</span></td>
-       <td style="padding:5px 6px;white-space:nowrap">${c.beds} bd${c.guests ? " · sleeps " + c.guests : ""}</td><td style="padding:5px 6px;font-weight:bold">about ${money(c.rent)}</td><td style="padding:5px 0">${c.nights ?? ""}</td></tr>`).join("")}</table>`,
+       <td style="padding:5px 6px;white-space:nowrap">${c.beds} bd${c.guests ? " · sleeps " + c.guests : ""}</td><td style="padding:5px 6px;white-space:nowrap;color:#555">${c.m != null ? distW(c.m) : ""}</td><td style="padding:5px 6px;font-weight:bold">about ${money(c.rent)}</td><td style="padding:5px 0">${c.nights ?? ""}</td></tr>`).join("")}</table>`,
     `Source: Key Data (Airbnb and Vrbo market data), last 12 months. Rent is our estimate from their numbers.`);
 }
 function emSections(st){
@@ -795,7 +799,12 @@ async function emRunEst(c, st, box){
     st.est = { low:Math.round(x.grossLow), expected:Math.round(x.grossRevenue), high:Math.round(x.grossHigh), adr:x.avgADR, occ:x.avgOccupancy, nights:x.bookedNights,
       adrLow:x.adrLow, adrHigh:x.adrHigh, pt:!!pt,
       months:(x.monthlyData || []).map(m => ({ m:m.name, rev:Math.round(m.revenue) })), inputs:state, at:new Date().toISOString() };
-    st.inc.pro = true; emDraw2(c, box);
+    st.inc.pro = true;
+    if(st.data && st.data.home && st.data.home.beds == null){
+      const r2 = await sb.rpc("moose_lead_data", { p_lead:c.id, p_beds:beds });
+      if(!r2.error){ st.data = r2.data; st.compOn = new Set((st.data.comps || []).map(x => x.id)); }
+    }
+    emDraw2(c, box);
   } catch(e){ btn.disabled = false; btn.textContent = "📈 Get the proforma numbers"; mmAlert(niceErr(e)); }
 }
 // ✉️ the email screen = its own wide pop-up over the lead (Jeff 2026-12-15: "it definitely has to be its own little pop up ... that one page that
@@ -1260,14 +1269,15 @@ function emDraw2(c, box){
           <button class="btn small primary" id="ep_go">📈 Get the proforma numbers</button></div></div>
 
       <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_ours"${st.inc.ours ? " checked" : ""}${ours.n >= 2 ? "" : " disabled"}> 🏘 Homes we manage nearby</label>
-        <div class="muted small">${ours.n >= 2 ? `${nWord(ours.n)} ${nWord(ours.beds)}-bedroom homes in ${esc(ours.community)} · middle one ${money(ours.mid)} in rent last 12 months (most ${money(ours.low)} to ${money(ours.high)}) · about ${ours.nights} nights`
+        <div class="muted small">${ours.n >= 2 ? `${nWord(ours.n)} ${nWord(ours.beds)}-bedroom homes ${oursWhere(ours)}${ours.how === "size" && ours.home_beds ? ` (theirs has ${ours.home_beds})` : ""} · middle one ${money(ours.mid)} in rent last 12 months (most ${money(ours.low)} to ${money(ours.high)}) · about ${ours.nights} nights`
           : esc(ours.why || "Nothing to show yet.")}</div></div>
 
-      <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_comps"${st.inc.comps ? " checked" : ""}${comps.length ? "" : " disabled"}> 📊 Local comps <span class="muted small">(${st.compOn.size} of ${comps.length} ticked · untick any that don't fit)</span></label>
+      <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_comps"${st.inc.comps ? " checked" : ""}${comps.length ? "" : " disabled"}> 📊 Local comps${d.area ? ` <span class="muted small">near ${esc(d.area)}</span>` : ""} <span class="muted small">(${st.compOn.size} of ${comps.length} ticked · untick any that don't fit)</span></label>
         ${comps.length ? `<details class="fold"><summary>See the comps</summary><div class="emcomps">${comps.map(x => `<label class="emc"><input type="checkbox" data-comp="${esc(x.id)}"${st.compOn.has(x.id) ? " checked" : ""}>
-          <span><b>${esc(x.title)}</b> <span class="muted">${esc(x.site)} · ${x.beds} bd${x.guests ? " · sleeps " + x.guests : ""}${x.m != null ? " · " + x.m + " m away" : ""}</span><br>
+          <span><b>${esc(x.title)}</b> <span class="muted">${esc(x.site)} · ${x.beds} bd${x.guests ? " · sleeps " + x.guests : ""}${x.m != null ? " · " + distW(x.m) + " away" : ""}</span><br>
           about ${money(x.rent)} rent · ${x.nights ?? "?"} nights booked${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">open</a>` : ""}</span></label>`).join("")}</div>
-          <p class="muted small">${esc(d.comps_src)}</p></details>` : `<div class="muted small">${h.beds || c.beds ? "No listings like it found nearby." : "Add the bedrooms to find comps."}</div>`}</div>
+          <p class="muted small">${esc(d.comps_src)}</p></details>` : `<div class="muted small">${!(h.beds || c.beds) ? "Add the bedrooms in the proforma inputs above and press Get the proforma numbers; comps load with it."
+          : !h.lat ? "No address or community on the card, so the hub can't tell where the home is. Add the address to the card." : "No listings like it found within 2 miles."}</div>`}</div>
 
       <div class="emsec"><b class="small">📎 Files saved on this card</b>
         ${docs.length ? docs.map(x => `<label class="emtick"><input type="checkbox" data-edoc="${x.id}"${st.docOn.has(x.id) ? " checked" : ""}> ${esc(DOCL[x.kind] || x.kind)} v${x.version} · ${esc(x.title)} <span class="muted small">${x.path ? "attached as a file" : "sent as a link"}</span></label>`).join("")
