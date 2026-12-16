@@ -484,6 +484,20 @@ function card(h){ const [sl, sc] = stLabel(h); const q = Q[h.code] || {};
    <div><span class="cql">📶 Wi-Fi</span><b>${esc(wfClean(q.wifi_name) || "—")}</b>${q.wifi_pass ? ` · ${esc(wfClean(q.wifi_pass))}` : ""}</div></div>
    <div class="ft"><span></span>${h.pricing ? `<span class="pill">On our pricing</span>` : ""}</div></div></a>`; }
 
+
+/* ---------- hub 🔍 search jumps straight to a section (2026-12-16): ?home=PL 406&sec=wifi ---------- */
+const SECJ = { wifi:"wi-?fi|internet|^(no )?tv\\b|tv info", codes:"lockout|entry codes|access codes|owner closet", parking:"parking|garage", water:"water shut|shut-?off",
+  electrical:"electric", hvac:"heating|hvac|furnace|\\bac\\b|air cond", hottub:"hot ?tub|\\bspa\\b", bbq:"bbq|grill", firepit:"fire ?pit", heattape:"heat tape",
+  fireplace:"fireplace", trash:"trash|garbage", clubhouse:"clubhouse|club house|pool" };
+function openSec(sec){ let n = 0; const t = setInterval(() => { if(++n > 50){ clearInterval(t); return; }
+  if(sec === "owner"){ const o = document.querySelector(".obox"); if(!o) return; clearInterval(t); o.scrollIntoView({ behavior:"smooth", block:"start" }); return; }
+  if(sec === "hoa"){ const o = document.querySelector(".hoacc"); if(!o){ if(n > 20){ clearInterval(t); toast("No HOA on file for this home yet"); } return; } clearInterval(t); o.open = true; o.scrollIntoView({ behavior:"smooth", block:"start" }); return; }
+  if(sec === "paint"){ const b = document.querySelector("[data-paintpop]"); if(!b){ if(n > 20){ clearInterval(t); toast("No paint colors on file yet"); } return; } clearInterval(t); b.click(); return; }
+  const keys = [...document.querySelectorAll("[data-hi]")].map(x => x.dataset.hi); if(!keys.length) return; clearInterval(t);
+  let hk = null; try { hk = sec === "appliances" ? (keys.includes("x:appl") ? "x:appl" : null) : keys.filter(k => k.startsWith("n:")).find(k => new RegExp(SECJ[sec] || sec, "i").test(k.slice(2))); } catch(e){}
+  if(hk){ S.hiOpen = hk; S.edit = ""; reTab(); setTimeout(() => { const el = document.querySelector(".hi.open"); if(el) el.scrollIntoView({ behavior:"smooth", block:"start" }); }, 80); }
+  else toast("Nothing on file for that yet. Add it in Home info.");
+}, 150); }
 /* ---------- routing ---------- */
 function link(type, code, tab){ let x = "#/" + (type || S.type); if(code) x += "/" + encodeURIComponent(code) + (tab && tab !== "info" ? "/" + tab : ""); return x; }
 function go(x){ if(location.hash !== x) location.hash = x; else route(); }
@@ -1537,9 +1551,10 @@ addEventListener("hashchange", route);
     $("#app").innerHTML = `<div class="empty">Couldn't load. Check your signal and reload the page.</div>`; return; }
   L = r.data; H = L.homes || []; (q.data || []).forEach(x => { Q[x.home] = x; });
   const home = sp.get("home");
-  if(home && !location.hash){ const k = H.find(x => x.code === home); history.replaceState(null, "", link(k ? k.kind : S.type, home)); }
+  if(home && !location.hash){ const k = H.find(x => x.code === home); history.replaceState(null, "", link(k ? k.kind : S.type, home, sp.get("tab") || "")); }
   else if(!location.hash) history.replaceState(null, "", link(S.type));
   route();
+  if(home && sp.get("sec")) openSec(sp.get("sec"));   // hub 🔍 search "PL 406 wifi" opens that section (2026-12-16)
 })();
 document.addEventListener("mousedown", e => { if(e.target.closest("[data-fmt]")) e.preventDefault(); });   // keep the text selection for B / list / link
 
