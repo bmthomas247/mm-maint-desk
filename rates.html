@@ -1635,6 +1635,7 @@ async function loadSetRates() {
     bd: _g(sb.from("rates_set_breakdown").select("night,rate,min_nights,person_wins,parts,updated_at").eq("code", SR.code).gte("night", today).order("night").limit(400)),
     bq: _g(sb.from("rates_set_pushes").select("before").eq("code", SR.code).eq("status", "sent").order("id", { ascending: true }).limit(3)),
     rules: _g(sb.from("rates_rules").select("key,value").eq("live", true).eq("off", false)),
+    dow: _g(sb.rpc("rates_dow_learn_code", { p_code: h.code })),   // 2026-12-16 learning v2: this home's learned day-of-week points
     cn: comp?.set_id ? _g(srGids(comp.set_id).then(g => sb.from("comps").select("id,label:label_public,tier,active").in("set_id", g))) : Promise.resolve({ data: [] }),
     sc: _g(sb.rpc("rates_set_scoreboard", { p_code: h.code })),
     bk: cid_ ? _g(sb.from("our_bookings").select("reservation_id,kind,status,booked_at,arrival,nights").eq("comp_id", cid_).gte("booked_at", addD(today, -60))) : Promise.resolve({ data: [] }),
@@ -1716,6 +1717,7 @@ async function loadSetRates() {
   SR.fee = srFeeModel(SR.ck || [], h.comp_id); SR.compAll = srCompAllIn(SR.ck || []); SR.compAllCh = { Airbnb: srCompAllIn(SR.ck || [], "Airbnb", 1), VRBO: srCompAllIn(SR.ck || [], "VRBO", 1), Direct: srCompAllIn(SR.ck || [], "Direct", 1) };   // shown even with 1 comp (Brandon 2026-11-30); pricing still needs 2+ (SR.compAll) SR.totRatio = null;
   // Rates memory rules + our bigger homes' prices (Brandon 2026-11-18: page builds the same way as the morning re-price)
   try { const rq = await P.rules; SR.rules = Object.fromEntries((rq.data || []).map(x => [x.key, x.value])); } catch (e) { SR.rules = {}; }
+  try { const dq = await P.dow; SR.dowAdj = Object.fromEntries((dq.data || []).map(x => [x.bucket, +x.adj])); } catch (e) { SR.dowAdj = {}; }
   try { const bq = await P.big; SR.big = {}; for (const r of bq.data || []) (SR.big[r.night] ||= []).push(+r.rate); } catch (e) { SR.big = {}; }
   try { SR.owner = h.comp_id ? (rs => (rs[0] && String(rs[0].source || "").startsWith("Moose Hub") ? rs[0] : null) || rs.find(x => x.min_price_peak != null && x.peak_start && x.peak_end) || rs[0] || null)((await P.owner).data || []) : null; } catch (e) { SR.owner = null; }
   srDraw();
@@ -1815,10 +1817,11 @@ const srQn = r => String(r.window_code || "").startsWith("m") ? Math.min(+r.nigh
 const srRule = (k, d) => { const v = SR.rules?.[k]; return v == null || isNaN(+v) ? d : +v; };
 // Brandon 2026-12-01: each night off its comps' average by day (same as rates_set_auto.py DAYF): Thu-Sat at the average, Sun -5%, Mon-Wed -10%;
 // the Thu-Sat block before Christmas / New Year, MLK, Presidents -10%; Mon-Wed in the 6 days after -20%. Holiday (PEAKS) nights untouched.
-function srDayF(k) { if (!srRule("dayrule_on", 1)) return null;
+function srDayF(k, dowAdj) { if (!srRule("dayrule_on", 1)) return null;
   const P = typeof PEAKS !== "undefined" ? PEAKS : []; if (P.some(([a, z]) => a <= k && k <= z)) return null;
   const D = x => new Date(x + "T12:00:00"), d = D(k).getDay();
-  let f = d === 0 ? 1 - srRule("day_sun_pct", 5) / 100 : d <= 3 ? 1 - srRule("day_midweek_pct", 10) / 100 : d === 4 ? 1 - srRule("day_thu_pct", 0) / 100 : 1, w = d === 0 ? "Sunday" : d <= 3 ? "Mon-Wed" : d === 4 ? "Thursday" : "";
+  const _da = dowAdj && srRule("rule_dowlearn_on", 1) ? (+dowAdj[d === 0 ? "sun" : d <= 3 ? "midweek" : d === 4 ? "thu" : "x"] || 0) : 0;   // 2026-12-16 learned per neighborhood (same as rates_set_auto.py)
+  let f = d === 0 ? 1 - (srRule("day_sun_pct", 5) + _da) / 100 : d <= 3 ? 1 - (srRule("day_midweek_pct", 10) + _da) / 100 : d === 4 ? 1 - (srRule("day_thu_pct", 0) + _da) / 100 : 1, w = (d === 0 ? "Sunday" : d <= 3 ? "Mon-Wed" : d === 4 ? "Thursday" : "") + (_da && d <= 4 ? ` (learned ${_da > 0 ? "+" : ""}${_da} pts here)` : "");
   if (srRule("hol_simple_on", 0)) {   // Brandon 2026-12-15 (same as rates_set_auto.py): holidays vs the comps' middle
     const HR = P.concat(typeof HOLIDAYS !== "undefined" ? HOLIDAYS.filter(h => srPriced(h[2])) : []), ad = (x, n) => { const t = D(x); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); };
     if (HR.some(([a, z]) => a <= k && k <= z)) return null;
@@ -2645,7 +2648,7 @@ function srDraw() {
         <label>Within 7 days down %${num("dyLm7", Y.lm7)}</label><label>Within 3 days down %${num("dyLm3", Y.lm3)}</label>
 </details></div>
       <div class="dyng dypan${srDyTab() === "learn" ? " on" : ""}" data-dypan="learn"><b>${SR_DYTABS.find(x => x[0] === "learn")[1]}</b><div class="dyhelp">${SR_DYHELP.learn}</div>
-                <div class="dylearn"><span>Standard price now</span><b>${(() => { const L = +(Y.learn?.lvl || 0); return (L > 0 ? "+" : "") + L.toFixed(1) + "%"; })()}</b><span>vs the comps' average</span></div>
+                <div class="dylearn"><span>Standard price now</span><b>${(() => { const L = +(Y.learn?.lvl || 0); return (L > 0 ? "+" : "") + L.toFixed(1) + "%"; })()}</b><span>vs the comps' average</span></div>${(() => { const W = Y.learn?.win || {}, P_ = Y.learn?.wpace || {}, f = (k, t) => W[k] == null && !P_[k] ? "" : `<div class="dylearn"><span>Nights ${t} days out</span><b>${(+W[k] || 0) > 0 ? "+" : ""}${(+W[k] || 0).toFixed(1)}%</b><span>${P_[k] ? `ours ${P_[k].ours ?? "–"}% vs comps ${P_[k].comps ?? "–"}% booked` : ""}</span></div>`; return f("w30", "1-30") + f("w60", "31-60") + f("w90", "61-90"); })()}
         <label title="Each new guest booking moves the standard price up this much (next morning)">Each new booking: up %${num("dyLearnUp", Y.learnUp ?? 2, 72, "", 0.5)}</label>
         <label title="No new guest booking for this many days. Above the comps' average it comes back down to the average; it only goes under the average when nothing is booked in the next 60 days either.">No booking for (days)${num("dyLearnQuiet", Y.learnQuiet ?? "", 72, "Blank = how long homes like this one usually go between bookings this season (Winter Dec-Mar, Spring Apr-May, Summer Jun-Aug, Fall Sep-Nov)")}</label>
         <div class="small muted" style="margin-top:-4px">${Y.learn?.quiet_src ? "Now: " + escH(Y.learn.quiet_src) + "." : "Blank = how long homes like this one usually go between bookings this season."}</div>
@@ -3518,14 +3521,15 @@ function srWire(R) {
       { const CP = Y.compPct == null || Y.compPct === "" ? null : Math.max(2, Math.min(98, +Y.compPct));   // 2026-12-02: Comp sets "Sit at N% of the comps" (same as rates_set_auto.py)
         if (A && ct && CP != null && Math.abs(CP - 50) > 0.1) { const v_ = srCompLow(r.k, hN && out0 > gN ? Math.max(0.02, Math.min(0.98, hQ + (CP - 50) / 100)) : CP / 100); if (v_) cv = v_; } }
       // standard = comps' average − $under (holidays: the comps' high end), moved by what bookings taught us; last minute slides toward the cheaper comps (not on holidays)
-      const std = ct ? (cv * (1 + O / 100) - U) * (1 + L / 100) * (1 + RV / 100) * (1 + RRp / 100) * EQF : null, low = clo != null ? (clo - U) * (1 + Math.min(L, 0) / 100) : null;
+      const WW = srRule("learn_win_on", 1) && srRule("rule_learn_on", 1) ? (Y.learn?.win || {}) : {}, WL = +(out0 >= 1 && out0 <= 30 ? WW.w30 : out0 >= 31 && out0 <= 60 ? WW.w60 : out0 >= 61 && out0 <= 90 ? WW.w90 : 0) || 0;   // 2026-12-16 learning v2: own level per date window
+      const std = ct ? (cv * (1 + O / 100) - U) * (1 + L / 100) * (1 + WL / 100) * (1 + RV / 100) * (1 + RRp / 100) * EQF : null, low = clo != null ? (clo - U) * (1 + Math.min(L, 0) / 100) * (1 + Math.min(WL, 0) / 100) : null;
       const _sf = srRule("slide_from_days", 21), _m3 = (+Y.mix3 || 0) / 100; /* Brandon 2026-12-02: slide toward the cheaper comps from 21 days out, a bit more each day - same as rates_set_auto.py */ const mix = (hN && out0 > gN) || ourAv(r.k) === "0" ? 0 : out0 <= 3 ? _m3 : out0 < _sf ? _m3 * (_sf - out0) / (_sf - 3) : 0;
       let tgt = std == null ? null : low != null && low < std ? std + (low - std) * mix : std;
-      const dF = A && ct && tgt != null ? srDayF(r.k) : null; if (dF) tgt *= dF.f;
+      const dF = A && ct && tgt != null ? srDayF(r.k, SR.dowAdj) : null; if (dF) tgt *= dF.f;
       const b0 = A ? srRackFor(tgt, ct?.nt) : Y.base === "s" ? r.s?.price : Y.base === "b" ? r.b : Y.base === "t" ? (r.t ? +r.t.rate : null) : Y.base === "c" ? r.c?.adr : (SR.ours_n[r.k] ? +SR.ours_n[r.k].rate : null);
       let far = null; if (b0 == null || out0 >= (+Y.farDays || 180)) { far = srLyRate(r.k); if (!far && b0 == null) continue; } const fLY = out0 >= (+Y.farDays || 180) ? (Y.farLY ?? 20) : 0;   // Brandon 2026-12-15: plain normal price inside farDays
       const why = far ? [`${out0} days out (comps too far out): last year at ${far.who} ${fmt(far.v)}/night (our rate, ${far.n} stays around ${far.near.slice(5)}) + ${fLY}% = ${fmt(far.v * (1 + fLY / 100))}`]
-        : A ? [HS ? (hN && out0 > srRule("hol_over_days", 30) ? `${hN.replace(/^event: /, "")}: comps' middle +${srRule("hol_over_pct", 10)}% = ${fmt(cv)}/night` : `comps' middle ${fmt(cv)}/night${hN ? ` (${hN.replace(/^event: /, "")}, within ${srRule("hol_over_days", 30)} days)` : ""}`) : cv !== ct.v ? `${hN.replace(/^event: /, "")}: comps' high end (${Math.round(hQ * 100)}th percentile) ${fmt(cv)}/night (average ${fmt(ct.v)})` : `comps' average total ${fmt(ct.v)}/night${ct.est ? " (estimated from their daily rate)" : ` (${ct.n} comps' Airbnb checkout)`}`, `${O ? `+${O}% over the comps, ` : ""}$${U} under${L ? `, learned ${L > 0 ? "+" : ""}${L.toFixed(1)}%` : ""}${RV ? `, ${RB.short} ${RV > 0 ? "+" : ""}${RV.toFixed(1)}%` : ""}${RRp ? `, ${RC.txt} ${RRp > 0 ? "+" : ""}${RRp.toFixed(1)}%` : ""}${RB0 && !RB ? ", no reviews bonus (our reviews trail the comps)" : ""} = ${fmt(std)}`,
+        : A ? [HS ? (hN && out0 > srRule("hol_over_days", 30) ? `${hN.replace(/^event: /, "")}: comps' middle +${srRule("hol_over_pct", 10)}% = ${fmt(cv)}/night` : `comps' middle ${fmt(cv)}/night${hN ? ` (${hN.replace(/^event: /, "")}, within ${srRule("hol_over_days", 30)} days)` : ""}`) : cv !== ct.v ? `${hN.replace(/^event: /, "")}: comps' high end (${Math.round(hQ * 100)}th percentile) ${fmt(cv)}/night (average ${fmt(ct.v)})` : `comps' average total ${fmt(ct.v)}/night${ct.est ? " (estimated from their daily rate)" : ` (${ct.n} comps' Airbnb checkout)`}`, `${O ? `+${O}% over the comps, ` : ""}$${U} under${L ? `, learned ${L > 0 ? "+" : ""}${L.toFixed(1)}%` : ""}${WL ? `, learned for nights ${out0 <= 30 ? "1-30" : out0 <= 60 ? "31-60" : "61-90"} days out ${WL > 0 ? "+" : ""}${WL.toFixed(1)}%` : ""}${RV ? `, ${RB.short} ${RV > 0 ? "+" : ""}${RV.toFixed(1)}%` : ""}${RRp ? `, ${RC.txt} ${RRp > 0 ? "+" : ""}${RRp.toFixed(1)}%` : ""}${RB0 && !RB ? ", no reviews bonus (our reviews trail the comps)" : ""} = ${fmt(std)}`,
           ...(mix && low != null && low < std ? [`${out0} days out: ${Math.round(mix * 100)}% toward the cheaper comps (${fmt(clo)}) = ${fmt(tgt)}`] : []), ...(dF ? [`${dF.w} ${pc((dF.f - 1) * 100)} vs the comps' ${HS ? "middle" : "average"} = ${fmt(tgt)}`] : []), `guest total ${fmt(tgt)} → our rate ${fmt(b0)}`]
         : [`start: ${{ s: "engine", c: "comps' daily rate", b: "our other homes' average", t: "Track now", o: "our saved rate" }[Y.base]} ${fmt(b0)}`]; let v = far ? far.v * (1 + fLY / 100) : b0;
       const step = (f, t) => { if (far || !f || f === 1) return; v *= f; why.push(`${t} ${pc((f - 1) * 100)} → ${fmt(v)}`); };
