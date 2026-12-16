@@ -1693,7 +1693,7 @@ function findWire(){
     const jump = [];
     if(home){ topics.forEach(t => jump.push({ ic:t[3], h:fHomeLink(home.code, t[1]), t:`${home.code} ▸ ${t[2]}`, s:"Opens that part of the Property Profile" }));
       if(!topics.length) [["", "Home info", "🏠"], ["owner", "Owner", "👤"], ["@stays", "Stays", "📅"], ["@lic", "License", "📄"], ["@insp", "Inspections", "🔎"]].forEach(t => jump.push({ ic:t[2], h:fHomeLink(home.code, t[0]), t:`${home.code} ▸ ${t[1]}`, s:"" })); }
-    if(can("reservations") && /^\d{5,7}$/.test(dg) && dg.length === raw.replace(/[#\s]/g, "").length) jump.unshift({ ic:"📋", h:"#/reservations/" + dg, t:`Check list for res #${dg}`, s:"Reservations ▸ Check lists" });
+    if(can("reservations") && /^3\d{5}$/.test(dg) && dg.length === raw.replace(/[#\s]/g, "").length) jump.unshift({ ic:"📋", h:"#/reservations/" + dg, t:`Check list for res #${dg}`, s:"Reservations ▸ Check lists" });
     // 2) records
     const desks = DESKS.filter(x => (ME.admin || x.status === "live") && has(x.label)).slice(0, 6).map(x => ({ ic:"🗂️", h:"#/" + x.key, t:x.label, s:x.status === "live" ? "Desk" : "Coming soon" }));
     const reps = (FIND.rep || []).filter(x => has(x.label, x.note)).slice(0, 5).map(x => ({ ic:"📊", h:x.url && x.url.startsWith("#") ? x.url : "#/reports", rp:x.url && !x.url.startsWith("#") ? x.url : "", t:x.label, s:x.status === "live" ? (x.note || "Report").slice(0, 110) : "Coming soon" }));
@@ -1725,10 +1725,11 @@ function findWire(){
       (more.recs || []).filter(x => x.g === "Tickets" && x.em).forEach(x => (FIND.own || []).filter(o => String(o.email || "").toLowerCase() === x.em).slice(0, 2).forEach(o => tk.push({ ic:"👤", h:"#/own_profiles/o/" + o.owner_id + (o.contact_id ? "." + o.contact_id : "") + "/over", t:"Owner: " + o.name, s:"Sent this ticket · " + (o.homes || []).join(", ") })));
       if(!tk.length && /^\d{5,7}$/.test(dg) && dg.length >= raw.replace(/\b(ticket|tkt|fd)\b|[#\s]/gi, "").length && ["maintenance","guest_leads","own_profiles","damage_claims","reservations"].some(can))
         tk.push({ ic:"🎫", h:"https://moosemanagement.freshdesk.com/a/tickets/" + dg, ext:1, t:`Open Freshdesk ticket #${dg} ↗`, s:"Not in the hub's copy (older than ~200 days?), opens in Freshdesk" });
-      const html = sec("Jump right to it", jump) + sec("Tickets", tk) + sec("People", ppl) + sec("Owners", owners) + sec("Property Profiles", homeRows) + sec("Guests & stays", more.guests)
+      const numQ = /^[#\s]*\d{3,10}\s*$/.test(raw.replace(/\b(ticket|tkt|fd|task|job)\b/gi, ""));
+      const html = (numQ ? sec("Tickets", tk) + sec("Jump right to it", jump) : sec("Jump right to it", jump) + sec("Tickets", tk)) + sec("People", ppl) + sec("Owners", owners) + sec("Property Profiles", homeRows) + sec("Guests & stays", more.guests)
         + sec("Leads", grp("Leads")) + sec("Damage claims", grp("Damage claims")) + sec("Lost & found", grp("Lost & found")) + sec("Licenses", grp("Licenses")) + sec("Breezeway tasks", grp("Breezeway tasks")) + sec("Maintenance jobs", grp("Maintenance jobs")) + sec("Calendar", grp("Calendar")) + sec("Guest reviews", grp("Guest reviews")) + sec("Owner leads", grp("Owner leads")) + sec("Information", grp("Information")) + sec("Build list", grp("Build list"))
         + sec("Desks", desks) + sec("Reports", reps) + sec("Vendors", vend) + sec("How-to & notes", more.help);
-      listEl().innerHTML = (FIND.ans[raw] || FIND.ac ? "" : sec("Penny", pen)) + (html || `<div class="fhint">Nothing found in the hub yet. Penny can look it up.</div>`);
+      listEl().innerHTML = (FIND.ans[raw] || FIND.ac || numQ ? "" : sec("Penny", pen)) + (html || `<div class="fhint">Nothing found in the hub yet. Penny can look it up.</div>`);
       wire(); };
     // answer area: instant hub data, else Penny (asks by itself when it reads like a question)
     if(FIND.ans[raw]) drawAns(raw, FIND.ans[raw]); else if(!FIND.ac) ansEl().innerHTML = "";
