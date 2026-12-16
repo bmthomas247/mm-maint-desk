@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261216search">
+<meta name="mm-build" content="20261216search2">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -1570,9 +1570,18 @@ const FTOP = [
 ];
 const fHomeLink = (code, key) => "#/homes/" + encodeURIComponent(code) + (!key ? "" : key[0] === "@" ? "?tab=" + key.slice(1) : "?sec=" + key);
 const fQuestion = s => /\?\s*$/.test(s) || /^(who|what|what'?s|whats|where|when|why|how|is|are|does|do|did|can|could|should|which|will|has|have|tell|show|list|find|give)\b/i.test(s) || s.split(/\s+/).length >= 5;
+/* empty box: who's working today + examples (Brandon 2026-12-16: "search employees and so much from here") */
+const fStaffRow = x => ({ ic:x.status === "off" ? "🚫" : x.status === "working" ? "🟢" : "👤", h:"#/homes_co", emp:x.name, t:x.name + (x.status === "off" ? " · off today, don't call" : x.detail ? " · " + x.detail : ""),
+  s:[x.title || (x.teams || []).join(" · "), x.cell ? "📞 " + x.cell : "", x.ext ? "ext. " + x.ext : ""].filter(Boolean).join(" · ") || "Moose Profile ▸ Employees" });
+function findEmpty(){
+  const ex = ["PL 406 wifi", "Who's working today?", "front desk", "BHV 5534 water shut off", "furnace", "Who handles HOA fees?"];
+  const on = (FIND.ppl || []).filter(x => x.status === "working" || x.status === "part");
+  return `<div class="fhint">Search people, homes, owners, guests, codes, jobs, reviews, the calendar, or ask a question.</div><div class="fchips" style="margin:2px 8px 6px">${ex.map(t => `<a class="fchip ghost" href="#" data-try="${esc(t)}">${esc(t)}</a>`).join("")}</div>`
+    + (on.length ? `<div class="fsh">Working today</div>` + on.slice(0, 12).map(x => { const r = fStaffRow(x); return `<a class="bn" href="${esc(r.h)}" data-emp="${esc(r.emp)}"><span class="bi">${r.ic}</span><span><b>${esc(r.t)}</b><small>${esc(r.s)}</small></span></a>`; }).join("") : "");
+}
 function findSetup(){
   if(!$("#findpop")){ const p = document.createElement("div"); p.className = "bellpop"; p.id = "findpop"; document.body.appendChild(p);
-    p.innerHTML = `<div class="fq"><input id="findq" type="search" placeholder="Search or ask anything: a home, owner, guest, code, how-to…" autocomplete="off" aria-label="Search the hub"></div><div id="findres"><div id="fans"></div><div id="flist"><div class="fhint">Try <b>PL 406 wifi</b>, an owner or guest name, a phone number, a res #, <b>who handles HOA fees?</b> or <b>how do I add a vendor?</b></div></div></div>`;
+    p.innerHTML = `<div class="fq"><input id="findq" type="search" placeholder="Search or ask anything: a home, owner, guest, code, how-to…" autocomplete="off" aria-label="Search the hub"></div><div id="findres"><div id="fans"></div><div id="flist"><div class="fhint">Loading…</div></div></div>`;
     document.addEventListener("click", e => { if(!p.contains(e.target) && !e.target.closest(".mfind")) p.classList.remove("on"); });
     document.addEventListener("keydown", e => { if(e.key === "Escape") p.classList.remove("on");
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || "")) || e.target.isContentEditable;
@@ -1585,7 +1594,7 @@ function findOpen(b){
   const p = $("#findpop"); ["#bellpop","#boardpop","#hudpop"].forEach(s => { if($(s)) $(s).classList.remove("on"); });
   const r = b.getBoundingClientRect(), pw = Math.min(640, window.innerWidth - 24);
   p.style.top = (r.bottom + 8) + "px"; p.style.right = Math.max(12, Math.min(window.innerWidth - r.right - 8, window.innerWidth - pw - 12)) + "px";
-  p.classList.add("on"); const i = $("#findq"); i.focus(); i.select(); findLoad();
+  p.classList.add("on"); const i = $("#findq"); i.focus(); i.select(); findLoad().then(() => { if(!i.value.trim()) i.dispatchEvent(new Event("input")); });
 }
 function findWire(){
   const inp = $("#findq"), box = $("#findres"), ansEl = () => $("#fans"), listEl = () => $("#flist"); let hi = 0, run = 0;
@@ -1598,7 +1607,7 @@ function findWire(){
     if(location.hash === h) route(); else location.hash = h; };
   const rowHtml = x => `<a class="bn" href="${esc(x.h)}"${x.rp ? ` data-rp="${esc(x.rp)}"` : ""}${x.ask ? ` data-ask="${esc(x.ask)}"` : ""}${x.emp ? ` data-emp="${esc(x.emp)}"` : ""}${x.lic ? ` data-lic="${esc(x.lic)}"` : ""}${x.ext ? ` data-ext="1"` : ""}${x.pen ? ` data-pen="1"` : ""}><span class="bi">${x.ic}</span><span><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ""}</span></a>`;
   const sec = (n, a) => a.length ? `<div class="fsh">${n}</div>` + a.map(rowHtml).join("") : "";
-  const wire = () => { box.querySelectorAll("a.bn,a.fchip").forEach(a => a.onclick = e => { e.preventDefault(); if(a.dataset.pen){ pennyInline(inp.value.trim(), true); return; } go(a); });
+  const wire = () => { box.querySelectorAll("a.bn,a.fchip").forEach(a => a.onclick = e => { e.preventDefault(); if(a.dataset.try){ inp.value = a.dataset.try; inp.focus(); draw(); return; } if(a.dataset.pen){ pennyInline(inp.value.trim(), true); return; } go(a); });
     box.querySelectorAll("[data-copy]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "✓"; setTimeout(() => b.textContent = "📋", 1200); } catch(_){} });
     const as = [...box.querySelectorAll("a.bn,a.fchip")]; box.querySelectorAll(".hi").forEach(x => x.classList.remove("hi")); hi = 0; if(as[0]) as[0].classList.add("hi"); };
 
@@ -1656,7 +1665,7 @@ function findWire(){
   const draw = async () => {
     const raw = inp.value.trim(), q = raw.toLowerCase(), me = ++run;
     clearTimeout(FIND.t); clearTimeout(FIND.t2); clearTimeout(FIND.t3);
-    if(!q){ if(FIND.ac) try { FIND.ac.abort(); } catch(_){} ansEl().innerHTML = ""; listEl().innerHTML = `<div class="fhint">Try <b>PL 406 wifi</b>, an owner or guest name, a phone number, a res #, <b>who handles HOA fees?</b> or <b>how do I add a vendor?</b></div>`; return; }
+    if(!q){ if(FIND.ac) try { FIND.ac.abort(); } catch(_){} ansEl().innerHTML = ""; listEl().innerHTML = findEmpty(); wire(); return; }
     await findLoad(); if(me !== run) return;
     const words = q.split(/\s+/).filter(Boolean), has = (...f) => { const t = f.map(x => String(x || "")).join(" ").toLowerCase(); return words.every(w => t.includes(w)); };
     const dg = raw.replace(/\D/g, ""), phoneQ = dg.length >= 7 && dg.length >= raw.replace(/[\s()+.-]/g, "").length - 1;
@@ -1685,14 +1694,22 @@ function findWire(){
     const owners = (FIND.own || []).filter(o => phoneQ ? String(o.phone || "").replace(/\D/g, "").includes(dg.slice(-10)) : has(o.name, o.email, (o.homes || []).join(" "), (o.communities || []).join(" ")))
       .slice(0, home && !/owner/.test(q) ? 3 : 6).map(o => ({ ic:"👤", h:"#/own_profiles/o/" + o.owner_id + (o.contact_id ? "." + o.contact_id : "") + "/over", t:o.name, s:[(o.homes || []).join(", "), o.headline].filter(Boolean).join(" · ").slice(0, 140) }));
     const vend = ix.vendors.filter(x => has(x.name, x.sub)).slice(0, 5).map(x => ({ ic:"🧰", h:"#/vendors/" + encodeURIComponent(x.name), t:x.name, s:x.sub }));
-    const ppl = (FIND.ppl || []).filter(x => has(x.name, (x.teams || []).join(" "), x.title)).slice(0, 5).map(x => ({ ic:x.status === "off" ? "🚫" : "👤", h:"#/homes_co", emp:x.name, t:x.name + (x.status === "off" ? " · off today, don't call" : x.detail ? " · " + x.detail : ""),
-      s:[x.title || (x.teams || []).join(" · "), x.cell ? "📞 " + x.cell : "", x.ext ? "ext. " + x.ext : ""].filter(Boolean).join(" · ") || "Moose Profile ▸ Employees" }));
+    const wk = /\b(who'?s|who is|working|on the clock|clocked in|in today|here today|off today|who'?s off|day off|staff|employees?|team)\b/i.test(q);
+    const offQ = /\boff\b|day off|not working/i.test(q), workQ = /working|on the clock|clocked in|in today|here today|who'?s in/i.test(q);
+    const extQ = (q.match(/\bext\.?\s*(\d{2,4})\b/) || [])[1] || (/^\d{3}$/.test(dg) && dg.length === raw.trim().length ? dg : "");
+    const sw = words.filter(w => !/^(who'?s|who|is|are|the|today|working|work|off|in|on|clock|clocked|staff|employees?|team|here|day|not|ext\.?|\?)$/.test(w.replace(/\?/g, "")));
+    const sHas = x => { const t = [x.name, (x.teams || []).join(" "), x.title].join(" ").toLowerCase(); return sw.every(w => t.includes(w.replace(/\?/g, ""))); };
+    const ppl = (FIND.ppl || []).filter(x => extQ ? String(x.ext || "") === extQ
+        : phoneQ ? String(x.cell || "").replace(/\D/g, "").includes(dg.slice(-10))
+        : (wk && sw.length === 0) ? (offQ ? x.status === "off" : workQ ? (x.status === "working" || x.status === "part") : true)
+        : (wk ? sHas(x) && (offQ ? x.status === "off" : workQ ? (x.status === "working" || x.status === "part") : true) : has(x.name, (x.teams || []).join(" "), x.title)))
+      .slice(0, wk || (sw.length && (FIND.ppl || []).filter(sHas).length > 5) ? 20 : 6).map(fStaffRow);
     let more = { guests:[], recs:[], help:[] };
     const pen = [{ ic:"✨", h:"#", pen:1, t:`Ask Penny to answer: "${raw.slice(0, 70)}"`, s:"Short answer here, with links to where it is" }];
     const paint = () => { if(me !== run) return;
-      const grp = n => more.recs.filter(x => x.g === n).map(x => ({ ic:x.ic, h:x.h, lic:x.lic, t:x.t, s:x.s }));
+      const grp = n => more.recs.filter(x => x.g === n).map(x => ({ ic:x.ic, h:x.h, lic:x.lic, ext:x.ext, t:x.t, s:x.s }));
       const html = sec("Jump right to it", jump) + sec("People", ppl) + sec("Owners", owners) + sec("Property Profiles", homeRows) + sec("Guests & stays", more.guests)
-        + sec("Leads", grp("Leads")) + sec("Damage claims", grp("Damage claims")) + sec("Lost & found", grp("Lost & found")) + sec("Licenses", grp("Licenses")) + sec("Information", grp("Information"))
+        + sec("Leads", grp("Leads")) + sec("Damage claims", grp("Damage claims")) + sec("Lost & found", grp("Lost & found")) + sec("Licenses", grp("Licenses")) + sec("Breezeway tasks", grp("Breezeway tasks")) + sec("Maintenance jobs", grp("Maintenance jobs")) + sec("Calendar", grp("Calendar")) + sec("Guest reviews", grp("Guest reviews")) + sec("Owner leads", grp("Owner leads")) + sec("Information", grp("Information")) + sec("Build list", grp("Build list"))
         + sec("Desks", desks) + sec("Reports", reps) + sec("Vendors", vend) + sec("How-to & notes", more.help);
       listEl().innerHTML = (FIND.ans[raw] || FIND.ac ? "" : sec("Penny", pen)) + (html || `<div class="fhint">Nothing found in the hub yet. Penny can look it up.</div>`);
       wire(); };
@@ -1700,7 +1717,7 @@ function findWire(){
     if(FIND.ans[raw]) drawAns(raw, FIND.ans[raw]); else if(!FIND.ac) ansEl().innerHTML = "";
     paint();
     instant(home && home.code, topics, me).then(h => { if(me !== run) return; if(h && !FIND.ans[raw] && !FIND.ac){ ansEl().innerHTML = h; wire(); }
-      else if(!h && !FIND.ans[raw] && raw.length >= 8 && fQuestion(raw)) FIND.t3 = setTimeout(() => { if(me === run && inp.value.trim() === raw) pennyInline(raw); }, 1100); });
+      else if(!h && !FIND.ans[raw] && raw.length >= 8 && fQuestion(raw) && !(wk && ppl.length)) FIND.t3 = setTimeout(() => { if(me === run && inp.value.trim() === raw) pennyInline(raw); }, 1100); });
     if(raw.length < 2) return;
     FIND.t = setTimeout(async () => {   // records in their own tables (hub_find), guests (res_guest_find), how-to notes (penny_docs_search)
       const jobs = [sb.rpc("hub_find", { p_q:raw }).then(r => { more.recs = Array.isArray(r.data) ? r.data : []; })];
