@@ -807,7 +807,7 @@ main[class*="v-"] #rd{display:none!important}
   <section class="card" id="hotFull"><div class="ovhead"><div><h2>Hotels</h2><div class="sub">Every hotel price we have pulled, for the check-in dates you pick</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="hfCtl"></div><div id="hfOut"><p class="small muted">Loading…</p></div></section>
   <section class="card" id="pacing"><div class="ovhead"><div><h2>Market pacing</h2><div class="sub">Booked share and nightly rate by week for one comp set (neighborhood, bedrooms and sleeping, same as Comp sets): its comps vs our homes, today vs 2 weeks ago, plus Key Data's neighborhood market and last year</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="pcCtl"></div><div id="pcOut"><p class="small muted">Loading…</p></div><div id="pcMkt"></div></section>
   <section class="card" id="fees"><div class="ovhead"><div><h2>Fees &amp; payouts</h2><div class="sub">For one of our homes and a stay: what guests pay on Airbnb, Vrbo and our website, which fees are hidden in the nightly price, what the booking sites take, and what the owner and Moose keep. Built from Track's own fee setup and checked against real prices.</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="feTabs"></div><div id="feCtl"></div><div id="feOut"><p class="small muted">Loading…</p></div></section>
-  <section class="card" id="scoreboard"><div class="ovhead"><div><h2>Scoreboard: our pricing vs Beyond</h2><div class="sub">Homes on our own pricing (Set rates) vs homes Beyond still prices: bookings per home per week since each home went live, and how full the next 90 days are</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div class="sctabs"><button data-sctab="us">🏁 Us vs Beyond</button><button data-sctab="bw">🔍 Beyond watch</button></div><div id="scOut"><p class="small muted">Loading…</p></div><div id="scBw" style="display:none"></div></section>
+  <section class="card" id="scoreboard"><div class="ovhead"><div><h2>Scoreboard: our pricing vs Beyond vs the market</h2><div class="sub">Homes on our own pricing (Set rates) vs homes Beyond still prices: bookings per home per week since each home went live, and how full the next 90 days are</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div class="sctabs" style="flex-wrap:wrap"><button data-sctab="us">🏁 Us vs Beyond</button><button data-sctab="mkt">🏔 Us vs the market</button><button data-sctab="both">🤝 Us + Beyond vs the market</button><button data-sctab="all">📋 Full breakdown</button><button data-sctab="bw">🔍 Beyond watch</button></div><div id="scUsTop"></div><div id="scOut"><p class="small muted">Loading…</p></div><div id="scMk" style="display:none"></div><div id="scBw" style="display:none"></div></section>
   <section class="card" id="compsets"><div class="ovhead"><div><h2>Comp sets</h2><div class="sub">Pick one of our homes to see the comps we price it from: size, sleeps, what they booked at, and which ones the morning re-price uses</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><details class="csrules" id="csRules"><summary>🏘 Comp set rules <small>how every home sits against its comps</small></summary><div id="csRulesB"></div></details><div id="csCtl"></div><div id="csNote"></div><div id="csOut"><p class="small muted">Loading…</p></div></section>
   <section class="card" id="managers"><div class="ovhead"><div><h2>Competitor managers</h2><div class="sub">Every management company in the Park City area: how many homes, sizes, how booked, nightly rates, and the homes they added or lost</div></div><span class="sp"></span><button class="ovbtn" onclick="window.print()">⤓ Export to PDF</button></div><div id="mgOut"><p class="small muted">Loading…</p></div></section>
   <section class="card" id="pulls"><div class="ovhead"><div><h2>Data pulls</h2><div class="sub">Every step of the nightly rate data run (2 AM on the office PC): what worked, what didn't, and how each one works</div></div><span class="sp"></span><button class="ovbtn" onclick="loadPulls()">↻ Refresh</button></div><div id="plOut"><p class="small muted">Loading…</p></div></section>
@@ -7058,12 +7058,15 @@ function scTab(k) {
   k = k || localStorage.getItem("mm_sc_tab") || "us"; localStorage.setItem("mm_sc_tab", k);
   document.querySelectorAll("[data-sctab]").forEach(b => b.classList.toggle("on", b.dataset.sctab === k));
   $("scOut").style.display = k === "us" ? "" : "none"; $("scBw").style.display = k === "bw" ? "" : "none";
+  if ($("scUsTop")) $("scUsTop").style.display = k === "us" ? "" : "none";
+  if (typeof scmDraw === "function") scmDraw();
   if (k === "bw" && !$("scBw").firstChild) $("scBw").innerHTML = `<iframe src="beyond_watch.html" title="Beyond watch"></iframe>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-sctab]"); if (b) scTab(b.dataset.sctab); });
 async function loadScore() {
   scTab(/[?&#]bw\b/.test(location.href) ? "bw" : null);
   $("scOut").innerHTML = `<p class="small muted">Loading…</p>`;
+  SCM.data = null; scmLoad();
   const r = await sb.rpc("rates_scoreboard");
   if (r.error) { $("scOut").innerHTML = `<p class="small muted">Couldn't load: ${pcEsc(r.error.message)}</p>`; return; }
   SC.data = r.data; scDraw();
@@ -7134,6 +7137,127 @@ function scDraw() {
     <p class="small muted" style="margin-top:10px">Read with care: several of these homes were picked because they were weak, and a few weeks is short. The plan is to decide in mid-January after 6–8 weeks of winter booking.</p></div>`;
   $("scOut").innerHTML = tiles + sumT + chart + grpT + homeT;
   document.querySelectorAll("#scOut [data-scf]").forEach(b => b.onclick = () => { SC.f = SC.f === b.dataset.scf || b.dataset.scf === "all" ? "" : b.dataset.scf; scDraw(); });
+}
+
+// ===== Scoreboard round 2 (Brandon 2026-12-16): us vs Beyond, us vs the market, us + Beyond vs the market, full breakdown.
+// Data = rates_scoreboard_market(p_days) (hub_rates_scoreboard_market.sql): every nightly home split by who prices it TODAY,
+// each vs its own comps' calendars (Key Data) and vs itself this date last year; Park City = Key Data "Park City Area".
+function scmTiles(x, cmp) {
+  x = x || {}; const pc = v => v == null ? "–" : Number(v).toFixed(1) + "%", $$ = v => v == null ? "–" : "$" + Math.round(Number(v)).toLocaleString("en-US");
+  const pts = (a, b) => a == null || b == null ? "" : `${a - b >= 0 ? "+" : ""}${(a - b).toFixed(1)} pts`;
+  const pctc = (a, b) => a == null || b == null || !+b ? "" : `${a / b - 1 >= 0 ? "+" : ""}${Math.round((a / b - 1) * 100)}%`;
+  const D = SCM.data || {};
+  const kt = (cl, v, l, d) => `<div class="ovt ${cl}"><div class="v">${v}</div><div class="l">${l}</div>${d ? `<div class="d">${d}</div>` : ""}</div>`;
+  return `<div class="ovtiles">
+    ${kt("o1", pc(x.booked) + " vs " + pc(x.comps), `Next ${D.days} nights booked: ${cmp} vs their comps`, pts(x.booked, x.comps) + " vs the comps")}
+    ${kt("o2", pc(x.booked) + " vs " + pc(x.booked_ly), "Same nights booked: now vs this date last year", pts(x.booked, x.booked_ly))}
+    ${kt("o3", $$(x.rev) + " vs " + $$(x.rev_ly), "Rent per open night on the books vs last year", pctc(x.rev, x.rev_ly))}
+    ${kt("c1", $$(x.adr) + " vs " + $$(x.adr_ly), "Rent per booked night vs last year", pctc(x.adr, x.adr_ly))}
+    ${kt("c2", (x.bk14 ?? 0) + " vs " + (x.bk14_ly ?? 0), "Bookings made last 14 days vs same 14 days last year", (x.bk30 ?? 0) + " vs " + (x.bk30_ly ?? 0) + " in 30 days")}
+    ${kt("c3", pts(x.comps, x.comps_then) || "–", "How much the comps filled in ~2 weeks (same nights)", "comps " + pc(x.comps_then) + " → " + pc(x.comps))}
+  </div>`;
+}
+function scmSrc() { const D = SCM.data || {}, f = s => s ? new Date(s).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "–";
+  return `<div class="src">Source: ${pcEsc(D.source || "")}. Comps' calendars read ${f(D.cal_now)} (2 weeks before: ${f(D.cal_then)}). Who prices each home: the hub's copy of Track prices on ${pcEsc(D.snap_day || "")}. Booked % leaves out owner-blocked nights. Last year = what was booked by this date last year for the same dates.</div>`; }
+function scmDays() { return `<div class="pcchips" style="margin:2px 0 12px">${[30, 60, 90, 120].map(d => `<button type="button" class="pcchip${SCM.days === d ? " on" : ""}" data-scmd="${d}">Next ${d} nights</button>`).join("")}</div>`; }
+function scmSideTable(keys) {
+  const S = (SCM.data || {}).sides || {}, pc = v => v == null ? "–" : Number(v).toFixed(1) + "%", $$ = v => v == null ? "–" : "$" + Math.round(Number(v)).toLocaleString("en-US");
+  const gp = (a, b) => a == null || b == null ? "–" : `<span class="${a - b >= 0 ? "pcup" : "pcdn"}">${a - b >= 0 ? "+" : ""}${(a - b).toFixed(1)}</span>`;
+  const nm = { ours: "Ours (our own pricing)", beyond: "Beyond", both: "Ours + Beyond together" };
+  const rows = keys.map(k => { const x = S[k] || {}; return `<tr><td><b>${nm[k]}</b></td><td>${x.homes ?? "–"}</td><td><b>${pc(x.booked)}</b></td><td>${pc(x.comps)}</td><td>${gp(x.booked, x.comps)}</td>
+    <td>${pc(x.booked_ly)}</td><td>${gp(x.booked, x.booked_ly)}</td><td>${$$(x.adr)}</td><td>${$$(x.adr_ly)}</td><td><b>${$$(x.rev)}</b></td><td>${$$(x.rev_ly)}</td>
+    <td>${x.bk14 ?? 0} / ${x.bk14_ly ?? 0}</td><td>${x.bk30 ?? 0} / ${x.bk30_ly ?? 0}</td><td>${$$(x.rent30)} / ${$$(x.rent30_ly)}</td></tr>`; }).join("");
+  return `<div class="wide"><table class="srt"><thead><tr><th>Homes</th><th>How many</th><th>Next ${SCM.data.days} nights booked</th><th>Their comps booked</th><th>vs comps (pts)</th><th>Last year</th><th>vs last year (pts)</th>
+    <th>Rent per booked night</th><th>Last year</th><th>Rent per open night</th><th>Last year</th><th>Bookings 14 days (now / last yr)</th><th>30 days</th><th>Rent booked 30 days</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function scmWeeks(perHome) {
+  const D = SCM.data || {}, W = D.weeks || [], S = D.sides || {}, ho = S.ours?.homes || 1, hb = S.beyond?.homes || 1;
+  const ser = [["ours", "Ours", "#3c5f12", ho, 3], ["ours_ly", "Ours, same week last year", "#9cc36b", ho, 2], ["beyond", "Beyond", "#E2B23A", hb, 3], ["beyond_ly", "Beyond, same week last year", "#f0d792", hb, 2]];
+  const v = (w, s) => perHome ? (+w[s[0]] || 0) / s[3] : (+w[s[0]] || 0);
+  const mx = Math.max(perHome ? 0.05 : 1, ...W.flatMap(w => ser.map(s => v(w, s))));
+  const L = 60, R = 760, T = 20, B = 210, X = i => L + (W.length < 2 ? 0 : i * (R - L) / (W.length - 1)), Y = x => B - x / mx * (B - T);
+  const dt = s => new Date(String(s).slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const lines = ser.map(s => `<polyline fill="none" stroke="${s[2]}" stroke-width="${s[4]}"${/_ly/.test(s[0]) ? ' stroke-dasharray="5 4"' : ""} points="${W.map((w, i) => X(i) + "," + Y(v(w, s))).join(" ")}"/>` +
+    W.map((w, i) => `<circle cx="${X(i)}" cy="${Y(v(w, s))}" r="3" fill="${s[2]}"><title>${s[1]}, week of ${dt(w.w)}: ${perHome ? v(w, s).toFixed(2) + " per home" : v(w, s) + " bookings"}</title></circle>`).join("")).join("");
+  const ticks = [0, mx / 2, mx].map(t => `<line x1="${L}" x2="${R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--ovgrid)"/><text x="${L - 8}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${perHome ? t.toFixed(2) : Math.round(t)}</text>`).join("");
+  const xl = W.map((w, i) => `<text x="${X(i)}" y="${B + 18}" text-anchor="middle" font-size="11" fill="var(--muted)">${dt(w.w)}</text>`).join("");
+  const leg = ser.map(s => `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px"><span style="width:14px;height:3px;background:${s[2]}"></span>${s[1]}</span>`).join("");
+  return `<div class="small" style="margin:4px 0 8px">${leg}</div><svg viewBox="0 0 780 240" style="width:100%;height:auto" role="img" aria-label="Bookings made per week">${ticks}${lines}${xl}</svg>`;
+}
+function scmPark() {
+  const D = SCM.data || {}, P = (D.pc || {}).weeks || [], o = (D.sides || {}).ours || {}, b = (D.sides || {}).beyond || {};
+  const pc = v => v == null ? "–" : Number(v).toFixed(1) + "%", $$ = v => v == null ? "–" : "$" + Math.round(Number(v)).toLocaleString("en-US");
+  const dt = s => new Date(String(s).slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const avg = k => { const v = P.map(w => w[k]).filter(x => x != null).map(Number); return v.length ? v.reduce((a, c) => a + c, 0) / v.length : null; };
+  const rows = P.map(w => `<tr><td>Week of ${dt(w.w)}</td><td><b>${pc(w.occ)}</b></td><td>${pc(w.occ_then)}</td><td>${pc(w.ly_occ)}</td><td>${$$(w.adr)}</td><td>${$$(w.ly_adr)}</td></tr>`).join("");
+  return `<div class="ovc w6" style="margin-bottom:18px"><h3>Park City as a whole (Key Data, every short-term rental)</h3>
+    <div class="cs">Park City Area next weeks: ${pc(avg("occ"))} booked so far vs ${pc(avg("ly_occ"))} last year (final). Ours ${pc(o.booked)} · Beyond ${pc(b.booked)} for our next ${D.days} nights. Key Data counts a home's Airbnb and Vrbo listings separately and rates are Airbnb guest prices, so compare the direction, not the exact level.</div>
+    <div class="wide"><table class="srt"><thead><tr><th>Week</th><th>Booked now</th><th>~2 weeks ago</th><th>Last year (final)</th><th>Rate now</th><th>Rate last year</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="small muted">No Key Data market weeks.</td></tr>'}</tbody></table></div></div>`;
+}
+function scmLearn() {
+  const H = ((SCM.data || {}).homes || []).filter(h => h.side === "ours" && h.learn);
+  const rows = H.sort((a, b) => ((a.booked ?? 0) - (a.c_now ?? 0)) - ((b.booked ?? 0) - (b.c_now ?? 0))).map(h => { const L = h.learn || {}, m = L.mkt || {};
+    return `<tr><td><b>${pcEsc(h.code)}</b></td><td>${m.ours ?? "–"}% vs ${m.comps ?? "–"}%</td><td><b>${L.lvl == null ? "0" : (+L.lvl > 0 ? "+" : "") + (+L.lvl)}%</b></td><td class="small">${pcEsc(L.why || "holding")}</td></tr>`; }).join("");
+  return `<div class="ovc w6" style="margin-bottom:18px"><h3>🧠 What the pricing is learning</h3>
+    <div class="cs">Every morning each home on our pricing compares its next 60 nights with its comps' same nights. 10+ points behind = down 1% a day (2% when 25+ behind, and it can go under the comps' average); 10+ points ahead with no new booking = up 1%; a new booking = up 2%. Guardrails (walk-away, owner minimum, never 10% under the comps) still hold. Rules: Rates memory learn_mkt_on / learn_mkt_gap / learn_mkt_big.</div>
+    <div class="wide"><table class="srt"><thead><tr><th>Home</th><th>Next 60 nights: ours vs comps (this morning)</th><th>Learned level</th><th>Last move</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+function scmAll() {
+  const D = SCM.data || {}, H = D.homes || [], f = SCM.f || "", q = (SCM.q || "").toLowerCase();
+  const gap = h => h.booked == null || h.c_now == null ? null : h.booked - h.c_now;
+  const test = { "": () => true, ours: h => h.side === "ours", beyond: h => h.side === "beyond", behind: h => gap(h) != null && gap(h) <= -10,
+    ahead: h => gap(h) != null && gap(h) >= 10, quiet: h => !h.bk30, ly: h => h.booked_ly != null && h.booked != null && h.booked < h.booked_ly - 10 };
+  const lab = { "": "All", ours: "Ours", beyond: "Beyond", behind: "10+ pts behind their comps", ahead: "10+ pts ahead", quiet: "No booking in 30 days", ly: "10+ pts behind last year" };
+  const chips = Object.keys(lab).map(k => `<button type="button" class="pcchip${f === k ? " on" : ""}" data-scmf="${k}">${lab[k]} (${H.filter(test[k]).length})</button>`).join("");
+  let L = H.filter(test[f] || test[""]).filter(h => !q || (h.code + " " + h.grp + " " + (h.nb || "")).toLowerCase().includes(q));
+  const keys = { code: h => h.code, side: h => h.side, booked: h => h.booked ?? -1, comps: h => h.c_now ?? -1, gap: h => gap(h) ?? -999, ly: h => h.booked_ly ?? -1,
+    adr: h => h.adr ?? -1, rev: h => h.rev ?? -1, bk14: h => h.bk14, bk30: h => h.bk30, last: h => h.last_bk || "", learn: h => +(h.learn?.lvl ?? -999) };
+  const sk = SCM.sort || "gap", dir = SCM.dir || 1;
+  L.sort((a, b) => { const x = keys[sk](a), y = keys[sk](b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+  const $$ = v => v == null ? "–" : "$" + Math.round(Number(v)).toLocaleString("en-US"), p = v => v == null ? "–" : v + "%";
+  const dt = s => s ? new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "–";
+  const gp = g => g == null ? "–" : `<span class="${g >= 0 ? "pcup" : "pcdn"}">${g >= 0 ? "+" : ""}${g}</span>`;
+  const th = (k, t) => `<th data-scms="${k}" style="cursor:pointer">${t}${sk === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`;
+  const rows = L.map(h => `<tr><td><b>${pcEsc(h.code)}</b><div class="small muted">${pcEsc(h.grp || "")} · ${+h.beds ? h.beds + " BR" : "Studio"}</div></td>
+    <td>${h.side === "ours" ? '<span class="pcup">Ours</span>' + (h.since ? `<div class="small muted">since ${dt(h.since)}</div>` : "") : '<span style="color:#a07a14">Beyond</span>'}</td>
+    <td><b>${p(h.booked)}</b></td><td>${p(h.c_now)}<div class="small muted">${h.c_n} comps</div></td><td>${gp(gap(h))}</td><td>${p(h.booked_ly)}</td>
+    <td>${$$(h.adr)}<div class="small muted">ly ${$$(h.adr_ly)}</div></td><td>${$$(h.rev)}<div class="small muted">ly ${$$(h.rev_ly)}</div></td>
+    <td>${h.bk14} <span class="small muted">/ ${h.bk14_ly}</span></td><td>${h.bk30} <span class="small muted">/ ${h.bk30_ly}</span></td><td>${dt(h.last_bk)}</td>
+    <td>${h.side === "ours" ? `<b>${h.learn?.lvl == null ? 0 : h.learn.lvl}%</b><div class="small muted" style="max-width:220px">${pcEsc(h.learn?.why || "")}</div>` : "–"}</td></tr>`).join("");
+  return `<div class="ovc w6"><h3>📋 Every home</h3><div class="cs">Next ${D.days} nights. "Comps" = the same comps that home's pricing reads. Small numbers after a slash = same days last year. Tap a column to sort.</div>
+    <div class="pcchips" style="margin:6px 0 8px">${chips}</div>
+    <input id="scmQ" placeholder="Find a home, group or neighborhood" value="${pcEsc(SCM.q || "")}" style="max-width:340px;margin-bottom:8px">
+    <div class="wide"><table class="srt"><thead><tr>${th("code", "Home")}${th("side", "Priced by")}${th("booked", "Booked")}${th("comps", "Comps booked")}${th("gap", "vs comps (pts)")}${th("ly", "Last year")}
+    ${th("adr", "Rent per booked night")}${th("rev", "Rent per open night")}${th("bk14", "Bookings 14 days")}${th("bk30", "30 days")}${th("last", "Last booking made")}${th("learn", "Learned level")}</tr></thead><tbody>${rows || '<tr><td colspan="12" class="small muted">No homes here.</td></tr>'}</tbody></table></div>${scmSrc()}</div>`;
+}
+const SCM = { data: null, days: 60, f: "", q: "", sort: "gap", dir: 1, tok: 0 };
+async function scmLoad() {
+  const tok = SCM.tok = Math.random();
+  const r = await sb.rpc("rates_scoreboard_market", { p_days: SCM.days });
+  if (tok !== SCM.tok) return;
+  if (r.error) { SCM.err = r.error.message; SCM.data = null; } else { SCM.err = null; SCM.data = r.data; }
+  scmDraw();
+}
+function scmDraw() {
+  const k = localStorage.getItem("mm_sc_tab") || "us";
+  const box = $("scMk"); if (!box) return;
+  if (k === "us" || k === "bw") { box.style.display = "none"; }
+  else box.style.display = "";
+  const usTop = $("scUsTop");
+  if (!SCM.data) { const msg = SCM.err ? `<p class="small muted">Couldn't load: ${pcEsc(SCM.err)}</p>` : `<p class="small muted">Loading…</p>`; box.innerHTML = msg; if (usTop) usTop.innerHTML = ""; return; }
+  const S = SCM.data.sides || {};
+  if (usTop) usTop.innerHTML = `<div class="ovc w6" style="margin-bottom:18px"><h3>Next ${SCM.data.days} nights: ours vs Beyond, each against their own comps and last year</h3>${scmDays()}${scmSideTable(["ours", "beyond"])}${scmSrc()}</div>`;
+  if (k === "mkt") box.innerHTML = `<h3 style="margin:0 0 6px">🏔 Us vs the market</h3>${scmDays()}${scmTiles(S.ours, "ours")}
+    <div class="ovc w6" style="margin-bottom:18px">${scmSideTable(["ours"])}${scmSrc()}</div>${scmLearn()}${scmPark()}`;
+  else if (k === "both") box.innerHTML = `<h3 style="margin:0 0 6px">🤝 Us + Beyond vs the market</h3>${scmDays()}${scmTiles(S.both, "all our homes")}
+    <div class="ovc w6" style="margin-bottom:18px">${scmSideTable(["ours", "beyond", "both"])}${scmSrc()}</div>
+    <div class="ovc w6" style="margin-bottom:18px"><h3>Bookings made per week vs the same week last year</h3><div class="pcchips" style="margin:4px 0"><button type="button" class="pcchip${SCM.ph ? "" : " on"}" data-scmph="0">Total bookings</button><button type="button" class="pcchip${SCM.ph ? " on" : ""}" data-scmph="1">Per home</button></div>${scmWeeks(SCM.ph)}${scmSrc()}</div>${scmPark()}`;
+  else if (k === "all") box.innerHTML = `<h3 style="margin:0 0 6px">📋 Full breakdown</h3>${scmDays()}${scmAll()}`;
+  document.querySelectorAll("[data-scmd]").forEach(b => b.onclick = () => { SCM.days = +b.dataset.scmd; SCM.data = null; scmDraw(); scmLoad(); });
+  document.querySelectorAll("#scMk [data-scmf]").forEach(b => b.onclick = () => { SCM.f = SCM.f === b.dataset.scmf ? "" : b.dataset.scmf; scmDraw(); });
+  document.querySelectorAll("#scMk [data-scms]").forEach(b => b.onclick = () => { const s = b.dataset.scms; SCM.dir = SCM.sort === s ? -SCM.dir : 1; SCM.sort = s; scmDraw(); });
+  document.querySelectorAll("#scMk [data-scmph]").forEach(b => b.onclick = () => { SCM.ph = b.dataset.scmph === "1"; scmDraw(); });
+  const q = $("scmQ"); if (q) q.oninput = () => { SCM.q = q.value; const pos = q.selectionStart; scmDraw(); const q2 = $("scmQ"); if (q2) { q2.focus(); q2.setSelectionRange(pos, pos); } };
 }
 
 // Brandon 2026-11-24: PriceLabs market index next to Key Data's (rates_market_compare). PriceLabs only sends a Utah-wide index and
