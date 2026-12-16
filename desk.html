@@ -5319,7 +5319,7 @@ function replyNow(id){ var j=D.byId[id]; if(!j||!need()) return; var th=slackThr
 /* Licensing round 2 (2026-10-28) lives in desk-lic.js: Track home list, Fire suppression + Leases tabs, New properties */
 var LIC=window.MM_LIC?window.MM_LIC({S:S,D:D,ONLY:ONLY,esc:esc,fmtD:fmtD,today:today,addDays:addDays,addYear:addYear,derive:derive,render:render,
   dueState:dueState,duePill:duePill,fireInfo:fireInfo,licInfo:licInfo,licState:licState,needsLicense:needsLicense,fireQ:fireQ,fireBtn:fireBtn,
-  openModal:openModal,closeModal:closeModal,fld:fld,sel:sel,fv:fv,toast:toast,countyOf:countyOf,licDocs:licDocs,jan15After:jan15After}):null;
+  openModal:openModal,closeModal:closeModal,fld:fld,sel:sel,fv:fv,toast:toast,countyOf:countyOf,licDocs:licDocs,jan15After:jan15After,ownerOf:ownerOf}):null;
 function usDate(s){ var m=String(s||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if(!m) return ""; var y=+m[3]; if(y<100) y+=2000; return y+"-"+p2(+m[1])+"-"+p2(+m[2]); }
 function addYear(d){ if(!d) return ""; var y=+d.slice(0,4)+1; return y+d.slice(4); }
 function fireInfo(code){ var pe=pedit(code), p=profile(code)||{}, o={has:null,last:"",exp:"",why:[],tasks:[]};
@@ -5418,14 +5418,16 @@ function vFire(){ var u=S.ui, flt=u.fireF||"due", homes=(D.homes||[]).filter(fun
   var pick=function(a,key){ return a.filter(function(r){ return flt==="all"||(flt==="due"?(r[key].k==="late"||r[key].k==="soon"):r[key].k===flt); }).sort(function(a1,b1){ return (a1[key==="fs"?"f":"l"].exp||"9999").localeCompare(b1[key==="fs"?"f":"l"].exp||"9999"); }); };
   var chips='<div class="chiprow">'+[["due","Expired or due in 60 days"],["late","Expired"],["soon","Due soon"],["none","No date"],["ok","Up to date"],["all","All"]].map(function(c){ return '<button class="chip" data-firef="'+c[0]+'" aria-pressed="'+(flt===c[0])+'">'+c[1]+'</button>'; }).join("")+'</div>';
   /* 2026-10-28 (Brandon): fire suppression is its own tab (Licensing ▸ Fire suppression); New properties sit on top here */
-  var h=(LIC?LIC.newSection():'')+licOverview(rows0)+'<div class="sechead"><h2>Licenses'+(u.licHood?' · '+esc(u.licHood):u.licCounty?' · '+esc(u.licCounty):'')+'</h2><p>When each home\'s license expires. A license can\'t be renewed without a current fire system tag, so those homes say so here. Fix any home on its Homes page.</p>'+chips+'</div>';
+  var lv=LIC&&LIC.view?LIC.view():"all", h=(LIC?LIC.newSection():'');   /* 2026-12-16 (Jeff): one page, three views */
+  if(lv==="work") return h; if(lv!=="table") h+=licOverview(rows0); if(lv==="area") return h;
+  h+='<div class="sechead"><h2>Licenses'+(u.licHood?' · '+esc(u.licHood):u.licCounty?' · '+esc(u.licCounty):'')+'</h2><p>When each home\'s license expires. A license can\'t be renewed without a current fire system tag, so those homes say so here. Tap a home to open its Property Profile.</p>'+chips+'</div>';
   var F=pick(fire.filter(function(r){ return r.f.has===true||flt==="all"||flt==="none"; }),"fs"), L=pick(lrows,"ls");
   var fneed=F.filter(function(r){ return r.fs.k!=="ok" && !fireQ(r.code); }).map(function(r){ return r.code; });
   var askable=L.filter(function(r){ return r.ls.k!=="ok"; }).map(function(r){ return r.code; }).filter(function(c,i,a){ return a.indexOf(c)===i; });
   h+='<section class="panel"><div class="ph"><h3>Licenses</h3><span class="ct">'+cnt(lrows,"ls","late")+' expired · '+cnt(lrows,"ls","soon")+' due soon · '+cnt(lrows,"ls","none")+' no date</span>'+
     (askable.length&&!(LIC&&LIC.canEdit&&LIC.canEdit())?'<button class="btn sm pri" data-licall="'+esc(askable.join(","))+'">Message Haylee about '+askable.length+'</button>':'')+'</div>'+
     (L.length?'<div class="appl" style="border:0;border-radius:0;max-height:640px;overflow-y:auto"><table class="t"><thead><tr><th>Home</th><th>License #</th><th>Expires</th><th>'+(LIC&&LIC.canEdit&&LIC.canEdit()?'':'Haylee')+'</th></tr></thead><tbody>'+L.map(function(r){ var q=licQ(r.code);
-      return '<tr><td><a href="#" data-home="'+esc(r.code)+'">'+esc(r.code)+'</a>'+licDocLinks(r.code,1)+'</td><td class="mono">'+esc(r.l.no||"—")+'</td><td>'+duePill(r.ls)+(r.l.county?' <span class="note">'+esc(r.l.county)+(r.l.summit?' · renews every Jan 15':'')+'</span>':'')+(r.l.pending?'<div class="note">'+esc(r.l.pending)+'</div>':'')+(r.l.notes?'<div class="note">'+esc(r.l.notes)+'</div>':'')+(!r.l.sheet&&(r.l.county||needsLicense(r.code))?'<div class="note">Not on the Dropbox license sheet</div>':'')+(LIC?LIC.fireBlock(r.code,r.l):'')+'</td><td>'+(LIC&&LIC.canEdit&&LIC.canEdit()?LIC.rowBtn(r.code,r.county):(q?licAsk(q)+' ':'')+'<button class="btn sm ghost" data-licask="'+esc(r.code)+'">'+(q?'Ask again':'Ask Haylee')+'</button>')+'</td></tr>'; }).join("")+'</tbody></table></div>':'<div class="empty">Nothing here.</div>')+
+      return '<tr><td><a href="#" data-lwprof="'+esc(r.code)+'" title="Open the Property Profile">'+esc(r.code)+'</a>'+licDocLinks(r.code,1)+'</td><td class="mono">'+esc(r.l.no||"—")+'</td><td>'+duePill(r.ls)+(r.l.county?' <span class="note">'+esc(r.l.county)+(r.l.summit?' · renews every Jan 15':'')+'</span>':'')+(r.l.pending?'<div class="note">'+esc(r.l.pending)+'</div>':'')+(r.l.notes?'<div class="note">'+esc(r.l.notes)+'</div>':'')+(!r.l.sheet&&(r.l.county||needsLicense(r.code))?'<div class="note">Not on the Dropbox license sheet</div>':'')+(LIC?LIC.fireBlock(r.code,r.l):'')+'</td><td>'+(LIC&&LIC.canEdit&&LIC.canEdit()?LIC.rowBtn(r.code,r.county):(q?licAsk(q)+' ':'')+'<button class="btn sm ghost" data-licask="'+esc(r.code)+'">'+(q?'Ask again':'Ask Haylee')+'</button>')+'</td></tr>'; }).join("")+'</tbody></table></div>':'<div class="empty">Nothing here.</div>')+
     '<div class="pad note">Read from the Dropbox license sheets (2b-Licenses → Summit County, Park City Proper, Wasatch County Clerk + Health Dept, shown as Wasatch Clerk and Wasatch Health Department) within 30 minutes of each save. Summit County renews every Jan 15. '+(LIC&&LIC.hubOn&&LIC.hubOn()?'Licenses are kept in the hub now (filled from these sheets on Nov 18, 2026): change them in Licensing work at the top. ':'Update the sheet and the desk follows. ')+'Second-home and lease homes don\'t need a rental license, so they\'re left out (lease licenses: Licensing ▸ Leases).</div></section>';
   return h; }
 
@@ -5452,7 +5454,7 @@ function licOverview(rows){ var u=S.ui, needs=function(r){ return needsLicense(r
         return '<div class="lcard home"><div class="lh"><b>'+esc(r.code)+'</b>'+(need?duePill(r.ls):'<span class="pill mute">No license needed</span>')+'</div>'+
           (need?'<div class="lrow"><span class="ql">License #</span><b>'+esc(r.l.no||"—")+'</b></div>'+(r.l.pending?'<div class="note">'+esc(r.l.pending)+'</div>':''):'')+
           (need&&LIC?LIC.fireBlock(r.code,r.l):'')+
-          licDocLinks(r.code,2)+'<div class="lrow"><a href="./#/homes/'+encodeURIComponent(r.code)+'" target="_top" class="muted" style="font-size:12.5px">Open in Property Details →</a></div></div>'; }).join("")+'</div>'; } }
+          licDocLinks(r.code,2)+'<div class="lrow"><a href="#" data-lwprof="'+esc(r.code)+'" class="muted" style="font-size:12.5px">Open the Property Profile →</a></div></div>'; }).join("")+'</div>'; } }
   return h+'<div style="height:14px"></div>'; }
 /* ---- ask Haylee in Slack about a license (single home or all shown) ---- */
 function licLine(code){ var l=licInfo(code), st=dueState(l.exp); return code+(l.no?" (license #"+l.no+")":"")+" — "+(l.pending&&!l.exp?"not licensed yet ("+l.pending+")":(st.k==="none"?"no expiration date on file":st.k==="late"?"expired "+fmtD(l.exp):"expires "+fmtD(l.exp))+(l.pending?"; still pending: "+l.pending:"")); }
@@ -6319,7 +6321,7 @@ derive(); render();
 })();
 })();
 </script>
-<script src="desk-lic.js?v=20261202addhome"></script>
+<script src="desk-lic.js?v=20261216profiles"></script>
 <script src="desk-shim.js"></script>
 <script src="owner_notes.js?v=20261113on"></script>
 <script>document.addEventListener("click",function(ev){ var a=ev.target.closest&&ev.target.closest("[data-pmgo]"); if(!a) return; ev.preventDefault(); var s=document.getElementById("mmonth"); if(!s) return; if(![].some.call(s.options,function(o){ return o.value===a.dataset.pmgo; })) s.insertAdjacentHTML("beforeend",'<option value="'+a.dataset.pmgo+'">'+a.dataset.pmgo+'</option>'); s.value=a.dataset.pmgo; s.dispatchEvent(new Event("change",{bubbles:true})); },true);</script>
