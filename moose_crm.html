@@ -148,6 +148,18 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 .mrow{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
 details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--ink-2)}
 .emfold>summary b{font-size:15px}
+#emdlg{margin:auto;width:min(1180px,96vw);height:min(94vh,1040px)}
+#emdlg .empane{background:var(--ground);height:100%;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+#emdlg .emb{flex:1;overflow-y:auto;padding:14px 18px 30px}
+.emone{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px;align-items:start}
+.emone .emR .emadd{margin-top:0;border-top:none;padding-top:0}
+.emone .emR{position:sticky;top:0}
+@media (max-width:900px){ .emone{grid-template-columns:1fr} .emone .emR{position:static} }
+.embtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.embtn:hover{border-color:var(--forest-2)}
+.embtn .ebt{flex:1}
+.embtn .ebt b{display:block;font-size:15px}
+.embtn .arr{font-size:20px;color:var(--forest-2);font-weight:800}
 .emadd{margin-top:10px;border-top:1px dashed #dfe6d8;padding-top:10px}
 .emsec{margin:8px 0;padding:8px 10px;border:1px solid #e6ebe1;border-radius:10px;background:#fbfcf9}
 .emtick{display:flex;gap:6px;align-items:center;font-weight:600;cursor:pointer;margin:2px 0}
@@ -163,6 +175,7 @@ details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var
 <body>
 <div class="wrap" id="app"><p class="muted">Loading the Moose CRM…</p></div>
 <dialog id="lead"></dialog>
+<dialog id="emdlg"></dialog>
 <dialog id="dlg"></dialog>
 <script src="confirm.js?v=20261120c"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -518,15 +531,7 @@ function whWire(c, d){
     w.doneAsk.push(i); saveLead({ [a.field]:a.value }, (FLBL[a.field] || a.field) + " saved");
   });
   const em = $("#whem", d);
-  if(em) em.onclick = () => {
-    const ef = $("#emfold", d); w.emailOpened = true; em.closest(".whask").remove();
-    ef.open = true; ef.dispatchEvent(new Event("toggle"));
-    let n = 0; const fill = () => { const sub = $("#em_sub", d), body = $("#em_body", d);
-      if(!body){ if(++n < 40) setTimeout(fill, 150); return; }
-      if(sub && !sub.value) sub.value = w.r.email.subject || ""; body.value = w.r.email.body || "";
-      body.dispatchEvent(new Event("input", { bubbles:true })); ef.scrollIntoView({ behavior:"smooth", block:"start" }); };
-    fill();
-  };
+  if(em) em.onclick = () => { w.emailOpened = true; em.closest(".whask").remove(); openEmail(c, S.lead, w.r.email); };
   // 🎤 talk instead of typing (Chrome / Edge)
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $("#whmic", d);
   if(SR && mic){
@@ -575,7 +580,7 @@ function drawLead(){
           <div class="chips" style="margin-top:8px">${[["Tomorrow",1],["In 2 days",2],["In a week",7]].map(x => `<button class="chip" data-nd="${x[1]}">${x[0]}</button>`).join("")}
             <span style="flex:1"></span>${c.next_on || c.next_what ? `<button class="btn small" id="nclear">Clear it</button>` : ""}<button class="btn small primary" id="nsave">Save</button></div></details></div>
 
-      <details class="box fold emfold" id="emfold"${S.emOpen === c.id ? " open" : ""}><summary><b>✉️ Email them · proforma & local data</b></summary><div id="embox"></div></details>
+      <button type="button" class="box embtn" id="emopen"><span class="ebt"><b>✉️ Email them · proforma & local data</b><span class="muted small">Write the email and add the proforma, homes we manage nearby, local comps and files, all on one screen.</span></span><span class="arr">›</span></button>
 
       ${homeBox(c, L.home)}
 
@@ -619,11 +624,8 @@ function drawLead(){
     </div></div>`;
 
   $("#lx", d).onclick = () => { d.close(); };
-  const ef = $("#emfold", d);
-  const emOpen = () => { S.emOpen = c.id; if(!ef.dataset.drawn){ ef.dataset.drawn = "1"; emDraw(c, L, $("#embox", d)); } };
-  ef.ontoggle = () => { if(ef.open) emOpen(); else S.emOpen = null; };
-  if(ef.open) emOpen();
-  $("#emgo", d).onclick = () => { ef.open = true; emOpen(); setTimeout(() => ef.scrollIntoView({ behavior:"smooth", block:"start" }), 50); };
+  $("#emopen", d).onclick = () => openEmail(c, L);
+  $("#emgo", d).onclick = () => openEmail(c, L);
   const ha = $("#hagain", d);
   if(ha) ha.onclick = async () => {
     ha.disabled = true; ha.textContent = "Looking it up…";
@@ -773,6 +775,25 @@ async function emRunEst(c, st, box){
     st.inc.pro = true; emDraw2(c, box);
   } catch(e){ btn.disabled = false; btn.textContent = "📈 Get the proforma numbers"; mmAlert(niceErr(e)); }
 }
+// ✉️ the email screen = its own wide pop-up over the lead (Jeff 2026-12-15: "it definitely has to be its own little pop up ... that one page that
+// allowed me to do all the sending on one page"). Write on the left, add proforma / homes nearby / comps / files on the right. What was typed is kept
+// (EM[id].draft) when it's closed and opened again, until it's sent.
+async function openEmail(c, L, fill){
+  const g = $("#emdlg");
+  g.innerHTML = `<div class="empane"><div class="ph"><div><h2>✉️ Email ${esc(c.name)}</h2><div class="sub">${esc([c.home, (c.hf && c.hf.addr) || c.property].filter(Boolean).join(" · ") || "No property yet")} · goes out from hello@moosemanagement.com</div></div>
+    <button class="btn light x" id="emx">✕</button></div><div class="emb" id="embox"></div></div>`;
+  const box = $("#embox", g);
+  const save = () => { const st = EM[c.id]; if(!st || !$("#em_body", box)) return;
+    st.draft = { to:$("#em_to", box).value, cc:$("#em_cc", box).value, sub:$("#em_sub", box).value, body:$("#em_body", box).value, mode:$("#em_mode", box) ? $("#em_mode", box).value : null }; };
+  g.onclose = save;
+  $("#emx", g).onclick = () => g.close();
+  if(!g.open) g.showModal();
+  await emDraw(c, L, box);
+  const st = EM[c.id] || {}, dr = st.draft;
+  if(dr && $("#em_body", box)){ $("#em_to", box).value = dr.to; $("#em_cc", box).value = dr.cc; $("#em_sub", box).value = dr.sub; $("#em_body", box).value = dr.body;
+    const ms = $("#em_mode", box); if(ms && dr.mode != null){ ms.value = dr.mode; ms.onchange && ms.onchange(); } }
+  if(fill && $("#em_body", box)){ if(fill.subject) $("#em_sub", box).value = fill.subject; $("#em_body", box).value = fill.body || ""; }
+}
 async function emDraw(c, L, box){
   const st = EM[c.id] || (EM[c.id] = { data:null, est:null, inc:{ pro:false, ours:false, comps:false }, compOn:new Set(), docOn:new Set(), follow:null });
   st.L = L;
@@ -839,6 +860,9 @@ function emDraw2(c, box){
     <div id="em_pv" hidden></div>
     <p class="muted small">Goes out from hello@moosemanagement.com through Freshdesk with you as the agent. It's added to this card right away, and their reply shows up here by itself. **bold** works; links turn clickable.</p>`;
 
+  { const add = $(".emadd", box); if(add){ const one = document.createElement("div"), l = document.createElement("div"), r = document.createElement("div");
+      one.className = "emone"; l.className = "emL"; r.className = "emR"; [...box.childNodes].forEach(n => { if(n !== add) l.appendChild(n); });
+      r.appendChild(add); one.append(l, r); box.appendChild(one); } }
   // put back what was typed (a redraw after "Get the numbers" keeps the email)
   const fn = first(c.name) || "there";
   $("#em_to", box).value = v(keep.to, c.email || "");
@@ -897,7 +921,7 @@ function emDraw2(c, box){
       }
       toast(`Sent ✓ Freshdesk #${j.ticket || ""}`);
       if(j.note) await mmAlert(j.note);
-      delete EM[c.id]; await load(); openLead(c.id);
+      delete EM[c.id]; const eg = $("#emdlg"); eg.onclose = null; if(eg.open) eg.close(); await load(); openLead(c.id);
     } catch(e){ err.textContent = niceErr(e); btn.disabled = false; btn.textContent = "Send from hello@"; }
   };
 }
