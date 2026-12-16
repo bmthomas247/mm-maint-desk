@@ -23,7 +23,8 @@ window.MM_LIC = function(A){
                       c.from("lic_new_homes").select("*").eq("off", false).order("added_at", { ascending:false }).limit(500),
                       c.rpc("lic_me"), c.from("hub_license_notes").select("*").eq("off", false).order("at", { ascending:false }).limit(3000),
                       c.from("hub_license_files").select("*").eq("off", false).limit(3000), c.rpc("lic_psu_homes"), c.from("hub_lic_fill_skips").select("item,until,why,by_name,at").order("at", { ascending:false }).limit(3000),
-                      c.from("hub_code_renames").select("old_code,new_code").eq("off", false).limit(500), c.rpc("owner_profile_ok"));
+                      c.from("hub_code_renames").select("old_code,new_code").eq("off", false).limit(500), c.rpc("owner_profile_ok"),
+                      c.from("hub_lic_covers").select("code,covered_by").eq("off", false).limit(500), c.from("hub_lic_area_needs").select("community,kinds").eq("off", false).limit(500));
     return Promise.all(jobs).then(function(r){
       if(r[0] && !r[0].error && (r[0].data || []).length) S.hubHomes = r[0].data;
       setRecs(r[1]);
@@ -34,7 +35,7 @@ window.MM_LIC = function(A){
         S.licNotes = (r[6] && !r[6].error && r[6].data) || []; S.licFiles = (r[7] && !r[7].error && r[7].data) || [];
         S.licPsu = (r[8] && !r[8].error && Array.isArray(r[8].data)) ? r[8].data : [];
         S.licSkips = {}; ((r[9] && !r[9].error && r[9].data) || []).forEach(function(x){ if(!S.licSkips[x.item]) S.licSkips[x.item] = x; });
-        setRen(r[10]); S.ownOk = !!(r[11] && !r[11].error && r[11].data === true); }
+        setRen(r[10]); S.ownOk = !!(r[11] && !r[11].error && r[11].data === true); setRules(r[12], r[13]); }
       A.derive(); A.render(); }).catch(function(){}); }
   /* after a save: only the licensing tables again */
   function loadLic(){ var c = sb(); if(!c) return Promise.resolve();
@@ -67,6 +68,17 @@ window.MM_LIC = function(A){
   function setRen(res){ if(!res || res.error) return; S.licRen = {}; S.licRenTo = {};
     (res.data || []).forEach(function(x){ S.licRen[x.old_code] = x.new_code; (S.licRenTo[x.new_code] = S.licRenTo[x.new_code] || []).push(x.old_code); }); }
   function oldNames(code){ return S.licRenTo[code] || []; }
+  /* Haylee's rules (Slack DM to Jeff 2026-12-16; hub_lic_haylee_rules.sql): homes another home's license covers (WG 3901A + B = WG 3901AB),
+     and neighborhoods that need only some license kinds (Klaim Retreats, Deer Springs, Jordanelle Ridge, Coyote Ridge = Wasatch Health only) */
+  S.licCover = {}; S.licCovers = {}; S.licArea = {};
+  function setRules(cv, ar){ if(cv && !cv.error){ S.licCover = {}; S.licCovers = {};
+      (cv.data || []).forEach(function(x){ S.licCover[x.code] = x.covered_by; (S.licCovers[x.covered_by] = S.licCovers[x.covered_by] || []).push(x.code); }); }
+    if(ar && !ar.error){ S.licArea = {}; (ar.data || []).forEach(function(x){ S.licArea[x.community] = x.kinds || []; }); } }
+  function coveredBy(code){ return S.licCover[code] || ""; }
+  function covers(code){ return S.licCovers[code] || []; }
+  /* the license kinds a home needs: its neighborhood's rule, else by county (Wasatch = Clerk license + Health permit) */
+  function needKinds(code){ var t = trackHome(code) || {}; if(t.community && S.licArea[t.community]) return S.licArea[t.community];
+    var c = A.countyOf ? A.countyOf(code) : ""; return c === "Park City" ? ["pc"] : c === "Summit" ? ["summit"] : c === "Wasatch" ? ["wasatch_clerk", "wasatch_health"] : []; }
   function ptype(code){ return /^L-/i.test(code) ? "lease" : /^2H-/i.test(code) ? "2h" : "str"; }
   var PT_NAME = { str:"Short-Term", lease:"Lease", "2h":"2nd Home" };
   function dHome(code){ return (D.homes || []).filter(function(h){ return h.code === code && !h.company; })[0] || null; }
@@ -77,14 +89,16 @@ window.MM_LIC = function(A){
   function homeLine(code){ var t = trackHome(code) || {}, ow = owners(code), bits = [];
     if(t.community) bits.push(t.community); if(ptype(code) !== "str") bits.push(PT_NAME[ptype(code)]);
     if(ow.length) bits.push("Owner: "+ow.slice(0, 2).join(", ")+(ow.length > 2 ? " +"+(ow.length - 2) : ""));
+    if(covers(code).length) bits.push("Also covers "+covers(code).join(", "));
     return bits.join(" · "); }
   function homeFacts(code){ var t = trackHome(code) || {}, ow = owners(code), on = oldNames(code), a = [];
     if(t.address) a.push("📍 "+esc(t.address+(t.city ? ", "+t.city : "")));
     if(t.community) a.push(esc(t.community)+(ptype(code) !== "str" ? " · "+PT_NAME[ptype(code)] : ""));
     if(ow.length) a.push("👤 "+esc(ow.join(", ")));
     if(on.length) a.push("Was "+esc(on.join(", "))+" in Track");
+    if(covers(code).length) a.push("This license also covers "+esc(covers(code).join(", ")));
     return a.join(" · "); }
-  function homeSearch(code){ var t = trackHome(code) || {}; return [t.community, t.neighborhood, t.address, t.city, t.name, PT_NAME[ptype(code)], owners(code).join(" "), oldNames(code).join(" ")].join(" "); }
+  function homeSearch(code){ var t = trackHome(code) || {}; return [t.community, t.neighborhood, t.address, t.city, t.name, PT_NAME[ptype(code)], owners(code).join(" "), oldNames(code).join(" "), covers(code).join(" ")].join(" "); }
   /* opens the home's Property Profile inside the hub (browser Back comes back here) */
   function goProfile(code){ var url = "#/homes_"+ptype(code)+"/"+encodeURIComponent(code);
     try{ if(window.top && window.top !== window){ window.top.location.hash = url; return; } }catch(e){}
@@ -272,7 +286,8 @@ window.MM_LIC = function(A){
       return x; }).join(" · "); }
   /* why a license is on the list, and which tile it belongs to */
   function cls(r){ var td = A.today(), s = r.step || "", e = r.expires, d = e ? daysTo(e) : null;
-    if(r.virtual) return { g:"newh", why:r.psu ? "In Property Set Up · no license on file" : "No license on file", at:"" };
+    if(r.virtual) return { g:"newh", why:r.miss ? "Has a "+(S.licBy[r.code] || []).map(function(x){ return kName(x); }).join(" + ")+" license, but no "+(KIND[r.kind] || KIND.other).label+" on file. Wasatch homes need both." :
+      r.psu ? "In Property Set Up · no license on file" : "No license on file", at:"" };
     var ps = psuOf(r.code), leaving = ps.some(function(j){ return j.kind === "off"; }), selling = ps.some(function(j){ return j.kind === "sale"; });
     if(leaving && s !== "stop") return { g:"today", why:"Leaving Moose — cancel the license, or mark it Not renewing", at:"" };
     var inprog = /^(applied|fee_paid|insp_wait|insp_sched|insp_passed|renew_sent|insp_failed)$/.test(s), park = /^(bldg_hold|owner|hold|stop)$/.test(s);
@@ -292,12 +307,19 @@ window.MM_LIC = function(A){
     if(e && d <= 60) return { g:"renew", why:"Renew by "+A.fmtD(e)+" ("+d+" day"+(d === 1 ? "" : "s")+")", at:e };
     if(!e) return { g:"nodate", why:"No expiration date", at:"" };
     return { g:"good", why:"Good to "+A.fmtD(e), at:e }; }
-  function guessKind(code){ var c = A.countyOf ? A.countyOf(code) : ""; return c === "Park City" ? "pc" : c === "Summit" ? "summit" : c === "Wasatch" ? "wasatch_clerk" : ""; }
+  function guessKind(code){ var nk = needKinds(code), have = (S.licBy[code] || []).map(function(r){ return r.kind; });
+    return nk.filter(function(k){ return have.indexOf(k) < 0; })[0] || nk[0] || ""; }
   /* every license record + one "no license on file" card per active nightly Track home with no record at all */
   function items(){ var out = S.licRecs.filter(function(r){ return !r.off; }).map(function(r){ return { r:r, c:cls(r) }; });
     (D.homes || []).forEach(function(h){ if(h.company || LIC_SKIP[h.code] || !A.needsLicense(h.code) || S.licBy[h.code] || (h.trackCode && S.licBy[h.trackCode])) return;
       if(h.track && h.track.kind && h.track.kind !== "nightly") return;
       var v = { virtual:true, id:"v:"+h.code, code:h.code, kind:guessKind(h.code) || "other", psu:psuOf(h.code).length > 0 }; out.push({ r:v, c:cls(v) }); });
+    /* a Wasatch home with one of its two licenses but not the other (Health-only neighborhoods need only Health) */
+    (D.homes || []).forEach(function(h){ var have = S.licBy[h.code]; if(h.company || LIC_SKIP[h.code] || !A.needsLicense(h.code) || !have || !have.length) return;
+      if(h.track && h.track.kind && h.track.kind !== "nightly") return; if(have.some(function(r){ return r.step === "stop"; })) return;
+      var hk = have.map(function(r){ return r.kind; });
+      needKinds(h.code).forEach(function(k){ if(k.indexOf("wasatch") !== 0 || hk.indexOf(k) >= 0) return;
+        var v = { virtual:true, miss:true, id:"v:"+h.code+":"+k, code:h.code, kind:k, psu:false }; out.push({ r:v, c:cls(v) }); }); });
     var seen = {}; out.forEach(function(it){ seen[it.r.code] = 1; });
     (S.licPsu || []).forEach(function(j){ if(j.kind !== "str") return; (j.codes || [j.code]).forEach(function(c){ if(seen[c] || S.licBy[c]) return; seen[c] = 1;
       var v = { virtual:true, id:"v:"+c, code:c, kind:guessKind(c) || "other", psu:true }; out.push({ r:v, c:cls(v) }); }); });
@@ -327,11 +349,11 @@ window.MM_LIC = function(A){
     var nt = ln ? noteText(ln) : "";
     return '<div class="lwc t-'+tone+(S.licSel[r.id] ? ' sel' : '')+'"'+(r.virtual ? '' : ' data-lwopen="'+r.id+'" tabindex="0" role="button" aria-label="Open '+esc(r.code)+' '+esc(kName(r))+'"')+'>'+
       '<div class="lwc1">'+(ed && !r.virtual ? '<label class="lwsel" title="Pick to change several at once"><input type="checkbox" data-lwsel="'+r.id+'"'+(S.licSel[r.id] ? ' checked' : '')+' aria-label="Pick '+esc(r.code)+'"></label>' : '')+
-        '<b class="lwcode">'+esc(r.code)+'</b>'+(r.virtual ? '<span class="pill mute">No license</span>' : shortPill(r))+'</div>'+
+        '<b class="lwcode">'+esc(r.code)+'</b>'+(r.virtual ? '<span class="pill mute">'+(r.miss ? 'No '+esc(kName(r))+' yet' : 'No license')+'</span>' : shortPill(r))+'</div>'+
       '<div class="lwc2"><span class="lwk k-'+esc(r.kind)+'">'+esc(kName(r))+'</span>'+(ps ? '<span class="lwk lwkpsu">'+esc(ps)+'</span>' : '')+'</div>'+(hl ? '<div class="lwhome">'+esc(hl)+'</div>' : '')+
       '<div class="lwwhy">'+esc(c.why)+'</div>'+(meta.length ? '<div class="lwmeta">'+meta.join(' · ')+'</div>' : '')+
       (ln ? '<div class="lwnote" title="'+esc(nt)+'">💬 <b>'+esc(noteWho(ln))+'</b>'+(noteWhen(ln) ? ', '+esc(noteWhen(ln)) : '')+': '+linky(nt)+'</div>' : '')+
-      '<div class="lwact">'+(c.gone && ed ? '<button class="btn sm pri" data-lwren="'+esc(r.code)+'">Move to the right home</button>' : '')+(r.virtual ? (ed ? '<button class="btn sm pri" data-lwstart="'+esc(r.code)+'|'+esc(guessKind(r.code))+'">+ Start a license</button>' : '') :
+      '<div class="lwact">'+(c.gone && ed ? '<button class="btn sm pri" data-lwren="'+esc(r.code)+'">Move to the right home</button>' : '')+(r.virtual ? (ed ? '<button class="btn sm pri" data-lwstart="'+esc(r.code)+'|'+esc(r.kind && r.kind !== "other" ? r.kind : guessKind(r.code))+'">+ Start '+(r.miss ? esc(kName(r)) : 'a license')+'</button>' : '') :
         '<button class="btn sm'+(ed && c.g !== "good" ? ' pri' : '')+'" data-lwopenb="'+r.id+'">'+(ed ? 'Update' : 'Open')+'</button>'+
         (ed && /^(today|renew|waiting)$/.test(c.g) ? '<button class="btn sm ghost" data-lwrenew="'+r.id+'">✓ Renewed</button>' : '')+
         (canNote() ? '<button class="btn sm ghost lwnb" data-lwnq="'+r.id+'" title="Add a note" aria-label="Add a note">📝</button>' : '')+
@@ -640,7 +662,7 @@ window.MM_LIC = function(A){
       if(s === "insp_passed" && !r.expires) miss.push("expires");
       if(!miss.length || skipped("lic:"+r.id)) return;
       out.push({ t:"lic", key:"lic:"+r.id, code:r.code, r:r, miss:miss, o:1, at:r.expires || "9999" }); });
-    items().forEach(function(it){ if(!it.r.virtual || skipped("add:"+it.r.code)) return; out.push({ t:"add", key:"add:"+it.r.code, code:it.r.code, r:it.r, o:2, at:"" }); });
+    items().forEach(function(it){ var ak = "add:"+it.r.code+(it.r.miss ? ":"+it.r.kind : ""); if(!it.r.virtual || skipped(ak)) return; out.push({ t:"add", key:ak, code:it.r.code, r:it.r, o:2, at:"" }); });
     (D.homes || []).forEach(function(h){ if(h.company || LIC_SKIP[h.code] || skipped("fire:"+h.code)) return; var s = S.licFire[h.code];
       if(s && !(s.has_system === "yes" && !s.last_inspection && !s.tag_expires)) return;
       var f = A.fireInfo(h.code), o = !s ? (f.has === true ? 3 : A.needsLicense(h.code) && nn(h.code).length ? 4 : 5) : 3;
@@ -767,5 +789,5 @@ window.MM_LIC = function(A){
     (document.head || document.documentElement).appendChild(s); })();
 
   return { load:load, homes:homes, fireOverlay:fireOverlay, fireBlock:fireBlock, vFireSys:vFireSys, vLease:vLease, newSection:newSection,
-    feedFor:feedFor, canEdit:canEdit, hubOn:hubOn, rowBtn:rowBtn, view:view };
+    feedFor:feedFor, canEdit:canEdit, hubOn:hubOn, rowBtn:rowBtn, view:view, covered:coveredBy };
 };
