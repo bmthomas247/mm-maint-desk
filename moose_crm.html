@@ -150,6 +150,18 @@ details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var
 .emfold>summary b{font-size:15px}
 #emdlg{margin:auto;width:min(1180px,96vw);height:min(94vh,1040px)}
 #pfdlg{margin:auto;width:min(1120px,96vw);height:min(94vh,820px)}
+#sndlg{margin:auto;width:min(780px,94vw)}
+#sndlg .empane{background:var(--ground);max-height:90vh;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+#sndlg .emb{overflow-y:auto;padding:14px 18px 20px}
+.snrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 4px;padding:8px 10px;background:#f4f8ee;border:1px solid #dfe6d8;border-radius:10px}
+.snrow select{flex:1;min-width:140px}
+.sncat{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--forest-2);margin:14px 0 2px}
+.snitem{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid #e6ebe1}
+.snitem .snb{flex:1;min-width:0}
+.snitem .snp{font-size:12.5px;color:var(--muted);margin:3px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.snitem .snbtn{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.snitem .pill{font-size:11px;padding:1px 8px;border-radius:10px;background:#eef2e8;color:var(--muted);font-weight:600}
+@media (prefers-color-scheme: dark){ .snrow{background:rgba(255,255,255,.04)} }
 #pfdlg .empane{background:var(--ground);height:100%;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 #pfdlg .emb{flex:1;overflow-y:auto;padding:14px 18px 24px}
 .pfone{display:grid;grid-template-columns:minmax(0,1fr) 510px;gap:18px;align-items:start}
@@ -184,6 +196,7 @@ details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var
 <dialog id="lead"></dialog>
 <dialog id="emdlg"></dialog>
 <dialog id="pfdlg"></dialog>
+<dialog id="sndlg"></dialog>
 <dialog id="dlg"></dialog>
 <script src="confirm.js?v=20261120c"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -1047,6 +1060,140 @@ async function pfOpen(c, st, ebox){
   F("#pf_dl").onclick = () => make(false);
 }
 
+// ---------- 📋 Email snippets (Jeff 2026-12-15: "a spot where I can put snippets ... give new people a template") ----------
+// Saved starters in hub_owner_snippets (owner_snippets / owner_snippet_save / _off / _used). Picking one drops it into the email where the
+// cursor was (or in the empty space under "Hi …,") with the merge words filled in; [square brackets] are left for the person to fill in,
+// and Send asks first if any are still there. Snippets are shared with everyone on the desk unless saved as "Just me".
+const SN_CATS = ["Getting started", "Scheduling", "Follow-up", "Proforma & proposal", "After a call", "Owner relations", "Other"];
+const SN_WORDS = [["{first}", "their first name"], ["{name}", "their full name"], ["{home}", "the home's street address"], ["{community}", "the community"],
+  ["{me}", "your first name"], ["{my phone}", "your phone"]];
+async function snList(force){ if(S.sn && !force) return S.sn; const r = await sb.rpc("owner_snippets"); if(r.error) throw r.error; return (S.sn = r.data || []); }
+const snMyPhone = () => localStorage.getItem("mm_my_phone") || "";
+function snFill(text, c, st){
+  const a = pfAddr(c, st), h = (st.data && st.data.home) || {};
+  const map = { "first":first(c.name) || "there", "name":c.name || "", "home":a.street || "your home", "community":h.community || c.community || "",
+    "me":first(meName()), "my phone":snMyPhone() };
+  return String(text || "").replace(/\{(first|name|home|community|me|my phone)\}/gi, (m, k) => map[k.toLowerCase()] || m);
+}
+// the other way round, for "Save as a snippet": this owner's name, home and your phone become merge words again
+function snUnfill(text, c, st){
+  const a = pfAddr(c, st), h = (st.data && st.data.home) || {}, rx = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  let t = String(text || "");
+  if(a.street) t = t.split(a.street).join("{home}");
+  const comm = h.community || c.community; if(comm && comm.length > 3) t = t.split(comm).join("{community}");
+  if(snMyPhone()) t = t.split(snMyPhone()).join("{my phone}");
+  if(c.name && c.name.includes(" ")) t = t.split(c.name).join("{name}");
+  const fn = first(c.name); if(fn && fn.length > 1) t = t.replace(new RegExp("\\b" + rx(fn) + "\\b", "g"), "{first}");
+  return t;
+}
+// just the middle of an email: drop the "Hi …," line and the sign-off
+function snMiddle(body){
+  let t = String(body || "").replace(/^\s*(hi|hello|hey|dear)\b[^\n]*\n+/i, "");
+  const m = /\n\s*(thanks|thank you|talk soon|best|cheers|good days ahead|sincerely|regards)[^\n]{0,20},?\s*\n[\s\S]*$/i.exec(t);
+  if(m) t = t.slice(0, m.index);
+  return t.trim();
+}
+async function snDrawPick(box){
+  const sel = $("#sn_pick", box); if(!sel) return;
+  try {
+    const L = await snList(), cats = [...new Set(L.map(x => x.category))];
+    sel.innerHTML = `<option value="">${L.length ? "Pick a snippet to add…" : "No snippets yet. Save one below."}</option>` +
+      cats.map(k => `<optgroup label="${esc(k)}">${L.filter(x => x.category === k).map(x => `<option value="${x.id}" title="${esc(String(x.body).slice(0, 300))}">${esc(x.title)}${x.just_me ? " · just me" : ""}</option>`).join("")}</optgroup>`).join("");
+  } catch(e){ sel.innerHTML = `<option value="">Couldn't load snippets</option>`; }
+}
+async function snUse(c, st, box, sn){
+  if(/\{my phone\}/i.test(sn.body + (sn.subject || "")) && !snMyPhone()){
+    const p = await mmAsk("Which phone number should snippets use for {my phone}? (asked once, saved on this computer)", { value:"435-714-6544" });
+    if(p && p.trim()) localStorage.setItem("mm_my_phone", p.trim());
+  }
+  const ta = $("#em_body", box), subEl = $("#em_sub", box), v = ta.value;
+  box._snUndo = { body:v, sub:subEl ? subEl.value : null };
+  const txt = snFill(sn.body, c, st);
+  let at = box._caret != null && box._caret <= v.length ? box._caret : -1;
+  if(at < 0){ const m = /^(hi|hello|hey|dear)\b[^\n]*\n\n/i.exec(v); at = m ? m[0].length : 0; }
+  const before = v.slice(0, at), after = v.slice(at).replace(/^\n+/, "");
+  const glueA = !before || /\n\n$/.test(before) ? "" : (/\n$/.test(before) ? "\n" : "\n\n");
+  ta.value = before + glueA + txt + (after ? "\n\n" + after : "");
+  const pos = (before + glueA + txt).length; ta.focus(); ta.setSelectionRange(pos, pos); box._caret = pos;
+  ta.dispatchEvent(new Event("input", { bubbles:true }));
+  ta.style.height = Math.min(Math.max(ta.scrollHeight + 4, 230), Math.round(innerHeight * 0.6)) + "px";
+  if(sn.subject && subEl && (!subEl.value.trim() || box._autoSub !== false)) subEl.value = snFill(sn.subject, c, st);
+  const u = $("#sn_undo", box); if(u) u.hidden = false;
+  sb.rpc("owner_snippet_used", { p_id:sn.id });
+  toast(`Added "${sn.title}"` + (/\[[^\]\n]{1,60}\]/.test(txt) ? ". Fill in the [ ] parts." : ""));
+}
+function snWire(c, st, box){
+  const ta = $("#em_body", box), subEl = $("#em_sub", box);
+  const keep = () => { box._caret = ta.selectionStart; };
+  ["keyup", "click", "blur", "select"].forEach(ev => ta.addEventListener(ev, keep));
+  if(subEl && box._autoSub == null) box._autoSub = true;
+  if(subEl) subEl.addEventListener("input", () => { box._autoSub = false; });
+  const sel = $("#sn_pick", box);
+  if(sel) sel.onchange = async () => { const id = +sel.value; sel.value = ""; if(!id) return; const sn = (S.sn || []).find(x => x.id === id); if(sn) await snUse(c, st, box, sn); };
+  const u = $("#sn_undo", box);
+  if(u) u.onclick = () => { const p = box._snUndo; if(!p) return; ta.value = p.body; if(subEl && p.sub != null) subEl.value = p.sub; u.hidden = true; box._snUndo = null; };
+  $("#sn_new", box).onclick = () => {
+    const s0 = ta.selectionStart, s1 = ta.selectionEnd, pick = s1 - s0 > 20 ? ta.value.slice(s0, s1) : snMiddle(ta.value);
+    snEdit(c, st, box, null, { body:snUnfill(pick, c, st), subject:subEl && box._autoSub === false ? snUnfill(subEl.value, c, st) : "" });
+  };
+  $("#sn_man", box).onclick = () => snManage(c, st, box);
+  snDrawPick(box);
+}
+async function snManage(c, st, box){
+  const g = $("#sndlg");
+  g.innerHTML = `<div class="empane"><div class="ph"><div><h2>📋 Email snippets</h2><div class="sub">Starters anyone on the desk can drop into an email. Use one, change it, or add your own.</div></div>
+    <button class="btn light x" id="snx">✕</button></div><div class="emb" id="snbody"><p class="muted">Loading…</p></div></div>`;
+  $("#snx", g).onclick = () => g.close();
+  if(!g.open) g.showModal();
+  let L; try { L = await snList(true); } catch(e){ $("#snbody", g).innerHTML = `<p class="err">${esc(niceErr(e))}</p>`; return; }
+  const cats = [...new Set(L.map(x => x.category))];
+  $("#snbody", g).innerHTML = `<div class="mrow" style="margin-bottom:6px"><button class="btn small primary" id="sn_add">＋ New snippet</button><span class="muted small">Merge words: ${SN_WORDS.map(w => `<code>${esc(w[0])}</code>`).join(" ")} · [square brackets] = you fill it in</span></div>
+    ${L.length ? cats.map(k => `<div class="sncat">${esc(k)}</div>` + L.filter(x => x.category === k).map(x => `<div class="snitem"><div class="snb"><b>${esc(x.title)}</b>${x.just_me ? ` <span class="pill">just me</span>` : ""}
+        <div class="snp">${esc(String(x.body).replace(/\s*\n+\s*/g, " "))}</div><div class="muted small">${esc(x.by || "")}${x.uses ? ` · used ${x.uses} time${x.uses === 1 ? "" : "s"}` : ""}</div></div>
+        <div class="snbtn"><button class="btn small primary" data-snuse="${x.id}">Use it</button>${x.can ? `<button class="btn small" data-sned="${x.id}">✎ Change</button><button class="btn small red" data-snoff="${x.id}">Turn off</button>` : ""}</div></div>`).join("")).join("")
+      : `<p class="muted">No snippets yet.</p>`}`;
+  $("#sn_add", g).onclick = () => snEdit(c, st, box, null, { body:"", subject:"" }, true);
+  $$("[data-snuse]", g).forEach(b => b.onclick = async () => { const sn = L.find(x => x.id === +b.dataset.snuse); g.close(); await snUse(c, st, box, sn); });
+  $$("[data-sned]", g).forEach(b => b.onclick = () => snEdit(c, st, box, L.find(x => x.id === +b.dataset.sned), null, true));
+  $$("[data-snoff]", g).forEach(b => b.onclick = async () => {
+    const sn = L.find(x => x.id === +b.dataset.snoff);
+    const why = await mmAsk(`Turn off "${sn.title}"? It leaves the list for everyone (it's kept, not deleted). Why? (optional)`, { value:"" });
+    if(why === null) return;
+    const r = await sb.rpc("owner_snippet_off", { p_id:sn.id, p_why:why || null });
+    if(r.error) return mmAlert(niceErr(r.error));
+    toast("Turned off"); await snList(true); snDrawPick(box); snManage(c, st, box);
+  });
+}
+function snEdit(c, st, box, sn, seed, back){
+  const g = $("#sndlg"), cats = [...new Set(SN_CATS.concat((S.sn || []).map(x => x.category)))];
+  const v = sn || { title:"", category:"Other", subject:(seed && seed.subject) || "", body:(seed && seed.body) || "", just_me:false };
+  g.innerHTML = `<div class="empane"><div class="ph"><div><h2>${sn ? "✎ Change snippet" : "＋ Save a snippet"}</h2><div class="sub">${sn ? "Changes show for everyone who uses it." : "Write it once, use it on any lead."}</div></div>
+    <button class="btn light x" id="snx">✕</button></div><div class="emb">
+    <div class="grid2"><label class="f"><span>Name *</span><input id="sn_t" maxlength="80" placeholder="Example: Mailer follow-up"></label>
+      <label class="f"><span>Kind</span><select id="sn_c">${cats.map(k => `<option${k === v.category ? " selected" : ""}>${esc(k)}</option>`).join("")}</select></label></div>
+    <label class="f"><span>Subject <i class="muted">(optional; used when the email has no subject of its own yet)</i></span><input id="sn_s" maxlength="200"></label>
+    <label class="f"><span>Words *</span><textarea id="sn_b" style="min-height:220px" maxlength="6000"></textarea></label>
+    <p class="muted small">Leave out "Hi …," and your sign-off; the email already has them. Merge words fill in by themselves: ${SN_WORDS.map(w => `<code>${esc(w[0])}</code> ${esc(w[1])}`).join(" · ")}. Put anything you'll fill in each time in [square brackets]. No codes or passwords.</p>
+    <div class="chips" style="margin:6px 0 10px"><button type="button" class="chip${v.just_me ? "" : " on"}" data-snw="0">👥 Everyone on the desk</button><button type="button" class="chip${v.just_me ? " on" : ""}" data-snw="1">🔒 Just me</button></div>
+    <div class="mrow" style="gap:8px">${back ? `<button class="btn" id="sn_back">← Back</button>` : ""}<span style="flex:1"></span><button class="btn primary" id="sn_go">Save snippet</button></div></div></div>`;
+  $("#sn_t", g).value = v.title; $("#sn_s", g).value = v.subject || ""; $("#sn_b", g).value = v.body;
+  let jm = !!v.just_me;
+  $$("[data-snw]", g).forEach(b => b.onclick = () => { jm = b.dataset.snw === "1"; $$("[data-snw]", g).forEach(x => x.classList.toggle("on", x === b)); });
+  $("#snx", g).onclick = () => g.close();
+  const bk = $("#sn_back", g); if(bk) bk.onclick = () => snManage(c, st, box);
+  $("#sn_go", g).onclick = async () => {
+    const p = { id:sn ? sn.id : null, title:$("#sn_t", g).value.trim(), category:$("#sn_c", g).value, subject:$("#sn_s", g).value.trim(), body:$("#sn_b", g).value.trim(), just_me:jm };
+    if(!p.title) return mmAlert("Give the snippet a name.");
+    if(!p.body) return mmAlert("The snippet has no words.");
+    const r = await sb.rpc("owner_snippet_save", { p });
+    if(r.error) return mmAlert(niceErr(r.error));
+    toast(sn ? "Snippet changed ✓" : "Snippet saved ✓"); await snList(true); snDrawPick(box);
+    if(back) snManage(c, st, box); else g.close();
+  };
+  if(!g.open) g.showModal();
+  setTimeout(() => $(sn ? "#sn_b" : "#sn_t", g).focus(), 50);
+}
+
 async function openEmail(c, L, fill){
   const g = $("#emdlg");
   g.innerHTML = `<div class="empane"><div class="ph"><div><h2>✉️ Email ${esc(c.name)}</h2><div class="sub">${esc([c.home, (c.hf && c.hf.addr) || c.property].filter(Boolean).join(" · ") || "No property yet")} · goes out from hello@moosemanagement.com</div></div>
@@ -1061,7 +1208,8 @@ async function openEmail(c, L, fill){
   const st = EM[c.id] || {}, dr = st.draft;
   if(dr && $("#em_body", box)){ $("#em_to", box).value = dr.to; $("#em_cc", box).value = dr.cc; $("#em_sub", box).value = dr.sub; $("#em_body", box).value = dr.body;
     const ms = $("#em_mode", box); if(ms && dr.mode != null){ ms.value = dr.mode; ms.onchange && ms.onchange(); } }
-  if(fill && $("#em_body", box)){ if(fill.subject) $("#em_sub", box).value = fill.subject; $("#em_body", box).value = fill.body || ""; }
+  if(dr && dr.sub) box._autoSub = false;
+  if(fill && $("#em_body", box)){ if(fill.subject){ $("#em_sub", box).value = fill.subject; box._autoSub = false; } $("#em_body", box).value = fill.body || ""; }
 }
 async function emDraw(c, L, box){
   const st = EM[c.id] || (EM[c.id] = { data:null, est:null, inc:{ pro:false, ours:false, comps:false }, compOn:new Set(), docOn:new Set(), follow:null });
@@ -1091,7 +1239,9 @@ function emDraw2(c, box){
       <label class="f"><span>Cc (optional)</span><input id="em_cc" maxlength="600" placeholder="kim@moosemanagement.com"></label></div>
       <label class="f"><span>Subject</span><input id="em_sub" maxlength="200"></label></div>
     <p class="muted small" id="em_rep" hidden>Goes to them on that Freshdesk thread, so it stays one conversation.</p>
-    <label class="f"><span>Your email</span><textarea id="em_body" maxlength="18000" style="min-height:170px"></textarea></label>
+    <div class="snrow"><b class="small">📋 Snippets</b><select id="sn_pick"><option value="">Loading…</option></select><button type="button" class="btn small" id="sn_undo" hidden>↩ Undo</button>
+      <button type="button" class="btn small" id="sn_new" title="Save this email (or the part you highlighted) as a snippet">＋ Save as snippet</button><button type="button" class="btn small" id="sn_man">Manage</button></div>
+    <label class="f"><span>Your email</span><textarea id="em_body" maxlength="18000" style="min-height:230px"></textarea></label>
 
     <div class="emadd"><b>Add to this email</b>
       <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_pro"${st.inc.pro && st.est ? " checked" : ""}${st.est ? "" : " disabled"}> 📈 Proforma <span class="muted small">from our Revenue Estimator</span></label>
@@ -1143,6 +1293,7 @@ function emDraw2(c, box){
   if(ms){ ms.value = keep.mode ? keep.mode.value : (recent ? tks[0].id : ""); }
   const sync = () => { const rep = !!(ms && ms.value); $("#em_new", box).hidden = rep; $("#em_rep", box).hidden = !rep; };
   sync(); if(ms) ms.onchange = sync;
+  snWire(c, st, box);
 
   const pro = $("#ei_pro", box); if(pro) pro.onchange = () => { st.inc.pro = pro.checked; };
   $("#ei_ours", box).onchange = e => { st.inc.ours = e.target.checked; };
@@ -1172,6 +1323,8 @@ function emDraw2(c, box){
     const sec = emSections(st), files = docs.filter(x => st.docOn.has(x.id));
     const withWhat = [sec.note, ...files.map(x => (x.path ? "📎 " : "🔗 ") + x.title)].filter(Boolean).join(" · ");
     const who = tk ? `${c.name} (reply on Freshdesk #${tk})` : to;
+    const left = [...new Set(((sub || "") + "\n" + body).match(/\{(first|name|home|community|me|my phone)\}|\[[^\]\n]{1,60}\]/gi) || [])];
+    if(left.length && !await mmConfirm(`This email still has parts to fill in:\n${left.join("\n")}\n\nSend it anyway?`, { title:"Fill these in first?", yes:"Send anyway", no:"Go back" })) return;
     if(!await mmConfirm(`Send this email to ${who} from hello@moosemanagement.com?${cc ? "\nCc: " + cc : ""}${withWhat ? "\n\nWith: " + withWhat : ""}`, { title:"Send this email?", yes:"Send it" })) return;
     const btn = $("#em_send", box); btn.disabled = true; btn.textContent = "Sending…";
     try {
