@@ -149,6 +149,13 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--ink-2)}
 .emfold>summary b{font-size:15px}
 #emdlg{margin:auto;width:min(1180px,96vw);height:min(94vh,1040px)}
+#pfdlg{margin:auto;width:min(1120px,96vw);height:min(94vh,820px)}
+#pfdlg .empane{background:var(--ground);height:100%;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+#pfdlg .emb{flex:1;overflow-y:auto;padding:14px 18px 24px}
+.pfone{display:grid;grid-template-columns:minmax(0,1fr) 510px;gap:18px;align-items:start}
+.pfwrap{width:510px;height:660px;overflow:hidden;border:1px solid #dfe6d8;border-radius:10px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+#pf_prev{width:816px;height:1056px;border:0;transform:scale(.625);transform-origin:0 0;pointer-events:none}
+@media (max-width:980px){ .pfone{grid-template-columns:1fr} .pfwrap{width:367px;height:475px} #pf_prev{transform:scale(.45)} }
 #emdlg .empane{background:var(--ground);height:100%;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 #emdlg .emb{flex:1;overflow-y:auto;padding:14px 18px 30px}
 .emone{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px;align-items:start}
@@ -176,6 +183,7 @@ details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var
 <div class="wrap" id="app"><p class="muted">Loading the Moose CRM…</p></div>
 <dialog id="lead"></dialog>
 <dialog id="emdlg"></dialog>
+<dialog id="pfdlg"></dialog>
 <dialog id="dlg"></dialog>
 <script src="confirm.js?v=20261120c"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -228,6 +236,7 @@ const qOk = c => { const q = S.q.trim().toLowerCase(); if(!q) return true;
 const tierHtml = c => c.tier ? `<span class="tier ${c.tier}" title="${esc(TIERL[c.tier])}${c.tier_set ? "" : " (from bedrooms)"}">${esc(TIERL[c.tier])}</span>` : "";
 const money = n => n == null || n === "" ? "" : "$" + Math.round(+n).toLocaleString("en-US");
 const dlong = s => s ? new Date(String(s).slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
+const dloc = s => s ? new Date(s).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";   // a time stamp, in this computer's own day
 const telFmt = p => { const d = String(p || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}` : String(p || ""); };
 const HTYPE = { single_family:"House", condos:"Condo", condo:"Condo", condo_townhome_rowhome_coop:"Condo / townhome", townhomes:"Townhome", townhouse:"Townhome",
   multi_family:"Multi-family", land:"Land", mobile:"Mobile home", farm:"Farm / ranch", apartment:"Apartment" };
@@ -728,7 +737,7 @@ function emProHtml(st){
        ${e.adr ? emRow("Average nightly rate", money(e.adr)) : ""}${e.nights ? emRow("Nights booked a year", "about " + Math.round(e.nights) + (e.occ ? ` (${Math.round(e.occ * (e.occ <= 1 ? 100 : 1))}% of the year)` : "")) : ""}</table>
      ${months.length ? `<table style="border-collapse:collapse;font-size:12.5px;margin-top:10px;width:100%"><tr>${months.map(m => `<td style="text-align:center;color:#555;padding:2px">${esc(String(m.m).slice(0, 3))}</td>`).join("")}</tr>
        <tr>${months.map(m => `<td style="text-align:center;padding:2px;font-weight:bold">${m.rev >= 1000 ? "$" + (m.rev / 1000).toFixed(1) + "k" : money(m.rev)}</td>`).join("")}</tr></table>` : ""}`,
-    `Source: Moose Revenue Estimator, ${esc(dlong(e.at))}. Rent before our management fee, cleaning and taxes.`);
+    `Source: Moose Revenue Estimator, ${esc(dloc(e.at))}. Rent before our management fee, cleaning and taxes.`);
 }
 function emOursHtml(o){
   return emBox(`🏘 Homes we manage near you`,
@@ -771,6 +780,7 @@ async function emRunEst(c, st, box){
     if(!r.ok || !t.ok || !t.r) throw new Error("The Revenue Estimator answered " + r.status + ".");
     const x = t.r;
     st.est = { low:Math.round(x.grossLow), expected:Math.round(x.grossRevenue), high:Math.round(x.grossHigh), adr:x.avgADR, occ:x.avgOccupancy, nights:x.bookedNights,
+      adrLow:x.adrLow, adrHigh:x.adrHigh, pt:!!pt,
       months:(x.monthlyData || []).map(m => ({ m:m.name, rev:Math.round(m.revenue) })), inputs:state, at:new Date().toISOString() };
     st.inc.pro = true; emDraw2(c, box);
   } catch(e){ btn.disabled = false; btn.textContent = "📈 Get the proforma numbers"; mmAlert(niceErr(e)); }
@@ -778,6 +788,265 @@ async function emRunEst(c, st, box){
 // ✉️ the email screen = its own wide pop-up over the lead (Jeff 2026-12-15: "it definitely has to be its own little pop up ... that one page that
 // allowed me to do all the sending on one page"). Write on the left, add proforma / homes nearby / comps / files on the right. What was typed is kept
 // (EM[id].draft) when it's closed and opened again, until it's sent.
+// ---------- 📄 Owner proforma PDF (Jeff 2026-12-15: "create PDF ... owner facing PDF, boom, attach it to email") ----------
+// The one-page "Let's Talk Numbers" sheet (approved layout v19, Downloads/Claude outputs/moose-proforma-sheet_v19_*.html) filled with the
+// Revenue Estimator numbers from the email screen. Drawn in a hidden frame, turned into a picture (html2canvas) and a Letter PDF (jsPDF),
+// saved on the card as a proforma file and ticked so it goes with the email. The estimator's numbers are used as they come back:
+// each card = that scenario's rent, its nights = rent ÷ that scenario's nightly rate (same rule as build_sheet.py).
+const PF_LIBS = ["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"];
+const pfLoad = src => new Promise((ok, no) => { if(document.querySelector(`script[src="${src}"]`)) return ok();
+  const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("Couldn't load a PDF helper. Check the internet and try again.")); document.head.appendChild(s); });
+const PF_RESORT = { "pcmr":"Park City Mountain", "canyons":"Canyons Village", "deer-valley":"Deer Valley", "dv-east":"Deer Valley East Village",
+  "olympic-park":"Utah Olympic Park", "soldier-hollow":"Soldier Hollow", "woodward":"Woodward Park City" };
+const pfShort = v => v >= 10000 ? "$" + Math.round(v / 1000) + "K" : v >= 1000 ? "$" + (v / 1000).toFixed(1) + "K" : "$" + Math.round(v).toLocaleString("en-US");
+const pfTier = (g, a) => { const n = Math.max(1, Math.round(g / (a || 1))); return { g:Math.round(g), n, r:g / n, o:Math.round(n / 365 * 100) }; };
+function pfAddr(c, st){
+  const full = String((c.hf && c.hf.addr) || c.property || (st.data && st.data.lead && st.data.lead.property) || "").replace(/,\s*USA$/i, "");
+  const i = full.indexOf(","), street = (i > 0 ? full.slice(0, i) : full).trim(), city = i > 0 ? full.slice(i + 1).trim() : "";
+  const unit = (/#\s*([\w-]+)/.exec(street) || [])[1];
+  const nick = unit || street.replace(/\s+(dr|drive|ln|lane|rd|road|ct|court|st|street|way|ave|avenue|cir|circle|blvd|loop|trl|trail|pl|place|pkwy|cv|cove)\.?$/i, "");
+  return { street, city, nick };
+}
+function pfDefaults(c, st){
+  const e = st.est, i = e.inputs || {}, h = (st.data && st.data.home) || {}, a = pfAddr(c, st);
+  const comm = h.community || c.community || "";
+  const chips = [];
+  if(comm) chips.push(comm + (a.city ? ", " + a.city.split(",")[0] : ""));
+  if(e.pt && i.closestResort && i.milesToLift) chips.push(`About ${i.milesToLift < 1 ? (Math.round(i.milesToLift * 10) / 10) : Math.round(i.milesToLift * 2) / 2} mi to ${PF_RESORT[i.closestResort] || "the lifts"}`);
+  chips.push({ standard:"Standard finishes", upgraded:"Upgraded finishes", luxury:"Luxury finishes" }[i.finishLevel] || "Standard finishes");
+  chips.push({ condo:"Condo", townhome:"Townhome", house:"Single-family home" }[i.homeType] || "Home");
+  if(i.sleepsCount) chips.push("Sleeps " + i.sleepsCount);
+  if(i.hotTubType === "private") chips.push("Private hot tub");
+  if(i.hotTubType === "shared") chips.push("Shared hot tub");
+  if(i.garage) chips.push("Garage parking");
+  if(i.hotTubType !== "private") chips.push(i.hotTubType === "shared" ? "No private hot tub" : "No hot tub");
+  let who = localStorage.getItem("mm_pf_who"), phone = localStorage.getItem("mm_pf_phone");
+  if(!who){ const me = meName(); who = me + (S.pfTitle ? " · " + S.pfTitle : ""); }
+  return { name:c.name || "", chips:chips.join("\n"), worth:null, head:`Let's talk about ${a.nick || "your home"}.`, who, phone:phone || "(435) 714-6544 · MooseManagement.com" };
+}
+function pfSheet(c, st, o, qr){
+  const e = st.est, i = e.inputs || {}, a = pfAddr(c, st), E = s => esc(String(s == null ? "" : s));
+  const lo = pfTier(e.low, e.adrLow || e.adr), hi = pfTier(e.high, e.adrHigh || e.adr);
+  const base = { g:e.expected, n:Math.max(1, Math.round(e.nights || e.expected / (e.adr || 1))), r:0, o:0 }; base.r = base.g / base.n; base.o = Math.round(base.n / 365 * 100);
+  const det = t => `${t.o}% of nights sold<br>${t.n} paid nights at $${t.r.toLocaleString("en-US", { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
+  const months = (e.months || []).filter(m => m.rev != null), peak = months.reduce((p, m) => (!p || m.rev > p.rev ? m : p), null);
+  const bars = months.map(m => `<div class="b${m === peak ? " pk" : ""}"><em>${pfShort(m.rev)}</em><i style="height:${Math.max(3, Math.round(40 * m.rev / ((peak && peak.rev) || 1)))}px"></i></div>`).join("");
+  const labs = months.map(m => `<span>${E(String(m.m).slice(0, 3))}</span>`).join("");
+  const CHECK = '<svg width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="#6fa63c"/><path d="M4.5 8.3l2.2 2.2 4.6-4.8" stroke="#fff" stroke-width="1.8" fill="none"/></svg>';
+  const chips = String(o.chips || "").split(/\n+/).map(x => x.trim()).filter(Boolean).slice(0, 10)
+    .map(x => /^no\s/i.test(x) ? `<span class="chip no"><span class="ring"></span>${E(x)}</span>` : `<span class="chip">${CHECK}${E(x)}</span>`).join("");
+  const baths = (i.fullBaths || 0) + (i.halfBaths ? "+" + i.halfBaths : "");
+  const now = new Date(), yr = now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear();
+  const tub = { private:"private hot tub", shared:"shared hot tub" }[i.hotTubType] || "no hot tub";
+  const fine = `Gross rental revenue, before management fees, HOA dues, property taxes, insurance and utilities. Excludes cleaning, pet and other guest fees. Assumes light or no owner use. An estimate for planning, not a guarantee of income — nightly-rental eligibility must be confirmed for the home, its HOA and its municipality. From the Moose Revenue Estimator run for this address, ${dloc(e.at)} (${i.finishLevel || "standard"} finish, ${tub}, no owner use); home facts as entered (${i.bedrooms} bd, ${baths} ba${i.sqFeet ? ", " + Number(i.sqFeet).toLocaleString("en-US") + " sq ft" : ""}). Prepared ${now.toLocaleDateString("en-US", { month:"short", year:"numeric" })}.`;
+  const STAR = '<div class="st"><svg width="12" height="12" viewBox="0 0 24 24"><path fill="#fff" d="M12 2l2.9 6.9 7.1.6-5.4 4.7 1.7 7.3L12 17.8 5.7 21.5l1.7-7.3L2 9.5l7.1-.6z"/></svg></div>';
+  const img = f => new URL(f, location.href).href;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Moose Proforma</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Archivo:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--green:#6fa63c;--green-dark:#557f2c;--green-ink:#24390f;--cream:#eef5df;--muted:#6d6d6a;--ink:#222}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:816px;height:1056px;background:#fff;font-family:Inter,sans-serif;color:var(--ink);overflow:hidden}
+.page{position:relative;width:816px;height:1056px;overflow:hidden;background:#fff}
+.hdr{background:var(--green);height:110px;position:relative}
+.hdr .logo{position:absolute;left:46px;top:16px;width:78px;height:78px}
+.hdr .wm{position:absolute;left:0;right:0;top:14px;text-align:center;color:#fff}
+.wm .t{font:800 25px Archivo;letter-spacing:9px;padding-left:9px}
+.wm .rule{width:210px;height:2px;background:var(--green-dark);margin:9px auto 10px}
+.wm .s{font:600 11.5px Archivo;letter-spacing:6px;color:var(--green-ink);padding-left:6px}
+.wm .since{font:500 8px Inter;letter-spacing:2.2px;color:#2f4a14;margin-top:10px;opacity:.85}
+.hdr .pf{position:absolute;right:46px;top:36px;text-align:right;max-width:230px}
+.pf .l{font:600 8px Inter;letter-spacing:2.5px;color:var(--green-dark)}
+.pf .n{font:700 15px Outfit;color:var(--green-ink);margin-top:5px}
+.cities{background:var(--green);border-top:1px solid #8cbd5e;border-bottom:4px solid var(--green-dark);height:43px;display:flex;align-items:center;justify-content:center;gap:13px;white-space:nowrap;font:800 10px Archivo;letter-spacing:2px;color:var(--green-ink)}
+.cities i{font-style:normal;color:#fff;font-size:9px}
+.main{padding:0 46px}
+h1{font:800 41px Outfit;color:var(--green);letter-spacing:-1.4px;margin-top:20px}
+.addr{display:flex;align-items:center;margin-top:8px;white-space:nowrap}
+.addr .a{font:700 13px Outfit;color:var(--ink)}
+.addr .city{font:400 13px Inter;color:var(--muted);margin-left:6px}
+.addr .sep{width:1px;height:22px;background:#d6d6d2;margin:0 16px}
+.spec{display:flex;align-items:center;gap:6px;margin-right:16px;font:400 9px Inter;letter-spacing:2px;color:#555}
+.spec b{font:700 13px Outfit;color:var(--ink);letter-spacing:0}
+.addr .yr{margin-left:auto;text-align:right;font:500 8.6px Inter;letter-spacing:2.3px;color:#555;line-height:1.6}
+.cards{display:flex;gap:14px;margin-top:12px}
+.c{flex:1;border:1.5px solid #dcdcd8;background:#f3f3f1;border-radius:16px;text-align:center;padding:15px 14px 13px}
+.c h3{font:700 16px Outfit;color:var(--green-ink)}
+.c .sub{font:500 7.6px Inter;letter-spacing:2.2px;color:#666;margin-top:6px}
+.c .num{font:800 31px Outfit;letter-spacing:-1px;margin-top:11px;color:#2a2a2a}
+.c .det{font:400 10px Inter;color:#555;margin-top:7px;line-height:1.7}
+.c.lead{background:var(--green);border-color:var(--green);box-shadow:0 10px 24px rgba(85,127,44,.25)}
+.c.lead h3{font-size:17.5px;color:var(--green-ink)}
+.c.lead .sub{color:#2f4a14}
+.c.lead .num{color:#fff;font-size:41px}
+.c.lead .det{color:#24390f}
+.c.lead .cap{border-top:1px solid #4d7426;margin:6px 6px 0;padding-top:8px;font:600 9.6px Inter;color:var(--green-ink)}
+.math{margin-top:11px;background:var(--cream);border-left:5px solid var(--green);border-radius:0 14px 14px 0;display:flex;align-items:center;padding:11px 16px 11px 22px}
+.math .r1{text-align:center;white-space:nowrap;min-width:92px;padding-right:20px;border-right:1px solid #cfdcb4}
+.math .r1 .l{font:600 7.8px Inter;letter-spacing:2.2px;color:var(--green-dark);line-height:1.6}
+.math .r1 .v{font:800 25px Outfit;color:var(--green-ink);margin-top:6px}
+.math .mcell{padding-left:16px;flex:1}
+.math .mt{font:400 9.6px/1.3 Inter;color:var(--muted);margin-bottom:5px}.math .mt b{color:var(--green-ink);font-weight:700}
+.mchart{display:flex;align-items:flex-end;gap:10px;height:60px;border-bottom:1.5px solid #c9dcb4;margin-top:4px;padding:0 4px}
+.mchart .b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.mchart .b em{font-style:normal;font-weight:700;font-size:9px;color:#2b3a1f;margin-bottom:3px;white-space:nowrap}
+.mchart .b i{display:block;width:100%;background:#8cc152;border-radius:3px 3px 0 0}
+.mchart .b.pk i{background:#4f7f2a}
+.mlabs{display:flex;gap:10px;padding:3px 4px 0}.mlabs span{flex:1;text-align:center;font:500 8.4px Inter;color:#666}
+.lbl{font:700 8.4px Inter;letter-spacing:2.4px;color:var(--green-dark)}
+.am{margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;background:#f3f3f1;border:1px solid #dcdcd8;border-radius:20px;padding:5px 12px 5px 8px;font:500 10.2px Inter;color:#2b2b2b}
+.chip.no{background:#fff;border:1px dashed #c9c9c4;color:#9a9a96}
+.chip .ring{width:13px;height:13px;border:1.5px solid #b9b9b4;border-radius:50%}
+.wk{margin-top:9px;font:400 9.8px Inter;color:#444}
+.wk b{color:var(--green-dark)}
+.aw{margin-top:11px}
+.awr{display:flex;gap:11px;margin-top:17px;width:576px}
+.awc{flex:1;position:relative;background:#edf5e0;border:1px solid #d7e7c0;border-radius:12px;text-align:center;padding:19px 8px 11px}
+.awc .st{position:absolute;top:-12px;left:50%;margin-left:-12px;width:24px;height:24px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.awc .h{font:700 12px/1.3 Outfit;color:var(--green-ink)}
+.awc .s{font:400 8.8px/1.45 Inter;color:#5b6b48;margin-top:4px}
+.pat{position:absolute;right:20px;bottom:66px;width:175px}
+.foot{position:absolute;left:46px;bottom:132px;display:flex;align-items:center;gap:18px}
+.foot img{width:72px;height:72px}
+.foot .h{font:700 15px Outfit;color:var(--green-ink)}
+.foot .s{font:400 11px Inter;color:#555;margin-top:5px}
+.foot .u{font:700 11.5px Outfit;color:var(--green);margin-top:7px}
+.xs{position:absolute;left:46px;bottom:54px;width:546px;background:#edf5e0;border-left:5px solid var(--green);border-radius:0 12px 12px 0;padding:11px 18px;display:flex;align-items:center;gap:26px}
+.xs .k{font:600 7.6px/1.6 Inter;letter-spacing:2.2px;color:var(--green-dark)}
+.xs .t{font:700 10.6px Outfit;color:var(--green-ink)}
+.xs .t2{font:400 10px Inter;color:#333;margin-top:3px}
+.fine{position:absolute;left:46px;bottom:11px;width:560px;font:400 6.6px/1.5 Inter;color:#8a8a86}
+</style></head><body><div class="page">
+<div class="hdr"><img class="logo" src="${img("pf_logo.png")}"><div class="wm"><div class="t">MOOSE MANAGEMENT</div><div class="rule"></div><div class="s">VACATION RENTALS</div><div class="since">LOCALLY OWNED &amp; FAMILY RUN SINCE 2006</div></div>
+<div class="pf"><div class="l">PREPARED FOR</div><div class="n">${E(o.name)}</div></div></div>
+<div class="cities">PARK CITY<i>◆</i>DEER VALLEY<i>◆</i>CANYONS<i>◆</i>HEBER<i>◆</i>MIDWAY<i>◆</i>KAMAS<i>◆</i>COTTONWOOD<i>◆</i>SLC</div>
+<div class="main">
+<h1>Let's Talk Numbers</h1>
+<div class="addr"><span class="a">${E(a.street || "Your home")}</span>${a.city ? `<span class="city">· ${E(a.city)}</span>` : ""}<span class="sep"></span>
+<span class="spec"><svg width="22" height="16" viewBox="0 0 24 18" fill="none" stroke="#6fa63c" stroke-width="2"><path d="M2 2v14M2 11h20v5M2 7h7a3 3 0 0 1 3 3v1M12 8h7a3 3 0 0 1 3 3"/></svg><b>${E(i.bedrooms)}</b>BED</span><span class="spec"><svg width="22" height="18" viewBox="0 0 24 20" fill="none" stroke="#6fa63c" stroke-width="2"><path d="M2 9h20v3a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V9zM5 9V4a2 2 0 0 1 4 0M6 18l-1 2M18 18l1 2"/></svg><b>${E(baths)}</b>BATH</span>${i.sqFeet ? `<span class="spec"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#6fa63c" stroke-width="2"><rect x="1.5" y="1.5" width="17" height="17" rx="2"/><path d="M7 13l6-6M9 7h4v4"/></svg><b>${Number(i.sqFeet).toLocaleString("en-US")}</b>SQ FT</span>` : ""}
+<span class="yr">ANNUAL RENTAL<br>REVENUE · ${yr}</span></div>
+<div class="cards">
+<div class="c"><h3>Quiet Season</h3><div class="sub">CONSERVATIVE</div><div class="num">${money(lo.g)}</div><div class="det">${det(lo)}</div></div>
+<div class="c lead"><h3>The Moose Baseline</h3><div class="sub">WHAT WE'D EXPECT</div><div class="num">${money(base.g)}</div><div class="det">${det(base)}</div><div class="cap">Well run, four seasons worked.</div></div>
+<div class="c"><h3>Banner Year</h3><div class="sub">PEAK POTENTIAL</div><div class="num">${money(hi.g)}</div><div class="det">${det(hi)}</div></div>
+</div>
+<div class="math"><div class="r1"><div class="l">AVG. RATE<br>PER NIGHT</div><div class="v">${money(e.adr || base.r)}</div></div>
+<div class="mcell"><div class="mt"><b>Month by month</b> · the Baseline year, ${money(base.g)}${peak ? " · peak month " + E(peak.m) : ""}</div>
+<div class="mchart">${bars}</div><div class="mlabs">${labs}</div></div></div>
+<div class="am"><div class="lbl">WHAT WE COUNTED ON THIS HOME</div><div class="chips">${chips}</div>
+${o.worth && o.worth.trim() ? `<div class="wk"><b>Worth knowing:</b> ${E(o.worth.trim())}</div>` : ""}</div>
+<div class="aw"><div class="lbl">WHY OWNERS COME TO MOOSE</div><div class="awr">
+<div class="awc">${STAR}<div class="h">3× Best of State</div><div class="s">Utah, 2024–2026</div></div>
+<div class="awc">${STAR}<div class="h">VRMA Award for Excellence</div><div class="s">Best marketing campaign, 2024</div></div>
+<div class="awc">${STAR}<div class="h">Park City's Best</div><div class="s">Best Small Workplace, 2026</div></div>
+<div class="awc">${STAR}<div class="h">Local crew, 24/7</div><div class="s">Not a national call center</div></div>
+</div></div></div>
+<img class="pat" src="${img("pf_patrick.png")}">
+<div class="foot">${qr ? `<img src="${qr}">` : ""}<div><div class="h">${E(o.head)}</div><div class="s">${E(o.who)}</div><div class="u">${E(o.phone)}</div></div></div>
+<div class="xs"><div class="k">ALSO FROM<br>MOOSE</div><div><div class="t">Ask us about second-home management &amp; long-term leasing.</div><div class="t2">Not every home should be a nightly rental — we run both.</div></div></div>
+<div class="fine">${E(fine)}</div>
+</div></body></html>`;
+}
+async function pfQr(){
+  if(S.pfQr) return S.pfQr;
+  await pfLoad(PF_LIBS[2]);
+  const q = qrcode(0, "M"); q.addData("https://www.moosemanagement.com"); q.make(); return (S.pfQr = q.createDataURL(8, 0));
+}
+async function pfOpen(c, st, ebox){
+  const g = $("#pfdlg");
+  const o = st.pf || (st.pf = pfDefaults(c, st));
+  g.innerHTML = `<div class="empane"><div class="ph"><div><h2>📄 Owner proforma PDF</h2><div class="sub">${esc(c.name)} · the one-page "Let's Talk Numbers" sheet, from the numbers you just ran</div></div>
+    <button class="btn light x" id="pfx">✕</button></div>
+    <div class="emb"><div class="pfone"><div class="pfL">
+      <label class="f"><span>Prepared for</span><input id="pf_name" maxlength="80"></label>
+      <label class="f"><span>What we counted on this home <i class="muted">(one per line · start with "No" to show it grey)</i></span><textarea id="pf_chips" style="min-height:150px"></textarea></label>
+      <label class="f"><span>Worth knowing <i class="muted">(optional, leave blank to skip)</i></span><textarea id="pf_worth" style="min-height:58px" placeholder="Working it out…"></textarea></label>
+      <label class="f"><span>Line at the bottom</span><input id="pf_head" maxlength="80"></label>
+      <label class="f"><span>Your name &amp; title</span><input id="pf_who" maxlength="90"></label>
+      <label class="f"><span>Phone &amp; website</span><input id="pf_phone" maxlength="90"></label>
+      <div class="mrow" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn primary" id="pf_make">📎 Make the PDF &amp; attach it</button><button class="btn" id="pf_dl">⬇ Just download it</button></div>
+      <p class="muted small" id="pf_msg">It's saved on this card as a proforma and ticked under "Files saved on this card", so it goes with this email.</p>
+    </div><div class="pfR"><div class="pfwrap"><iframe id="pf_prev" title="Preview"></iframe></div></div></div></div></div>`;
+  const F = id => $(id, g);
+  F("#pf_name").value = o.name; F("#pf_chips").value = o.chips; F("#pf_head").value = o.head; F("#pf_who").value = o.who; F("#pf_phone").value = o.phone;
+  F("#pf_worth").value = o.worth || "";
+  let qr = S.pfQr || ""; const needWorth = o.worth == null;
+  const read = () => { o.name = F("#pf_name").value.trim(); o.chips = F("#pf_chips").value; o.worth = F("#pf_worth").value; o.head = F("#pf_head").value.trim();
+    o.who = F("#pf_who").value.trim(); o.phone = F("#pf_phone").value.trim(); };
+  let tm = 0; const prev = () => { read(); F("#pf_prev").srcdoc = pfSheet(c, st, o, qr); };
+  ["#pf_name", "#pf_chips", "#pf_worth", "#pf_head", "#pf_who", "#pf_phone"].forEach(id => F(id).oninput = () => { clearTimeout(tm); tm = setTimeout(prev, 350); });
+  F("#pfx").onclick = () => { read(); g.close(); };
+  g.onclose = read;
+  if(!g.open) g.showModal();
+  prev();
+  pfQr().then(d => { qr = d; prev(); }).catch(() => {});
+  // the title under your name, once (Moose Profile ▸ Employees titles)
+  if(!S.pfTitle && !localStorage.getItem("mm_pf_who")){
+    sb.rpc("staff_today").then(r => { const me = meName(), p = (r.data || []).find(x => x.name === me);
+      if(p && p.title){ S.pfTitle = p.title; if(F("#pf_who").value === me){ F("#pf_who").value = me + " · " + p.title; prev(); } } });
+  }
+  // "Worth knowing" = the estimator again with two weeks of ski-season owner stays (same as the Bear Hollow sheet)
+  if(needWorth){
+    fetch(EST_URL, { method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify({ state:Object.assign({}, st.est.inputs, { daysOwnerUsed:14, ownerUseWhen:"peak" }), touched:true }) })
+      .then(r => r.json()).then(t => { if(!t || !t.ok || !t.r || !t.r.grossRevenue) throw 0;
+        const v = Math.round(t.r.grossRevenue / 100) * 100;
+        if(!F("#pf_worth").value.trim()){ F("#pf_worth").value = `about two weeks of ski-season owner stays bring the Baseline to about ${money(v)}.`; prev(); } })
+      .catch(() => { F("#pf_worth").placeholder = "Something about this home worth knowing (optional)"; });
+  }
+  const make = async (attach) => {
+    read();
+    if(o.who) localStorage.setItem("mm_pf_who", o.who);
+    if(o.phone) localStorage.setItem("mm_pf_phone", o.phone);
+    const b1 = F("#pf_make"), b2 = F("#pf_dl"), msg = F("#pf_msg"); b1.disabled = b2.disabled = true; msg.textContent = "Making the PDF…";
+    try {
+      await Promise.all([pfLoad(PF_LIBS[0]), pfLoad(PF_LIBS[1])]);
+      qr = await pfQr().catch(() => qr);
+      const fr = document.createElement("iframe");
+      fr.style.cssText = "position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0"; document.body.appendChild(fr);
+      await new Promise(ok => { fr.onload = ok; fr.srcdoc = pfSheet(c, st, o, qr); });
+      // the picture is drawn in this page, so the sheet's fonts (Outfit, Inter, Archivo) must be loaded here too (the CRM itself uses Manrope)
+      if(!document.getElementById("pf_fonts")){ const l = document.createElement("link"); l.id = "pf_fonts"; l.rel = "stylesheet";
+        l.href = "https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Archivo:wght@600;700;800&display=swap";
+        document.head.appendChild(l); await new Promise(ok => { l.onload = ok; l.onerror = ok; setTimeout(ok, 4000); }); }
+      const FONTS = ["800 25px Archivo", "600 11px Archivo", "800 10px Archivo", "500 13px Outfit", "700 15px Outfit", "800 41px Outfit",
+        "400 10px Inter", "500 10px Inter", "600 10px Inter", "700 10px Inter"];
+      const doc = fr.contentDocument;
+      await Promise.all(FONTS.map(f => document.fonts.load(f).catch(() => 0)));
+      await Promise.all(FONTS.map(f => doc.fonts.load(f).catch(() => 0)));
+      await doc.fonts.ready; await document.fonts.ready;
+      await Promise.all([...doc.images].map(im => im.complete ? 0 : new Promise(ok => { im.onload = im.onerror = ok; })));
+      await new Promise(ok => setTimeout(ok, 250));
+      const cv = await html2canvas(doc.querySelector(".page"), { scale:3, useCORS:true, backgroundColor:"#ffffff", width:816, height:1056, windowWidth:816, windowHeight:1056, logging:false });
+      fr.remove();
+      const pdf = new jspdf.jsPDF({ unit:"in", format:"letter", orientation:"portrait", compress:true });
+      pdf.addImage(cv.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 8.5, 11);
+      const a = pfAddr(c, st), base = "Moose-Proforma-" + (a.street || c.name || "home").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "");
+      const blob = pdf.output("blob");
+      if(!attach){
+        const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = base + ".pdf"; document.body.appendChild(l); l.click(); l.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 30000); msg.textContent = "Downloaded ✓"; b1.disabled = b2.disabled = false; return;
+      }
+      const path = `${c.id}/${Date.now()}-${base}.pdf`;
+      const up = await sb.storage.from("owner-lead-files").upload(path, blob, { contentType:"application/pdf", upsert:false });
+      if(up.error) throw up.error;
+      const r = await sb.rpc("owner_lead_doc_add", { p:{ lead:c.id, kind:"proforma", title:`Moose proforma · ${a.street || c.name} (PDF)`, url:null, path, sent:false } });
+      if(r.error) throw r.error;
+      const lr = await sb.rpc("moose_crm_lead", { p_id:c.id });
+      if(!lr.error){ S.lead = lr.data; st.L = lr.data; if($("#lead").open && S.open === c.id) drawLead(); }
+      st.docOn.add(r.data.id); st.pfDoc = r.data.id;
+      g.onclose = null; g.close();
+      emDraw2(c, ebox);
+      toast("PDF made, saved on the card and attached ✓");
+    } catch(e){ b1.disabled = b2.disabled = false; msg.textContent = ""; mmAlert(niceErr(e)); }
+  };
+  F("#pf_make").onclick = () => make(true);
+  F("#pf_dl").onclick = () => make(false);
+}
+
 async function openEmail(c, L, fill){
   const g = $("#emdlg");
   g.innerHTML = `<div class="empane"><div class="ph"><div><h2>✉️ Email ${esc(c.name)}</h2><div class="sub">${esc([c.home, (c.hf && c.hf.addr) || c.property].filter(Boolean).join(" · ") || "No property yet")} · goes out from hello@moosemanagement.com</div></div>
@@ -826,7 +1095,8 @@ function emDraw2(c, box){
 
     <div class="emadd"><b>Add to this email</b>
       <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_pro"${st.inc.pro && st.est ? " checked" : ""}${st.est ? "" : " disabled"}> 📈 Proforma <span class="muted small">from our Revenue Estimator</span></label>
-        ${st.est ? `<div class="emsum">Expected <b>${money(st.est.expected)}</b> a year · range ${money(st.est.low)} to ${money(st.est.high)}${st.est.adr ? " · " + money(st.est.adr) + " a night" : ""} <button class="btn small" id="ep_redo">Change the inputs</button></div>` : ""}
+        ${st.est ? `<div class="emsum">Expected <b>${money(st.est.expected)}</b> a year · range ${money(st.est.low)} to ${money(st.est.high)}${st.est.adr ? " · " + money(st.est.adr) + " a night" : ""} <button class="btn small" id="ep_redo">Change the inputs</button></div>
+          <div class="mrow" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn small primary" id="pf_open">📄 Make the owner PDF</button>${st.pfDoc && st.docOn.has(st.pfDoc) ? `<span class="small" style="color:var(--forest-2)">✓ PDF made and ticked under Files below</span>` : `<span class="muted small">The one-page "Let's Talk Numbers" sheet, attached to this email</span>`}</div>` : ""}
         <div id="ep_in"${st.est ? " hidden" : ""}><div class="epgrid">
           <label class="f"><span>Bedrooms</span><input id="ep_beds" type="number" min="0" max="30" value="${esc(ep ? ep.bedrooms : (h.beds ?? c.beds ?? ""))}"></label>
           <label class="f"><span>Full baths</span><input id="ep_full" type="number" min="0" max="20" value="${esc(ep ? ep.fullBaths : (h.baths != null ? Math.floor(h.baths) : ""))}"></label>
@@ -881,6 +1151,7 @@ function emDraw2(c, box){
     const lab = ci && ci.closest(".emtick"); if(lab){ const s = lab.querySelector(".muted"); if(s) s.textContent = `(${st.compOn.size} of ${comps.length} ticked · untick any that don't fit)`; } });
   $$("[data-edoc]", box).forEach(i => i.onchange = () => { i.checked ? st.docOn.add(+i.dataset.edoc) : st.docOn.delete(+i.dataset.edoc); });
   const go = $("#ep_go", box); if(go) go.onclick = () => emRunEst(c, st, box);
+  const pfb = $("#pf_open", box); if(pfb) pfb.onclick = () => pfOpen(c, st, box);
   const redo = $("#ep_redo", box); if(redo) redo.onclick = () => { $("#ep_in", box).hidden = false; redo.hidden = true; };
   $$("[data-emf]", box).forEach(b => b.onclick = () => { st.follow = b.dataset.emf ? +b.dataset.emf : null; $$("[data-emf]", box).forEach(x => x.classList.toggle("on", x === b)); });
 
@@ -917,7 +1188,7 @@ function emDraw2(c, box){
         const path = `${c.id}/${Date.now()}-${st.inc.pro && st.est ? "proforma" : "local-data"}.html`;
         const up = await sb.storage.from("owner-lead-files").upload(path, new Blob([page], { type:"text/html" }), { contentType:"text/html", upsert:false });
         if(!up.error) await sb.rpc("owner_lead_doc_add", { p:{ lead:c.id, kind:st.inc.pro && st.est ? "proforma" : "other",
-          title:(st.inc.pro && st.est ? "Proforma" : "Local data") + ` emailed ${dlong(new Date().toISOString())}: ${sec.note}`, url:null, path, sent:true, how:"email" } });
+          title:(st.inc.pro && st.est ? "Proforma" : "Local data") + ` emailed ${dloc(new Date())}: ${sec.note}`, url:null, path, sent:true, how:"email" } });
       }
       toast(`Sent ✓ Freshdesk #${j.ticket || ""}`);
       if(j.note) await mmAlert(j.note);
