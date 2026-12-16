@@ -562,7 +562,9 @@ async function trkExtra(code, ask){ const r = await sb.rpc("pp_track_extra", { p
     for(let i = 0; i < 18; i++){ await new Promise(z => setTimeout(z, 6000)); const x = await sb.rpc("pp_track_extra", { p_home:code });
       if(x.data && x.data.refresh && x.data.refresh.status !== "queued"){ EX[code] = x.data; await reload(code); return; } } } }
 async function reload(code){ trkExtra(code); obLoad(code); if(P[code]) clubLoad(P[code], 1); sectLoad(code); const r = await sb.rpc("pp_home", { p_code:code }); if(r.data){ P[code] = r.data; signFiles(r.data); if(parse().code === code) draw(r.data); } }
-function signFiles(h){ const paths = (h.nfiles || []).filter(f => f.path && !URLS[f.path]).map(f => f.path); if(!paths.length) return;
+function signFiles(h){ const ip = (h.files || []).filter(f => /^image\//.test(f.mime || "") && f.path && !URLS["hf:" + f.path]).map(f => f.path);
+  if(ip.length) sb.storage.from("home-files").createSignedUrls(ip, 3600).then(r => { (r.data || []).forEach(x => { if(x.signedUrl) URLS["hf:" + x.path] = x.signedUrl; }); const el = document.getElementById("ppfiles"); if(el && cur() === h) el.outerHTML = filesSec(h); });
+  const paths = (h.nfiles || []).filter(f => f.path && !URLS[f.path]).map(f => f.path); if(!paths.length) return;
   sb.storage.from("home-note-files").createSignedUrls(paths, 3600).then(r => { (r.data || []).forEach(x => { if(x.signedUrl) URLS[x.path] = x.signedUrl; }); if(cur() === h) reTab(); }); }
 
 function stLabelOne(h){ const st = (h.stays || []), t = today(); const now = st.find(s => s.in <= t && s.out > t), nx = st.find(s => s.in > t);
@@ -1167,8 +1169,11 @@ function hoaSec(h){ const Hs = h.hoas || []; if(!Hs.length) return "";
 
 /* Files on every home (Brandon 2026-12-15, Pyper #112): was only inside the lease/2nd-home tenant box. */
 function filesSec(h){ if(!h.can || !h.can.files) return ""; const F = h.files || [];
-  return `<section class="panel"><div class="ph3"><h2>📎 Files</h2><span>papers and photos for this home · admins, managers and leasing see these</span><label class="btn ghost sm" style="cursor:pointer">📎 Add a file<input type="file" id="hff" hidden></label></div>
-  ${F.length ? `<div class="fdoc">${F.map(f => `<button class="occ" data-hf="${esc(f.path)}">📄 ${esc(f.title)}</button>`).join("")}</div>` : `<div class="src">No files yet.</div>`}</section>`; }
+  return `<section class="panel" id="ppfiles"><div class="ph3"><h2>📎 Files</h2><span>papers and photos for this home · admins, managers and leasing see these</span><label class="btn ghost sm" style="cursor:pointer">📎 Add a file<input type="file" id="hff" hidden></label></div>
+  ${F.length ? (() => { const im = F.filter(f => /^image\//.test(f.mime || "")), dc = F.filter(f => !/^image\//.test(f.mime || ""));
+    /* Photos show as pictures (Janae #113, 2026-12-15); tap = open full size */
+    return (im.length ? `<div style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0">${im.map(f => `<button data-hf="${esc(f.path)}" title="Open ${esc(f.title)}" style="border:1px solid #ddd;border-radius:10px;padding:4px;background:#fff;cursor:pointer;width:150px;text-align:center">${URLS["hf:" + f.path] ? `<img src="${esc(URLS["hf:" + f.path])}" alt="${esc(f.title)}" loading="lazy" style="width:140px;height:105px;object-fit:cover;border-radius:7px;display:block">` : `<div style="width:140px;height:105px;display:grid;place-items:center;color:#888">📷 loading…</div>`}<span style="display:block;font-size:12px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.title)}</span></button>`).join("")}</div>` : "")
+      + (dc.length ? `<div class="fdoc">${dc.map(f => `<button class="occ" data-hf="${esc(f.path)}">📄 ${esc(f.title)}</button>`).join("")}</div>` : ""); })() : `<div class="src">No files yet.</div>`}</section>`; }
 
 /* ---------- small pop-up form ---------- */
 /* Appliance look-up (Brandon 2026-12-15): photo of the label or the model number -> appliance-lookup fills the form; the photo is kept on the appliance when saved */
