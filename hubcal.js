@@ -101,7 +101,10 @@ let saveT = null;
 function savePrefs(){ clearTimeout(saveT); saveT = setTimeout(() => { const p = Object.assign({}, C.raw || {}, { hc:C.prefs });
   sb.rpc("cal_prefs_set", { p }).then(r => { if(r.error) toast("Couldn't save your calendar setup: " + nice(r.error)); else C.raw = p; }); }, 500); }
 const phone = () => window.innerWidth < 760;
-function defView(k){ const v = C.prefs.view[k]; if(v && VIEWS.some(x => x[0] === v)) return phone() && v !== "list" && v !== "day" ? "list" : v; return phone() ? "list" : k === "cal_res" ? "week" : "seven"; }
+function defView(k){ if(phone()){ const p = (C.prefs.viewPh || {})[k]; if(p && PH_VIEWS.includes(p)) return p; return k === "cal_res" ? "list" : "day"; }   // phones: Day list / Agenda / Month only, saved apart from the computer (Jeff 2026-12-16)
+  const v = C.prefs.view[k]; if(v && VIEWS.some(x => x[0] === v)) return v; return k === "cal_res" ? "week" : "seven"; }
+const PH_VIEWS = ["day", "list", "month"];
+function setView(k, nv){ if(phone()) (C.prefs.viewPh = C.prefs.viewPh || {})[k] = nv; else C.prefs.view[k] = nv; savePrefs(); }
 const layerOn = (k, l) => { const x = (C.prefs.layers[k] || {})[l]; return x == null ? (l === "stays" ? k === "cal_office" : LAYER_ON[l]) : !!x; };
 
 async function people(){ if(C.people) return C.people; const r = await sb.rpc("cal_people"); C.people = (r && r.data) || []; return C.people; }
@@ -149,7 +152,7 @@ function stepSel(k, n){ const t = T(k);
   t.mini = null; }
 const stepWord = (k, n) => { const v = T(k).view; if(v === "range"){ const [a, b] = rangeOf(k); return (n < 0 ? "Previous " : "Next ") + (dif(a, b) + 1) + " days"; } return (n < 0 ? "Previous " : "Next ") + (v === "day" ? "day" : v === "month" ? "month" : "week"); };
 function titleOf(k){ const t = T(k), [a, b] = rangeOf(k), A = D(a), B = D(b);
-  if(t.view === "day") return A.toLocaleDateString(undefined, { weekday:"long", month:"long", day:"numeric", year:"numeric" });
+  if(t.view === "day") return phone() && k !== "cal_res" ? dayWord(a, true) : A.toLocaleDateString(undefined, { weekday:"long", month:"long", day:"numeric", year:"numeric" });
   if(t.view === "month") return MONL[D(t.sel).getMonth()] + " " + D(t.sel).getFullYear();
   if(t.view === "list") return `${MONS[A.getMonth()]} ${A.getDate()} – ${MONS[B.getMonth()]} ${B.getDate()}${A.getFullYear() !== B.getFullYear() || B.getFullYear() !== new Date().getFullYear() ? ", " + B.getFullYear() : ""}`;
   if(A.getMonth() === B.getMonth()) return `${MONL[A.getMonth()]} ${A.getDate()} – ${B.getDate()}, ${B.getFullYear()}`;
@@ -243,7 +246,7 @@ function buildItems(k, d){
   if(!isRes && layerOn(k, "chk") && (d.chk || []).length){
     const myT = (ME && ME.teams) || [], mine = c => (c.people || []).includes(me) || (c.teams || []).some(q => myT.includes(q)), last = {};
     (d.runs || []).forEach(r => { const key = r.check_key + "|" + r.day; if(!last[key]) last[key] = r; });   // newest first
-    const vw = T(k).view, fold = vw === "week" || vw === "seven" || vw === "work" || vw === "range", dly = {};   // Month + Agenda: only today's checks (they repeat every day)
+    const vw = T(k).view, fold = vw === "week" || vw === "seven" || vw === "work" || vw === "range" || (vw === "day" && phone()), dly = {};   // Month + Agenda: only today's checks (they repeat every day)
     d.chk.filter(c => isOff || mine(c)).forEach(c => daysOf(d.a, d.b).forEach(s => { if(!chkDue(c, s) || ((vw === "month" || vw === "list") && s !== t)) return;
       const run = last[c.key + "|" + s] || null, st = run ? run.status : "", done = st === "done" || st === "ok", bad = st === "issues" || st === "error";
       const it = { id:"k:" + c.key + ":" + s, type:"check", chk:c, run, day:s, start:null, title:CHK_NAMES[c.key] || c.title, pre:done ? "✓ " : bad ? "⚠ " : "",
@@ -545,6 +548,34 @@ const HCCSS = `
   #evm.hcm{padding:0;align-items:stretch} #evm.hcm #evcard{width:100%;max-width:none;max-height:100dvh;height:100dvh;border-radius:0}
   .hcm .ef{grid-template-columns:1fr} .hcm .ef>label,.hcm .ef>span.l{padding-top:0}
 }
+@media (max-width:760px){
+  .hc .hc-leg{display:none}
+  .hc .hc-tabs,.hc .hc-views{scrollbar-width:none} .hc .hc-tabs::-webkit-scrollbar{display:none} .hc .hc-tabs a{padding:7px 9px}
+  .hc .hc-top [data-mark="out"]{font-size:0;padding:0 10px} .hc .hc-top [data-mark="out"]::after{content:"🌴 Out";font-size:13px}
+  .hc .hc-views{flex:0 0 auto;overflow:visible} .hc .hc-views [data-view="week"],.hc .hc-views [data-view="seven"],.hc .hc-views [data-view="range"]{display:none}
+  .hc .hc-bar{display:grid;grid-template-columns:40px minmax(0,1fr) 40px auto;grid-template-areas:"p t n d" "v v v f";align-items:center;gap:6px 6px}
+  .hc .hc-bar>[data-mv="-1"]{grid-area:p} .hc .hc-bar>[data-mv="1"]{grid-area:n} .hc .hc-bar>.hc-title{grid-area:t;text-align:center;font-size:17px} .hc .hc-bar>.hc-today{grid-area:d}
+  .hc .hc-bar>.hc-views{grid-area:v;justify-self:start} .hc .hc-bar>[data-find]{grid-area:f;justify-self:end}
+  .hc .hc-bar>.hc-sp,.hc .hc-bar>.hc-upd,.hc .hc-bar>.hc-dt,.hc .hc-bar>.hc-nb,.hc .hc-bar>.hc-split{display:none}
+  .hc .hc-ag{height:auto!important;min-height:0!important;overflow:visible} .hc .hc-agh{top:-10px}   /* Agenda: one scroll, not a box inside the page */
+  .hc .hc-pd{padding:0 0 110px}
+  .hc .hc-pdh{padding:6px 4px 10px} .hc .hc-pdw{font-size:28px;font-weight:800;color:var(--forest);line-height:1.1} .hc .hc-pdd{font-size:15px;font-weight:600;color:var(--ink-2);margin-top:2px}
+  .hc .hc-pdc{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px} .hc .hc-pdc .hc-bdg{font-size:13px;padding:5px 10px}
+  .hc .hc-ps{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:0 0 10px;overflow:hidden}
+  .hc .hc-ps h5{margin:0;padding:9px 14px;font-size:12.5px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;color:var(--ink-2);background:var(--ground)}
+  .hc details.hc-ps>summary{list-style:none;cursor:pointer} .hc details.hc-ps>summary::-webkit-details-marker{display:none}
+  .hc details.hc-ps>summary h5::after{content:" ▸";float:right} .hc details.hc-ps[open]>summary h5::after{content:" ▾"}
+  .hc .hc-pr{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);border-left:5px solid var(--c);cursor:pointer;min-height:58px}
+  .hc .hc-pr:active{background:var(--ground)} .hc .hc-pr.past{opacity:.55}
+  .hc .hc-pt{flex:0 0 58px;font-weight:800;font-size:15px;color:var(--ink)} .hc .hc-pt small{display:block;font-weight:600;font-size:12.5px;color:var(--muted)}
+  .hc .hc-pb{flex:1;min-width:0} .hc .hc-pb b{display:block;font-size:16px;line-height:1.25;color:var(--ink)} .hc .hc-pb small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);font-size:13px;margin-top:2px;line-height:1.3}
+  .hc .hc-pj{font-size:14px;font-weight:800;background:var(--forest);color:#fff;border-radius:10px;padding:9px 14px;text-decoration:none;flex:none}
+  .hc .hc-pnow{display:flex;align-items:center;gap:8px;padding:2px 14px;border-top:1px solid var(--line)} .hc .hc-pnow span{font-size:11.5px;font-weight:800;color:#c0392b}
+  .hc .hc-pnow::after{content:"";flex:1;height:2px;background:#c0392b;border-radius:2px}
+  .hc .hc-pfoot{display:flex;justify-content:space-between;gap:6px;padding:4px 0}
+  .hc .hc-pfoot .btn{min-height:40px}
+  body:has(.hc.hc-root) .gwbanner .bm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}   /* the tall maintenance banner = one line on calendar pages */
+}
 @media print{ .hc .hc-bar,.hc .hc-top,.hc .hc-leg,.hc .hc-side{display:none} }
 `;
 let cssDone = false;
@@ -634,6 +665,7 @@ window.hubCal = async function(v, k){
   try { await prefs(); } catch(e){}
   if(current() !== k) return;
   if(!t.view) t.view = defView(k);
+  if(phone() && k !== "cal_res" && t.view === "day" && new Date().getHours() >= 17 && t.eveDay !== today()){ t.eveDay = today(); if(t.sel === today()) t.sel = addD(today(), 1); }   // at night Kim checks tomorrow in bed (Jeff 2026-12-16)
   const open = await deepLink(k);
   if(current() !== k) return;
   v.innerHTML = shell(k);
@@ -686,7 +718,7 @@ function draw(k, o){
   const cal = root.querySelector("#hccal"), sc = cal.querySelector(".hc-sc"), keep = o.keepIn !== undefined ? o.keepIn : sc ? { y:sc.scrollTop, x:sc.scrollLeft, v:t.view, k:cal.dataset.r } : null;   // a re-measure redraw keeps the first draw's scroll plan
   const [a, b] = rangeOf(k); let h;
   if(k === "cal_res") h = t.view === "month" ? monthHTML(k) : t.view === "list" ? listHTML(k) : t.view === "day" ? `<div class="hc-ag" style="padding:4px 14px">${resDetail(t.data.stays, t.sel)}</div>` : resWeekHTML(k, daysOf(a, b));
-  else h = t.view === "month" ? monthHTML(k) : t.view === "list" ? listHTML(k) : gridHTML(k, daysOf(a, b));
+  else h = t.view === "month" ? monthHTML(k) : t.view === "list" ? listHTML(k) : t.view === "day" && phone() ? phoneDayHTML(k) : gridHTML(k, daysOf(a, b));
   cal.innerHTML = h; cal.dataset.r = t.view + a; fitAd(cal);
   const stk = cal.querySelector(".hc-wk.ol .hc-hd"); if(stk && Math.abs(stk.offsetHeight - (C.headH || 58)) > 1 && !o.refit){ C.headH = stk.offsetHeight; return draw(k, Object.assign({}, o, { refit:true, keepIn:keep })); }
   const src = root.querySelector("#hcsrc"); if(src) src.textContent = k === "cal_res" ? (t.data.resSrc || "") : "";
@@ -758,6 +790,29 @@ function listHTML(k){ const [a, b] = rangeOf(k), t = today(); let h = "", n = 0;
   daysOf(a, b).forEach(s => { const its = I(s); if(!its.length && s !== t) return; n++;
     h += `<section class="hc-agd${s === t ? " td" : ""}"><h4 class="hc-agh">${s === t ? "Today · " : s === addD(t, 1) ? "Tomorrow · " : ""}${html(phone() ? fday(s) : flong(s))}<span class="hc-sp"></span>${badge(k, s)}</h4>${its.length ? its.map(agRow).join("") : `<p class="hc-none">Nothing on.</p>`}</section>`; });
   return `<div class="hc-ag">${h || `<p class="hc-none" style="padding:20px">Nothing in these ${LISTN} days.</p>`}<div style="padding:12px 14px"><button class="btn small" data-mv="1">Show the next week →</button></div></div>`; }
+/* ---------- phone: one day as an easy list (Jeff 2026-12-16: Kim checks tomorrow on her phone at night) ---------- */
+const dayWord = (s, short) => { const t = today(); return s === t ? "Today" : s === addD(t, 1) ? "Tomorrow" : s === addD(t, -1) ? "Yesterday"
+  : D(s).toLocaleDateString(undefined, short ? { weekday:"short", month:"short", day:"numeric" } : { weekday:"long" }); };
+function pdRow(x){ const ck = x.type === "check" || x.type === "checks";
+  return `<div class="hc-pr ${x.cls}${x.past ? " past" : ""}" role="button" tabindex="0" data-it="${html(x.id)}"><span class="hc-pt">${x.start ? html(fshort(x.start)) + (x.fin ? `<small>${html(fshort(x.fin))}</small>` : "") : "All day"}</span>`
+    + `<span class="hc-pb"><b>${html(x.pre || "")}${x.rep && !ck ? "↻ " : ""}${x.bell ? "🔔 " : ""}${html(x.title)}</b>${x.sub || x.span ? `<small>${html([x.span ? fday(x.span.a) + " – " + fday(x.span.b) : "", x.sub].filter(Boolean).join(" · "))}</small>` : ""}</span>`
+    + `${x.join && !x.past ? `<a class="hc-pj" href="${html(x.join)}" target="_blank" rel="noopener noreferrer" data-join>Join</a>` : ""}</div>`; }
+function phoneDayHTML(k){ const t = T(k), s = t.sel, td = today(), its = I(s), nm = nowMin();
+  const isChk = x => x.type === "check" || x.type === "checks", isStay = x => x.type === "stay" || x.type === "checkins";
+  const timed = its.filter(x => x.start && !isChk(x)), allDay = its.filter(x => !x.start && !isChk(x) && !isStay(x)).sort((x, y) => (/c-out/.test(y.cls) ? 1 : 0) - (/c-out/.test(x.cls) ? 1 : 0));
+  const stays = its.filter(isStay), chks = its.filter(isChk).flatMap(x => x.type === "checks" ? x.list : [x]), done = chks.filter(x => x.done).length;
+  let sched = ""; if(timed.length){ let nowAt = false; timed.forEach(x => { if(s === td && !nowAt && toMin(x.start) >= nm){ nowAt = true; sched += `<div class="hc-pnow"><span>Now · ${html(fshort(hhmm(nm)))}</span></div>`; } sched += pdRow(x); }); }
+  else sched = `<p class="hc-none">No meetings or events${s === td ? " today" : s === addD(td, 1) ? " tomorrow" : ""}.</p>`;
+  const nStay = stays.reduce((n, x) => n + (x.type === "checkins" ? x.list.length : 1), 0);
+  const chips = [badge(k, s), nStay ? `<span class="hc-bdg" style="cursor:default">🏠 ${nStay} check-in${nStay === 1 ? "" : "s"}</span>` : "", chks.length ? `<span class="hc-bdg" style="cursor:default">📋 ${done}/${chks.length} checks</span>` : ""].filter(Boolean).join("");
+  return `<div class="hc-pd">
+    <div class="hc-pdh"><div class="hc-pdw">${html(dayWord(s))}</div><div class="hc-pdd">${html(flong(s))}</div>${chips ? `<div class="hc-pdc">${chips}</div>` : ""}</div>
+    ${allDay.length ? `<section class="hc-ps"><h5>All day</h5>${allDay.map(pdRow).join("")}</section>` : ""}
+    <section class="hc-ps"><h5>${timed.length ? `Schedule · ${timed.length}` : "Schedule"}</h5>${sched}</section>
+    ${stays.length ? `<details class="hc-ps"><summary><h5>🏠 Check-ins · ${nStay}</h5></summary>${stays.flatMap(x => x.type === "checkins" ? x.list.map(y => ({ id:x.id, cls:"k-" + stayKind(y), title:ciShort(y) })) : [x]).map(pdRow).join("")}</details>` : ""}
+    ${chks.length ? `<details class="hc-ps"><summary><h5>📋 Daily checks · ${done} of ${chks.length} done</h5></summary>${chks.map(pdRow).join("")}</details>` : ""}
+    <div class="hc-pfoot"><button class="btn small" data-mv="-1">← ${html(dayWord(addD(s, -1), true))}</button><button class="btn small" data-show data-keep-pop>What shows ▾</button><button class="btn small" data-mv="1">${html(dayWord(addD(s, 1), true))} →</button></div>
+  </div>`; }
 function resWeekHTML(k, days){ const t = today();
   return `<div class="hc-rw" style="grid-template-columns:repeat(${days.length},minmax(118px,1fr))">${days.map(s => { const its = I(s), ins = its.filter(x => x.dir === "in"), outs = its.filter(x => x.dir === "out");
     return `<div class="hc-rc${s === t ? " td" : ""}"><div class="hc-rh"><button class="hc-dn" data-gday="${s}"><span>${DOW[D(s).getDay()]}</span><b>${D(s).getDate()}</b></button></div><div class="hc-rs">
@@ -812,7 +867,7 @@ function go(k, day, view){ const t = T(k), vw = !!view && view !== t.view; if(da
   if(t.view === "range" && day && t.rs){ const len = dif(t.rs, t.re || t.rs); t.rs = day; t.re = addD(day, len); }   /* custom dates: Today / a picked day moves the window, same length */ t.mini = null; C.adOpen = false; popClose(); refresh(k, { scrollNow:vw }); }
 function wire(root, k){
   root.addEventListener("change", e => { const el = e.target;
-    if(el.matches("[data-vsel]")){ const nv = el.value; if(nv === "range"){ el.value = T(k).view; return pickDate(k, root.querySelector("[data-pick]") || el, "range"); } C.prefs.view[k] = nv; savePrefs(); return go(k, null, nv); }
+    if(el.matches("[data-vsel]")){ const nv = el.value; if(nv === "range"){ el.value = T(k).view; return pickDate(k, root.querySelector("[data-pick]") || el, "range"); } setView(k, nv); return go(k, null, nv); }
     if(el.matches("[data-tsel]") && el.value !== k){ location.hash = "#/" + el.value; } });
   root.addEventListener("click", async e => {
     const el = e.target.closest("button,[data-it],[data-col],[data-mday],[data-adday],a"); if(!el || !root.contains(el)) return;
@@ -821,7 +876,7 @@ function wire(root, k){
     if(ds.retry != null) return refresh(k, { force:true });
     if(ds.mv) { stepSel(k, +ds.mv); return go(k); }
     if(ds.today != null) return go(k, today());
-    if(ds.view){ const nv = ds.view; if(nv === "range") return pickDate(k, el, "range"); C.prefs.view[k] = nv; savePrefs(); return go(k, null, nv); }
+    if(ds.view){ const nv = ds.view; if(nv === "range") return pickDate(k, el, "range"); setView(k, nv); return go(k, null, nv); }
     if(ds.gday){ e.stopPropagation(); return go(k, ds.gday, "day"); }
     if(ds.lyr){ const L = C.prefs.layers[k] = C.prefs.layers[k] || {}; L[ds.lyr] = !layerOn(k, ds.lyr); savePrefs(); return refresh(k); }
     if(ds.side != null){ C.prefs.side = !C.prefs.side; savePrefs(); syncBar(k); return drawSide(k); }
@@ -869,7 +924,7 @@ document.addEventListener("keydown", e => {
   const t = T(k), V = { d:"day", w:"week", m:"month", a:"list", x:"work", s:"seven", "7":"seven" };
   if(e.key === "ArrowLeft" || e.key === "ArrowRight"){ e.preventDefault(); stepSel(k, e.key === "ArrowLeft" ? -1 : 1); go(k); }
   else if(e.key === "t" || e.key === "T"){ go(k, today()); }
-  else if(V[String(e.key||"").toLowerCase()]){ const nv = V[String(e.key||"").toLowerCase()]; C.prefs.view[k] = nv; savePrefs(); go(k, null, nv); }
+  else if(V[String(e.key||"").toLowerCase()]){ const nv = V[String(e.key||"").toLowerCase()]; setView(k, nv); go(k, null, nv); }
   else if((e.key === "n" || e.key === "N") && canAddOn(k)){ e.preventDefault(); quick(k, null, C.v.querySelector("[data-new]")); }
   else if(e.key === "/"){ e.preventDefault(); findBox(k, C.v.querySelector("[data-find]")); }
 });
