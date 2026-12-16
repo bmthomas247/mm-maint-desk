@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261216search2">
+<meta name="mm-build" content="20261216search3">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -127,6 +127,18 @@ a.mgear{flex:none;display:grid;place-items:center;width:32px;height:32px;border-
 #findpop a.fchip{display:inline-flex;align-items:center;padding:6px 11px;border-radius:999px;background:var(--moose,#3c5f12);color:#fff;font-size:13px;font-weight:700;text-decoration:none}
 #findpop a.fchip.ghost{background:transparent;color:var(--moose,#3c5f12);border:1px solid #cfe3b4}#findpop a.fchip.hi{outline:3px solid #a9cf7a}
 #findpop .fiv{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px dashed #e3e9ef;font-size:14px}#findpop .fiv:first-of-type{border-top:0}#findpop .fiv span{color:var(--muted);min-width:130px;font-size:12.5px}#findpop .fiv b{word-break:break-word}
+#findpop .fclose{display:none}
+@media (max-width:820px){
+  #findpop{inset:0 !important;top:0 !important;right:0 !important;left:0 !important;width:100vw !important;height:100dvh;max-height:none;border-radius:0;border:0;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(16px + env(safe-area-inset-bottom,0px));z-index:60;overscroll-behavior:contain}
+  #findpop .fq{position:sticky;top:-10px;background:var(--card,#fff);padding:4px 0 8px;z-index:2}
+  #findpop .fq input:where(:not([type=checkbox],[type=radio])){font-size:16px;min-height:46px}
+  #findpop .fclose{display:block;flex:none;border:1px solid var(--line);background:var(--card,#fff);color:var(--ink,#16220a);border-radius:12px;min-height:46px;padding:0 14px;font-weight:700;font-size:15px}
+  #findpop a.bn{padding:12px 8px}#findpop a.bn small{font-size:13px}
+  #findpop .fiv{flex-wrap:wrap}#findpop .fiv span{min-width:0;width:100%}
+  #findpop a.fchip{padding:9px 13px;font-size:14px}
+  body.findon{overflow:hidden}
+  body.findon .pennybtn,body.findon #pennyBtn{display:none}
+}
 #findpop .qcp{margin-left:auto;border:0;background:transparent;cursor:pointer;font-size:15px;padding:2px 6px}
 .bellpop h4{margin:4px 8px 6px;font-size:15px}
 .bellpop a.bn{display:flex;gap:10px;align-items:flex-start;padding:9px 8px;border-radius:10px;color:inherit;text-decoration:none}
@@ -1581,11 +1593,12 @@ function findEmpty(){
 }
 function findSetup(){
   if(!$("#findpop")){ const p = document.createElement("div"); p.className = "bellpop"; p.id = "findpop"; document.body.appendChild(p);
-    p.innerHTML = `<div class="fq"><input id="findq" type="search" placeholder="Search or ask anything: a home, owner, guest, code, how-to…" autocomplete="off" aria-label="Search the hub"></div><div id="findres"><div id="fans"></div><div id="flist"><div class="fhint">Loading…</div></div></div>`;
+    p.innerHTML = `<div class="fq"><input id="findq" type="search" enterkeyhint="search" placeholder="Search or ask anything: a home, owner, guest, code, ticket #…" autocomplete="off" aria-label="Search the hub"><button type="button" class="fclose" aria-label="Close search">Close</button></div><div id="findres"><div id="fans"></div><div id="flist"><div class="fhint">Loading…</div></div></div>`;
     document.addEventListener("click", e => { if(!p.contains(e.target) && !e.target.closest(".mfind")) p.classList.remove("on"); });
     document.addEventListener("keydown", e => { if(e.key === "Escape") p.classList.remove("on");
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || "")) || e.target.isContentEditable;
       if(((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) || (e.key === "/" && !typing)){ const b = [...document.querySelectorAll(".mfind")].find(x => x.offsetParent); if(b){ e.preventDefault(); findOpen(b); } } });
+    p.querySelector(".fclose").onclick = e => { e.stopPropagation(); p.classList.remove("on"); document.body.classList.remove("findon"); };
     findWire(); }
   document.querySelectorAll(".mfind").forEach(b => b.onclick = e => { e.stopPropagation(); const p = $("#findpop");
     if(p.classList.contains("on")) return p.classList.remove("on"); findOpen(b); });
@@ -1594,12 +1607,12 @@ function findOpen(b){
   const p = $("#findpop"); ["#bellpop","#boardpop","#hudpop"].forEach(s => { if($(s)) $(s).classList.remove("on"); });
   const r = b.getBoundingClientRect(), pw = Math.min(640, window.innerWidth - 24);
   p.style.top = (r.bottom + 8) + "px"; p.style.right = Math.max(12, Math.min(window.innerWidth - r.right - 8, window.innerWidth - pw - 12)) + "px";
-  p.classList.add("on"); const i = $("#findq"); i.focus(); i.select(); findLoad().then(() => { if(!i.value.trim()) i.dispatchEvent(new Event("input")); });
+  p.classList.add("on"); document.body.classList.toggle("findon", window.innerWidth <= 820); const i = $("#findq"); i.focus(); i.select(); findLoad().then(() => { if(!i.value.trim()) i.dispatchEvent(new Event("input")); });
 }
 function findWire(){
   const inp = $("#findq"), box = $("#findres"), ansEl = () => $("#fans"), listEl = () => $("#flist"); let hi = 0, run = 0;
   const go = a => { if(a.dataset.ext){ window.open(a.getAttribute("href"), "_blank", "noopener"); return; }
-    $("#findpop").classList.remove("on"); const h = a.getAttribute("href");
+    $("#findpop").classList.remove("on"); document.body.classList.remove("findon"); const h = a.getAttribute("href");
     if(a.dataset.emp){ try { localStorage.setItem("mm_co_emp", a.dataset.emp); } catch(_){} }
     if(a.dataset.lic){ try { localStorage.setItem("mm_open_lic", a.dataset.lic); } catch(_){} }
     if(a.dataset.rp){ window.RPRUN = a.dataset.rp; if(location.hash === "#/reports") route(); else location.hash = "#/reports"; return; }
@@ -1680,7 +1693,7 @@ function findWire(){
     const jump = [];
     if(home){ topics.forEach(t => jump.push({ ic:t[3], h:fHomeLink(home.code, t[1]), t:`${home.code} ▸ ${t[2]}`, s:"Opens that part of the Property Profile" }));
       if(!topics.length) [["", "Home info", "🏠"], ["owner", "Owner", "👤"], ["@stays", "Stays", "📅"], ["@lic", "License", "📄"], ["@insp", "Inspections", "🔎"]].forEach(t => jump.push({ ic:t[2], h:fHomeLink(home.code, t[0]), t:`${home.code} ▸ ${t[1]}`, s:"" })); }
-    if(can("reservations") && /^\d{5,7}$/.test(dg) && dg.length === raw.replace(/[#\s]/g, "").length) jump.unshift({ ic:"📋", h:"#/reservations/" + dg, t:`Check list for res #${dg}`, s:"Reservations ▸ Check lists" });
+    if(can("reservations") && /^3\d{5}$/.test(dg) && dg.length === raw.replace(/[#\s]/g, "").length) jump.unshift({ ic:"📋", h:"#/reservations/" + dg, t:`Check list for res #${dg}`, s:"Reservations ▸ Check lists" });
     // 2) records
     const desks = DESKS.filter(x => (ME.admin || x.status === "live") && has(x.label)).slice(0, 6).map(x => ({ ic:"🗂️", h:"#/" + x.key, t:x.label, s:x.status === "live" ? "Desk" : "Coming soon" }));
     const reps = (FIND.rep || []).filter(x => has(x.label, x.note)).slice(0, 5).map(x => ({ ic:"📊", h:x.url && x.url.startsWith("#") ? x.url : "#/reports", rp:x.url && !x.url.startsWith("#") ? x.url : "", t:x.label, s:x.status === "live" ? (x.note || "Report").slice(0, 110) : "Coming soon" }));
@@ -1708,10 +1721,15 @@ function findWire(){
     const pen = [{ ic:"✨", h:"#", pen:1, t:`Ask Penny to answer: "${raw.slice(0, 70)}"`, s:"Short answer here, with links to where it is" }];
     const paint = () => { if(me !== run) return;
       const grp = n => more.recs.filter(x => x.g === n).map(x => ({ ic:x.ic, h:x.h, lic:x.lic, ext:x.ext, t:x.t, s:x.s }));
-      const html = sec("Jump right to it", jump) + sec("People", ppl) + sec("Owners", owners) + sec("Property Profiles", homeRows) + sec("Guests & stays", more.guests)
+      const tk = grp("Tickets");
+      (more.recs || []).filter(x => x.g === "Tickets" && x.em).forEach(x => (FIND.own || []).filter(o => String(o.email || "").toLowerCase() === x.em).slice(0, 2).forEach(o => tk.push({ ic:"👤", h:"#/own_profiles/o/" + o.owner_id + (o.contact_id ? "." + o.contact_id : "") + "/over", t:"Owner: " + o.name, s:"Sent this ticket · " + (o.homes || []).join(", ") })));
+      if(!tk.length && /^\d{5,7}$/.test(dg) && dg.length >= raw.replace(/\b(ticket|tkt|fd)\b|[#\s]/gi, "").length && ["maintenance","guest_leads","own_profiles","damage_claims","reservations"].some(can))
+        tk.push({ ic:"🎫", h:"https://moosemanagement.freshdesk.com/a/tickets/" + dg, ext:1, t:`Open Freshdesk ticket #${dg} ↗`, s:"Not in the hub's copy (older than ~200 days?), opens in Freshdesk" });
+      const numQ = /^[#\s]*\d{3,10}\s*$/.test(raw.replace(/\b(ticket|tkt|fd|task|job)\b/gi, ""));
+      const html = (numQ ? sec("Tickets", tk) + sec("Jump right to it", jump) : sec("Jump right to it", jump) + sec("Tickets", tk)) + sec("People", ppl) + sec("Owners", owners) + sec("Property Profiles", homeRows) + sec("Guests & stays", more.guests)
         + sec("Leads", grp("Leads")) + sec("Damage claims", grp("Damage claims")) + sec("Lost & found", grp("Lost & found")) + sec("Licenses", grp("Licenses")) + sec("Breezeway tasks", grp("Breezeway tasks")) + sec("Maintenance jobs", grp("Maintenance jobs")) + sec("Calendar", grp("Calendar")) + sec("Guest reviews", grp("Guest reviews")) + sec("Owner leads", grp("Owner leads")) + sec("Information", grp("Information")) + sec("Build list", grp("Build list"))
         + sec("Desks", desks) + sec("Reports", reps) + sec("Vendors", vend) + sec("How-to & notes", more.help);
-      listEl().innerHTML = (FIND.ans[raw] || FIND.ac ? "" : sec("Penny", pen)) + (html || `<div class="fhint">Nothing found in the hub yet. Penny can look it up.</div>`);
+      listEl().innerHTML = (FIND.ans[raw] || FIND.ac || numQ ? "" : sec("Penny", pen)) + (html || `<div class="fhint">Nothing found in the hub yet. Penny can look it up.</div>`);
       wire(); };
     // answer area: instant hub data, else Penny (asks by itself when it reads like a question)
     if(FIND.ans[raw]) drawAns(raw, FIND.ans[raw]); else if(!FIND.ac) ansEl().innerHTML = "";
