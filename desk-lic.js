@@ -22,7 +22,8 @@ window.MM_LIC = function(A){
     if(lic) jobs.push(c.from("lic_fire").select("*").limit(5000), c.from("lic_lease").select("*").limit(5000),
                       c.from("lic_new_homes").select("*").eq("off", false).order("added_at", { ascending:false }).limit(500),
                       c.rpc("lic_me"), c.from("hub_license_notes").select("*").eq("off", false).order("at", { ascending:false }).limit(3000),
-                      c.from("hub_license_files").select("*").eq("off", false).limit(3000), c.rpc("lic_psu_homes"), c.from("hub_lic_fill_skips").select("item,until,why,by_name,at").order("at", { ascending:false }).limit(3000));
+                      c.from("hub_license_files").select("*").eq("off", false).limit(3000), c.rpc("lic_psu_homes"), c.from("hub_lic_fill_skips").select("item,until,why,by_name,at").order("at", { ascending:false }).limit(3000),
+                      c.from("hub_code_renames").select("old_code,new_code").eq("off", false).limit(500), c.rpc("owner_profile_ok"));
     return Promise.all(jobs).then(function(r){
       if(r[0] && !r[0].error && (r[0].data || []).length) S.hubHomes = r[0].data;
       setRecs(r[1]);
@@ -32,7 +33,8 @@ window.MM_LIC = function(A){
         S.licMe = (r[5] && !r[5].error && r[5].data) || null;
         S.licNotes = (r[6] && !r[6].error && r[6].data) || []; S.licFiles = (r[7] && !r[7].error && r[7].data) || [];
         S.licPsu = (r[8] && !r[8].error && Array.isArray(r[8].data)) ? r[8].data : [];
-        S.licSkips = {}; ((r[9] && !r[9].error && r[9].data) || []).forEach(function(x){ if(!S.licSkips[x.item]) S.licSkips[x.item] = x; }); }
+        S.licSkips = {}; ((r[9] && !r[9].error && r[9].data) || []).forEach(function(x){ if(!S.licSkips[x.item]) S.licSkips[x.item] = x; });
+        setRen(r[10]); S.ownOk = !!(r[11] && !r[11].error && r[11].data === true); }
       A.derive(); A.render(); }).catch(function(){}); }
   /* after a save: only the licensing tables again */
   function loadLic(){ var c = sb(); if(!c) return Promise.resolve();
@@ -57,6 +59,38 @@ window.MM_LIC = function(A){
     Object.keys(byCode).forEach(function(c){ var p = byCode[c]; if(p.addedAt && p.active !== false && !inT[c]) out.push(Object.assign({}, p, { code:c, active:true, notInTrack:true })); });
     return out.concat([COMPANY]).sort(function(a, b){ return a.code.localeCompare(b.code, undefined, { numeric:true }); }); }
   function trackHome(code){ return (S.hubHomes || []).filter(function(h){ return h.code === code; })[0] || null; }
+  /* ---- the hub's home rules (2026-12-16, Jeff: "the licensing page needs to know the rules of the hub's new profiles") ----
+     - licenses follow Track's home names, like Property Profiles + Owner Profiles (hub_code_renames + lic_home_rename, hub_lic_profiles.sql)
+     - Short-Term / Lease / 2nd Home = the Property Profiles rule (pp_kind: L- = Lease, 2H- = 2nd Home); only Short-Term homes need a rental license
+     - every card opens the home's Property Profile; the Owner profile link shows only to people who can open Owner profiles (rule 3) */
+  S.licRen = {}; S.licRenTo = {}; S.ownOk = false;
+  function setRen(res){ if(!res || res.error) return; S.licRen = {}; S.licRenTo = {};
+    (res.data || []).forEach(function(x){ S.licRen[x.old_code] = x.new_code; (S.licRenTo[x.new_code] = S.licRenTo[x.new_code] || []).push(x.old_code); }); }
+  function oldNames(code){ return S.licRenTo[code] || []; }
+  function ptype(code){ return /^L-/i.test(code) ? "lease" : /^2H-/i.test(code) ? "2h" : "str"; }
+  var PT_NAME = { str:"Short-Term", lease:"Lease", "2h":"2nd Home" };
+  function dHome(code){ return (D.homes || []).filter(function(h){ return h.code === code && !h.company; })[0] || null; }
+  /* active = on the hub's home list (Track, or added by hand in Property Profiles) · setup = only in Property Set Up · gone = neither */
+  function homeState(code){ if(!S.hubHomes) return "active"; if(dHome(code)) return "active"; if(psuOf(code).length) return "setup"; return "gone"; }
+  function owners(code){ if(!A.ownerOf) return []; var o = null; try{ o = A.ownerOf(code); }catch(e){} if(!o || !o.can) return [];
+    var seen = {}; return (o.list || []).map(function(x){ return String(x.name || "").trim(); }).filter(function(n){ if(!n || seen[n]) return false; seen[n] = 1; return true; }); }
+  function homeLine(code){ var t = trackHome(code) || {}, ow = owners(code), bits = [];
+    if(t.community) bits.push(t.community); if(ptype(code) !== "str") bits.push(PT_NAME[ptype(code)]);
+    if(ow.length) bits.push("Owner: "+ow.slice(0, 2).join(", ")+(ow.length > 2 ? " +"+(ow.length - 2) : ""));
+    return bits.join(" · "); }
+  function homeFacts(code){ var t = trackHome(code) || {}, ow = owners(code), on = oldNames(code), a = [];
+    if(t.address) a.push("📍 "+esc(t.address+(t.city ? ", "+t.city : "")));
+    if(t.community) a.push(esc(t.community)+(ptype(code) !== "str" ? " · "+PT_NAME[ptype(code)] : ""));
+    if(ow.length) a.push("👤 "+esc(ow.join(", ")));
+    if(on.length) a.push("Was "+esc(on.join(", "))+" in Track");
+    return a.join(" · "); }
+  function homeSearch(code){ var t = trackHome(code) || {}; return [t.community, t.neighborhood, t.address, t.city, t.name, PT_NAME[ptype(code)], owners(code).join(" "), oldNames(code).join(" ")].join(" "); }
+  /* opens the home's Property Profile inside the hub (browser Back comes back here) */
+  function goProfile(code){ var url = "#/homes_"+ptype(code)+"/"+encodeURIComponent(code);
+    try{ if(window.top && window.top !== window){ window.top.location.hash = url; return; } }catch(e){}
+    location.href = "./"+url; }
+  function copiesN(code){ var dl = function(c){ return ((A.licDocs ? A.licDocs(c) : []) || []).length; }, n = S.licFiles.filter(function(f){ return f.code === code; }).length + dl(code);
+    oldNames(code).forEach(function(o){ n += dl(o); }); return n; }
 
   /* ---- fire ---- */
   function fireOverlay(code, o){ var f = S.licFire[code]; if(!f) return o;
@@ -148,12 +182,13 @@ window.MM_LIC = function(A){
           '<td style="white-space:nowrap"><button class="btn sm ghost" data-newedit="'+esc(n.id)+'">Edit</button> <button class="btn sm ghost" data-newoff="'+esc(n.id)+'" title="Take it off this list (kept, not deleted)">Done</button></td></tr>'; }).join("")+'</tbody></table></div>'; }
   /* homes on Haylee's license sheets that aren't on (or are turned off) in Track: often a home still being set up (licenses_sync.py trackActive) */
   function sheetOnly(skip){ var f = (S.feeds.licenses || {}).homes || {};
-    var hs = Object.keys(f).filter(function(c){ return f[c].trackActive === false && !skip[c] && !skip[f[c].sheetCode]; }).sort(function(a, b){ return a.localeCompare(b, undefined, { numeric:true }); });
+    var hs = Object.keys(f).filter(function(c){ return f[c].trackActive === false && !skip[c] && !skip[f[c].sheetCode] && !S.licRen[c]; }).sort(function(a, b){ return a.localeCompare(b, undefined, { numeric:true }); });
     if(!hs.length) return "";
     return '<div class="pad"><div class="lbl">On a license sheet, not active in Track ('+hs.length+')</div><div class="note">Still being set up, or a home that left. Read from Haylee\'s Dropbox sheets.</div><div class="lgrid">'+hs.map(function(c){ var h = f[c], ex = h.lic.filter(function(e){ return e.exp; }).map(function(e){ return e.exp; }).sort()[0] || "",
         notes = h.lic.map(function(e){ return e.note; }).filter(Boolean).join(" · ");
       return '<div class="lcard home"><div class="lh"><b>'+esc(h.sheetCode || c)+'</b>'+A.duePill(A.dueState(ex))+'</div><div class="note">'+esc(h.county || "")+(h.sheetCode ? ' · Track: '+esc(c)+' (off)' : ' · off in Track')+'</div>'+
-        (notes ? '<div class="note">'+esc(notes)+'</div>' : '')+'</div>'; }).join("")+'</div></div>'; }
+        (notes ? '<div class="note">'+esc(notes)+'</div>' : '')+
+        (canEdit() ? '<div class="lrow"><button type="button" class="btn sm ghost" data-lwren="'+esc(c)+'" title="If Track renamed this home, file it under the name it has now">Same home as…</button></div>' : '')+'</div>'; }).join("")+'</div></div>'; }
   function mNew(id){ var n = S.licNew.filter(function(x){ return x.id === id; })[0] || { step:"setup" };
     A.openModal(id ? "New property · "+n.code : "Add a home in set up", '<div class="fields">'+A.fld("nh_code", "Home code (as it will be in Track)", n.code, "text", 'placeholder="PL 218"')+A.fld("nh_addr", "Address", n.address)+
       A.sel("nh_county", "County", [["","Not sure"],["Park City","Park City"],["Summit","Summit"],["Wasatch","Wasatch"],["Other","Other"]], n.county || "")+A.sel("nh_step", "Step", STEPS, n.step)+
@@ -220,7 +255,7 @@ window.MM_LIC = function(A){
       return e; }) }; }
 
   /* the home's row on the Dropbox sheet right now, and whether it changed since the hub copy */
-  function sheetEntry(r){ var h = ((S.feeds.licenses || {}).homes || {})[r.code]; if(!h) return null; var lab = (KIND[r.kind] || {}).label;
+  function sheetEntry(r){ var hs = ((S.feeds.licenses || {}).homes || {}), h = hs[r.code]; if(!h) oldNames(r.code).some(function(o){ return (h = hs[o]); }); if(!h) return null; var lab = (KIND[r.kind] || {}).label;
     return (h.lic || []).filter(function(e){ return e.kind === lab; })[0] || null; }
   function sheetChanged(r){ if(!r.sheet || r.virtual) return false; var e = sheetEntry(r); if(!e) return false;
     return ["no","exp","paid","note"].some(function(k){ return String(e[k] || "") !== String(r.sheet[k] || ""); }); }
@@ -241,6 +276,9 @@ window.MM_LIC = function(A){
     var ps = psuOf(r.code), leaving = ps.some(function(j){ return j.kind === "off"; }), selling = ps.some(function(j){ return j.kind === "sale"; });
     if(leaving && s !== "stop") return { g:"today", why:"Leaving Moose — cancel the license, or mark it Not renewing", at:"" };
     var inprog = /^(applied|fee_paid|insp_wait|insp_sched|insp_passed|renew_sent|insp_failed)$/.test(s), park = /^(bldg_hold|owner|hold|stop)$/.test(s);
+    var hs = homeState(r.code);
+    if(hs === "gone" && s !== "stop") return { g:"today", why:S.licRen[r.code] ? "Track renamed this home "+S.licRen[r.code]+" — move it onto that home" : "Not on the hub's home list — renamed in Track, or left Moose? Move it, or mark Not renewing", at:"", gone:true };
+    if(hs === "active" && ptype(r.code) !== "str" && !park) return { g:"today", why:"A "+PT_NAME[ptype(r.code)]+" home now — those don't need a rental license. Keep it, or mark Not renewing?", at:"" };
     if(r.follow_up && r.follow_up <= td) return { g:"today", why:r.follow_up === td ? "Follow up today" : "Follow-up was due "+A.fmtD(r.follow_up), at:r.follow_up };
     if(s === "insp_sched" && r.step_on && r.step_on < td) return { g:"today", why:"Inspection was "+A.fmtD(r.step_on)+" — how did it go?", at:r.step_on };
     if(s === "insp_failed") return { g:"today", why:"Failed inspection — set up the re-inspection", at:r.step_on || "" };
@@ -278,7 +316,7 @@ window.MM_LIC = function(A){
     var t = !e ? "No date" : st.k === "late" ? "Expired "+md(e) : st.k === "soon" ? "Due "+new Date(e+"T12:00:00").toLocaleDateString(undefined, { month:"short", day:"numeric" }) : "Good to "+md(e);
     return '<span class="pill '+cls+'">'+esc(t)+'</span>'; }
   function psuShort(r){ var j = psuOf(r.code)[0]; return j ? (PSU_LBL[j.kind] || "In Property Set Up")+(j.started ? " · "+A.fmtD(j.started) : "") : ""; }
-  function card(it, ed){ var r = it.r, c = it.c, ln = r.virtual ? null : lastNote(r), sc = sheetChanged(r), meta = [], ps = psuShort(r);
+  function card(it, ed){ var r = it.r, c = it.c, ln = r.virtual ? null : lastNote(r), sc = sheetChanged(r), meta = [], ps = psuShort(r), hl = homeLine(r.code), nC = r.virtual ? 0 : copiesN(r.code);
     var tone = c.g === "today" ? "stop" : c.g === "renew" ? "wait" : c.g === "good" ? "go" : c.g === "park" ? "mute" : "info";
     if(r.lic_no) meta.push('License # <b class="mono">'+esc(r.lic_no)+'</b>');
     if(r.paid === "not_paid") meta.push('<span class="lwbad">not paid</span>');
@@ -290,19 +328,21 @@ window.MM_LIC = function(A){
     return '<div class="lwc t-'+tone+(S.licSel[r.id] ? ' sel' : '')+'"'+(r.virtual ? '' : ' data-lwopen="'+r.id+'" tabindex="0" role="button" aria-label="Open '+esc(r.code)+' '+esc(kName(r))+'"')+'>'+
       '<div class="lwc1">'+(ed && !r.virtual ? '<label class="lwsel" title="Pick to change several at once"><input type="checkbox" data-lwsel="'+r.id+'"'+(S.licSel[r.id] ? ' checked' : '')+' aria-label="Pick '+esc(r.code)+'"></label>' : '')+
         '<b class="lwcode">'+esc(r.code)+'</b>'+(r.virtual ? '<span class="pill mute">No license</span>' : shortPill(r))+'</div>'+
-      '<div class="lwc2"><span class="lwk k-'+esc(r.kind)+'">'+esc(kName(r))+'</span>'+(ps ? '<span class="lwk lwkpsu">'+esc(ps)+'</span>' : '')+'</div>'+
+      '<div class="lwc2"><span class="lwk k-'+esc(r.kind)+'">'+esc(kName(r))+'</span>'+(ps ? '<span class="lwk lwkpsu">'+esc(ps)+'</span>' : '')+'</div>'+(hl ? '<div class="lwhome">'+esc(hl)+'</div>' : '')+
       '<div class="lwwhy">'+esc(c.why)+'</div>'+(meta.length ? '<div class="lwmeta">'+meta.join(' · ')+'</div>' : '')+
       (ln ? '<div class="lwnote" title="'+esc(nt)+'">💬 <b>'+esc(noteWho(ln))+'</b>'+(noteWhen(ln) ? ', '+esc(noteWhen(ln)) : '')+': '+linky(nt)+'</div>' : '')+
-      '<div class="lwact">'+(r.virtual ? (ed ? '<button class="btn sm pri" data-lwstart="'+esc(r.code)+'|'+esc(guessKind(r.code))+'">+ Start a license</button>' : '') :
+      '<div class="lwact">'+(c.gone && ed ? '<button class="btn sm pri" data-lwren="'+esc(r.code)+'">Move to the right home</button>' : '')+(r.virtual ? (ed ? '<button class="btn sm pri" data-lwstart="'+esc(r.code)+'|'+esc(guessKind(r.code))+'">+ Start a license</button>' : '') :
         '<button class="btn sm'+(ed && c.g !== "good" ? ' pri' : '')+'" data-lwopenb="'+r.id+'">'+(ed ? 'Update' : 'Open')+'</button>'+
         (ed && /^(today|renew|waiting)$/.test(c.g) ? '<button class="btn sm ghost" data-lwrenew="'+r.id+'">✓ Renewed</button>' : '')+
-        (canNote() ? '<button class="btn sm ghost lwnb" data-lwnq="'+r.id+'" title="Add a note" aria-label="Add a note">📝</button>' : ''))+'</div></div>'; }
+        (canNote() ? '<button class="btn sm ghost lwnb" data-lwnq="'+r.id+'" title="Add a note" aria-label="Add a note">📝</button>' : '')+
+        (nC && canNote() ? '<button class="btn sm ghost lwnb" data-lwopentab="'+r.id+'|copies" title="See the license copies" aria-label="'+nC+' license copies">📎 '+nC+'</button>' : ''))+
+        (c.gone ? '' : '<button class="btn sm ghost lwnb lwprof" data-lwprof="'+esc(r.code)+'" title="Open '+esc(r.code)+'\'s Property Profile" aria-label="Open the Property Profile">🏠</button>')+'</div></div>'; }
 
   function filtered(all){ var u = S.ui, q = String(u.lwQ || "").trim().toLowerCase();
     return all.filter(function(it){ var r = it.r;
       if(u.lwC && (KIND[r.kind] || KIND.other).grp !== u.lwC) return false;
       if(!q) return true;
-      return [r.code, r.lic_no, r.sheet_code, kName(r), lstepName(r.step), it.c.why, psuLine(r)].join(" ").toLowerCase().indexOf(q) >= 0; }); }
+      return [r.code, r.lic_no, r.sheet_code, kName(r), lstepName(r.step), it.c.why, psuLine(r), homeSearch(r.code)].join(" ").toLowerCase().indexOf(q) >= 0; }); }
   function listHtml(){ var u = S.ui, ed = canEdit(), tile = u.lwT || "today", all = filtered(items());
     var show = all.filter(function(it){ return tile === "all" || it.c.g === tile; });
     if(!show.length) return '<div class="lwempty">'+(tile === "today" ? "Nothing to do today. 🎉 Pick another tile above." : "Nothing here.")+'</div>';
@@ -321,19 +361,24 @@ window.MM_LIC = function(A){
     if(!ns.length) return "";
     return '<div class="lwnew"><b>💬 New notes from the team (last 7 days)</b>'+ns.map(function(n){
       return '<button type="button" class="lwnr" data-lwnote-open="'+(n.license_id || "")+'" data-lwhome="'+esc(n.code)+'"><b>'+esc(n.code)+'</b> · '+esc(first(n.by_name))+', '+esc(fmtTime(n.at))+': '+esc(n.note.length > 160 ? n.note.slice(0, 160)+"…" : n.note)+'</button>'; }).join("")+'</div>'; }
-  function workInner(){ var u = S.ui, ed = canEdit(), me = S.licMe || {}, tile = u.lwT || "today", all = filtered(items().filter(function(it){ return !u.lwC || (KIND[it.r.kind] || KIND.other).grp === u.lwC; }));
+  var VIEWS = [["work","📋 To-do list"],["area","🗺 By county"],["table","📑 Every license"]];
+  function view(){ if(!hubOn()) return "all"; var v = S.ui.licView; if(!v){ try{ v = localStorage.getItem("mm_lic_view"); }catch(e){} } return /^(work|area|table)$/.test(v || "") ? v : "work"; }
+  function viewBar(){ var v = view(); return '<div class="lwviews" role="tablist" aria-label="How to look at licenses">'+VIEWS.map(function(x){
+      return '<button type="button" role="tab" class="lwvw'+(v === x[0] ? ' on' : '')+'" aria-selected="'+(v === x[0])+'" data-lwview="'+x[0]+'">'+x[1]+'</button>'; }).join("")+'</div>'; }
+  function viewHead(){ return '<div class="lwhead lwhead2">'+viewBar()+'<p>'+(view() === "area" ? "Every home by county, then neighborhood." : "Every Short-Term home's license # and expiration.")+' Work through what needs doing in the <b>To-do list</b>.</p></div>'; }
+  function workInner(){ if(view() !== "work") return viewHead(); var u = S.ui, ed = canEdit(), me = S.licMe || {}, tile = u.lwT || "today", all = filtered(items().filter(function(it){ return !u.lwC || (KIND[it.r.kind] || KIND.other).grp === u.lwC; }));
     var cnt = {}; TILES.forEach(function(t){ cnt[t[0]] = 0; }); all.forEach(function(it){ cnt[it.c.g] = (cnt[it.c.g] || 0) + 1; }); cnt.all = all.length;
     var grpCnt = {}; items().forEach(function(it){ var g = (KIND[it.r.kind] || KIND.other).grp; grpCnt[g] = (grpCnt[g] || 0) + 1; });
     var hi = ed && first(me.name) ? "Hi "+esc(first(me.name))+" — " : "";
-    return '<div class="lwhead"><div class="lwtop"><div><h2>Licensing work</h2><p>'+hi+(cnt.today || 0)+' to do today · '+(cnt.renew || 0)+' renewal'+(cnt.renew === 1 ? '' : 's')+' in the next 60 days · '+(cnt.waiting || 0)+' waiting on the county.'+
-        (ed ? ' Tap a card to update it; tick cards to change several at once.' : ' You can add notes and license copies; Haylee changes the records.')+'</p></div>'+
+    return '<div class="lwhead">'+viewBar()+'<div class="lwtop"><div><h2>Licensing work</h2><p>'+hi+(cnt.today || 0)+' to do today · '+(cnt.renew || 0)+' renewal'+(cnt.renew === 1 ? '' : 's')+' in the next 60 days · '+(cnt.waiting || 0)+' waiting on the county.'+
+        (ed ? ' Tap a card to update it; tick cards to change several at once; 🏠 opens the home\'s Property Profile.' : ' You can add notes and license copies; Haylee changes the records. 🏠 opens the home\'s Property Profile.')+'</p></div>'+
         (ed ? '<div>'+fillBtn("lic")+'<button type="button" class="lwadd" data-lwadd="1" style="margin-left:8px">+ Add a license</button></div>' : '')+'</div>'+
       '<div class="lwtiles">'+TILES.map(function(t){ return '<button type="button" class="lwt'+(tile === t[0] ? ' on' : '')+(t[0] === "today" && cnt.today ? ' hot' : '')+'" data-lwt="'+t[0]+'"><b>'+(cnt[t[0]] || 0)+'</b><span>'+esc(t[1])+'</span></button>'; }).join("")+'</div></div>'+
-      '<div class="lwbar"><input type="search" id="lwq" placeholder="Find a home, license # or step" value="'+esc(u.lwQ || "")+'" aria-label="Find">'+
+      '<div class="lwbar"><input type="search" id="lwq" placeholder="Find a home, owner, neighborhood, license # or step" value="'+esc(u.lwQ || "")+'" aria-label="Find">'+
         ['', 'Park City', 'Summit County', 'Wasatch Clerk', 'Wasatch Health Department', 'Other licenses'].filter(function(g){ return !g || grpCnt[g]; }).map(function(g){
           return '<button type="button" class="lwpill'+((u.lwC || "") === g ? ' on' : '')+'" data-lwc="'+esc(g)+'">'+(g ? esc(g)+'<i>'+grpCnt[g]+'</i>' : 'All licenses')+'</button>'; }).join("")+'</div>'+
       newNotesHtml()+'<div id="lwlist">'+listHtml()+'</div><div id="lwbulkw">'+bulkHtml()+'</div>'; }
-  function workSection(){ var mc = {}; S.licNew.forEach(function(n){ mc[n.code] = 1; });
+  function workSection(){ if(view() !== "work") return '<div class="lw" id="lwwrap">'+viewHead()+'</div>'; var mc = {}; S.licNew.forEach(function(n){ mc[n.code] = 1; });
     var so = sheetOnly(mc), man = manTable(S.licNew);
     return '<div class="lw" id="lwwrap">'+workInner()+'</div>'+
       (man ? '<section class="panel" style="margin-top:12px"><div class="ph"><h3>New properties (earlier list)</h3></div>'+man+'</section>' : '')+
@@ -357,7 +402,7 @@ window.MM_LIC = function(A){
   var PATH = ["need_apply","applied","fee_paid","insp_wait","insp_sched","insp_passed","licensed"], OTHER = ["insp_failed","renew_sent","bldg_hold","owner","hold","stop"];
   function stepChips(r, ed){ var chip = function(k){ return '<button type="button" class="chip" data-lwstepc="'+k+'" aria-pressed="'+(r.step === k)+'" title="'+esc(lstepName(k))+'"'+(ed ? '' : ' disabled')+'>'+esc(LSHORT[k] || lstepName(k))+'</button>'; };
     return '<div class="lwpath" aria-label="Where it stands"><span class="lwor">Stage:</span>'+PATH.map(chip).join('<span class="lwar">›</span>')+'</div><div class="lwpath lwother"><span class="lwor">Or:</span>'+OTHER.map(chip).join("")+'</div>'; }
-  function docsHtml(r){ var dd = (A.licDocs ? A.licDocs(r.code) : []) || [], hf = S.licFiles.filter(function(f){ return f.code === r.code; });
+  function docsHtml(r){ var dd = [].concat((A.licDocs ? A.licDocs(r.code) : []) || []); oldNames(r.code).forEach(function(o){ dd = dd.concat((A.licDocs ? A.licDocs(o) : []) || []); }); var hf = S.licFiles.filter(function(f){ return f.code === r.code; });
     var a = dd.map(function(x){ return '<a href="#" class="ldoc" data-ldoc="'+esc(x.path)+'" title="'+esc(x.name)+'">📄 '+esc(x.kind === "License" ? "License" : "Inspection")+(x.year ? ' '+x.year : '')+'</a>'; })
       .concat(hf.map(function(x){ return '<a href="#" class="ldoc" data-ldoc="'+esc(x.path)+'" title="Added by '+esc(x.by_name || "")+' '+esc(fmtTime(x.at))+'">📄 '+esc(x.kind === "License" ? "License" : x.kind)+(x.year ? ' '+x.year : '')+' · '+esc(x.name.length > 28 ? x.name.slice(0, 28)+"…" : x.name)+'</a>'; }));
     return a.length ? a.join("") : '<span class="muted">No copies yet.</span>'; }
@@ -371,13 +416,15 @@ window.MM_LIC = function(A){
     return rows.map(function(h){ var what = h.action === "import" ? "Filled from the license sheet" : h.action === "add" ? "Added in the hub" : h.action === "off" ? "Taken off the list: "+((h.new || {}).why || "") : h.action === "on" ? "Put back on the list" :
       (h.fields || []).map(function(f){ return f === "sheet" ? "Sheet copy updated" : (FLD[f] || f)+": "+v(f, (h.old || {})[f])+" → "+v(f, (h.new || {})[f]); }).join(" · ");
       return '<div class="lwn"><div>'+esc(what)+'</div><div class="lwnby">'+esc(h.by_name || "")+' · '+esc(fmtTime(h.at))+'</div></div>'; }).join(""); }
-  function mRec(id){ var r = recById(id); if(!r) return A.toast("That license isn't on the list any more");
+  function mRec(id, tab){ var r = recById(id); if(!r) return A.toast("That license isn't on the list any more");
     ensureCss(); var ed = canEdit(), sc = sheetChanged(r), fe = sheetEntry(r), ps = psuShort(r), nN = S.licNotes.filter(function(n){ return n.code === r.code; }).length,
-      nC = ((A.licDocs ? A.licDocs(r.code) : []) || []).length + S.licFiles.filter(function(f){ return f.code === r.code; }).length;
+      nC = copiesN(r.code), hf = homeFacts(r.code);
     var lpd = psuOf(r.code).filter(function(j){ return j.insp_on; })[0];
     var body = '<div class="lwm"><div class="lwmhead"><span class="lwk">'+esc(r.kind === "other" ? (r.kind_other || "Other license") : KIND[r.kind].label)+'</span>'+shortPill(r)+
         (ps ? '<span class="lwk lwkpsu">'+esc(ps)+'</span>' : '')+(lpd ? '<span class="lwk lwkpsu">Property Set Up: county '+esc(A.fmtD(lpd.insp_on))+'</span>' : '')+
-        '<a href="./#/homes/'+encodeURIComponent(r.code)+'" target="_top" class="lwplink">Property Details →</a></div>'+
+        '<span class="lwplinks"><button type="button" class="lwplink" data-lwprof="'+esc(r.code)+'">🏠 Property Profile</button>'+
+        (S.ownOk && owners(r.code).length ? '<a href="owner_profiles.html?home='+encodeURIComponent(r.code)+'" target="_blank" rel="noopener" class="lwplink">👤 Owner profile ↗</a>' : '')+'</span></div>'+
+      (hf ? '<div class="lwmhome">'+hf+'</div>' : '')+
       (sc ? '<div class="lwsheet"><b>The Dropbox sheet changed.</b> Sheet: '+esc(sheetLine(fe))+' · Hub: '+esc(hubLine(r))+
         (ed ? ' <button type="button" class="btn sm pri" data-lwsheet="use" data-id="'+r.id+'">Use the sheet\'s</button> <button type="button" class="btn sm ghost" data-lwsheet="keep" data-id="'+r.id+'">Keep the hub\'s</button>' : '')+'</div>' : '')+
       stepChips(r, ed)+'<input type="hidden" id="lw_step" value="'+esc(r.step || "")+'">'+
@@ -398,7 +445,8 @@ window.MM_LIC = function(A){
     A.openModal(r.code+" · "+kName(r), body, ed ? function(){ var p = { step:A.fv("lw_step"), step_on:A.fv("lw_on"), follow_up:A.fv("lw_fu"), lic_no:A.fv("lw_no"), expires:A.fv("lw_exp"), paid:A.fv("lw_paid") };
         return rpc("lic_save", { p_id:r.id, p:p }).then(function(x){ if(!x) return; A.toast("Saved"); A.closeModal(); return loadLic(); }); } : null, "Save",
       ed ? '<button type="button" class="btn ghost" data-lwoff="'+r.id+'" style="margin-right:auto">Not renewing / take off</button>' : '');
-    var m = document.getElementById("modal"); if(m){ m.classList.add("wide"); m.scrollTop = 0; if(!ed) [].forEach.call(m.querySelectorAll(".fields input,.fields select"), function(x){ x.disabled = true; }); } }
+    var m = document.getElementById("modal"); if(m){ m.classList.add("wide"); m.scrollTop = 0; if(!ed) [].forEach.call(m.querySelectorAll(".fields input,.fields select"), function(x){ x.disabled = true; }); }
+    if(tab){ var tb = document.querySelector('[data-lwtab="'+tab+'"]'); if(tb) tb.click(); } }
   function refreshModal(r){ var nl = document.getElementById("lwnl"), dl = document.getElementById("lwdocs"); if(nl) nl.innerHTML = notesHtml(r.code); if(dl) dl.innerHTML = docsHtml(r); }
   function mRenew(id){ var r = recById(id); if(!r) return;
     A.openModal("Renewed · "+r.code+" · "+kName(r), '<div class="fields">'+A.fld("lw_rexp", "New expiration", nextExp(r), "date")+A.fld("lw_rno", "License #", r.lic_no)+
@@ -427,6 +475,12 @@ window.MM_LIC = function(A){
     A.openModal("Take off the list · "+r.code+" · "+kName(r), '<label class="f"><span>Why?</span><textarea id="lw_offwhy" placeholder="e.g. Owner left Moose, not renewing"></textarea></label><div class="note">It\'s kept (not deleted), with its notes and history. You can put it back later.</div>',
       function(){ var why = A.fv("lw_offwhy"); if(why.length < 2){ A.toast("Say why"); return; }
         return rpc("lic_off", { p_id:r.id, p_off:true, p_why:why }).then(function(x){ if(!x) return; A.toast("Taken off the list"); A.closeModal(); return loadLic(); }); }, "Take it off"); }
+  function mRename(code){ var sug = S.licRen[code] || "", codes = (D.homes || []).filter(function(h){ return !h.company; }).map(function(h){ return h.code; });
+    A.openModal("Move "+code+" to the right home", '<div class="note" style="margin-bottom:10px">'+esc(code)+' isn\'t on the hub\'s home list. If Track renamed it, pick the name it has now: its licenses, notes and copies move there, and a license that home already has is turned off (kept, not deleted). The hourly copy from your Dropbox sheet files it under the new name from now on. If the home left Moose, close this and mark the license <b>Not renewing</b> instead.</div>'+
+      '<div class="fields">'+A.fld("lr_new", "Same home as (its Track name now)", sug, "text", 'list="lr_codes" placeholder="M-WP 129" autocomplete="off"')+'<datalist id="lr_codes">'+codes.map(function(c){ return '<option value="'+esc(c)+'">'; }).join("")+'</datalist></div>',
+      function(){ var nw = A.fv("lr_new"); if(!nw){ A.toast("Pick the home"); return; }
+        return rpc("lic_home_rename", { p_old:code, p_new:nw }).then(function(x){ if(!x) return; var d = x.data || {};
+          A.toast("Moved to "+nw+(d.turned_off ? " · "+d.turned_off+" duplicate turned off" : "")); A.closeModal(); return load(); }); }, "Move it"); }
   function upload(r){ var f = document.getElementById("lw_file"), file = f && f.files && f.files[0], me = S.licMe || {};
     if(!file) return A.toast("Pick a file first"); if(file.size > 25 * 1024 * 1024) return A.toast("That file is over 25 MB"); if(!me.uid) return A.toast("Sign in again");
     var safe = function(s){ return String(s).replace(/[^\w.\- ]+/g, "_").replace(/\s+/g, "_"); };
@@ -482,7 +536,12 @@ window.MM_LIC = function(A){
       '#modal:has(> .lwm) .mhead{margin:-4px 0 0;padding:4px 0 6px}#modal:has(> .lwm) .modact{position:sticky;bottom:-12px;background:var(--surface);padding:8px 0;border-top:1px solid var(--line);z-index:2}'+
       '.lwm{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-height:0}'+
       '.lwpane:not([hidden]){display:flex;flex-direction:column;flex:1 1 auto;min-height:0}'+
-      '.lwmhead{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.lwplink{margin-left:auto;font-size:12.5px;color:var(--muted)}'+
+      '.lwmhead{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.lwplink{font-size:12.5px;color:var(--muted)}'+
+      '.lwplinks{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}.lwplinks .lwplink{appearance:none;border:1px solid var(--line);background:var(--card,#fff);border-radius:999px;padding:4px 11px;font:inherit;font-size:12.5px;font-weight:700;color:var(--ink-2);cursor:pointer;text-decoration:none}.lwplinks .lwplink:hover{border-color:var(--brand,#3c5f12);color:var(--brand,#3c5f12)}'+
+      '.lwmhome{font-size:12.5px;color:var(--muted);margin:8px 0 2px;line-height:1.45}'+
+      '.lwhome{font-size:12px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'+
+      '.lwviews{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.lwvw{appearance:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}.lwvw.on{background:#c7e86b;color:#17300c;border-color:#c7e86b}'+
+      '.lwhead2{padding:14px 18px 12px}.lwhead2 .lwviews{margin-bottom:6px}.lwhead2 p{margin:0}'+
       '.lwpath{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.lwpath .chip{font-size:12.5px;padding:5px 10px}.lwar{color:var(--muted);font-weight:800}'+
       '.lwother{padding-top:2px}.lwor{font-size:12px;color:var(--muted);font-weight:700;margin-right:2px}'+
       '.lwpath .chip[aria-pressed=true]{background:#17300c;color:#fff;border-color:#17300c}'+
@@ -506,9 +565,13 @@ window.MM_LIC = function(A){
   /* ---- clicks, typing, picking ---- */
   document.addEventListener("click", function(ev){
     if(ev.target.closest(".lwsel") || ev.target.closest('a[target="_blank"]')) return;   // the pick box has its own change handler; outside links just open
-    var t = ev.target.closest("[data-lwt],[data-lwc],[data-lwadd],[data-lwstart],[data-lwopenb],[data-lwrenew],[data-lwnq],[data-lwselall],[data-lwbapply],[data-lwbclear],[data-lwnote-open],[data-lwstepc],[data-lwfu],[data-lwnext],[data-lwnadd],[data-lwnoff],[data-lwup],[data-lwoff],[data-lwsheet],[data-lwtab],[data-lwopen]");
+    var t = ev.target.closest("[data-lwt],[data-lwc],[data-lwadd],[data-lwstart],[data-lwopenb],[data-lwrenew],[data-lwnq],[data-lwselall],[data-lwbapply],[data-lwbclear],[data-lwnote-open],[data-lwstepc],[data-lwfu],[data-lwnext],[data-lwnadd],[data-lwnoff],[data-lwup],[data-lwoff],[data-lwsheet],[data-lwtab],[data-lwopen],[data-lwprof],[data-lwopentab],[data-lwren],[data-lwview]");
     if(!t) return; var d = t.dataset;
     if(t.tagName === "A" || t.tagName === "BUTTON") ev.preventDefault();
+    if(d.lwprof){ if(A.closeModal) A.closeModal(); return goProfile(d.lwprof); }
+    if(d.lwopentab){ var ot = d.lwopentab.split("|"); return mRec(ot[0], ot[1]); }
+    if(d.lwren){ if(A.closeModal) A.closeModal(); return mRename(d.lwren); }
+    if(d.lwview){ S.ui.licView = d.lwview; try{ localStorage.setItem("mm_lic_view", d.lwview); }catch(e){} return A.render(); }
     if(d.lwt){ S.ui.lwT = d.lwt; return redraw(); }
     if(d.lwc != null && t.classList.contains("lwpill")){ S.ui.lwC = d.lwc; return redraw(); }
     if(d.lwadd) return mAdd("", "");
@@ -704,5 +767,5 @@ window.MM_LIC = function(A){
     (document.head || document.documentElement).appendChild(s); })();
 
   return { load:load, homes:homes, fireOverlay:fireOverlay, fireBlock:fireBlock, vFireSys:vFireSys, vLease:vLease, newSection:newSection,
-    feedFor:feedFor, canEdit:canEdit, hubOn:hubOn, rowBtn:rowBtn };
+    feedFor:feedFor, canEdit:canEdit, hubOn:hubOn, rowBtn:rowBtn, view:view };
 };
