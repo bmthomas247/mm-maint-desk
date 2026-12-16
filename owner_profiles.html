@@ -1021,12 +1021,12 @@ function factForm(kind, X){
 /* ---------- Statements: what Track sent the owner each month, with the PDF ---------- */
 function stmtTab(X){
   const S2 = X.statements || [], yrs = [...new Set(S2.map(s => s.year))];
-  return `<div class="ph3"><h2>Owner statements</h2><span>the statements Track sent this owner · tap 📄 for the PDF they got · admins + owner relations only</span></div>
+  return `<div class="ph3"><h2>Owner statements</h2><span>the statements Track sent this owner · tap 📄 Open to see the statement the owner sees in Track · admins + owner relations only</span></div>
    ${S2.length ? yrs.map(y => { const R = S2.filter(s => s.year === y); const sum = k => R.reduce((a, s) => a + (+s[k] || 0), 0);
      return `<div class="fcard"><div class="fch"><b>${y}</b><span class="src">${R.length} statement${R.length > 1 ? "s" : ""} · rent in ${money(sum("revenue"))} · paid out ${money(sum("paid_out"))}</span></div>
       <table class="mt"><tr><th>Month</th><th>Rent in</th><th>Charges</th><th>Net</th><th>Paid to owner</th><th>Balance</th><th></th></tr>
       ${R.map(s => `<tr><td>${s.is_annual ? "Year-end" : esc(MON[(s.period || 1) - 1])}</td><td>${money(s.revenue)}</td><td>${money(s.charges)}</td><td><b>${money(s.net)}</b></td><td>${money(s.paid_out)}</td><td>${money(s.ending)}</td>
-        <td>${s.pdf_path ? `<a class="tap" href="#" data-stmt="${esc(s.pdf_path)}">📄 PDF</a>` : `<span class="src">no PDF</span>`}</td></tr>`).join("")}</table></div>`; }).join("")
+        <td><a class="tap" href="#" data-stlive="${esc(s.id)}" data-stcopy="${esc(s.pdf_path || "")}">📄 Open</a></td></tr>`).join("")}</table></div>`; }).join("")
      : `<div class="src">No statements from Track yet.</div>`}`;
 }
 
@@ -1230,7 +1230,7 @@ const OID = k => +String(k).split(".")[0], CID = k => { const c = String(k).spli
 const keyOf = o => o.owner_id + (o.contact_id ? "." + o.contact_id : "");
 document.addEventListener("click", async e => {
   if(e.target.closest(".hcc a")) return;
-  const t = e.target.closest("[data-view],[data-newo],[data-newedit],[data-newlink],[data-vadd],[data-vcancel],[data-pnsave],[data-nuap],[data-nusk],[data-nuall],[data-nuans],[data-pnoff],[data-calm],[data-thr],[data-moff],[data-rledit],[data-rloff],[data-about],[data-goal],[data-tdir],[data-tkind],[data-copen],[data-tx],[data-stmt],[data-fedit],[data-ffx],[data-ffsave],[data-sugem],[data-xoff],[data-doc],[data-vpick],[data-vedit],[data-voff],[data-vsave],[data-own],[data-tile],[data-comm],[data-sort],[data-tab],[data-talk],[data-talkall],[data-go],[data-cp],[data-addnote],[data-savenote],[data-close],[data-reopen],[data-top],[data-lic],[data-efopen],[data-efoff]");
+  const t = e.target.closest("[data-view],[data-stlive],[data-newo],[data-newedit],[data-newlink],[data-vadd],[data-vcancel],[data-pnsave],[data-nuap],[data-nusk],[data-nuall],[data-nuans],[data-pnoff],[data-calm],[data-thr],[data-moff],[data-rledit],[data-rloff],[data-about],[data-goal],[data-tdir],[data-tkind],[data-copen],[data-tx],[data-stmt],[data-fedit],[data-ffx],[data-ffsave],[data-sugem],[data-xoff],[data-doc],[data-vpick],[data-vedit],[data-voff],[data-vsave],[data-own],[data-tile],[data-comm],[data-sort],[data-tab],[data-talk],[data-talkall],[data-go],[data-cp],[data-addnote],[data-savenote],[data-close],[data-reopen],[data-top],[data-lic],[data-efopen],[data-efoff]");
   if(!t) return;
   const d = t.dataset;
   if(d.own){ location.hash = "#/o/" + d.own; return; }
@@ -1310,6 +1310,13 @@ document.addEventListener("click", async e => {
   if(d.copen){ S.copen = S.copen === d.copen ? null : d.copen; draw(cur()); return; }
   if(d.tx){ const r = await sb.from("track_call_transcripts").select("status,lines").eq("call_id", +d.tx).maybeSingle();
     S.tx[d.tx] = r.data && r.data.status === "ok" && (r.data.lines || []).length ? r.data.lines : "none"; draw(cur()); return; }
+  if(d.stlive){ e.preventDefault(); const w = window.open("about:blank", "_blank"); if(w) w.document.write("<p style='font:16px system-ui;padding:20px'>Getting the statement from Track…</p>");
+    try { const ss = await sb.auth.getSession(), tok = ss.data.session && ss.data.session.access_token;
+      const r = await fetch(C.url + "/functions/v1/owner-statement-pdf", { method:"POST", headers:{ "Content-Type":"application/json", apikey:C.anonKey, Authorization:"Bearer " + tok }, body:JSON.stringify({ statement:+d.stlive, owner:OID(cur()) }) });
+      if(r.ok && /pdf/.test(r.headers.get("content-type") || "")){ const u = URL.createObjectURL(await r.blob()); if(w) w.location = u; else location.href = u; return; }
+      if(d.stcopy){ const c = await sb.storage.from("owner-statements").createSignedUrl(d.stcopy, 300); if(c.data && c.data.signedUrl){ if(w) w.location = c.data.signedUrl; else location.href = c.data.signedUrl; return; } }
+      const j = await r.json().catch(() => ({})); if(w) w.close(); mmAlert("Couldn't get that statement: " + (j.error || r.status));
+    } catch(x){ if(w) w.close(); mmAlert("Couldn't get that statement: " + x.message); } return; }
   if(d.stmt){ e.preventDefault(); const w = window.open("about:blank", "_blank");
     const r = await sb.storage.from("owner-statements").createSignedUrl(d.stmt, 300); if(r.data && r.data.signedUrl){ if(w) w.location = r.data.signedUrl; else location.href = r.data.signedUrl; } else { if(w) w.close(); mmAlert("Couldn't open that statement."); } return; }
   if(d.fedit){ if(d.fedit === "realtor") S.rledit = null; document.body.insertAdjacentHTML("beforeend", factForm(d.fedit, S.O[cur()])); return; }
