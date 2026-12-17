@@ -889,14 +889,26 @@ function emSections(st){
   if(st.inc.comps && st.data && st.compOn.size){ out.push(emCompsHtml(st)); note.push(`📊 ${st.compOn.size} local comps`); }
   return { html:out.join(""), note:note.join(" · ") };
 }
+// where the home is, for the Revenue Estimator. It reads both the address text and the map point: with no point, typed words like
+// "Kimball Junction" moved a Powderwood 2BR from about $20K to $48K. So send a street address (looked up, else typed), else the
+// community's name, and when the lead has no looked-up home, the middle of our homes in that community (community_points()).
+async function estPlace(c, h){
+  const p = String(c.property || ""), street = /^\s*\d+\s+\S/.test(p);
+  if(!S.commPts){ const r = await sb.rpc("community_points"); S.commPts = r.error ? [] : (r.data || []); }
+  let comm = h.community || c.community || "";
+  if(!comm){ const lo = p.toLowerCase(); comm = S.commPts.map(x => x.community).sort((a, b) => b.length - a.length).find(n => lo.includes(n.toLowerCase())) || ""; }
+  let pt = h.lat && h.lng ? [+h.lat, +h.lng] : null, from = pt ? "home" : "";
+  if(!pt && comm){ const x = S.commPts.find(y => y.community === comm); if(x){ pt = [+x.lat, +x.lng]; from = "community"; } }
+  return { addr:(c.hf && c.hf.addr) || (street ? p : (comm || p)), pt, comm, from };
+}
 async function emRunEst(c, st, box){
   const g = id => $(id, box), num = id => { const v = +g(id).value; return isFinite(v) && v > 0 ? v : 0; };
   const beds = num("#ep_beds"); if(!beds) return mmAlert("Add the bedrooms first.");
-  const h = (st.data && st.data.home) || {}, pt = h.lat && h.lng ? [+h.lat, +h.lng] : null;
+  const h = (st.data && st.data.home) || {}, loc = await estPlace(c, h), pt = loc.pt;
   let hub = "pcmr", mi = 2;
   if(pt){ let best = 1e9; for(const [k, p] of Object.entries(EST_HUBS)){ const m = emMiles(pt, p); if(m < best){ best = m; hub = k; } } mi = Math.round(best * 100) / 100; }
   const ht = g("#ep_hot").value;
-  const state = { address:c.property || "", ...(pt ? { coords:{ lat:pt[0], lng:pt[1] } } : {}), bedrooms:beds, homeType:g("#ep_type").value, finishLevel:g("#ep_fin").value,
+  const state = { address:loc.addr, ...(pt ? { coords:{ lat:pt[0], lng:pt[1] } } : {}), bedrooms:beds, homeType:g("#ep_type").value, finishLevel:g("#ep_fin").value,
     sqFeet:num("#ep_sqft") || beds * 600, sleepsCount:num("#ep_sleeps") || beds * 3, remodelYears:5, homeValue:1000000, closestResort:hub, mgmtTier:"prime",
     hotTubType:ht, poolType:"none", snowYear:0, isOlympicYear:false, milesToLift:mi, fullBaths:num("#ep_full") || 1, halfBaths:+g("#ep_half").value || 0,
     isPetFriendly:false, onGolfCourse:false, skiInOut:false, isLakefront:false, furnishedKitchen:false, homeGym:false, gameRoom:false, luxeBath:false, workspace:false,
@@ -909,7 +921,7 @@ async function emRunEst(c, st, box){
     if(!r.ok || !t.ok || !t.r) throw new Error("The Revenue Estimator answered " + r.status + ".");
     const x = t.r;
     st.est = { low:Math.round(x.grossLow), expected:Math.round(x.grossRevenue), high:Math.round(x.grossHigh), adr:x.avgADR, occ:x.avgOccupancy, nights:x.bookedNights,
-      adrLow:x.adrLow, adrHigh:x.adrHigh, pt:!!pt,
+      adrLow:x.adrLow, adrHigh:x.adrHigh, pt:!!pt, ptFrom:loc.from, comm:loc.comm,
       months:(x.monthlyData || []).map(m => ({ m:m.name, rev:Math.round(m.revenue) })), inputs:state, at:new Date().toISOString() };
     st.inc.pro = true;
     if(st.data && st.data.home && st.data.home.beds == null){
@@ -945,7 +957,7 @@ function pfAddr(c, st){
 }
 function pfDefaults(c, st){
   const e = st.est, i = e.inputs || {}, h = (st.data && st.data.home) || {}, a = pfAddr(c, st);
-  const comm = h.community || c.community || "";
+  const comm = h.community || c.community || e.comm || "";
   const chips = [];
   if(comm) chips.push(comm + (a.city ? ", " + a.city.split(",")[0] : ""));
   if(e.pt && i.closestResort && i.milesToLift) chips.push(`About ${i.milesToLift < 1 ? (Math.round(i.milesToLift * 10) / 10) : Math.round(i.milesToLift * 2) / 2} mi to ${PF_RESORT[i.closestResort] || "the lifts"}`);
