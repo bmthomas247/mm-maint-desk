@@ -1,6 +1,6 @@
 <!-- MM-PROMOFEED (Brandon 2026-12-02): website promo codes made in the Moose Hub (Rates > Set rates > Pricing strategy > Promotion).
      Reads the public feed site-feeds/promos.json (written by hub_site/promo_push.py): a banner at the top of every page for the newest
-     promotion with banner text, and on checkout it tries every live code that fits the home and keeps the one that takes the most $ off.
+     promotion with banner text, and on checkout it tries every live code that fits the home + stay (min nights, stay dates; Dec 17 fix after Track flagged WEEK10 on a 4-night PL 406 stay) and keeps the one that takes the most $ off.
      Lives in the header template (elementor_library 28, widget 255e027). Source: hub_site/website_pages/promo_feed.html -->
 <style id="mm-promo-bar-css">#mm-promo-bar{display:block;background:#2f4a0e;color:#fff;text-align:center;font:600 14px/1.2 Helvetica,Arial,sans-serif;padding:5px 40px;position:relative;z-index:99999}#mm-promo-bar a{color:#fff!important;text-decoration:none!important;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}#mm-promo-bar img{width:20px;height:20px;flex:none}#mm-promo-bar .go{background:#fff;color:#2f4a0e;border-radius:999px;padding:2px 12px;font-weight:800;white-space:nowrap;font-size:13px}#mm-promo-bar .x{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:0}@media(max-width:700px){#mm-promo-bar{font-size:12.5px;padding:4px 34px}#mm-promo-bar .sm{display:none}}</style>
 <script id="mm-promo-feed">(function(){
@@ -19,7 +19,13 @@ load().then(function(F){var now=Date.now(),P=(F.promos||[]).filter(function(p){r
  /* checkout auto-fill: try every code that fits this home, keep the one that takes the most $ off */
  if(location.pathname.indexOf('/booking-engine/booking')!==0)return;
  var unit=new URLSearchParams(location.search).get('unit')||'';
- var CODES=[];P.forEach(function(p){if(p.homes&&p.homes.length&&p.homes.indexOf(unit)<0)return;p.codes.forEach(function(c){CODES.push(c.code)})});if(!CODES.length)return;
+ /* only codes this stay qualifies for (Track refuses the rest and the checkout loses its price): home, minimum nights, stay dates */
+ var Q=new URLSearchParams(location.search),arr=Q.get('arrival_date')||'',dep=Q.get('departure_date')||'';
+ if(!/^\d{4}-\d\d-\d\d$/.test(arr)||!/^\d{4}-\d\d-\d\d$/.test(dep))return;
+ var nts=Math.round((Date.parse(dep+'T12:00:00Z')-Date.parse(arr+'T12:00:00Z'))/864e5);if(!(nts>0))return;
+ var CODES=[];P.forEach(function(p){if(p.homes&&p.homes.length&&p.homes.indexOf(unit)<0)return;
+  if(p.min_nights&&nts<p.min_nights)return;if(p.stay_from&&arr<p.stay_from)return;if(p.stay_to&&arr>p.stay_to)return;
+  p.codes.forEach(function(c){CODES.push(c.code)})});if(!CODES.length)return;
  var busy=false,done=false,tries=0,set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
  function txt(){return document.body?document.body.innerText:''}
  function btn(re){return [].slice.call(document.querySelectorAll('button')).filter(function(x){return re.test((x.textContent||'').trim())})[0]}
