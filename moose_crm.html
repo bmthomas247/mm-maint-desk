@@ -1274,8 +1274,11 @@ async function rbEst(c, box){
   let hub = "pcmr", mi = 2;
   if(pt){ let best = 1e9; for(const [k, p] of Object.entries(EST_HUBS)){ const m = emMiles(pt, p); if(m < best){ best = m; hub = k; } } mi = Math.round(best * 100) / 100; }
   const beds = +st.beds, own = Math.max(0, Math.min(180, +st.own || 0));
-  const state = { address:c.property || st.comm, ...(pt ? { coords:{ lat:pt[0], lng:pt[1] } } : {}), bedrooms:beds, homeType:st.type, finishLevel:"standard",
-    sqFeet:+st.sqft || beds * 600, sleepsCount:beds * 3, remodelYears:5, homeValue:1000000, closestResort:hub, mgmtTier:"prime",
+  // the estimator reads the address text: send a real street address, else just the community name (free text like
+  // "2BR condo at Powderwood Pines, Kimball Junction (considering purchase)" moved it from about $20K to $30K)
+  const pa = (c.hf && c.hf.addr) || "", addr = pa || (/^\s*\d+\s+\S/.test(c.property || "") ? c.property : (st.comm || c.property || ""));
+  const state = { address:addr, ...(pt ? { coords:{ lat:pt[0], lng:pt[1] } } : {}), bedrooms:beds, homeType:st.type, finishLevel:"standard",
+    sqFeet:+st.sqft || rbSqGuess(st) || beds * 600, sleepsCount:beds * 3, remodelYears:5, homeValue:1000000, closestResort:hub, mgmtTier:"prime",
     hotTubType:st.tub, poolType:"none", snowYear:0, isOlympicYear:false, milesToLift:mi, fullBaths:Math.floor(+st.baths || beds), halfBaths:(+st.baths || 0) % 1 ? 1 : 0,
     isPetFriendly:false, onGolfCourse:false, skiInOut:false, isLakefront:false, furnishedKitchen:false, homeGym:false, gameRoom:false, luxeBath:false, workspace:false,
     evCharger:false, bbq:false, laundry:false, firePit:false, fireplace:false, garage:!!st.garage, daysOwnerUsed:own, ownerUseWhen:"peak", hoaMinStay:1, minPrice:0 };
@@ -1293,6 +1296,11 @@ async function rbEst(c, box){
   } catch(e){ if(st.estKey === key) st.estErr = niceErr(e); }
   st.estBusy = false;
   if(box.isConnected) rbDraw(c, box);
+}
+// no size typed: the middle size of same-bedroom listings there (3 or more), else nothing
+function rbSqGuess(st){
+  const a = ((st.data && st.data.forsale) || []).filter(x => !st.beds || +x.beds === +st.beds).map(x => +x.sqft).filter(x => x > 200).sort((x, y) => x - y);
+  return a.length >= 3 ? a[Math.floor(a.length / 2)] : 0;
 }
 // does a ticked block have what it needs? (null = fine, else the reason it's left out of the PDF)
 function rbMiss(st, k){
@@ -1339,7 +1347,7 @@ function rbDraw(c, box){
         <label class="f"><span>Bedrooms</span><input id="rb_beds" type="number" min="0" max="20" value="${st.beds ?? ""}"></label></div>
       ${st.comm ? `<div class="small muted" style="margin:-4px 0 8px">On record there: ${sizes.map(x => `${x.beds} bd (${x.homes})`).join(" · ") || "none"}</div>` : ""}
       <div class="grid2"><label class="f"><span>Baths</span><input id="rb_baths" type="number" min="1" max="20" step="0.5" value="${st.baths ?? ""}" placeholder="${st.beds || ""}"></label>
-        <label class="f"><span>Sq ft</span><input id="rb_sqft" type="number" min="200" max="20000" value="${st.sqft ?? ""}" placeholder="${st.beds ? st.beds * 600 : ""}"></label>
+        <label class="f"><span>Sq ft</span><input id="rb_sqft" type="number" min="200" max="20000" value="${st.sqft ?? ""}" placeholder="${rbSqGuess(st) || (st.beds ? st.beds * 600 : "")}" title="Blank = ${rbSqGuess(st) ? "the middle size of same-size listings there" : "600 sq ft a bedroom"}"></label>
         <label class="f"><span>Type</span><select id="rb_type">${[["condo","Condo"],["townhome","Townhome"],["house","House"]].map(x => `<option value="${x[0]}"${st.type === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></label>
         <label class="f"><span>Hot tub</span><select id="rb_tub">${[["none","None"],["shared","Shared"],["private","Private"]].map(x => `<option value="${x[0]}"${st.tub === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></label>
         <label class="f"><span>Owner nights a year</span><input id="rb_own" type="number" min="0" max="180" value="${st.own ?? ""}"></label>
