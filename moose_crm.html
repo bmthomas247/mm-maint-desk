@@ -1239,8 +1239,15 @@ const RB_BLOCKS = [
   ["fees", "🧾", "Our fees & owner costs", "What we charge and what owners pay"],
   ["history", "🕘", "Their home's history", "Their home with us, year by year"],
   ["nearby", "📍", "Homes we manage nearby", "How many homes we manage around there"],
-  ["note", "✍️", "Your own words", "Anything the other blocks don't cover"]];
+  ["note", "✍️", "Your own words", "Anything the other blocks don't cover"],
+  ["why", "🏔", "Why owners choose Moose", "Moose Pricing, Moose Locks, our local team and what's included"],
+  ["reviews", "⭐", "What owners & guests say", "Our review scores, owner reviews and awards"],
+  ["next", "🤝", "What happens next", "The next steps, and how to reach you"]];
 const RBM = Object.fromEntries(RB_BLOCKS.map(b => [b[0], b]));
+// the pitch pages (Jeff 2026-12-17): on in every report unless someone unticks them; a plan or an older starting point that
+// doesn't know about them gets them at the end
+const RB_PITCH = ["why", "reviews", "next"];
+const rbWithPitch = keys => { const k = (keys || []).filter(x => RBM[x]); return k.some(x => RB_PITCH.includes(x)) ? k : [...k, ...RB_PITCH]; };
 const RB_FEES = `Moose keeps 30% of the nightly rent; the owner keeps 70%.
 No setup fee. Linens are included.
 Guests pay the cleaning fee on their stays.
@@ -1256,9 +1263,9 @@ const rbAddr = a => { const p = String(a || "").split(",").map(x => x.trim()).fi
 function rbInit(c, L){
   const prop = String(c.property || ""), hf = c.hf || {}, ht = String(hf.type || prop).toLowerCase();
   const bm = /(\d+)\s*(br|bd|bed)/i.exec(prop), ba = /(\d+(?:\.\d)?)\s*ba\b/i.exec(prop);
-  return { order:RB_BLOCKS.map(b => b[0]), on:new Set(c.home ? ["history", "ours", "months", "market"] : ["ours", "months", "proj", "market", "fees"]),
+  return { order:RB_BLOCKS.map(b => b[0]), on:new Set([...(c.home ? ["history", "ours", "months", "market"] : ["ours", "months", "proj", "market", "fees"]), ...RB_PITCH]),
     touched:false, comm:"", commHow:"", commMi:null, beds:c.beds != null ? c.beds : hf.beds != null ? +hf.beds : (bm ? +bm[1] : null), home:c.home || "",
-    baths:hf.baths != null ? +hf.baths : ba ? +ba[1] : null, sqft:hf.sqft ? +hf.sqft : null, type:/condo/.test(ht) ? "condo" : /town/.test(ht) ? "townhome" : "house", tub:"none", garage:false,
+    baths:hf.baths != null ? +hf.baths : ba ? +ba[1] : null, sqft:hf.sqft ? +hf.sqft : null, type:/condo/.test(ht) ? "condo" : /town/.test(ht) ? "townhome" : "house", tub:"none", garage:false, hx:null, hxSet:new Set(),
     own:14, goal:null, title:"", intro:"", note:"", fees:RB_FEES, asks:[], plan:null, planErr:null, planBusy:true,
     data:null, dataKey:"", est:null, estKey:"", estBusy:false, estErr:null, start:null, doc:null };
 }
@@ -1276,6 +1283,8 @@ async function openReport(c, L){
   const jobs = [];
   if(!S.rbGroups) jobs.push(sb.rpc("lead_report_groups").then(r => { if(r.error) throw r.error; S.rbGroups = r.data || []; }));
   if(!S.rbStarts) jobs.push(rbLoadStarts());
+  if(!st.hx) jobs.push(sb.rpc("report_home_facts", { p_lead:c.id }).then(r => { st.hx = r.error ? { found:false, why:"Couldn't read the home's records." } : (r.data || { found:false }); rbHxApply(st); }));
+  if(!S.rbFacts) jobs.push(sb.rpc("report_pitch_facts").then(r => { S.rbFacts = r.error ? {} : (r.data || {}); }));
   if(!S.commPts) jobs.push(sb.rpc("community_points").then(r => { S.commPts = r.error ? [] : (r.data || []); }));
   if(!st.near) jobs.push(sb.rpc("moose_lead_data", { p_lead:c.id, p_beds:st.beds > 0 ? +st.beds : null }).then(r => { st.near = r.error ? {} : (r.data || {}); st.nearB = st.beds; }));
   try { await Promise.all(jobs); } catch(e){ box.innerHTML = `<p class="err">${esc(niceErr(e))}</p>`; return; }
@@ -1332,7 +1341,7 @@ async function rbPlan(c, box){
   const d = r.data || {};
   if(r.error || !d.ok){ st.planErr = (d && d.error) || "The hub couldn't read their email."; if(box.isConnected) rbDraw(c, box); return; }
   const p = st.plan = d.plan; st.asks = p.asks || [];
-  if(!st.touched && (p.blocks || []).length){ st.on = new Set(p.blocks.filter(k => RBM[k])); st.order = [...p.blocks.filter(k => RBM[k]), ...st.order.filter(k => !p.blocks.includes(k))]; st.start = "plan"; }
+  if(!st.touched && (p.blocks || []).length){ const pk = rbWithPitch(p.blocks); st.on = new Set(pk); st.order = [...pk, ...st.order.filter(k => !pk.includes(k))]; st.start = "plan"; }
   if(st.beds == null && p.beds > 0) st.beds = p.beds;
   rbPickComm(c, st);
   if(st.goal == null && p.goal > 0) st.goal = p.goal;
@@ -1388,6 +1397,18 @@ async function rbEst(c, box){
   if(st.estKey === key) st.estBusy = false;
   if(box.isConnected) rbDraw(c, box);
 }
+// the home's own facts from the hub's records: fill what nobody has set by hand yet (they can change any of them)
+function rbHxApply(st){
+  const x = st.hx || {}, set = st.hxSet || (st.hxSet = new Set());
+  if(!x.found) return;
+  const put = (k, v) => { if(v != null && v !== "" && !set.has(k)) st[k] = v; };
+  put("type", x.type); put("tub", x.tub);
+  if(x.garage) put("garage", true);
+  if(+x.value > 0) put("value", Math.round(+x.value));
+  if(!(st.sqft > 0) && +x.sqft > 200) put("sqft", +x.sqft);
+  const a = st.amen || (st.amen = {});
+  [["skiInOut", x.ski_in], ["fireplace", x.fireplace], ["laundry", x.laundry]].forEach(([k, v]) => { if(v && !set.has(k)) a[k] = true; });
+}
 // no size typed: the middle size of same-bedroom listings there (3 or more), else nothing
 function rbSqGuess(st){
   const a = ((st.data && st.data.forsale) || []).filter(x => !st.beds || +x.beds === +st.beds).map(x => +x.sqft).filter(x => x > 200).sort((x, y) => x - y);
@@ -1398,6 +1419,7 @@ function rbMiss(st, k){
   const d = st.data, o = d && d.ours;
   if(k === "note") return st.note.trim() ? null : "Write something first";
   if(k === "fees") return st.fees.trim() ? null : "Empty";
+  if(RB_PITCH.includes(k)) return null;
   if(!st.comm || !(st.beds > 0)) return "Pick the community and bedrooms";
   if(!d) return st.dataErr || "Loading…";
   if(k === "ours" || k === "months") return o && o.ok ? null : (o && o.why) || "No full years on record";
@@ -1433,7 +1455,18 @@ function rbDraw(c, box){
   const mine = saved.find(x => String(x.id) === String(st.start) && x.mine);
   const TYPEL = { condo:"Condo", townhome:"Townhome", house:"House" };
   const homeLine = [st.beds != null ? (+st.beds === 0 ? "Studio" : st.beds + " bd") : "Bedrooms?", st.baths ? st.baths + " ba" : null, st.sqft ? rbNum(st.sqft) + " sq ft" : null,
-    TYPEL[st.type], st.tub !== "none" ? st.tub + " hot tub" : null, st.garage ? "garage" : null].filter(Boolean).join(" · ");
+    TYPEL[st.type], (st.amen || {}).skiInOut ? "ski-in/ski-out" : null, st.tub !== "none" ? st.tub + " hot tub" : null, st.garage ? "garage" : null,
+    st.finish && st.finish !== "standard" ? st.finish + " finish" : null, st.value > 0 ? "value " + money(st.value) : null].filter(Boolean).join(" · ");
+  const hx = st.hx || {}, hxl = [];
+  if(hx.found){
+    const got = [hx.type && (TYPEL[hx.type] || hx.type).toLowerCase(), hx.ski_in && "ski-in/ski-out", hx.tub && hx.tub + " hot tub" + (/guess/.test(hx.tub_src || "") ? " (private or shared is a guess from the home type)" : ""),
+      hx.garage && "garage", hx.fireplace && "fireplace", hx.laundry && "washer & dryer"].filter(Boolean);
+    if(got.length) hxl.push((hx.amen_src || "The listing data") + ": " + got.join(", ") + ".");
+    if(hx.value_src) hxl.push("Value: " + hx.value_src + " (" + money(hx.value) + ").");
+    if(+hx.beds > 0 && st.beds != null && +hx.beds !== +st.beds) hxl.push(`County records say ${+hx.beds} bedrooms; the report uses ${st.beds}.`);
+  }
+  const hxNote = hx.found ? `<div class="rbwhy" style="margin-top:6px">📋 Filled in from the hub's records; change anything that's wrong (type, hot tub and garage here; ski-in, fireplace, washer & dryer, finish and value in Revenue Estimator settings on step 2). ${esc(hxl.join(" "))}</div>`
+    : `<div class="rbwhy" style="margin-top:6px">📋 ${esc(hx.why || "No records found for this home.")} Set ski-in, fireplace, finish and value in Revenue Estimator settings on step 2.</div>`;
   const homeWhy = [`${st.own || 0} owner nights a year`, st.goal ? "goal " + money(st.goal) + " a year" : null, st.home ? "their home with us: " + st.home : null].filter(Boolean).join(" · ");
   const fold = (k, dflt) => (st.ui[k] ?? dflt) ? " open" : "";
   box.innerHTML = `<nav class="rbguide" aria-label="Report steps">
@@ -1463,6 +1496,7 @@ function rbDraw(c, box){
           <label class="f"><span>Their goal ($ a year)</span><input id="rb_goal" type="number" min="0" step="1000" value="${st.goal ?? ""}" placeholder="optional"></label>
           <label class="f"><span>Their home with us (code)</span><input id="rb_home" value="${esc(st.home)}" placeholder="optional, e.g. PW 12N"></label>
           <label class="emtick" style="align-self:end"><input type="checkbox" id="rb_gar"${st.garage ? " checked" : ""}> Garage</label></div>
+        ${hxNote}
       </details>
 
       <button type="button" class="btn primary" id="rb_continue">Continue to report</button>
@@ -1568,9 +1602,11 @@ function rbWire(c, box){
   const facts = () => { st.baths = +val("#rb_baths") || null; st.sqft = +val("#rb_sqft") || null; st.type = val("#rb_type"); st.tub = val("#rb_tub");
     const o = val("#rb_own"); st.own = o === "" ? 0 : +o; st.ownSet = true; const gl = val("#rb_goal"); st.goal = gl === "" ? null : +gl; st.garage = F("#rb_gar").checked; };
   ["#rb_baths", "#rb_sqft", "#rb_own", "#rb_goal"].forEach(id => F(id).onchange = () => { facts(); rbDraw(c, box); rbEst(c, box); });
-  ["#rb_type", "#rb_tub", "#rb_gar"].forEach(id => F(id).onchange = () => { facts(); rbDraw(c, box); rbEst(c, box); });
+  const HXK = { "#rb_type":"type", "#rb_tub":"tub", "#rb_gar":"garage" };
+  Object.keys(HXK).forEach(id => F(id).onchange = () => { (st.hxSet || (st.hxSet = new Set())).add(HXK[id]); facts(); rbDraw(c, box); rbEst(c, box); });
   const estChange = () => {
     st.ui.estimator = true;
+    ["value", "finish", "skiInOut", "fireplace", "laundry"].forEach(k => (st.hxSet || (st.hxSet = new Set())).add(k));
     st.finish = F("#rb_finish").value; st.window = F("#rb_window").value;
     st.sleeps = Math.max(1, Math.min(40, +F("#rb_sleeps").value || (st.beds || 1)*3));
     const rmv = F("#rb_remodel").value.trim(); st.remodel = rmv === "" ? null : Math.max(0, Math.min(100, +rmv || 0));
@@ -1623,17 +1659,17 @@ function rbSettings(c, st, generic){
   const fn = first(c.name), sw = t => { let s = String(t || ""); if(!generic) return s;
     if(fn && fn.length > 1) s = s.replace(new RegExp("\\b" + fn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "g"), "{first}");
     if(st.comm) s = s.split(st.comm).join("{community}"); return s; };
-  return { title:sw(st.title), intro:sw(st.intro), note:sw(st.note), fees:st.fees, own:st.own, comm:st.comm, beds:st.beds };
+  return { v:3, title:sw(st.title), intro:sw(st.intro), note:sw(st.note), fees:st.fees, own:st.own, comm:st.comm, beds:st.beds };
 }
 function rbStart(c, id){
   const st = RB[c.id];
   st.start = id; st.touched = true;
   if(id === "blank"){ st.on = new Set(); return; }
-  if(id === "plan"){ const p = st.plan; st.on = new Set((p.blocks || []).filter(k => RBM[k])); st.order = [...p.blocks.filter(k => RBM[k]), ...st.order.filter(k => !p.blocks.includes(k))]; return; }
+  if(id === "plan"){ const pk = rbWithPitch(st.plan.blocks); st.on = new Set(pk); st.order = [...pk, ...st.order.filter(k => !pk.includes(k))]; return; }
   const x = (S.rbStarts || []).find(y => String(y.id) === String(id)); if(!x) return;
   const fill = t => String(t || "").split("{first}").join(first(c.name)).split("{community}").join(st.comm || "the community");
-  st.on = new Set(x.blocks.filter(k => RBM[k])); st.order = [...x.blocks.filter(k => RBM[k]), ...st.order.filter(k => !x.blocks.includes(k))];
-  const s = x.settings || {};
+  const s = x.settings || {}, xb = s.v >= 3 ? x.blocks.filter(k => RBM[k]) : rbWithPitch(x.blocks);
+  st.on = new Set(xb); st.order = [...xb, ...st.order.filter(k => !xb.includes(k))];
   if(s.fees) st.fees = s.fees;
   if(s.note) st.note = fill(s.note);
   if(x.kind === "saved"){ if(s.intro) st.intro = fill(s.intro); if(s.title) st.title = fill(s.title); }
@@ -1645,157 +1681,358 @@ function rbDrawLight(c, box){
 }
 
 // ---------- the report pages ----------
+// ---- report look, round 3 (Jeff 2026-12-17: "a nicer owner facing PDF ... fun and also informative and easy to read"):
+// the owner-packet look (Poppins, round moose logo, green rule, letter-spaced eyebrows, rounded cards, Patrick), every page filled
+// (small owner quotes and Moose facts fill the space left at the bottom of a page), and 3 pitch pages: Moose Pricing + Moose Locks,
+// what owners and guests say, and what happens next. Every number still has its source on the page.
+const RB_IMG = f => new URL(f, location.href).href;
+const RB_QUOTES = [
+  ["Kim and her team are attentive, communicate well, and just make it easy. They handle everything for you — cleaning, marketing, advertising — and stay attentive to your needs as an owner. Highly recommend.", "Aj Fetsko", "Homeowner"],
+  ["Moose Management has been an absolute game-changer for my vacation rental. Communication is stellar and they respond promptly and professionally — such a relief after a frustrating experience with a previous company.", "Mimi Le Yu", "Homeowner"],
+  ["Moose Management was wonderful to work with — much more responsive than many other companies I've found in the Park City area.", "Tim Holt", "Homeowner"],
+  ["As a community management professional, I work with many of the nightly rental companies in the Park City area, and Moose Management has been outstanding — by far the most organized and responsive I've worked with.", "Jason Sucher", "HOA community manager"]];
+const RB_GUEST_Q = [
+  ["A great stay in Park City — very clean and exactly as shown in the photos, well organized and comfortable. The hosts were extremely responsive and always replied quickly. I'd definitely stay again.", "Larissa Cota", "Guest"],
+  ["Our stay in Park City was simply amazing, thanks to the seamless management of a beautiful property. Gorgeous views and awesome amenities made us feel at home and so welcome.", "Michael Poss", "Guest"],
+  ["Stayed with a ski team for a competition and booked relatively late — communication was very timely and accurate, and the house was well equipped and very clean. Won't hesitate to rent another property in the future.", "Colin Delaney", "Guest"],
+  ["Very beautiful and spacious, with a kitchen that had everything we needed. A short drive to downtown Park City and Canyons — and easy for our guests to Uber to and from the Salt Lake airport. We'd choose to stay here again!", "Lisa Alexander", "Guest"]];
+const RB_QSRC = "Google reviews of Moose Management Vacation Rentals.";
+const RB_PLAN_SRC = "Moose Management Vacation Rental Plan (2027).";
+// [icon, title, words, source, left out when this block is on (it already says it)]
+const RB_FACTS = [
+  ["📸", "Your home, shown at its best", "Professional photography and a 3-D virtual tour, so guests know exactly what they're booking.", "Moose Management Plans (2026).", ""],
+  ["🧯", "Safe & licensed", "Our maintenance techs are certified Short-Term Rental Safety Inspectors, and we handle your licensing and inspections.", "Moose Management Short-Term Rental Safety guide (2026).", ""],
+  ["🎁", "Guests feel looked after", "Welcome kits, 24/7 support, an online guest portal and a digital guest book for every stay.", "Moose Management Plans (2026).", ""],
+  ["🏆", "Best of State, three years running", "2024, 2025 and 2026, plus two Black Diamond Awards for the Park City area.", "Moose Management Vacation Rental Plan (2027).", "reviews"],
+  ["🛡️", "Every guest is checked", "Every guest is ID-verified and background-checked, with damage protection on every stay.", "Moose Management Vacation Rental Plan (2027).", "why"],
+  ["🌐", "Booked everywhere", "MooseManagement.com is our top booking site, plus Airbnb, Vrbo and 85+ booking sites.", "Moose Management Vacation Rental Plan (2027).", "why"],
+  ["🧺", "Linens & towels included", "No linen fee. Fresh linens and towels on every stay.", "Moose Management Vacation Rental Plan (2027).", "fees"]];
 const RB_CSS = `*{box-sizing:border-box;margin:0;padding:0}
-body{background:#dfe3da;font-family:Inter,sans-serif;color:#222}
+body{background:#dfe3da;font-family:Poppins,sans-serif;color:#2b3424}
 .page{position:relative;width:816px;height:1056px;background:#fff;overflow:hidden;margin:0 0 14px}
 .flow .page{height:auto;margin:0}
-.cov{background:#6fa63c;color:#fff;padding:20px 48px 18px;display:flex;align-items:center;gap:16px}
-.cov img{width:62px;height:62px}
-.cov .t{font:800 19px Archivo;letter-spacing:6px}
-.cov .s{font:600 9.5px Archivo;letter-spacing:4px;color:#24390f;margin-top:5px}
-.cov .pf{margin-left:auto;text-align:right}
-.cov .pf .l{font:600 8px Inter;letter-spacing:2.5px;color:#24390f}
-.cov .pf .n{font:700 15px Outfit;margin-top:4px}
-.cov .pf .d{font:500 9.5px Inter;margin-top:3px;color:#eef6e0}
-.hd{padding:20px 48px 2px}
-.hd h1{font:800 29px Outfit;color:#557f2c;letter-spacing:-.8px;line-height:1.15}
-.hd .intro{font:400 12.8px/1.6 Inter;color:#333;margin-top:8px;white-space:pre-line}
-.top{background:#6fa63c;color:#fff;padding:11px 48px;display:flex;justify-content:space-between;font:700 10px Archivo;letter-spacing:2px}
-.body{padding:16px 48px 0}
-.blk{padding-bottom:20px}
-.blk h2{font:700 16.5px Outfit;color:#24390f;border-bottom:2px solid #6fa63c;padding-bottom:5px;margin-bottom:10px}
-.blk p{font:400 12px/1.55 Inter;color:#333;margin-top:7px}
-.blk p b{color:#24390f}
+.hdr{display:flex;align-items:center;gap:14px;padding:24px 48px 12px}
+.hdr img{width:50px;height:50px}
+.hdr .b{font:700 15px Poppins;letter-spacing:2.2px;color:#2b3424}
+.hdr .a{font:600 8.8px Poppins;letter-spacing:2.4px;color:#5d9a2a;margin-top:2px}
+.hdr .fam{margin-left:auto;text-align:right;font:600 8.4px/1.55 Poppins;letter-spacing:2px;color:#8a9180}
+.rule{height:3px;background:#7cb342;margin:0 48px}
+.cv{padding:20px 48px 0}
+.eb{font:700 9px Poppins;letter-spacing:2.8px;color:#5d9a2a;text-transform:uppercase}
+.cv h1{font:800 33px/1.12 Poppins;color:#2b3424;letter-spacing:-1px;margin-top:6px}
+.cv .intro{font:400 12.8px/1.62 Poppins;color:#4b5443;margin-top:9px;white-space:pre-line}
+.hero{position:relative;margin-top:16px;background:#eef5e3;border:1.5px solid #d5e6bf;border-radius:22px;padding:20px 214px 18px 26px;min-height:226px}
+.hero .k{font:700 9px Poppins;letter-spacing:2.4px;color:#5d9a2a;text-transform:uppercase}
+.hero .big{font:800 56px/1 Poppins;color:#4f8a1e;letter-spacing:-2px;margin-top:8px}
+.hero .big small{font:600 15px Poppins;color:#5b6650;letter-spacing:0;margin-left:6px}
+.hero .rng{font:600 12.4px Poppins;color:#2b3424;margin-top:8px}
+.hero .for{font:400 10.2px/1.5 Poppins;color:#5b6650;margin-top:3px}
+.hero .mini{display:flex;gap:9px;margin-top:13px}
+.hero .mini div{flex:1;background:#fff;border:1px solid #d5e6bf;border-radius:12px;padding:7px 11px}
+.hero .mini b{display:block;font:800 17px Poppins;color:#2b3424}
+.hero .mini span{font:500 8.8px/1.35 Poppins;color:#6b7461}
+.hero .hi{font:700 24px/1.25 Poppins;color:#2b3424;margin-top:8px}
+.hero .pat{position:absolute;right:20px;bottom:0;height:250px}
+.body{padding:18px 48px 0}
+.blk{padding-bottom:22px}
+.blk h2{font:800 21px/1.2 Poppins;color:#2b3424;letter-spacing:-.4px;margin:3px 0 11px}
+.blk h3{font:800 18px Poppins;color:#2b3424;letter-spacing:-.3px}
+.blk p{font:400 11.6px/1.6 Poppins;color:#4b5443;margin-top:8px}
+.blk p b{color:#2b3424;font-weight:700}
 .tiles{display:flex;gap:10px}
-.tile{flex:1;background:#f3f6ee;border:1px solid #dfe9d1;border-radius:12px;padding:10px 12px}
-.tile .k{font:600 8.2px Inter;letter-spacing:1.5px;color:#557f2c;text-transform:uppercase}
-.tile .v{font:800 21px Outfit;color:#24390f;margin-top:4px;white-space:nowrap}
-.tile .s{font:400 9.6px/1.4 Inter;color:#666;margin-top:3px}
-.tile.lead{background:#6fa63c;border-color:#6fa63c}.tile.lead .k,.tile.lead .s{color:#24390f}.tile.lead .v{color:#fff}
-table{width:100%;border-collapse:collapse;font:400 11px Inter;margin-top:6px}
-table.fs{table-layout:fixed}table.fs th:nth-child(1){width:40%}table.fs th:nth-child(2){width:17%}table.fs th:nth-child(3){width:11%}table.fs th:nth-child(4){width:20%}
-th{text-align:left;font:600 8.4px Inter;letter-spacing:1px;text-transform:uppercase;color:#666;padding:5px 6px;border-bottom:1px solid #d8d8d4}
-td{padding:5px 6px;border-bottom:1px solid #eee;vertical-align:top;color:#333}
-td.n,th.n{text-align:right;white-space:nowrap}
-td .m{color:#888}
-.src{font:400 8.6px/1.45 Inter;color:#8a8a86;margin-top:7px}
-.bars{display:flex;align-items:flex-end;gap:8px;height:112px;border-bottom:1.5px solid #c9dcb4;padding:0 2px;margin-top:4px}
+.tile{flex:1;background:#fafcf6;border:1px solid #e1ebd3;border-radius:14px;padding:10px 13px}
+.tile .k{font:700 7.9px Poppins;letter-spacing:1.5px;color:#5d9a2a;text-transform:uppercase}
+.tile .v{font:800 22px Poppins;color:#2b3424;margin-top:3px;white-space:nowrap;letter-spacing:-.5px}
+.tile .s{font:400 9.2px/1.4 Poppins;color:#6b7461;margin-top:2px}
+.tile.lead{background:#5f9a29;border-color:#5f9a29}.tile.lead .k,.tile.lead .s{color:#e4f2d0}.tile.lead .v{color:#fff}
+.meters{display:flex;gap:10px;margin-top:10px}
+.meter{flex:1;border:1px solid #e1ebd3;border-radius:14px;padding:9px 13px}
+.meter .l{display:flex;justify-content:space-between;font:600 10.2px Poppins;color:#2b3424}
+.meter .l b{font-weight:800;color:#4f8a1e}
+.trk{position:relative;height:10px;background:#edf1e6;border-radius:99px;margin-top:7px;overflow:hidden}
+.trk i{position:absolute;top:0;bottom:0;left:0;border-radius:99px}
+.split{display:flex;height:10px;border-radius:99px;overflow:hidden;margin-top:7px;background:#edf1e6}
+.split i{display:block;height:100%}
+.leg{display:flex;gap:12px;margin-top:5px;font:500 8.6px Poppins;color:#6b7461}
+.leg s{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;text-decoration:none;vertical-align:-1px}
+.bars{display:flex;align-items:flex-end;gap:7px;height:130px;padding:0 2px;margin-top:6px;border-bottom:2px solid #d5e6bf}
 .bars .b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
-.bars .b em{font-style:normal;font:700 9.2px Inter;color:#2b3a1f;margin-bottom:3px;white-space:nowrap}
-.bars .b i{display:block;width:100%;background:#8cc152;border-radius:3px 3px 0 0}
-.bars .b.pk i{background:#4f7f2a}
-.blabs{display:flex;gap:8px;padding:3px 2px 0}.blabs span{flex:1;text-align:center;font:500 8.8px Inter;color:#555}
-.blabs.nt span{font:400 8.4px Inter;color:#888}
-.cols{display:flex;gap:12px}.col{flex:1;background:#f3f6ee;border:1px solid #dfe9d1;border-radius:12px;padding:12px 14px}
-.col h3{font:700 13.5px Outfit;color:#24390f}
-.col .big{font:800 22px Outfit;color:#24390f;margin:5px 0 2px}
-.col .sm{font:400 10.4px/1.5 Inter;color:#555}
-ul{margin:4px 0 0 17px;font:400 11.8px/1.65 Inter;color:#333}
-.st{display:inline-block;font:700 8px Inter;letter-spacing:1px;border-radius:999px;padding:2px 7px;background:#e6f2dc;color:#2f5d1e}
-.st.sold{background:#eee;color:#555}
-.foot{position:absolute;left:48px;right:48px;bottom:14px;display:flex;justify-content:space-between;font:500 8.6px Inter;color:#888;border-top:1px solid #e6e6e2;padding-top:7px}
-.fine{padding:4px 48px 0;font:400 8.2px/1.55 Inter;color:#8a8a86}`;
+.bars .b em{font-style:normal;font:700 8.8px Poppins;color:#2b3424;margin-bottom:3px;white-space:nowrap}
+.bars .b i{display:block;width:100%;background:#b9da91;border-radius:6px 6px 0 0}
+.bars .b.w i{background:#86bb4c}.bars .b.pk i{background:#4f8a1e}
+.blabs{display:flex;gap:7px;padding:4px 2px 0}.blabs span{flex:1;text-align:center;font:600 8.8px Poppins;color:#4b5443}
+.blabs.nt span{font:400 8.2px Poppins;color:#8a9180}
+.rbar{position:relative;height:46px;margin:6px 4px 4px}
+.rbar .ln{position:absolute;left:0;right:0;top:20px;height:8px;background:#edf1e6;border-radius:99px}
+.rbar .bd{position:absolute;top:20px;height:8px;background:#b9da91;border-radius:99px}
+.rbar .mk{position:absolute;top:13px;width:3px;height:22px;background:#4f8a1e;border-radius:2px}
+.rbar .mk.ex{background:#e0902b}
+.rbar .tg{position:absolute;top:0;transform:translateX(-50%);font:700 8.6px Poppins;color:#2b3424;white-space:nowrap}
+.rbar .bt{position:absolute;top:33px;transform:translateX(-50%);font:500 8.4px Poppins;color:#6b7461;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font:400 10.4px Poppins;margin-top:8px}
+table.fs{table-layout:fixed}table.fs th:nth-child(1){width:40%}table.fs th:nth-child(2){width:17%}table.fs th:nth-child(3){width:11%}table.fs th:nth-child(4){width:20%}
+th{text-align:left;font:700 7.6px Poppins;letter-spacing:1.3px;text-transform:uppercase;color:#4f8a1e;background:#f1f7e8;padding:7px 9px}
+td{padding:6px 9px;border-bottom:1px solid #edf1e6;vertical-align:top;color:#3b4433}
+tr:nth-child(even) td{background:#fbfcf8}
+td.n,th.n{text-align:right;white-space:nowrap}
+td b{font-weight:700;color:#2b3424}
+td .m{color:#8a9180}
+.mb{display:inline-block;height:7px;background:#86bb4c;border-radius:99px;vertical-align:1px;margin-right:6px}
+.src{font:400 8.2px/1.45 Poppins;color:#8a9180;margin-top:8px}
+.cols{display:flex;gap:12px}.col{flex:1;position:relative;background:#fafcf6;border:1px solid #e1ebd3;border-radius:16px;padding:14px 16px}
+.col.win{background:#eef5e3;border:1.5px solid #9cc86a}
+.col .pill{position:absolute;top:-10px;right:14px;background:#6fa63c;color:#fff;font:700 8px Poppins;letter-spacing:1.4px;padding:3px 10px;border-radius:99px}
+.col h3{font:700 12.5px Poppins;color:#2b3424;letter-spacing:0}
+.col .big{font:800 24px Poppins;color:#2b3424;margin:5px 0 3px;letter-spacing:-.5px}
+.col .sm{font:400 10.2px/1.55 Poppins;color:#5b6650}
+ul.ck{list-style:none;margin:6px 0 0}
+ul.ck li{position:relative;padding-left:22px;font:400 11.3px/1.55 Poppins;color:#3b4433;margin-top:4px}
+ul.ck li:before{content:"✓";position:absolute;left:0;top:0;width:16px;height:16px;border-radius:50%;background:#e4f0d4;color:#4f8a1e;font:800 10px/16px Poppins;text-align:center}
+ul.ck li b{font-weight:700;color:#2b3424}
+.st{display:inline-block;font:700 7.6px Poppins;letter-spacing:1px;border-radius:999px;padding:2px 8px;background:#e6f2dc;color:#2f5d1e}
+.feat{position:relative;display:flex;gap:16px;align-items:center;background:#eef5e3;border:1.5px solid #d5e6bf;border-radius:20px;padding:16px 18px;margin-top:6px}
+.feat+.feat{margin-top:12px}
+.feat .ft{flex:1}
+.feat img{height:176px;flex:none}
+.tag{display:inline-block;font:700 7.6px Poppins;letter-spacing:1.6px;color:#fff;background:#6fa63c;border-radius:99px;padding:3px 10px}
+.feat h3{margin-top:6px}
+.feat p{margin-top:5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.chips span{font:600 9.2px Poppins;color:#2f5d1e;background:#fff;border:1px solid #cfe2b6;border-radius:99px;padding:4px 10px}
+.chips span b{font-weight:800}
+.g2{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.g2 .card{width:calc(50% - 5px)}
+.card{background:#fafcf6;border:1px solid #e1ebd3;border-left:4px solid #7cb342;border-radius:14px;padding:11px 14px}
+.card .ct{font:700 8.6px Poppins;letter-spacing:1.8px;color:#5d9a2a;text-transform:uppercase}
+.card p{margin-top:4px;font-size:11px}
+.awd{position:relative;display:flex;align-items:center;gap:14px;background:#eef5e3;border:1.5px solid #d5e6bf;border-radius:18px;padding:12px 16px;margin-top:12px}
+.awd img{height:96px;flex:none}
+.awd .t{font:800 15px Poppins;color:#2b3424}
+.qs{display:flex;gap:10px;margin-top:12px}
+.q{flex:1;background:#fafcf6;border:1px solid #e1ebd3;border-left:4px solid #7cb342;border-radius:14px;padding:11px 14px}
+.q .s5{font:700 9px Poppins;color:#e0a21b;letter-spacing:1px}.q .s5 span{color:#5b6650;letter-spacing:1.4px;font-size:7.6px;margin-left:6px}
+.q .tx{font:400 10.8px/1.55 Poppins;color:#3b4433;margin-top:5px}
+.q .nm{font:700 10.5px Poppins;color:#2b3424;margin-top:7px}.q .ro{font:400 8.6px Poppins;color:#8a9180}
+.nx{position:relative;background:#eef5e3;border:1.5px solid #d5e6bf;border-radius:20px;padding:16px 170px 14px 20px;min-height:200px}
+.nx img{position:absolute;right:18px;bottom:0;height:196px}
+.steps{display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:2px}
+.steps .stp{width:calc(50% - 7px)}
+.stp{display:flex;gap:11px;align-items:flex-start}
+.stp i{flex:none;width:24px;height:24px;border-radius:50%;background:#6fa63c;color:#fff;font:800 11.5px/24px Poppins;text-align:center;font-style:normal}
+.stp b{display:block;font:700 12px Poppins;color:#2b3424}.stp span{display:block;font:400 10.6px/1.45 Poppins;color:#5b6650;margin-top:1px}
+.cta{display:flex;gap:14px;align-items:center;margin-top:13px;background:#fff;border:1px solid #d5e6bf;border-radius:14px;padding:10px 14px}
+.cta .who{font:700 12.5px Poppins;color:#2b3424}.cta .how{font:600 10.6px Poppins;color:#4f8a1e}
+.note{position:relative;background:#fffdf4;border:1px solid #efe3bd;border-left:4px solid #e0a21b;border-radius:14px;padding:13px 16px}
+.note p{margin-top:0;white-space:pre-line}
+.fl{padding-bottom:14px}
+.fl .q{display:flex;gap:14px;align-items:center}
+.fl .q img{height:84px;flex:none}
+.fact{display:flex;gap:12px;align-items:center;background:#fafcf6;border:1px solid #e1ebd3;border-radius:14px;padding:10px 14px}
+.fact .ic{flex:none;width:38px;height:38px;border-radius:50%;background:#e4f0d4;text-align:center;font:400 19px/38px "Segoe UI Emoji","Apple Color Emoji",sans-serif}
+.fact b{display:block;font:700 12px Poppins;color:#2b3424}.fact span{font:400 10.4px/1.5 Poppins;color:#5b6650}
+.fact .fs{font:400 7.8px Poppins;color:#a0a698;margin-top:2px}
+.foot{position:absolute;left:48px;right:48px;bottom:16px;display:flex;justify-content:space-between;align-items:center;border-top:3px solid #7cb342;padding-top:9px;font:500 8.8px Poppins;color:#6b7461}
+.foot .w{display:flex;align-items:center;gap:7px;font:700 10.5px Poppins;color:#4f8a1e}
+.foot .w img{width:20px;height:20px}
+.fine{padding:2px 48px 0;font:400 7.9px/1.55 Poppins;color:#8a9180}`;
 function rbBlocks(c, st){
-  const d = st.data || {}, o = d.ours || {}, out = [];
+  const d = st.data || {}, o = d.ours || {}, out = [], F = S.rbFacts || {};
   const src = s => s ? `<div class="src">Source: ${esc(s)}</div>` : "";
+  const eb = t => `<div class="eb">${esc(t)}</div>`;
+  const pct = v => Math.max(0, Math.min(100, Math.round(v)));
   for(const k of st.order){
     if(!st.on.has(k) || rbMiss(st, k)) continue;
     let h = "";
     if(k === "ours"){
       const t = o.t12 && o.t12.ok ? `<p>Last 12 months (${o.t12.homes} homes with us the whole time): about <b>${money(o.t12.rent_avg)}</b> in rent and <b>${o.t12.nights_avg} nights</b> booked a home, ${money(o.t12.adr)} a booked night.</p>` : "";
-      h = `<h2>Our ${st.beds}-bedroom homes in ${esc(st.comm)}</h2>
+      const w = +o.winter || 0, su = +o.summer || 0, rest = Math.max(0, 100 - w - su);
+      const why = st.commHow === "nearest" ? `<p style="margin:-5px 0 11px">The closest community where we manage ${st.beds}-bedroom homes${st.commMi != null ? `, about ${st.commMi} miles from ${rbHomePt(st) ? "the home" : "there"}` : ""}.</p>` : "";
+      h = `${eb("Our results there")}<h2>Our ${st.beds}-bedroom homes in ${esc(st.comm)}</h2>${why}
         <div class="tiles"><div class="tile lead"><div class="k">Rent a year (average)</div><div class="v">${money(o.rent_avg)}</div><div class="s">${o.home_years} full years at ${o.homes} homes, ${o.from}–${o.to}</div></div>
         <div class="tile"><div class="k">Range</div><div class="v">${rbK(o.rent_min)}–${rbK(o.rent_max)}</div><div class="s">lowest and highest full year</div></div>
         <div class="tile"><div class="k">Nights booked</div><div class="v">${o.nights_avg}</div><div class="s">a year on average (${o.nights_min}–${o.nights_max})</div></div>
         <div class="tile"><div class="k">Per booked night</div><div class="v">${money(o.adr)}</div><div class="s">average rent a night</div></div></div>
-        <p>Booked about <b>${o.occ_low}–${o.occ_high}%</b> of the nights the owners didn't use. Owners used a middle of <b>${o.own_mid} nights</b> a year themselves.${o.winter != null ? ` <b>${o.winter}%</b> of the rent came December–March${o.summer != null ? `, ${o.summer}% June–August` : ""}.` : ""}</p>${t}
-        ${src(o.src + " Shown only for 3 or more homes, so no one owner's numbers.")}`;
+        <div class="meters"><div class="meter"><div class="l"><span>Booked of the nights owners didn't use</span><b>${o.occ_low}–${o.occ_high}%</b></div>
+          <div class="trk"><i style="width:${pct(o.occ_high)}%;background:#b9da91"></i><i style="width:${pct(o.occ_low)}%;background:#5f9a29"></i></div>
+          <div class="leg"><span>Owners used a middle of <b>${o.own_mid} nights</b> a year themselves</span></div></div>
+        ${o.winter != null ? `<div class="meter"><div class="l"><span>When the rent comes in</span><b>${w}% in winter</b></div>
+          <div class="split"><i style="width:${w}%;background:#5f9a29"></i><i style="width:${su}%;background:#e0b04a"></i><i style="width:${rest}%;background:#c9dbb3"></i></div>
+          <div class="leg"><span><s style="background:#5f9a29"></s>Dec–Mar ${w}%</span>${o.summer != null ? `<span><s style="background:#e0b04a"></s>Jun–Aug ${su}%</span>` : ""}<span><s style="background:#c9dbb3"></s>Other months ${rest}%</span></div></div>` : ""}</div>
+        ${t}${src(o.src + " Shown only for 3 or more homes, so no one owner's numbers.")}`;
     } else if(k === "months"){
       const ms = o.months || [], mx = Math.max(1, ...ms.map(m => +m.rent)), pk = ms.reduce((p, m) => (!p || +m.rent > +p.rent ? m : p), null);
-      h = `<h2>Month by month</h2><p style="margin:0 0 4px">Average rent and booked nights in each month, for one ${st.beds}-bedroom home of ours in ${esc(st.comm)} in a full year.</p>
-        <div class="bars">${ms.map(m => `<div class="b${m === pk ? " pk" : ""}"><em>${rbK(+m.rent)}</em><i style="height:${Math.max(3, Math.round(84 * m.rent / mx))}px"></i></div>`).join("")}</div>
+      h = `${eb("Month by month")}<h2>${pk ? `${MONS[pk.m - 1]} is the big month` : "Month by month"}</h2><p style="margin:0 0 4px">Average rent and booked nights in each month, for one ${st.beds}-bedroom home of ours in ${esc(st.comm)} in a full year.</p>
+        <div class="bars">${ms.map(m => `<div class="b${m === pk ? " pk" : [12, 1, 2, 3].includes(+m.m) ? " w" : ""}"><em>${rbK(+m.rent)}</em><i style="height:${Math.max(4, Math.round(96 * m.rent / mx))}px"></i></div>`).join("")}</div>
         <div class="blabs">${ms.map(m => `<span>${MONS[m.m - 1]}</span>`).join("")}</div>
         <div class="blabs nt">${ms.map(m => `<span>${Math.round(+m.nights)} nts</span>`).join("")}</div>${src(o.src)}`;
     } else if(k === "proj"){
-      const e = st.est;
-      const wh = e.where === "home" ? "at " + rbAddr(e.addr) : "in " + st.comm;
-      h = `<h2>Projection: a ${st.beds}-bedroom ${esc(st.type)} ${esc(wh)}</h2>
-        <div class="tiles"><div class="tile"><div class="k">Quiet year</div><div class="v">${money(e.low)}</div></div>
+      const e = st.est, wh = e.where === "home" ? "at " + rbAddr(e.addr) : "in " + st.comm;
+      const lo = +e.low, hi = +e.high, ex = +e.expected, x = v => hi > lo ? Math.round((v - lo) / (hi - lo) * 100) : 50;
+      const xi = e.inputs || {}, hx = st.hx || {};
+      const fx = [xi.skiInOut && "ski-in/ski-out", xi.hotTubType && xi.hotTubType !== "none" && "a " + xi.hotTubType + " hot tub", xi.garage && "a garage", xi.fireplace && "a fireplace",
+        xi.finishLevel && xi.finishLevel !== "standard" && xi.finishLevel + " finishes"].filter(Boolean);
+      const hsrc = hx.found ? [hx.value_src && xi.homeValue === Math.round(+hx.value) ? "Home value: " + hx.value_src + "." : "",
+        hx.has_amen ? "Home features: " + hx.amen_src + "." : ""].filter(Boolean).join(" ") : "";
+      h = `${eb("Projection for this home")}<h2>A ${st.beds}-bedroom ${xi.skiInOut ? "ski-in/ski-out " : ""}${esc(st.type)} ${esc(wh)}</h2>
+        <div class="tiles"><div class="tile"><div class="k">Quiet year</div><div class="v">${money(e.low)}</div><div class="s">rent a year</div></div>
         <div class="tile lead"><div class="k">What we'd expect</div><div class="v">${money(e.expected)}</div><div class="s">about ${Math.round(e.nights)} nights at ${money(e.adr)}</div></div>
-        <div class="tile"><div class="k">Banner year</div><div class="v">${money(e.high)}</div></div></div>
-        <p>With <b>${e.own} owner nights</b> a year${st.tub !== "none" ? `, a ${st.tub} hot tub` : ""}${st.garage ? ", a garage" : ""}. Rent before our fee, cleaning and taxes.</p>
-        ${src(`Moose Revenue Estimator, run ${dloc(e.at)} for ${e.where === "home" ? "this home's address" : "this size and type of home in " + st.comm} (${e.inputs.bedrooms} bd, ${e.inputs.fullBaths + (e.inputs.halfBaths ? ".5" : "")} ba, ${rbNum(e.inputs.sqFeet)} sq ft, ${e.own} owner nights).`)}`;
+        <div class="tile"><div class="k">Banner year</div><div class="v">${money(e.high)}</div><div class="s">rent a year</div></div></div>
+        <div class="rbar"><div class="ln"></div><div class="bd" style="left:0;width:100%"></div><div class="mk" style="left:calc(${x(ex)}% - 1px)"></div>
+          <div class="tg" style="left:${Math.max(8, Math.min(92, x(ex)))}%">What we'd expect: ${money(ex)}</div><div class="bt" style="left:3%">${money(lo)}</div><div class="bt" style="left:97%">${money(hi)}</div></div>
+        <p>With <b>${e.own} owner nights</b> a year${fx.length ? ", " + fx.join(", ") : ""}. Rent before our fee, cleaning and taxes.</p>
+        ${src(`Moose Revenue Estimator, run ${dloc(e.at)} for ${e.where === "home" ? "this home's address" : "this size and type of home in " + st.comm} (${xi.bedrooms} bd, ${xi.fullBaths + (xi.halfBaths ? ".5" : "")} ba, ${rbNum(xi.sqFeet)} sq ft, ${esc(xi.homeType || st.type)}${fx.length ? ", " + fx.join(", ") : ""}, home value ${money(xi.homeValue)}${xi.homeValue === 1000000 && !(st.value > 0) ? " (not known, the estimator's starting value)" : ""}, ${e.own} owner nights). ${hsrc}`)}`;
     } else if(k === "market"){
-      const m = rbMarket(st), list = (m.list || []).slice(0, 10);
-      h = `<h2>Similar ${st.beds}-bedroom homes near ${m.home ? "the home" : "our homes in " + esc(st.comm)} on Airbnb & Vrbo</h2>
-        <p style="margin:0 0 4px">${m.home ? "The " + m.n + " closest" : m.n} listings nearby. The middle one took in about <b>${money(m.mid)}</b> in rent last year (most between ${money(m.p25)} and ${money(m.p75)})${m.nights ? `, with about <b>${m.nights} nights</b> booked` : ""}.</p>
+      const m = rbMarket(st), list = (m.list || []).slice(0, 10), mxr = Math.max(1, ...list.map(x => +x.rent || 0));
+      const all = list.map(x => +x.rent).filter(v => v > 0), lo = Math.min(...all, +m.p25 || Infinity), hi = Math.max(...all, +m.p75 || 0);
+      const x = v => hi > lo ? Math.round((v - lo) / (hi - lo) * 100) : 50;
+      const ex = st.est && st.on.has("proj") ? +st.est.expected : null;
+      h = `${eb("The market around it")}<h2>Similar ${st.beds}-bedroom homes near ${m.home ? "the home" : "our homes in " + esc(st.comm)} on Airbnb & Vrbo</h2>
+        <p style="margin:0 0 2px">${m.home ? "The " + m.n + " closest" : m.n} listings nearby. The middle one took in about <b>${money(m.mid)}</b> in rent last year (most between ${money(m.p25)} and ${money(m.p75)})${m.nights ? `, with about <b>${m.nights} nights</b> booked` : ""}.</p>
+        ${hi > lo ? `<div class="rbar"><div class="ln"></div><div class="bd" style="left:${x(m.p25)}%;width:${Math.max(2, x(m.p75) - x(m.p25))}%"></div><div class="mk" style="left:calc(${x(m.mid)}% - 1px)"></div>
+          <div class="tg" style="left:${Math.max(10, Math.min(90, x(m.mid)))}%">Middle: ${money(m.mid)}</div>${ex != null && ex >= lo && ex <= hi ? `<div class="mk ex" style="left:calc(${x(ex)}% - 1px)"></div><div class="bt" style="left:${Math.max(10, Math.min(90, x(ex)))}%;color:#b06b12;font-weight:700">Our projection ${money(ex)}</div>` : `<div class="bt" style="left:${Math.max(10, Math.min(90, (x(m.p25) + x(m.p75)) / 2))}%">most homes: ${money(m.p25)}–${money(m.p75)}</div>`}</div>` : ""}
         <table><tr><th>Listing</th><th>Site</th><th class="n">Sleeps</th><th class="n">Rent, 12 mo</th><th class="n">Nights</th></tr>
-        ${list.map(x => `<tr><td>${esc(String(x.title).slice(0, 70))}</td><td>${esc(x.site)}</td><td class="n">${x.guests || ""}</td><td class="n">about ${money(x.rent)}</td><td class="n">${x.nights ?? ""}</td></tr>`).join("")}</table>
+        ${list.map(y => `<tr><td>${esc(String(y.title).slice(0, 64))}</td><td>${esc(y.site)}</td><td class="n">${y.guests || ""}</td><td class="n"><span class="mb" style="width:${Math.round(40 * (+y.rent || 0) / mxr)}px"></span><b>about ${money(y.rent)}</b></td><td class="n">${y.nights ?? ""}</td></tr>`).join("")}</table>
         ${src(m.src)}`;
     } else if(k === "take"){
       const adr = o.ok ? +o.adr : st.est ? +st.est.adr : null, need = adr ? Math.round(st.goal / adr) : null;
       const lines = [];
-      if(need) lines.push(`At ${money(adr)} a booked night${o.ok ? " (what our homes there averaged)" : " (the projection's nightly rate)"}, ${money(st.goal)} takes about <b>${need} booked nights</b>, ${Math.round(need / 365 * 100)}% of the year.`);
       if(o.ok) lines.push(`Our ${st.beds}-bedroom homes there averaged <b>${money(o.rent_avg)}</b> with ${o.nights_avg} nights booked; full years ran ${money(o.rent_min)}–${money(o.rent_max)}.`);
       if(st.est) lines.push(`Our projection for this home: about <b>${money(st.est.expected)}</b> (${money(st.est.low)}–${money(st.est.high)}) with ${st.est.own} owner nights.`);
       const mk = rbMarket(st);
       if(mk && mk.p75) lines.push(`On Airbnb and Vrbo, the top quarter of similar homes nearby took in about <b>${money(mk.p75)}</b> or more.`);
-      h = `<h2>Your goal: ${money(st.goal)} a year</h2><ul>${lines.map(x => `<li>${x}</li>`).join("")}</ul>
+      h = `${eb("Your goal")}<h2>${money(st.goal)} a year: here's what it takes</h2>
+        ${need ? `<div class="meters"><div class="meter"><div class="l"><span>At ${money(adr)} a booked night${o.ok ? " (what our homes there averaged)" : " (the projection's nightly rate)"}</span><b>about ${need} booked nights</b></div>
+          <div class="trk"><i style="width:${pct(need / 365 * 100)}%;background:#5f9a29"></i></div><div class="leg"><span>${Math.round(need / 365 * 100)}% of the year</span>${o.ok ? `<span>our homes there booked ${o.nights_avg} nights on average</span>` : ""}</div></div></div>` : ""}
+        <ul class="ck">${lines.map(y => `<li>${y}</li>`).join("")}</ul>
         ${src([o.ok ? o.src : "", st.est ? "Moose Revenue Estimator." : "", mk ? "Key Data (Airbnb and Vrbo, last 12 months)." : ""].filter(Boolean).join(" "))}`;
     } else if(k === "forsale"){
       const fs = d.forsale || [], sale = fs.filter(x => x.status === "sale"), sold = fs.filter(x => x.status === "sold");
       const row = x => `<tr><td>${esc(rbAddr(x.addr))}</td><td class="n">${x.beds || ""} bd · ${x.baths || ""} ba</td><td class="n">${x.sqft ? rbNum(x.sqft) : ""}</td>
-        <td class="n">${x.price ? money(x.price) + (x.price_is === "asking" ? ' <span class="m">asked</span>' : "") : '<span class="m">not public</span>'}</td><td class="n">${x.on ? esc(dshort(x.on)) : ""}</td></tr>`;
-      h = `<h2>${st.beds}-bedroom homes for sale & just sold in ${esc(st.comm)}</h2>
+        <td class="n">${x.price ? "<b>" + money(x.price) + "</b>" + (x.price_is === "asking" ? ' <span class="m">asked</span>' : "") : '<span class="m">not public</span>'}</td><td class="n">${x.on ? esc(dshort(x.on)) : ""}</td></tr>`;
+      h = `${eb("Buying & selling there")}<h2>${st.beds}-bedroom homes for sale & just sold in ${esc(st.comm)}</h2>
+        ${d.hoa ? `<div class="chips" style="margin:0 0 4px"><span>HOA dues there: <b>${money(d.hoa.low)}–${money(d.hoa.high)} a month</b>${d.hoa.same_size ? "" : " (all sizes)"}</span><span>${sale.length} for sale now</span><span>${sold.length} sold in the last 12 months</span></div>` : ""}
         ${sale.length ? `<table class="fs"><tr><th>For sale now</th><th class="n">Size</th><th class="n">Sq ft</th><th class="n">Price</th><th class="n">Listed</th></tr>${sale.map(row).join("")}</table>` : ""}
         ${sold.length ? `<table class="fs" style="margin-top:10px"><tr><th>Sold, last 12 months</th><th class="n">Size</th><th class="n">Sq ft</th><th class="n">Price</th><th class="n">Sold</th></tr>${sold.map(row).join("")}</table>` : ""}
-        ${d.hoa ? `<p>HOA dues on listings there: <b>${money(d.hoa.low)}–${money(d.hoa.high)} a month</b>${d.hoa.same_size ? "" : " (all sizes)"}.</p>` : ""}
-        <p style="font-size:10.4px;color:#666">Utah doesn't make sale prices public; prices are what the listing sites show.</p>
+        <p style="font-size:10px;color:#6b7461">Utah doesn't make sale prices public; prices are what the listing sites show.</p>
         ${src(d.forsale_src + (d.hoa ? " " + d.hoa.src : ""))}`;
     } else if(k === "lease"){
       const mk = rbMarket(st), ls = rbLease(st), nb = o.ok ? { v:+o.rent_avg, w:`our ${st.beds}-bedroom homes there, average full year` } : st.est ? { v:+st.est.expected, w:"our projection for this home" } : mk ? { v:+mk.mid, w:"similar homes on Airbnb & Vrbo, middle" } : null;
-      h = `<h2>Nightly rental vs a long-term lease</h2><div class="cols">
-        ${nb ? `<div class="col"><h3>Nightly with Moose</h3><div class="big">${money(nb.v)} <span style="font:500 11px Inter;color:#666">rent a year</span></div>
+      const win = nb && nb.v * 0.7 > ls.hi * 12 * 0.9;
+      h = `${eb("Two ways to rent it")}<h2>Nightly rental vs a long-term lease</h2><div class="cols" style="margin-top:14px">
+        ${nb ? `<div class="col${win ? " win" : ""}">${win ? `<div class="pill">MORE A YEAR</div>` : ""}<h3>🏔️ Nightly with Moose</h3><div class="big">${money(nb.v)} <span style="font:500 10.5px Poppins;color:#6b7461">rent a year</span></div>
           <div class="sm">${esc(nb.w)}.<br>After Moose's 30%: about <b>${money(nb.v * 0.7)}</b> a year to the owner. The owner pays utilities and internet, and can still use the home.</div></div>` : ""}
-        <div class="col"><h3>Long-term lease</h3><div class="big">${money(ls.lo)}${ls.hi > ls.lo ? "–" + money(ls.hi) : ""} <span style="font:500 11px Inter;color:#666">a month</span></div>
+        <div class="col"><h3>🔑 Long-term lease</h3><div class="big">${money(ls.lo)}${ls.hi > ls.lo ? "–" + money(ls.hi) : ""} <span style="font:500 10.5px Poppins;color:#6b7461">a month</span></div>
           <div class="sm">${money(ls.lo * 12)}${ls.hi > ls.lo ? "–" + money(ls.hi * 12) : ""} a year.<br>After a 10% leasing fee: about <b>${money(ls.lo * 12 * 0.9)}${ls.hi > ls.lo ? "–" + money(ls.hi * 12 * 0.9) : ""}</b>. The tenant usually pays utilities; the owner can't use the home during the lease.</div></div></div>
-        <p style="font-size:10.4px;color:#666">The owner pays HOA dues, property tax, insurance and repairs either way.</p>
+        <p style="font-size:10px;color:#6b7461">The owner pays HOA dues, property tax, insurance and repairs either way.</p>
         ${src([o.ok ? o.src : st.est ? "Moose Revenue Estimator." : mk ? mk.src : "", d.lease.src, "Fees: Moose nightly-rental terms (owner keeps 70%) and Moose leasing (10% of rent)."].filter(Boolean).join(" "))}`;
     } else if(k === "fees"){
       const ls = st.fees.split(/\n+/).map(x => x.trim()).filter(Boolean);
-      h = `<h2>Our fees & what owners pay</h2><ul>${ls.map(x => `<li>${esc(x)}</li>`).join("")}</ul>${src("Moose Management Terms & Conditions, effective January 1, 2027.")}`;
+      h = `${eb("What it costs")}<h2>Our fees & what owners pay</h2><div class="card" style="padding:8px 16px 12px"><ul class="ck">${ls.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>${src("Moose Management Terms & Conditions, effective January 1, 2027.")}`;
     } else if(k === "history"){
-      const y = d.history.years || [];
-      h = `<h2>${esc(st.home)} with Moose, year by year</h2><table><tr><th>Year</th><th class="n">Rent</th><th class="n">Nights booked</th><th class="n">Owner nights</th><th class="n">Per booked night</th></tr>
-        ${y.map(r => `<tr><td>${r.y}${r.y === new Date().getFullYear() ? ' <span class="m">so far</span>' : ""}</td><td class="n">${money(r.rent)}</td><td class="n">${r.nights}</td><td class="n">${r.own}</td><td class="n">${r.adr ? money(r.adr) : ""}</td></tr>`).join("")}</table>${src(d.history.src)}`;
+      const y = d.history.years || [], mxr = Math.max(1, ...y.map(r => +r.rent || 0));
+      h = `${eb("Your home with us")}<h2>${esc(st.home)} with Moose, year by year</h2><table><tr><th>Year</th><th class="n">Rent</th><th class="n">Nights booked</th><th class="n">Owner nights</th><th class="n">Per booked night</th></tr>
+        ${y.map(r => `<tr><td><b>${r.y}</b>${r.y === new Date().getFullYear() ? ' <span class="m">so far</span>' : ""}</td><td class="n"><span class="mb" style="width:${Math.round(70 * (+r.rent || 0) / mxr)}px"></span><b>${money(r.rent)}</b></td><td class="n">${r.nights}</td><td class="n">${r.own}</td><td class="n">${r.adr ? money(r.adr) : ""}</td></tr>`).join("")}</table>${src(d.history.src)}`;
     } else if(k === "nearby"){
-      const n = d.nearby, parts = [];
-      if(n.community) parts.push(`<b>${n.community}</b> nightly home${n.community === 1 ? "" : "s"} in ${esc(st.comm)}`);
-      if(n.neighborhood && n.neighborhood_n) parts.push(`<b>${n.neighborhood_n}</b> around ${esc(n.neighborhood)}`);
-      parts.push(`<b>${n.all}</b> across the Park City area`);
-      h = `<h2>Homes we manage nearby</h2><p style="margin:0">Right now we manage ${parts.join(", ")}. Our crew and inspectors are in the area every day.</p>${src(n.src)}`;
+      const n = d.nearby, tl = [];
+      if(n.community) tl.push([n.community, `nightly home${n.community === 1 ? "" : "s"} in ${esc(st.comm)}`]);
+      if(n.neighborhood && n.neighborhood_n) tl.push([n.neighborhood_n, `around ${esc(n.neighborhood)}`]);
+      tl.push([n.all, "across the Park City area"]);
+      h = `${eb("We're already next door")}<h2>Homes we manage nearby</h2><div class="tiles">${tl.map((t, i) => `<div class="tile${i ? "" : " lead"}"><div class="v">${esc(String(t[0]))}</div><div class="s">${t[1]}</div></div>`).join("")}</div>
+        <p>Our crew and inspectors are in the area every day.</p>${src(n.src)}`;
     } else if(k === "note"){
-      h = `<h2>${esc(first(meName()) ? "A note from " + first(meName()) : "A note")}</h2><p style="margin:0;white-space:pre-line">${esc(st.note.trim())}</p>`;
+      const nm = first(meName());
+      h = `${eb(nm ? "A note from " + nm : "A note")}<div class="note" style="margin-top:8px"><p>${esc(st.note.trim())}</p>${nm ? `<p style="margin-top:8px;font-weight:700;color:#2b3424">— ${esc(nm)}, Moose Management</p>` : ""}</div>`;
+    } else if(k === "why"){
+      const n = v => v == null ? "" : rbNum(v);
+      h = `${eb("What you get with Moose")}<h2>Why owners choose Moose</h2>
+        <div class="feat"><div class="ft"><span class="tag">OUR OWN DAILY PRICING TOOL</span><h3>📈 Moose Pricing</h3>
+          <p>Most managers rent a one-size-fits-all pricing service. We built our own. Every morning, Moose Pricing looks at every open night of the coming year for your home, sets a rate that stays competitive and earns the most it can, and sends it to every booking site.</p>
+          <div class="chips">${F.comps ? `<span>Watches <b>${n(F.comps)}</b> similar homes</span>` : ""}<span>Holidays & local events</span><span>How fast the area is booking</span><span>What guests search on our website</span><span>Your home's reviews</span></div>
+          <p style="margin-top:8px">New homes start on Moose Pricing from <b>day one</b>.</p></div>
+          <img src="${RB_IMG("rb_pat_chart.png")}" alt=""></div>
+        <div class="feat"><img src="${RB_IMG("rb_pat_keys.png")}" alt="" style="height:170px"><div class="ft"><span class="tag">OUR OWN SMART-LOCK SYSTEM</span><h3>🔐 Moose Locks</h3>
+          <ul class="ck"><li>Every guest gets <b>their own door code</b> that only works during their stay</li><li>Codes turn on before check-in and off at check-out by themselves</li>
+          <li>Every time the door opens, it's logged, and doors lock themselves 2 minutes after they close</li><li>You get your own owner code; it pauses while guests are staying</li></ul>
+</div></div>
+        <div class="g2"><div class="card"><div class="ct">🏔️ Local since 2006</div><p>We're in your driveway, not on a phone line three states away. When your home needs someone, someone is already here.</p></div>
+          <div class="card"><div class="ct">🌐 Booked everywhere</div><p>MooseManagement.com is our top booking site, plus Airbnb, Vrbo and 85+ booking sites.</p></div>
+          <div class="card"><div class="ct">🛡️ Every guest checked</div><p>Every guest ID-verified and background-checked, damage protection on every stay, and our local team on call 24/7.</p></div>
+          <div class="card"><div class="ct">🧾 We handle the paperwork</div><p>Licensing and permit forms, lodging taxes collected and filed, and monthly and yearly statements in your owner portal.</p></div></div>
+        ${src([F.comps ? "Moose Pricing (our own pricing tool, runs every morning): similar homes it watches, counted in the Moose hub" + (F.as_of ? ", " + dloc(F.as_of) : "") + "." : "", "Moose Locks: how our lock system works, from the Moose hub.", RB_PLAN_SRC].filter(Boolean).join(" "))}`;
+    } else if(k === "reviews"){
+      const tl = [];
+      if(F.rev_avg) tl.push([`${F.rev_avg}★`, "Guest reviews", `${rbNum(F.rev_n)} reviews of our homes in the last 2 years`]);
+      if(F.rev_five) tl.push([`${F.rev_five}%`, "Five stars", "of those guest reviews"]);
+      if(F.google_r) tl.push([`${F.google_r}★`, "On Google", `${rbNum(F.google_n)} reviews of Moose Management`]);
+      const qs = RB_QUOTES.slice(0, 2);
+      h = `${eb("Don't just take our word for it")}<h2>What owners & guests say</h2>
+        ${tl.length ? `<div class="tiles">${tl.map((t, i) => `<div class="tile${i ? "" : " lead"}"><div class="k">${t[1]}</div><div class="v">${t[0]}</div><div class="s">${esc(t[2])}</div></div>`).join("")}</div>` : ""}
+        <div class="qs">${qs.map(q => `<div class="q"><div class="s5">★★★★★<span>GOOGLE</span></div><div class="tx">“${esc(q[0])}”</div><div class="nm">${esc(q[1])}</div><div class="ro">${esc(q[2])}</div></div>`).join("")}</div>
+        <div class="awd"><img src="${RB_IMG("rb_pat_awards.png")}" alt=""><div><div class="eb">Awards & recognition</div><div class="t">Best of State three-peat · 2024 · 2025 · 2026</div>
+          <div class="chips"><span>Black Diamond Awards · Park City Area ×2</span><span>VRMA Excellence Award</span><span>Park City's Best · 2026</span></div></div></div>
+        ${src([F.src_reviews ? F.src_reviews + "." : "", F.src_google ? F.src_google + (F.google_at ? ", " + dloc(F.google_at) : "") + "." : "", "Quotes: " + RB_QSRC, "Awards: " + RB_PLAN_SRC].filter(Boolean).join(" "))}`;
+    } else if(k === "next"){
+      const nm = meName();
+      h = `${eb("Let's talk numbers")}<h2>What happens next</h2>
+        <div class="nx"><div class="steps">
+          <div class="stp"><i>1</i><div><b>A quick call</b><span>We go over these numbers and what you want from the home.</span></div></div>
+          <div class="stp"><i>2</i><div><b>We see the home together</b><span>We walk it with you and point out what guests will love and notice.</span></div></div>
+          <div class="stp"><i>3</i><div><b>We get it guest-ready</b><span>Photos, a smart lock, licensing, and your listing on every booking site.</span></div></div>
+          <div class="stp"><i>4</i><div><b>Guests start booking</b><span>Moose Pricing sets your rates every morning from day one.</span></div></div></div>
+          <div class="cta"><div><div class="who">${esc(nm ? nm + " · Moose Management" : "Moose Management")}</div><div class="how">Call 435-714-6544 · Text 435-714-7760 · MooseManagement.com</div></div></div>
+          <img src="${RB_IMG("rb_pat_shake.png")}" alt=""></div>`;
     }
     out.push({ k, h });
   }
   return out;
 }
-function rbHtml(c, st, pages, total){
-  const img = f => new URL(f, location.href).href, dt = new Date().toLocaleDateString("en-US", { month:"long", day:"numeric", year:"numeric" });
-  const cov = `<div class="cov"><img src="${img("pf_logo.png")}"><div><div class="t">MOOSE MANAGEMENT</div><div class="s">VACATION RENTALS · PARK CITY</div></div>
-    <div class="pf"><div class="l">PREPARED FOR</div><div class="n">${esc(c.name)}</div><div class="d">${esc(dt)}</div></div></div>
-    <div class="hd"><h1>${esc(st.title || rbTitle(st))}</h1>${st.intro.trim() ? `<div class="intro">${esc(st.intro.trim())}</div>` : ""}</div>`;
-  const top = `<div class="top"><span>MOOSE MANAGEMENT</span><span>${esc((st.title || rbTitle(st)).toUpperCase())}</span></div>`;
-  const fine = `<div class="fine" id="rb_fine">Rent shown is nightly rent before Moose's fee, cleaning and taxes. Our own results are combined across 3 or more homes, never one owner's numbers. Past results and projections are for planning, not a guarantee of income; nightly-rental rules must be confirmed with the HOA, the city and the county. Prepared ${esc(dt)}${meName() ? " by " + esc(meName()) : ""}, Moose Management · (435) 714-6544 · moosemanagement.com.</div>`;
-  const head = `<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Archivo:wght@600;700;800&display=swap" rel="stylesheet"><style>${RB_CSS}</style></head>`;
-  if(!pages) return { flow:`${head}<body class="flow"><div class="page"><div id="rb_cov">${cov}</div><div id="rb_top">${top}</div><div class="body">${rbBlocks(c, st).map(b => `<div class="blk" data-k="${b.k}">${b.h}</div>`).join("")}</div>${fine}</div></body></html>` };
-  return `${head}<body>${pages.map((p, i) => `<div class="page">${i ? top : cov}<div class="body">${p.blocks.map(b => `<div class="blk">${b.h}</div>`).join("")}</div>${p.fine ? fine : ""}
-    <div class="foot"><span>Moose Management · (435) 714-6544 · moosemanagement.com</span><span>Page ${i + 1} of ${total}</span></div></div>`).join("")}</body></html>`;
+// the small cards that fill the space left at the bottom of a page: owner quotes the reviews page didn't use, then Moose facts
+function rbFillers(st){
+  const has = k => st.on.has(k) && !rbMiss(st, k), q = [], f = [];
+  const qc = (x, who, img) => `<div class="q">${img ? `<img src="${RB_IMG(img)}" alt="">` : ""}<div><div class="s5">★★★★★<span>GOOGLE · ${who}</span></div><div class="tx">“${esc(x[0])}”</div><div class="nm">${esc(x[1])} <span class="ro">· ${esc(x[2])} · ${esc(RB_QSRC.replace(/\.$/, ""))}</span></div></div></div>`;
+  // a Patrick on every other quote card, so a page of quotes doesn't turn into a page of moose
+  RB_GUEST_Q.forEach((x, i) => q.push(qc(x, "GUEST REVIEW", i % 2 ? "" : ["rb_pat_thumbs.png", "rb_pat_home.png"][i / 2 % 2])));
+  RB_QUOTES.slice(has("reviews") ? 2 : 0).forEach((x, i) => q.push(qc(x, "OWNER REVIEW", i % 2 ? "" : ["rb_pat_point.png", "rb_pat_clip.png"][i / 2 % 2])));
+  RB_FACTS.filter(x => !x[4] || !has(x[4])).forEach(x => f.push(`<div class="fact"><div class="ic">${x[0]}</div><div><b>${esc(x[1])}</b><span>${esc(x[2])}</span><div class="fs">Source: ${esc(x[3])}</div></div></div>`));
+  const out = []; for(let i = 0; i < Math.max(q.length, f.length); i++){ if(q[i]) out.push(q[i]); if(f[i]) out.push(f[i]); }
+  return out;
 }
-// lay the blocks out on Letter pages: measure each one in a hidden frame, then fill pages top to bottom
+// the big number on the first page: the projection, else our homes there, else the market; null = no numbers yet
+function rbHero(st){
+  const o = st.data && st.data.ours, d = st.data || {}, e = st.on.has("proj") && !rbMiss(st, "proj") ? st.est : null, mk = st.on.has("market") && !rbMiss(st, "market") ? rbMarket(st) : null;
+  const F = S.rbFacts || {}, mini = [];
+  if(st.on.has("reviews") && F.rev_avg) mini.push([F.rev_avg + "★", "from " + rbNum(F.rev_n) + " guest reviews"]);
+  if(st.on.has("why") && F.pricing_homes) mini.push(["Daily", "pricing from Moose Pricing"]);
+  if(st.on.has("reviews")) mini.push(["3×", "Best of State, 2024–2026"]);
+  if(mini.length < 3 && d.nearby && st.on.has("nearby") && !rbMiss(st, "nearby")) mini.push([String(d.nearby.all), "homes we manage in the Park City area"]);
+  if(e){ const wh = e.where === "home" ? "at " + rbAddr(e.addr) : "in " + st.comm;
+    return { k:"What we'd expect in rent, a year", v:money(e.expected), r:`Quiet year ${money(e.low)} · Banner year ${money(e.high)}`, f:`A ${st.beds}-bedroom ${(st.amen || {}).skiInOut ? "ski-in/ski-out " : ""}${st.type} ${wh}, ${e.own} owner nights · Moose Revenue Estimator`, mini }; }
+  if(o && o.ok && st.on.has("ours")) return { k:`Our ${st.beds}-bedroom homes in ${st.comm}, rent a year`, v:money(o.rent_avg), r:`Full years ran ${money(o.rent_min)}–${money(o.rent_max)}`, f:`Average of ${o.home_years} full years at ${o.homes} of our homes · Track bookings`, mini };
+  if(mk) return { k:"Similar homes nearby, rent a year (middle)", v:money(mk.mid), r:`Most between ${money(mk.p25)} and ${money(mk.p75)}`, f:"Airbnb & Vrbo listings · Key Data", mini };
+  return null;
+}
+function rbHtml(c, st, pages, total){
+  const dt = new Date().toLocaleDateString("en-US", { month:"long", day:"numeric", year:"numeric" }), title = st.title || rbTitle(st);
+  const hdr = `<div class="hdr"><img src="${RB_IMG("pf_logo.png")}" alt=""><div><div class="b">MOOSE MANAGEMENT · VACATION RENTALS</div><div class="a">PARK CITY · HEBER · MIDWAY · COTTONWOOD · SLC</div></div>
+    <div class="fam">FAMILY-OWNED<br>SINCE 2006</div></div><div class="rule"></div>`;
+  const hr = rbHero(st);
+  const hero = `<div class="hero">${hr ? `<div class="k">${esc(hr.k)}</div><div class="big">${esc(hr.v)}</div><div class="rng">${esc(hr.r)}</div><div class="for">${esc(hr.f)}</div>
+      ${hr.mini.length ? `<div class="mini">${hr.mini.slice(0, 3).map(m => `<div><b>${esc(m[0])}</b><span>${esc(m[1])}</span></div>`).join("")}</div>` : ""}`
+    : `<div class="k">Let's talk numbers</div><div class="hi">Here's what your home could do with Moose Management.</div>`}
+    <img class="pat" src="${RB_IMG("rb_pat_numbers.png")}" alt=""></div>`;
+  const cov = `<div class="cv"><div class="eb">Prepared for ${esc(c.name)} · ${esc(dt)}</div><h1>${esc(title)}</h1>${st.intro.trim() ? `<div class="intro">${esc(st.intro.trim())}</div>` : ""}${hero}</div>`;
+  const fine = `<div class="fine" id="rb_fine">Rent shown is nightly rent before Moose's fee, cleaning and taxes. Our own results are combined across 3 or more homes, never one owner's numbers. Past results and projections are for planning, not a guarantee of income; nightly-rental rules must be confirmed with the HOA, the city and the county. Rates, fees and services are subject to change; full terms are in the Moose Management property management agreement. Prepared ${esc(dt)}${meName() ? " by " + esc(meName()) : ""}, Moose Management · (435) 714-6544 · MooseManagement.com.</div>`;
+  const foot = (i, n) => `<div class="foot"><span class="w"><img src="${RB_IMG("pf_logo.png")}" alt="">www.MooseManagement.com</span><span>Call 435-714-6544 · Text 435-714-7760${n > 1 ? ` · Page ${i + 1} of ${n}` : ""}</span></div>`;
+  const head = `<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>${RB_CSS}</style></head>`;
+  if(!pages) return { flow:`${head}<body class="flow"><div class="page"><div id="rb_hdr">${hdr}</div><div id="rb_cov">${cov}</div><div class="body">${rbBlocks(c, st).map(b => `<div class="blk" data-k="${b.k}">${b.h}</div>`).join("")}
+    ${rbFillers(st).map(f => `<div class="fl">${f}</div>`).join("")}</div>${fine}</div></body></html>` };
+  return `${head}<body>${pages.map((p, i) => `<div class="page">${hdr}${i ? "" : cov}<div class="body">${p.blocks.map(b => `<div class="blk">${b.h}</div>`).join("")}${(p.fills || []).map(f => `<div class="fl">${f}</div>`).join("")}</div>${p.fine ? fine : ""}
+    ${foot(i, total)}</div>`).join("")}</body></html>`;
+}
+// lay the blocks out on Letter pages: measure each one in a hidden frame, fill pages top to bottom, then put a small quote or Moose fact
+// in the space left at the bottom of a page when one fits
 async function rbLayout(c, st){
-  const blocks = rbBlocks(c, st);
+  const blocks = rbBlocks(c, st), fills = rbFillers(st);
   const fr = document.createElement("iframe");
   fr.style.cssText = "position:fixed;left:-10000px;top:0;width:816px;height:3000px;border:0;visibility:hidden"; document.body.appendChild(fr);
   await new Promise(ok => { fr.onload = ok; fr.srcdoc = rbHtml(c, st).flow; });
@@ -1803,16 +2040,20 @@ async function rbLayout(c, st){
   await Promise.race([doc.fonts.ready, new Promise(ok => setTimeout(ok, 2500))]);
   await Promise.all([...doc.images].map(im => im.complete ? 0 : new Promise(ok => { im.onload = im.onerror = ok; setTimeout(ok, 2000); })));
   const H = el => el ? el.getBoundingClientRect().height : 0;
-  const cov = H(doc.getElementById("rb_cov")), top = H(doc.getElementById("rb_top")), fine = H(doc.getElementById("rb_fine")) + 8;
-  const hs = $$(".blk", doc).map(el => H(el));
+  const hdr = H(doc.getElementById("rb_hdr")), cov = H(doc.getElementById("rb_cov")), fine = H(doc.getElementById("rb_fine")) + 8;
+  const hs = $$(".blk", doc).map(el => H(el)), fh = $$(".fl", doc).map(el => H(el));
   fr.remove();
-  const pages = []; let cur = { blocks:[], used:0, room:1056 - cov - 16 - 46 };
+  const FOOT = 66, ROOM1 = 1056 - hdr - cov - 18 - FOOT, ROOM = 1056 - hdr - 18 - FOOT;
+  const pages = []; let cur = { blocks:[], used:0, room:ROOM1 };
   blocks.forEach((b, i) => {
-    if(cur.blocks.length && cur.used + hs[i] > cur.room){ pages.push(cur); cur = { blocks:[], used:0, room:1056 - top - 16 - 46 }; }
+    if(cur.blocks.length && cur.used + hs[i] > cur.room){ pages.push(cur); cur = { blocks:[], used:0, room:ROOM }; }
     cur.blocks.push(b); cur.used += hs[i];
   });
-  if(cur.used + fine > cur.room && cur.blocks.length){ pages.push(cur); cur = { blocks:[], used:0, room:1056 - top - 16 - 46 }; }
+  if(cur.used + fine > cur.room && cur.blocks.length){ pages.push(cur); cur = { blocks:[], used:0, room:ROOM }; }
   cur.fine = true; pages.push(cur);
+  // fillers: one at a time, each to the page with the most space left that it fits in (12px breathing room)
+  pages.forEach(p => { p.fills = []; p.gap = p.room - p.used - (p.fine ? fine : 0); });
+  fills.forEach((f, i) => { const p = pages.filter(x => x.gap - 12 >= fh[i]).sort((a, b) => b.gap - a.gap)[0]; if(p){ p.fills.push(f); p.gap -= fh[i]; } });
   return { html:rbHtml(c, st, pages, pages.length), n:pages.length, blocks:blocks.length };
 }
 let rbPrevN = 0;
@@ -1848,14 +2089,13 @@ async function rbMake(c, box, how){
   try {
     await Promise.all([pfLoad(PF_LIBS[0]), pfLoad(PF_LIBS[1])]);
     if(!document.getElementById("pf_fonts")){ const l = document.createElement("link"); l.id = "pf_fonts"; l.rel = "stylesheet";
-      l.href = "https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Archivo:wght@600;700;800&display=swap";
+      l.href = "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Archivo:wght@600;700;800&display=swap";
       document.head.appendChild(l); await new Promise(ok => { l.onload = ok; l.onerror = ok; setTimeout(ok, 4000); }); }
     const fr = document.createElement("iframe");
     fr.style.cssText = `position:fixed;left:-10000px;top:0;width:816px;height:${L2.n * 1070}px;border:0`; document.body.appendChild(fr);
     await new Promise(ok => { fr.onload = ok; fr.srcdoc = L2.html; });
     const doc = fr.contentDocument;
-    const FONTS = ["800 19px Archivo", "600 9.5px Archivo", "700 10px Archivo", "700 15px Outfit", "800 29px Outfit", "700 16.5px Outfit", "800 21px Outfit",
-      "400 12px Inter", "500 10px Inter", "600 8px Inter", "700 9px Inter"];
+    const FONTS = ["400 12px Poppins", "500 10px Poppins", "600 9px Poppins", "700 15px Poppins", "800 21px Poppins"];
     await Promise.all(FONTS.map(f => document.fonts.load(f).catch(() => 0)));
     await Promise.all(FONTS.map(f => doc.fonts.load(f).catch(() => 0)));
     await doc.fonts.ready; await document.fonts.ready;
