@@ -208,7 +208,15 @@ details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var
 #rbdlg{margin:auto;width:min(1360px,97vw);height:min(94vh,1060px)}
 #rbdlg .empane{background:var(--ground);height:100%;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 #rbdlg .emb{flex:1;min-height:0;overflow:hidden;padding:12px 16px 14px}
-.rbgrid{display:grid;grid-template-columns:410px minmax(0,1fr);gap:18px;height:100%}
+#rbbox{display:flex;flex-direction:column;min-height:0}
+.rbguide{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 0 12px}
+.rbguide span{font-size:13px;font-weight:700;color:var(--muted)}
+.rbguide .current{color:var(--forest-2)}
+.rbgrid{display:grid;grid-template-columns:410px minmax(0,1fr);gap:18px;min-height:0;flex:1}
+.rbgrid[data-phase="details"]{grid-template-columns:minmax(0,680px)}
+.rbgrid[data-phase="details"] .rbright,.rbgrid[data-phase="details"] .rbsecond,.rbgrid[data-phase="review"] .rbfirst{display:none}
+.rbgrid[data-phase="review"] .rbfirst{display:none}
+@media(max-width:800px){.rbgrid{grid-template-columns:minmax(0,1fr)}}
 .rbcol{overflow-y:auto;min-height:0;padding-right:4px}
 .rbright{display:flex;flex-direction:column;overflow:hidden}
 .rbcol h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:2px 0 8px}
@@ -669,9 +677,9 @@ function drawLead(){
           <div class="chips" style="margin-top:8px">${[["Tomorrow",1],["In 2 days",2],["In a week",7]].map(x => `<button class="chip" data-nd="${x[1]}">${x[0]}</button>`).join("")}
             <span style="flex:1"></span>${c.next_on || c.next_what ? `<button class="btn small" id="nclear">Clear it</button>` : ""}<button class="btn small primary" id="nsave">Save</button></div></details></div>
 
-      <button type="button" class="box embtn" id="emopen"><span class="ebt"><b>✉️ Email them · proforma & local data</b><span class="muted small">Write the email and add a report, homes we manage nearby, local comps and files, all on one screen.</span></span><span class="arr">›</span></button>
+      <button type="button" class="btn small" id="emopen">Email only</button>
 
-      <button type="button" class="box embtn" id="rbopen"><span class="ebt"><b>📊 Build a report</b><span class="muted small">Owner or buyer numbers as a PDF: the hub reads what they asked, picks our homes to compare with and the blocks, then you write the email.</span></span><span class="arr">›</span></button>
+      <button type="button" class="box embtn" id="rbopen"><span class="ebt"><b>📊 Build a report</b><span class="muted small">Create an owner or buyer PDF and prepare the email: the hub reads what they asked, picks our homes to compare with and the blocks, then you write the email.</span></span><span class="arr">›</span></button>
 
       ${homeBox(c, L.home)}
 
@@ -1348,24 +1356,25 @@ async function rbData(c, box){
 // the projection = the Revenue Estimator as it is, for this size of home in this community, with the owner nights set here
 async function rbEst(c, box){
   const st = RB[c.id];
-  if(!st.on.has("proj") && !st.on.has("take") && !st.on.has("lease")) return;
+  if(!st.estRequested && !st.on.has("proj") && !st.on.has("take") && !st.on.has("lease")) return;
   if(!st.data || !(st.beds > 0)) return;
   const hp = rbHomePt(st), ctr = st.data.center, pt = hp || (ctr ? [+ctr.lat, +ctr.lng] : null);
   let hub = "pcmr", mi = 2;
   if(pt){ let best = 1e9; for(const [k, p] of Object.entries(EST_HUBS)){ const m = emMiles(pt, p); if(m < best){ best = m; hub = k; } } mi = Math.round(best * 100) / 100; }
   const beds = +st.beds, own = Math.max(0, Math.min(180, +st.own || 0));
+  const a = st.amen || {};
   // the estimator reads the address text: send a real street address, else just the community name (free text like
   // "2BR condo at Powderwood Pines, Kimball Junction (considering purchase)" moved it from about $20K to $30K)
   const pa = (c.hf && c.hf.addr) || "", street = /^\s*\d+\s+\S/.test(c.property || "") ? c.property : "";
   const addr = hp ? (pa || street || st.comm) : st.commHow === "nearest" ? st.comm : (pa || street || st.comm || c.property || "");
-  const state = { address:addr, ...(pt ? { coords:{ lat:pt[0], lng:pt[1] } } : {}), bedrooms:beds, homeType:st.type, finishLevel:"standard",
-    sqFeet:+st.sqft || rbSqGuess(st) || beds * 600, sleepsCount:beds * 3, remodelYears:5, homeValue:1000000, closestResort:hub, mgmtTier:"prime",
+  const state = { address:addr, ...(pt ? { coords:{ lat:pt[0], lng:pt[1] } } : {}), bedrooms:beds, homeType:st.type, finishLevel:st.finish || "standard",
+    sqFeet:+st.sqft || rbSqGuess(st) || beds * 600, sleepsCount:+st.sleeps || beds * 3, remodelYears:st.remodel ?? 5, homeValue:+st.value > 0 ? +st.value : 1000000, closestResort:hub, mgmtTier:"prime",
     hotTubType:st.tub, poolType:"none", snowYear:0, isOlympicYear:false, milesToLift:mi, fullBaths:Math.floor(+st.baths || beds), halfBaths:(+st.baths || 0) % 1 ? 1 : 0,
-    isPetFriendly:false, onGolfCourse:false, skiInOut:false, isLakefront:false, furnishedKitchen:false, homeGym:false, gameRoom:false, luxeBath:false, workspace:false,
-    evCharger:false, bbq:false, laundry:false, firePit:false, fireplace:false, garage:!!st.garage, daysOwnerUsed:own, ownerUseWhen:"peak", hoaMinStay:1, minPrice:0 };
+    isPetFriendly:!!a.petFriendly, onGolfCourse:!!a.golf, skiInOut:!!a.skiInOut, isLakefront:!!a.lakefront, furnishedKitchen:!!a.kitchen, homeGym:!!a.gym, gameRoom:!!a.gameRoom, luxeBath:!!a.luxeBath, workspace:!!a.workspace,
+    evCharger:!!a.ev, bbq:!!a.bbq, laundry:!!a.laundry, firePit:!!a.firePit, fireplace:!!a.fireplace, garage:!!st.garage, daysOwnerUsed:own, ownerUseWhen:st.window || "peak", hoaMinStay:st.minStay || 1, minPrice:st.floor || 0 };
   const key = JSON.stringify(state);
   if(st.estKey === key && (st.est || st.estBusy)) return;
-  st.estKey = key; st.estBusy = true; st.estErr = null; rbPrev(c, box);
+  st.estKey = key; st.est = null; st.estBusy = true; st.estErr = null; rbPrev(c, box);
   try {
     const r = await fetch(EST_URL, { method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify({ state, touched:true }) });
     const t = await r.json().catch(() => ({}));
@@ -1376,7 +1385,7 @@ async function rbEst(c, box){
       where:hp ? "home" : "comm", addr,
       at:new Date().toISOString(), inputs:state };
   } catch(e){ if(st.estKey === key) st.estErr = niceErr(e); }
-  st.estBusy = false;
+  if(st.estKey === key) st.estBusy = false;
   if(box.isConnected) rbDraw(c, box);
 }
 // no size typed: the middle size of same-bedroom listings there (3 or more), else nothing
@@ -1408,6 +1417,8 @@ function rbLease(st){
 }
 function rbDraw(c, box){
   const st = RB[c.id], groups = S.rbGroups || [];
+  const reviewKey = JSON.stringify([st.comm, st.beds, st.baths, st.sqft, st.type, st.tub, st.own, st.goal, st.home, st.garage, [...st.on], st.order, st.title, st.intro, st.note, st.fees, st.finish, st.window, st.sleeps, st.remodel, st.value, st.minStay, st.floor, st.amen, st.data, st.est, st.asks]);
+  if(st.reviewKey !== reviewKey) { st.reviewed = false; st.reviewKey = reviewKey; }
   if(!st.ui) st.ui = {};
   const mi = {}; rbNearComms(st).forEach(x => { if(x.mi != null && mi[x.community] == null) mi[x.community] = x.mi; });
   const comms = [...new Set(groups.map(x => x.community))].sort((a, b) => (mi[a] ?? 999) - (mi[b] ?? 999) || a.localeCompare(b));
@@ -1425,8 +1436,13 @@ function rbDraw(c, box){
     TYPEL[st.type], st.tub !== "none" ? st.tub + " hot tub" : null, st.garage ? "garage" : null].filter(Boolean).join(" · ");
   const homeWhy = [`${st.own || 0} owner nights a year`, st.goal ? "goal " + money(st.goal) + " a year" : null, st.home ? "their home with us: " + st.home : null].filter(Boolean).join(" · ");
   const fold = (k, dflt) => (st.ui[k] ?? dflt) ? " open" : "";
-  box.innerHTML = `<div class="rbgrid">
+  box.innerHTML = `<nav class="rbguide" aria-label="Report steps">
+    <span class="${st.phase !== "review" ? "current" : ""}">1. Confirm details</span>
+    <span class="${st.phase === "review" ? "current" : ""}">2. Review report</span>
+    <span>3. Prepare email</span></nav>
+    <div class="rbgrid" data-phase="${st.phase === "review" ? "review" : "details"}">
     <div class="rbcol">
+      <div class="rbfirst">
       <div class="rbsec"><div class="rbhd">📨 What they asked</div><div style="margin-top:4px">${askHtml}</div></div>
 
       <details class="rbsec" data-ui="comm"${fold("comm", !st.comm)}><summary><div class="rbhd">🏘 Our homes to compare with<span class="ch"><span class="op">Change ▾</span><span class="cl">Close ▴</span></span></div>
@@ -1449,6 +1465,16 @@ function rbDraw(c, box){
           <label class="emtick" style="align-self:end"><input type="checkbox" id="rb_gar"${st.garage ? " checked" : ""}> Garage</label></div>
       </details>
 
+      <button type="button" class="btn primary" id="rb_continue">Continue to report</button>
+      </div>
+      <div class="rbsecond">
+      <button type="button" class="btn small" id="rb_back">Back to details</button>
+      <div class="rbsec"><div class="rbhd">Report contents</div>
+        <div class="rbwhy">The hub suggests sections from the owner's request. Review the preview on the right.</div>
+        <div class="rbline">${st.order.filter(k => st.on.has(k) && !rbMiss(st, k)).map(k => esc(RBM[k][2])).join(" &middot; ") || "No sections ready yet"}</div>
+      </div>
+      <details class="rbsec" data-ui="advanced"${fold("advanced", false)}><summary><div class="rbhd">Change report sections<span class="ch"><span class="op">Open</span><span class="cl">Close</span></span></div>
+        <div class="rbwhy">Optional. Choose sections, a saved starting point, or their order.</div></summary>
       <div class="rbsec"><div class="rbhd">🧱 What goes in<span class="muted small" style="font-weight:500;margin-left:auto">tick · ↑↓ moves it</span></div>
         <div class="rbstartrow"><span>Start from</span><select id="rb_start">${st.start ? "" : `<option value="">Pick a starting point…</option>`}
           ${st.plan ? opt("plan", `📨 Picked from their email (${(st.plan.blocks || []).length} blocks)`) : ""}
@@ -1461,6 +1487,28 @@ function rbDraw(c, box){
             <span class="mv"><button type="button" class="btn small" data-rbup="${i}"${i ? "" : " disabled"}>↑</button><button type="button" class="btn small" data-rbdn="${i}"${i < st.order.length - 1 ? "" : " disabled"}>↓</button></span></label>`; }).join("")}
       </div>
 
+      </details>
+      <details class="rbsec" data-ui="estimator"${fold("estimator", false)}><summary>
+        <div class="rbhd">Revenue Estimator settings<span class="ch"><span class="op">Edit</span><span class="cl">Close</span></span></div>
+        <div class="rbwhy">Model assumptions for the projection. Changes rerun the estimator.</div>
+        <div class="rbline">${st.est ? "Expected annual rent: " + money(st.est.expected) : st.estBusy ? "Running the estimator" : "Projection not ready"}</div>
+      </summary>
+        ${st.est ? `<div class="rbwhy">Conservative ${money(st.est.low)} &middot; Expected ${money(st.est.expected)} &middot; Peak ${money(st.est.high)}. Gross rent before fees, cleaning and taxes.</div>` : st.estErr ? `<p class="err">${esc(st.estErr)}</p>` : ""}
+        <div class="grid2">
+          <label class="f"><span>Finish level</span><select id="rb_finish">${["dated","standard","upscale","luxury"].map(v => `<option value="${v}"${(st.finish || "standard") === v ? " selected" : ""}>${v[0].toUpperCase()+v.slice(1)}</option>`).join("")}</select></label>
+          <label class="f"><span>Owner use timing</span><select id="rb_window">${[["even","Evenly throughout year"],["peak","Peak season"],["summer","Summer"],["off","Off season"]].map(([v,t]) => `<option value="${v}"${(st.window || "peak") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+          <label class="f"><span>Guests accommodated</span><input id="rb_sleeps" type="number" min="1" max="40" value="${st.sleeps || (st.beds || 1)*3}"></label>
+          <label class="f"><span>Years since remodel</span><input id="rb_remodel" type="number" min="0" max="100" value="${st.remodel ?? 5}"></label>
+          <label class="f"><span>Estimated home value</span><input id="rb_value" type="number" min="0" step="10000" value="${st.value ?? 1000000}"></label>
+          <label class="f"><span>Minimum stay (nights)</span><input id="rb_min" type="number" min="1" max="30" value="${st.minStay || 1}"></label>
+          <label class="f"><span>Nightly price floor</span><input id="rb_floor" type="number" min="0" value="${st.floor || 0}"></label>
+        </div>
+        <p class="rbwhy">Amenities used in the estimate</p>
+        <div class="chips">${[["skiInOut","Ski in / out"],["petFriendly","Pet friendly"],["fireplace","Fireplace"],["gym","Home gym"],["gameRoom","Game room"],["workspace","Workspace"],["bbq","BBQ"],["laundry","Laundry"],["golf","Golf course"],["lakefront","Lakefront"],["kitchen","Furnished kitchen"],["luxeBath","Luxury bath"],["ev","EV charger"],["firePit","Fire pit"]].map(([k,t]) => `<label class="emtick"><input type="checkbox" data-rbamen="${k}"${(st.amen || {})[k] ? " checked" : ""}> ${t}</label>`).join("")}</div>
+        <p class="rbwhy">These settings affect the model, not the home's saved CRM record. Confirm them before sharing.</p>
+        <button type="button" class="btn small" id="rb_run_est">Run Revenue Estimator</button>
+        <label class="emtick" style="margin-top:8px"><input type="checkbox" id="rb_include_est"${st.on.has("proj") ? " checked" : ""}> Include projection in owner PDF</label>
+      </details>
       <details class="rbsec" data-ui="words"${fold("words", st.on.has("note") && !st.note.trim())}><summary><div class="rbhd">✍️ The words on it<span class="ch"><span class="op">Change ▾</span><span class="cl">Close ▴</span></span></div>
         <div class="rbline" style="font-size:13.5px">${esc(st.title || rbTitle(st))}</div><div class="rbwhy">${esc((st.intro || "").trim().slice(0, 140) || "No opening line")}${(st.intro || "").trim().length > 140 ? "…" : ""}</div></summary>
         <label class="f" style="margin-top:8px"><span>Title</span><input id="rb_title" maxlength="90" value="${esc(st.title)}" placeholder="${esc(rbTitle(st))}"></label>
@@ -1468,8 +1516,13 @@ function rbDraw(c, box){
         ${st.on.has("note") ? `<label class="f"><span>✍️ Your own words</span><textarea id="rb_note" style="min-height:90px" maxlength="2500">${esc(st.note)}</textarea></label>` : `<div class="rbwhy" style="margin-bottom:8px">Tick ✍️ Your own words above to add a note of your own.</div>`}
         ${st.on.has("fees") ? `<details class="fold"><summary>🧾 Fees & owner costs text (one line each)</summary><textarea id="rb_fees" style="min-height:120px;margin-top:6px" maxlength="2500">${esc(st.fees)}</textarea></details>` : ""}
       </details>
+      </div>
     </div>
     <div class="rbcol rbright">
+      <div class="rbsec"><div class="rbhd">Review before emailing</div>
+        <div class="rbwhy">Check step 1 (what they asked, the homes we compare with, owner nights) and every page of the preview.</div>
+        <label class="emtick" style="margin-top:8px"><input type="checkbox" id="rb_confirm"${st.reviewed ? " checked" : ""}> I reviewed the details and PDF preview.</label>
+      </div>
       <div class="rbgo"><div class="rbst wait" id="rb_stat">⏳ Getting it ready…</div>
         <button class="btn primary big" id="rb_mail">✉️ Write the email</button>
         <span class="rbmore"><button class="btn" id="rb_make" title="Save the PDF on this card without writing the email">📎 Save the PDF</button>
@@ -1504,6 +1557,11 @@ const rbTitle = st => { const c = st.c || {}, a = (c.hf && c.hf.addr) || (/^\s*\
 function rbWire(c, box){
   const st = RB[c.id], F = id => $(id, box);
   const val = id => { const v = F(id); return v ? v.value : null; };
+  F("#rb_continue").onclick = () => {
+    if(!st.comm || !(st.beds > 0)) return mmAlert("Choose the comparison community and bedrooms first.");
+    st.phase = "review"; rbDraw(c, box); rbData(c, box);
+  };
+  F("#rb_back").onclick = () => { st.phase = "details"; st.reviewed = false; rbDraw(c, box); };
   const tx = () => { st.title = (val("#rb_title") || "").trim(); st.intro = val("#rb_intro") || ""; if(F("#rb_note")) st.note = val("#rb_note"); if(F("#rb_fees")) st.fees = val("#rb_fees"); };
   let tm = 0;
   ["#rb_title", "#rb_intro", "#rb_note", "#rb_fees"].forEach(id => { const el = F(id); if(el) el.oninput = () => { tx(); clearTimeout(tm); tm = setTimeout(() => { rbDrawLight(c, box); }, 450); }; });
@@ -1511,6 +1569,26 @@ function rbWire(c, box){
     const o = val("#rb_own"); st.own = o === "" ? 0 : +o; st.ownSet = true; const gl = val("#rb_goal"); st.goal = gl === "" ? null : +gl; st.garage = F("#rb_gar").checked; };
   ["#rb_baths", "#rb_sqft", "#rb_own", "#rb_goal"].forEach(id => F(id).onchange = () => { facts(); rbDraw(c, box); rbEst(c, box); });
   ["#rb_type", "#rb_tub", "#rb_gar"].forEach(id => F(id).onchange = () => { facts(); rbDraw(c, box); rbEst(c, box); });
+  const estChange = () => {
+    st.ui.estimator = true;
+    st.finish = F("#rb_finish").value; st.window = F("#rb_window").value;
+    st.sleeps = Math.max(1, Math.min(40, +F("#rb_sleeps").value || (st.beds || 1)*3));
+    const rmv = F("#rb_remodel").value.trim(); st.remodel = rmv === "" ? null : Math.max(0, Math.min(100, +rmv || 0));
+    const hv = +F("#rb_value").value; st.value = hv > 0 ? hv : null;
+    st.minStay = Math.max(1, Math.min(30, +F("#rb_min").value || 1));
+    st.floor = Math.max(0, +F("#rb_floor").value || 0);
+    st.amen = Object.fromEntries($$("[data-rbamen]", box).map(x => [x.dataset.rbamen, x.checked]));
+    st.est = null; st.estKey = ""; st.reviewed = false;
+    rbDraw(c, box); rbEst(c, box);
+  };
+  ["#rb_finish","#rb_window","#rb_sleeps","#rb_remodel","#rb_value","#rb_min","#rb_floor"].forEach(id => F(id).onchange = estChange);
+  $$("[data-rbamen]", box).forEach(x => x.onchange = estChange);
+  F("#rb_run_est").onclick = () => { st.estRequested = true; st.ui.estimator = true; rbEst(c, box); };
+  F("#rb_include_est").onchange = e => {
+    st.touched = true; st.ui.estimator = true;
+    if(e.target.checked) st.on.add("proj"); else st.on.delete("proj");
+    rbDraw(c, box); rbEst(c, box);
+  };
   F("#rb_comm").onchange = e => { st.comm = e.target.value; st.commHow = st.comm ? "you" : ""; st.commMi = null; rbDraw(c, box); rbData(c, box); };
   F("#rb_beds").onchange = e => { st.beds = +e.target.value || null; if(st.commHow === "nearest" || !st.comm) rbPickComm(c, st); rbDraw(c, box); rbData(c, box); };
   F("#rb_home").onchange = e => { st.home = e.target.value.trim().toUpperCase(); if(st.home && !st.on.has("history")){ st.on.add("history"); } rbDraw(c, box); rbData(c, box); };
@@ -1526,7 +1604,12 @@ function rbWire(c, box){
   $$(".rbblk .mv", box).forEach(m => m.onclick = e => e.preventDefault());
   F("#rb_make").onclick = () => rbMake(c, box, "attach");
   F("#rb_dl").onclick = () => rbMake(c, box, "download");
-  F("#rb_mail").onclick = () => rbMake(c, box, "email");
+  F("#rb_confirm").onchange = e => { st.reviewed = e.target.checked; };
+  F("#rb_mail").onclick = () => {
+    if(!st.reviewed) { F("#rb_confirm").focus(); return mmAlert("Review the details and preview, then check the review box."); }
+    if(st.planBusy || st.estBusy || !st.data || !st.comm || !(st.beds > 0)) return mmAlert("Wait for the report numbers and confirm the community and bedrooms first.");
+    return rbMake(c, box, "email");
+  };
   F("#rb_save").onclick = async () => {
     tx(); const name = await mmAsk("Name this starting point (everyone on the desk can use it):", { value:st.plan && st.plan.audience === "buyer" ? "Buyer report" : "", placeholder:"Example: Buyer report, condo" });
     if(!name) return;
@@ -1556,7 +1639,10 @@ function rbStart(c, id){
   if(x.kind === "saved"){ if(s.intro) st.intro = fill(s.intro); if(s.title) st.title = fill(s.title); }
 }
 // only the preview + checkmarks (typing in the words shouldn't redraw the boxes being typed in)
-function rbDrawLight(c, box){ rbPrev(c, box); }
+function rbDrawLight(c, box){
+  const st = RB[c.id]; st.reviewed = false; const cb = $("#rb_confirm", box); if(cb) cb.checked = false;
+  rbPrev(c, box);
+}
 
 // ---------- the report pages ----------
 const RB_CSS = `*{box-sizing:border-box;margin:0;padding:0}
