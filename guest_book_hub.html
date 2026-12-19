@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<script src="media.js?v=20261123"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Guest book</title>
+<link rel="icon" href="moose-logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Guest ▸ Guest book (beta). Brandon 2026-12-19: a spot for Kim's digital guest book work with Track = shared notes, links and files
+     (hub_info_items, folder "Guest book", same rows show in Home ▸ Information) + the QR code maker + the hub's own guest books.
+     Follows the home desk (every staff member; not outside accounts). -->
+<style>
+:root{--forest:#3c5f12;--ground:#f5f7f0;--card:#fff;--ink:#15201a;--ink-2:#3d4a42;--muted:#6b776f;--line:#e1e7de;--line-2:#cfd8cb;--red:#c8382b;--radius:16px;
+  font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--ground)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ground:#0d1410;--card:#151f19;--ink:#e8efe9;--ink-2:#b8c6bc;--muted:#8a998f;--line:#223028;--line-2:#2c3c33}}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);line-height:1.5}
+.wrap{max-width:1100px;margin:0 auto;padding:18px 16px 40px}h1{font-size:22px;margin:0 0 2px}.muted{color:var(--muted)}.small{font-size:13px}
+.beta{font-size:11px;font-weight:800;background:#fff4d6;color:#8a5a00;border-radius:999px;padding:2px 8px;vertical-align:middle;margin-left:6px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.tab{border:1px solid var(--line-2);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
+.tab.on{background:var(--forest);border-color:var(--forest);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:12px 0}
+input:where(:not([type=checkbox],[type=radio])),textarea,select{width:100%;font:inherit;border:1px solid var(--line-2);border-radius:12px;padding:10px 12px;background:var(--card);color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+label{display:block;font-weight:800;font-size:13px;margin:10px 0 5px;color:var(--ink-2)}
+.btn{border:0;background:var(--forest);color:#fff;border-radius:12px;padding:10px 16px;font:inherit;font-weight:800;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--forest);border:1px solid var(--line-2)}.btn:disabled{opacity:.6}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.item{border:1px solid var(--line);border-radius:14px;margin:8px 0;background:var(--card)}
+.ihead{display:flex;gap:10px;align-items:center;padding:12px 14px;cursor:pointer}
+.ihead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ibody{padding:0 14px 14px;border-top:1px solid var(--line)}
+.ibody .txt{white-space:pre-wrap;margin:12px 0}
+.ibody a{color:var(--forest);font-weight:700;word-break:break-all}
+.ibody img{max-width:100%;border-radius:10px;margin-top:8px}
+.frame{width:100%;height:calc(100vh - 150px);min-height:600px;border:0;border-radius:var(--radius);background:var(--card)}
+.toast{position:fixed;right:18px;bottom:18px;background:#1f3b0b;color:#fff;padding:10px 14px;border-radius:12px;font-weight:700;z-index:9}
+</style></head><body>
+<div class="wrap" id="app"><p class="muted">Loading…</p></div>
+<script src="confirm.js?v=20261120c"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const C = window.MM_CONFIG;
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
+const FOLDER = "Guest book";
+const S = { tab: localStorage.getItem("mm_gbh_tab") || "notes", items: [], open: null, edit: null, me: null, q: "" };
+function toast(t, bad){ const d = document.createElement("div"); d.className = "toast"; if(bad) d.style.background = "#b42318"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), bad ? 6000 : 2400); }
+const errText = e => { const m = String((e && (e.message || e.error_description)) || e || ""); if(/Failed to fetch|NetworkError/i.test(m)) return "No connection. Check your signal and try again."; if(/JWT|expired/i.test(m)) return "Your sign-in ran out. Refresh the page."; return m || "Something went wrong."; };
+const when = d => { const x = new Date(d); return isNaN(+x) ? "" : x.toLocaleString("en-US", { month:"short", day:"numeric", year:"numeric", timeZone:"America/Denver" }); };
+const linkify = t => esc(t).replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+
+async function load(){
+  const r = await sb.from("hub_info_items").select("*").eq("off", false).eq("folder", FOLDER)
+    .order("pinned", { ascending:false }).order("updated_at", { ascending:false }).limit(500);
+  if(r.error) throw r.error;
+  S.items = r.data || [];
+}
+function tabs(){
+  const t = [["notes", "🧠 Notes & files"], ["qr", "🔲 QR code maker"], ["books", "📖 Hub guest books"]];
+  return `<div class="tabs">${t.map(([k, l]) => `<button class="tab${S.tab === k ? " on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>`;
+}
+function itemHtml(x){
+  const open = S.open === x.id, editing = S.edit === x.id;
+  const icon = x.path ? (/^image\//.test(x.mime || "") ? "🖼" : "📎") : x.url ? "🔗" : "📝";
+  let body = "";
+  if(open && editing){
+    body = `<div class="ibody"><label>Title</label><input class="etitle" value="${esc(x.title)}">
+      <label>Notes</label><textarea class="enote">${esc(x.note || "")}</textarea>
+      <label>Link (https://…)</label><input class="eurl" value="${esc(x.url || "")}">
+      <label class="row" style="font-weight:600"><input type="checkbox" class="epin"${x.pinned ? " checked" : ""}> Keep at the top</label>
+      <div class="row" style="margin-top:10px"><button class="btn" data-save="${x.id}">Save</button><button class="btn ghost" data-cancel="1">Cancel</button></div></div>`;
+  } else if(open){
+    body = `<div class="ibody">${x.note ? `<div class="txt">${linkify(x.note)}</div>` : ""}
+      ${x.url ? `<div>🔗 <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url)}</a></div>` : ""}
+      ${x.path ? `<div class="fileat" data-file="${x.id}">📎 Loading file…</div>` : ""}
+      <div class="small muted" style="margin-top:10px">Added by ${esc(x.by_name || "someone")} · ${when(x.at)}${x.updated_at && x.updated_at !== x.at ? " · changed " + when(x.updated_at) : ""}</div>
+      <div class="row" style="margin-top:10px"><button class="btn ghost" data-edit="${x.id}">✎ Edit</button><button class="btn ghost" data-off="${x.id}">✕ Take off</button></div></div>`;
+  }
+  return `<div class="item"><div class="ihead" data-open="${x.id}"><span>${x.pinned ? "📌" : icon}</span><b>${esc(x.title)}</b><span class="small muted">${when(x.updated_at || x.at)}</span><span>${open ? "▾" : "▸"}</span></div>${body}</div>`;
+}
+function notesHtml(){
+  const q = S.q.toLowerCase();
+  const list = S.items.filter(x => !q || [x.title, x.note, x.url].join(" ").toLowerCase().includes(q));
+  return `<div class="card"><b>Add to the guest book memory</b>
+      <div class="small muted">Ideas, Track how-tos, what goes in each section, wording, links to guest book pages, pictures, PDFs. Everyone on the hub can read it; it also shows in Home ▸ Information (folder "Guest book").</div>
+      <label>Title (optional)</label><input id="ntitle" placeholder="e.g. Track guest book: check-in section setup">
+      <label>Notes</label><textarea id="nnote" placeholder="Write it down…"></textarea>
+      <label>Link (optional)</label><input id="nurl" placeholder="https://…">
+      <label>📎 Files (optional, up to 25 MB each)</label><input id="nfile" type="file" multiple>
+      <div class="row" style="margin-top:12px"><button class="btn" id="nsave">Save</button><span class="small muted" id="nmsg"></span></div></div>
+    <div class="row"><input id="nq" placeholder="🔎 Search the guest book notes" value="${esc(S.q)}" style="flex:1"></div>
+    ${list.length ? list.map(itemHtml).join("") : `<p class="muted">${S.items.length ? "Nothing matches." : "Nothing saved yet. Add the first note above."}</p>`}`;
+}
+function draw(){
+  const head = `<h1>📖 Guest book <span class="beta">beta</span></h1>
+    <div class="muted small">Where we build our digital guest books with Track: keep the notes, links and files here, and make QR codes for the homes.</div>`;
+  let main = "";
+  if(S.tab === "qr") main = `<iframe class="frame" src="psu_qr.html" title="QR code maker"></iframe>`;
+  else if(S.tab === "books") main = `<iframe class="frame" src="guest_books.html" title="Hub guest books"></iframe>`;
+  else main = notesHtml();
+  $("#app").innerHTML = head + tabs() + main;
+  if(S.tab === "notes") filesFill();
+}
+async function filesFill(){
+  for(const el of document.querySelectorAll("[data-file]")){
+    const x = S.items.find(i => i.id == el.dataset.file); if(!x) continue;
+    const r = await sb.storage.from("hub-info").createSignedUrl(x.path, 3600);
+    if(r.error){ el.textContent = "📎 Couldn't open the file."; continue; }
+    const u = r.data.signedUrl, nm = x.path.split("/").pop().replace(/^\d+-/, "");
+    el.innerHTML = `📎 <a href="${esc(u)}" target="_blank" rel="noopener">${esc(nm)}</a>${/^image\//.test(x.mime || "") ? `<br><img src="${esc(u)}" alt="">` : ""}`;
+  }
+}
+async function saveNew(){
+  const btn = $("#nsave"), msg = t => { $("#nmsg").textContent = t; };
+  const title = $("#ntitle").value.trim(), note = $("#nnote").value.trim(), url = $("#nurl").value.trim();
+  const files = [...($("#nfile").files || [])];
+  if(!note && !url && !files.length) return msg("Write something, add a link or add a file.");
+  if(url && !/^https:\/\//.test(url)) return msg("Links need to start with https://");
+  btn.disabled = true;
+  try {
+    const base = { note:note || null, url:url || null, folder:FOLDER, private:false };
+    const t0 = title || null;
+    if(!files.length){ const r = await sb.from("hub_info_items").insert({ ...base, title:t0 }).select("id").single(); if(r.error) throw r.error; }
+    for(const [i, f] of files.entries()){
+      if(f.size > 25 * 1048576) throw new Error(`${f.name} is over 25 MB.`);
+      msg(`Uploading ${i + 1} of ${files.length}…`);
+      const path = `${S.me}/${Date.now()}-${f.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80)}`;
+      const up = await sb.storage.from("hub-info").upload(path, f, { contentType:f.type || "application/octet-stream" });
+      if(up.error) throw up.error;
+      const row = i === 0 ? { ...base, title:t0 || (note ? null : f.name.replace(/\.[^.]+$/, "")) } : { note:null, url:null, folder:FOLDER, private:false, title:f.name.replace(/\.[^.]+$/, "") };
+      const r = await sb.from("hub_info_items").insert({ ...row, path, size:f.size, mime:f.type || null }).select("id").single();
+      if(r.error) throw r.error;
+    }
+    await load(); draw(); toast("Saved ✓");
+  } catch(e){ msg(errText(e)); btn.disabled = false; }
+}
+document.addEventListener("click", async e => {
+  const t = e.target.closest("[data-tab],[data-open],[data-edit],[data-cancel],[data-save],[data-off],#nsave");
+  if(!t) return;
+  if(t.dataset.tab){ S.tab = t.dataset.tab; localStorage.setItem("mm_gbh_tab", S.tab); draw(); return; }
+  if(t.id === "nsave") return saveNew();
+  if(t.dataset.open){ const id = +t.dataset.open; S.open = S.open === id ? null : id; S.edit = null; draw(); return; }
+  if(t.dataset.edit){ S.edit = +t.dataset.edit; draw(); return; }
+  if(t.dataset.cancel){ S.edit = null; draw(); return; }
+  if(t.dataset.save){
+    const b = t.closest(".ibody"), url = b.querySelector(".eurl").value.trim();
+    if(url && !/^https:\/\//.test(url)) return toast("Links need to start with https://", true);
+    const r = await sb.rpc("hub_info_item_set", { p_id:+t.dataset.save, p:{ title:b.querySelector(".etitle").value, note:b.querySelector(".enote").value, url, folder:FOLDER, pinned:b.querySelector(".epin").checked, private:false } });
+    if(r.error) return toast(errText(r.error), true);
+    S.edit = null; await load(); draw(); toast("Saved ✓"); return;
+  }
+  if(t.dataset.off){
+    const why = await mmAsk("Why take this off? (it's kept in the history)", { placeholder:"e.g. out of date" });
+    if(why == null) return;
+    if(!why.trim()) return toast("Please say why.", true);
+    const r = await sb.rpc("hub_info_item_set", { p_id:+t.dataset.off, p:{ off:true, why } });
+    if(r.error) return toast(errText(r.error), true);
+    S.open = null; await load(); draw(); toast("Taken off");
+  }
+});
+document.addEventListener("input", e => {
+  if(e.target.id === "nq"){ S.q = e.target.value; const pos = e.target.selectionStart; draw(); const n = $("#nq"); if(n){ n.focus(); n.setSelectionRange(pos, pos); } }
+});
+(async () => {
+  try {
+    const u = await sb.auth.getUser();
+    if(!u.data || !u.data.user){ $("#app").innerHTML = `<p class="muted">Please sign in to the hub first.</p>`; return; }
+    S.me = u.data.user.id;
+    const ok = (await sb.rpc("info_ok")).data;
+    if(!ok){ (window.top || window).location.hash = "#/home"; return; }
+    await load(); draw();
+  } catch(e){ $("#app").innerHTML = `<p class="muted">Couldn't load. ${esc(errText(e))}</p>`; }
+})();
+</script>
+</body></html>
