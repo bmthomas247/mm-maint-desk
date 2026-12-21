@@ -2337,8 +2337,10 @@ function emDraw2(c, box){
   const hType = /condo/i.test(h.type || "") ? "condo" : /town/i.test(h.type || "") ? "townhome" : "house";
   const ep = st.est ? st.est.inputs : null;
   box.innerHTML = `
-    ${tks.length ? `<label class="f"><span>Send as</span><select id="em_mode">${tks.slice(0, 6).map((t, i) => `<option value="${esc(t.id)}">Reply on Freshdesk #${esc(t.id)} · ${esc(t.subject)} (last ${esc(dshort(t.at))})</option>`).join("")}
-      <option value="">A new email (starts a new Freshdesk thread)</option></select></label>` : ""}
+    <label class="f"><span>Send as</span><select id="em_mode">${tks.slice(0, 6).map((t, i) => `<option value="${esc(t.id)}">Reply on Freshdesk #${esc(t.id)} · ${esc(t.subject)} (last ${esc(dshort(t.at))})</option>`).join("")}
+      <option value="">A new email (starts a new Freshdesk thread)</option><option value="__tk">Reply on another Freshdesk ticket #…</option></select></label>
+    <div id="em_tkrow" hidden style="margin:-4px 0 10px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input id="em_tkn" placeholder="Ticket # or Freshdesk link" style="max-width:280px">
+      <button type="button" class="btn small primary" id="em_tkgo">Use this ticket</button><span class="small muted">Their email goes on this card, then you reply on that thread.</span></div></div>
     <div id="em_new"><div class="grid2"><label class="f"><span>To</span><input id="em_to" type="email" maxlength="200" placeholder="owner@example.com"></label>
       <label class="f"><span>Cc (optional)</span><input id="em_cc" maxlength="600" placeholder="kim@moosemanagement.com"></label></div>
       <label class="f"><span>Subject</span><input id="em_sub" maxlength="200"></label></div>
@@ -2384,10 +2386,33 @@ function emDraw2(c, box){
   $("#em_sub", box).value = v(keep.sub, c.property ? "Your home at " + String(c.property).split(",")[0] : "Moose Management");
   $("#em_body", box).value = v(keep.body, `Hi ${fn},\n\n\n\nThanks,\n${me}\nMoose Management\n435-714-6544 · hello@moosemanagement.com`);
   const ms = $("#em_mode", box);
-  if(ms){ ms.value = keep.mode ? keep.mode.value : (recent ? tks[0].id : ""); }
-  const sync = () => { const rep = !!(ms && ms.value); $("#em_new", box).hidden = rep; $("#em_rep", box).hidden = !rep; };
+  if(ms){ ms.value = keep.mode ? keep.mode.value : (recent ? tks[0].id : ""); if(st.pickTk){ ms.value = st.pickTk; st.pickTk = null; } }
+  const sync = () => { const mv = ms ? ms.value : "", rep = !!mv && mv !== "__tk";
+    $("#em_new", box).hidden = !!mv; $("#em_rep", box).hidden = !rep; $("#em_tkrow", box).hidden = mv !== "__tk";
+    if(mv === "__tk") setTimeout(() => { const i = $("#em_tkn", box); if(i) i.focus(); }, 30); };
   sync(); if(ms) ms.onchange = sync;
   snWire(c, st, box);
+  // ✉️ Reply on a ticket the card doesn't know yet (Jeff 2026-12-21, Angela Blue #113628): type the # or paste the link
+  const tg = $("#em_tkgo", box), tn = $("#em_tkn", box);
+  if(tn) tn.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); tg.click(); } };
+  if(tg) tg.onclick = async () => {
+    const raw = tn.value.trim(), m = /tickets\/(\d+)/.exec(raw) || /^#?\s*(\d{3,9})$/.exec(raw);
+    if(!m) return mmAlert("Type the ticket number, like 113628, or paste its Freshdesk link.");
+    const n = +m[1]; tg.disabled = true; tg.textContent = "Looking…";
+    try {
+      let r = await sb.rpc("owner_lead_ticket_attach", { p_lead:c.id, p_ticket:n, p_force:false });
+      if(r.error && /NOT_THEIRS:/.test(r.error.message || "")){
+        const why = r.error.message.replace(/^[\s\S]*NOT_THEIRS:/, "");
+        if(!await mmConfirm(why + "\n\nPut it on this card anyway and reply on it?", { title:"Not their email address", yes:"Yes, use it", no:"No" })) return;
+        r = await sb.rpc("owner_lead_ticket_attach", { p_lead:c.id, p_ticket:n, p_force:true });
+      }
+      if(r.error) return mmAlert(niceErr(r.error));
+      const lr = await sb.rpc("moose_crm_lead", { p_id:c.id }); if(lr.error) return mmAlert(niceErr(lr.error));
+      st.L = lr.data; if(S.open === c.id) S.lead = lr.data; st.pickTk = String(n);
+      emDraw2(c, box); toast(`Replying on Freshdesk #${n}`);
+      if($("#lead").open && S.open === c.id) drawLead();
+    } finally { tg.disabled = false; tg.textContent = "Use this ticket"; }
+  };
   $$("[data-eview]", box).forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); viewDoc(+b.dataset.eview); });
 
   const pro = $("#ei_pro", box); if(pro) pro.onchange = () => { st.inc.pro = pro.checked; };
@@ -2411,6 +2436,7 @@ function emDraw2(c, box){
   };
   $("#em_send", box).onclick = async () => {
     const err = $("#em_err", box); err.textContent = "";
+    if(ms && ms.value === "__tk"){ err.textContent = "Type the ticket # and press Use this ticket first, or pick another Send as."; return; }
     const tk = ms ? ms.value : "", to = tk ? "" : $("#em_to", box).value.trim(), cc = $("#em_cc", box).value.trim();
     const sub = tk ? "" : $("#em_sub", box).value.trim(), body = $("#em_body", box).value.trim();
     if(!tk && !to){ err.textContent = "Add their email address."; return; }
@@ -2471,6 +2497,10 @@ function callForm(){
 function addForm(){
   const d = $("#dlg");
   d.innerHTML = `<div class="modal"><h2>＋ Add a lead</h2>
+    <div style="background:var(--moose-soft);border-radius:10px;padding:9px 11px;margin-bottom:10px">
+      <label class="f" style="margin:0"><span>From a Freshdesk email? Ticket # or link (optional)</span>
+      <div style="display:flex;gap:8px"><input id="atk" placeholder="113628 or the ticket's Freshdesk link"><button type="button" class="btn small primary" id="atkgo">Look it up</button></div></label>
+      <div class="small muted" id="atkmsg" style="margin-top:5px">Fills this in from their email and puts the email on the card, so you can reply on that thread.</div></div>
     <div class="grid2"><label class="f"><span>Name *</span><input id="an"></label><label class="f"><span>Phone</span><input id="ap" inputmode="tel"></label></div>
     <label class="f"><span>Property address *</span><input id="aa"></label>
     <div class="grid2"><label class="f"><span>Email</span><input id="ae" inputmode="email"></label><label class="f"><span>Bedrooms</span><input id="ab" type="number" min="0" max="30"></label></div>
@@ -2479,17 +2509,40 @@ function addForm(){
     <div class="mrow"><button class="btn" id="ax">Cancel</button><button class="btn primary" id="aok">Add to the trail</button></div></div>`;
   d.showModal();
   $("#ax", d).onclick = () => d.close();
+  d._tk = null;
+  const tkGo = async () => {
+    const raw = $("#atk", d).value.trim(), m = /tickets\/(\d+)/.exec(raw) || /^#?\s*(\d{3,9})$/.exec(raw), msg = $("#atkmsg", d);
+    if(!m) return mmAlert("Type the ticket number, like 113628, or paste its Freshdesk link.");
+    const b = $("#atkgo", d); b.disabled = true; b.textContent = "Looking…";
+    const r = await sb.rpc("owner_lead_ticket_peek", { p_ticket:+m[1] });
+    b.disabled = false; b.textContent = "Look it up";
+    if(r.error){ msg.innerHTML = `<span class="err">${esc(niceErr(r.error))}</span>`; return; }
+    const t = r.data;
+    if(t.lead_id){ d._tk = null;
+      msg.innerHTML = `This email is already on <b>${esc(t.lead_name)}</b>'s card. <button type="button" class="btn small primary" id="atkopen">Open their card</button>`;
+      $("#atkopen", d).onclick = () => { d.close(); openLead(t.lead_id); }; return; }
+    d._tk = t.ticket;
+    if(t.name && !$("#an", d).value.trim()) $("#an", d).value = t.name;
+    if(t.email && !$("#ae", d).value.trim()) $("#ae", d).value = t.email;
+    if(/website|contact us/i.test(t.subject || "") && $("#as", d).querySelector('option[value="website"]')) $("#as", d).value = "website";
+    msg.innerHTML = `✓ Ticket #${esc(t.ticket)}: <b>${esc(t.subject || "(no subject)")}</b>${t.outbound ? " (an email we started)" : ""}. Their email goes on the card when you press Add.
+      <div style="margin-top:5px;white-space:pre-wrap;max-height:110px;overflow:auto;color:var(--ink-2)">${esc(t.text || "")}</div>`;
+  };
+  $("#atkgo", d).onclick = tkGo;
+  $("#atk", d).onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); tkGo(); } };
   $("#aok", d).onclick = async () => {
     const name = $("#an", d).value.trim(), prop = $("#aa", d).value.trim();
-    if(!name || !prop) return mmAlert("A name and the property address are needed.");
+    if(!name || (!prop && !d._tk)) return mmAlert(d._tk ? "A name is needed." : "A name and the property address are needed.");
     const em = $("#ae", d).value.trim().toLowerCase(), bd = $("#ab", d).value;
     if(em){ const ex = await sb.from("hub_owner_leads").select("id,name").eq("off", false).eq("email", em).limit(1);
       if(ex.data && ex.data.length && !(await mmConfirm(`${ex.data[0].name} already has this email. Add a new lead anyway?`, { yes:"Add anyway" }))) { d.close(); return openLead(ex.data[0].id); } }
-    const r = await sb.from("hub_owner_leads").insert({ name, property:prop, phone:$("#ap", d).value.trim() || null, email:em || null, beds:bd === "" ? null : +bd,
+    const r = await sb.from("hub_owner_leads").insert({ name, property:prop || null, phone:$("#ap", d).value.trim() || null, email:em || null, beds:bd === "" ? null : +bd,
       source:$("#as", d).value, kind:"unsure", stage:"new", assigned_to:S.b.me }).select("id").single();
     if(r.error) return mmAlert(niceErr(r.error));
     const note = $("#ao", d).value.trim();
     if(note) await sb.from("hub_owner_lead_notes").insert({ lead_id:r.data.id, kind:"note", note });
+    if(d._tk){ const a = await sb.rpc("owner_lead_ticket_attach", { p_lead:r.data.id, p_ticket:d._tk, p_force:true });
+      if(a.error) mmAlert("The lead is added, but their email couldn't go on the card: " + niceErr(a.error)); }
     d.close(); toast("Added to the Moose Trail"); await load(); openLead(r.data.id);
   };
 }
