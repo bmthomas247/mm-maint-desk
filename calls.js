@@ -113,7 +113,7 @@ async function showCall(c, tr){
       <a class="btn small" href="${TRACK}/pulse/calls/view/?id=${c.call_id}" target="_blank" rel="noopener" title="Opens the call in Track Pulse, where the recording plays (Track sign-in)">▶ Listen in Track</a><button class="btn small" id="cvx" aria-label="Close" title="Close" style="border-radius:50%;width:38px;padding:0">✕</button></div>
     <p class="muted" style="margin:8px 0">${[c.agents && "Agent: " + esc(c.agents), c.caller_name && "Caller: " + esc(c.caller_name), (c.caller_city || c.caller_state) && esc([c.caller_city, c.caller_state].filter(Boolean).join(", ")),
       c.call_result && "Result: " + esc(c.call_result), c.routing_result && esc(c.routing_result), c.queues && "Queue: " + esc(c.queues), "Talk " + dur(c.duration_s), c.hold_s ? "Hold " + dur(c.hold_s) : ""].filter(Boolean).join(" · ")}</p>
-    <div id="cvs"></div><div id="cvt"><p class="muted">Loading the transcript…</p></div></div></div>`);
+    <div id="cvs"></div><div id="cva"></div><div id="cvt"><p class="muted">Loading the transcript…</p></div></div></div>`);
   $("#cvx").onclick = () => $("#callv").remove();
   $("#callv").onclick = e => { if(e.target.id === "callv") $("#callv").remove(); };
   // quick summary first (Brandon 2026-11-03: "when clicking into the call, we want a quick summary for anyone to read") = Penny's call note
@@ -133,6 +133,16 @@ async function showCall(c, tr){
       ${n.follow_up && n.follow_up_what ? line("Next step" + (n.follow_up_team && TEAM[n.follow_up_team] ? " · " + TEAM[n.follow_up_team] : ""), n.follow_up_what) : ""}
       <div class="muted" style="font-size:12px;margin-top:6px">Penny's summary of the transcript below. Machine-made, so check names and numbers.</div></div>`;
   });
+  // Breezeway Assist hand-off for this call (Brandon 2026-12-21: "lets use it")
+  sb.rpc("assist_for_calls", { p_ids:[c.call_id] }).then(r => {
+    const box = document.getElementById("cva"), a = r.data && r.data[String(c.call_id)]; if(!box || !a) return;
+    box.innerHTML = `<div class="cvsum" style="border-left:4px solid #6a4fd1"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>🤝 Handled by Breezeway Assist</b>
+        <span class="pill">${esc(ASTOP[a.topic] || a.topic || "")}</span>${a.status ? `<span class="pill">${esc(a.status)}</span>` : ""}</div>
+      <p style="margin:6px 0 0"><b>${esc(a.title || "")}</b></p>${a.request ? `<p style="margin:4px 0 0;white-space:pre-wrap">${esc(a.request)}</p>` : ""}
+      <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn small" href="https://app.breezeway.io/task/${a.task_id}" target="_blank" rel="noopener">Open the Breezeway task ↗</a>
+        ${a.lead_id ? `<a class="btn small" href="#/guest_leads" onclick="document.getElementById('callv')?.remove()">It's in Reservations ▸ Leads</a>` : ""}</div>
+      <div class="muted" style="font-size:12px;margin-top:6px">Breezeway Assist answered this call and handed it to us${a.agent ? " (" + esc(a.agent) + ")" : ""}.</div></div>`;
+  });
   if(!tr || tr.status !== "ok") return $("#cvt").innerHTML = `<p class="muted">${tr ? "Track has no transcript for this call (short calls, voicemail and calls that weren't recorded usually don't get one). The office computer checks again for 3 days after the call." : "Not checked yet. Transcripts are pulled within about 10 minutes of an upload."}</p>`;
   const r = await sb.from("track_call_transcripts").select("lines,engine,coverage,language,words").eq("call_id", c.call_id).maybeSingle();
   if(r.error || !r.data) return $("#cvt").innerHTML = `<p class="muted">Couldn't load: ${esc(r.error ? (window.niceErr ? niceErr(r.error) : r.error.message) : "not found")}</p>`;
@@ -140,11 +150,58 @@ async function showCall(c, tr){
   $("#cvt").innerHTML = `<p class="muted" style="font-size:12.5px">Transcript by Track Pulse (${esc(t.engine || "speech to text")}, ${t.coverage != null ? t.coverage + "% of the call" : ""}, ${t.words} words). Machine-made, so names and numbers can be off. Codes and card numbers are hidden.</p>
     ${(t.lines || []).map(l => `<div class="trl ${esc(l.s || "")}"><div class="who">${esc(l.s === "agent" ? (c.agents || "Agent").split(",")[0] : l.s === "customer" ? "Caller" : l.s || "")}<small>${ms(l.a)}</small></div><div>${esc(l.t)}</div></div>`).join("")}`;
 }
+const ASTOP = { booking:"Wants to book", owner:"Owner", issue:"Something's wrong", checkin:"Check-in / codes", parking:"Parking",
+  payment:"Payment", paperwork:"Agreement / ID / address", vendor:"Vendor / sales", question:"Question" };
+async function assistBox(){
+  document.querySelectorAll("#assv").forEach(e => e.remove());
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal on calls" id="assv"><div class="card" style="width:min(1000px,100%);max-height:90vh;overflow:auto">
+    <div style="display:flex;align-items:center;gap:10px"><h2 style="font-size:20px;flex:1;margin:0">🤝 Breezeway Assist hand-offs</h2>
+      <select id="asd" style="width:auto;min-height:36px">${[30, 90, 180, 365].map(d => `<option value="${d}" ${d === 90 ? "selected" : ""}>Last ${d} days</option>`).join("")}</select>
+      <button class="btn small" id="asx" aria-label="Close" style="border-radius:50%;width:38px;padding:0">✕</button></div>
+    <p class="muted" style="margin:6px 0">What Breezeway Assist couldn't solve after hours or on Airbnb/Vrbo/text and handed to us as a Breezeway task. Booking asks go to Leads, owner ones to the owner's profile, phone ones show on the call. Source: Breezeway tasks made by Breezeway Assist.</p>
+    <div id="asb"><p class="muted">Loading…</p></div></div></div>`);
+  $("#asx").onclick = () => $("#assv").remove();
+  $("#assv").onclick = e => { if(e.target.id === "assv") $("#assv").remove(); };
+  const A = { topic:"", q:"" };
+  const load = async () => {
+    const r = await sb.rpc("assist_list", { p_days: +$("#asd").value });
+    if(r.error || !r.data) return $("#asb").innerHTML = `<p class="muted">Couldn't load${r.error ? ": " + esc(window.niceErr ? niceErr(r.error) : r.error.message) : ""}.</p>`;
+    const rows = r.data.rows || [], tw = r.data.topics_by_week || [];
+    const draw = () => {
+      const q = A.q.toLowerCase();
+      const list = rows.filter(x => (!A.topic || x.topic === A.topic) && (!q || [x.title, x.guest, x.request, x.home].join(" ").toLowerCase().includes(q)));
+      const cnt = {}; rows.forEach(x => cnt[x.topic] = (cnt[x.topic] || 0) + 1);
+      const weeks = [...new Set(tw.map(x => x.week))].sort().slice(-12);
+      const max = Math.max(1, ...weeks.map(w => tw.filter(x => x.week === w).reduce((a, x) => a + x.n, 0)));
+      $("#asb").innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px">
+          <button class="btn small ${!A.topic ? "primary" : ""}" data-at="">All <span class="pill">${rows.length}</span></button>
+          ${Object.keys(ASTOP).filter(k => cnt[k]).sort((a, b) => cnt[b] - cnt[a]).map(k => `<button class="btn small ${A.topic === k ? "primary" : ""}" data-at="${k}">${esc(ASTOP[k])} <span class="pill">${cnt[k]}</span></button>`).join("")}</div>
+        <div style="display:flex;align-items:flex-end;gap:4px;height:90px;margin:0 0 4px" title="Hand-offs per week">${weeks.map(w => { const n = tw.filter(x => x.week === w && (!A.topic || x.topic === A.topic)).reduce((a, x) => a + x.n, 0);
+          return `<div style="flex:1;text-align:center;font-size:11px"><div style="background:#6a4fd1;opacity:.75;height:${Math.round(70 * n / max)}px;border-radius:4px 4px 0 0" title="${n} the week of ${w}"></div>${n}</div>`; }).join("")}</div>
+        <div class="muted" style="font-size:11.5px;margin-bottom:10px">Hand-offs per week (last 12 weeks${A.topic ? ", " + esc(ASTOP[A.topic]) : ""})</div>
+        <input id="asq" placeholder="Search guest, home or what they asked" value="${esc(A.q)}" style="margin-bottom:8px">
+        ${list.slice(0, 300).map(x => `<div style="border-top:1px solid #e6e6e6;padding:8px 0;display:flex;gap:10px">
+            <div style="min-width:92px;font-size:12.5px" class="muted">${esc(dayf(x.at))}<br>${esc(ASCH[x.channel] || "")}</div>
+            <div style="flex:1"><b>${esc(x.title || "")}</b> <span class="pill">${esc(ASTOP[x.topic] || x.topic)}</span>${x.home ? ` <span class="pill">${esc(x.home)}</span>` : ""}${x.status ? ` <span class="pill">${esc(x.status)}</span>` : ""}
+              ${x.request ? `<div style="font-size:13px;margin-top:3px;white-space:pre-wrap">${esc(x.request.slice(0, 400))}${x.request.length > 400 ? "…" : ""}</div>` : ""}
+              <div style="margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px"><a href="https://app.breezeway.io/task/${x.task_id}" target="_blank" rel="noopener">Breezeway task ↗</a>
+                ${x.lead_id ? `<span>➜ in Leads</span>` : ""}${x.owner_id ? `<span>➜ on the owner's profile</span>` : ""}${x.call_id ? `<span>📞 Pulse call #${x.call_id}</span>` : ""}${x.agent ? `<span class="muted">Assist: ${esc(x.agent)}</span>` : ""}</div></div></div>`).join("") || `<p class="muted">Nothing here.</p>`}
+        ${list.length > 300 ? `<p class="muted">Showing the newest 300 of ${list.length}.</p>` : ""}`;
+      $("#asb").querySelectorAll("[data-at]").forEach(b => b.onclick = () => { A.topic = A.topic === b.dataset.at ? "" : b.dataset.at; draw(); });
+      const qi = $("#asq"); qi.oninput = () => { A.q = qi.value; const pos = qi.selectionStart; draw(); const n = $("#asq"); n.focus(); n.setSelectionRange(pos, pos); };
+    };
+    draw();
+  };
+  $("#asd").onchange = load; load();
+}
+const ASCH = { phone:"📞 Phone", text:"💬 Text", airbnb:"Airbnb", vrbo:"Vrbo", email:"✉️ Email", unknown:"" };
 window.callsView = async function(v){
   css(); $("#ttl").textContent = $("#utl").textContent = "Call review";
   v.innerHTML = `<div class="page wide calls"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap" id="chead"><h2 style="flex:1;margin:0">Call review</h2></div>
     <p class="muted" id="culast">Track Pulse calls with their transcripts. Source: Pulse Recent Calls export (call details) + Track API (transcripts).</p>
     <div class="flt" id="cflt"></div><div id="cbody"><p class="muted">Loading…</p></div></div>`;
+  $("#chead").insertAdjacentHTML("beforeend", `<button class="btn" id="cassist" title="What Breezeway Assist handed to us after hours">🤝 Breezeway Assist</button>`);
+  $("#cassist").onclick = assistBox;
   const canUp = !!(await sb.rpc("call_can_upload")).data;   // admins + office managers (hub_calls.sql); others never see the button
   if(canUp){
     $("#chead").insertAdjacentHTML("beforeend", `<button class="btn primary" id="cub">📎 Upload calls from Track</button>`);
