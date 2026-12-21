@@ -547,9 +547,46 @@ function fcCard(F){
     ${tips.length ? `<div class="tile" style="margin-bottom:12px"><h3>Try this</h3>${tips.map(x => `<div class="try"><b>${esc(dnm(x.d))}:</b> ${esc(x.t)}</div>`).join("")}</div>` : ""}
     <p class="sub" style="margin:0 0 12px">Route miles are estimates (straight-line distance between homes × 1.3), from your phone GPS stops or the order you tapped Start on Breezeway tasks.</p>`;
 }
+
+/* ---------- My call scores (Brandon 2026-12-21: "they should all be able to see their own"). my_call_scores() = your own scored calls
+   (Doug Kennedy's Moose call flow, functions/call-score) + the team's average, never anyone else's calls. ---------- */
+const CS_K = { reservation:"Booking calls", owner:"Owner calls", service:"Other guest calls" };
+function callCard(j){
+  if(!j || !(j.calls || []).length) return "";
+  const mine = j.mine || {}, team = j.team || {}, ch = j.checks || [];
+  const tiles = ["reservation","owner","service"].filter(k => mine[k]).map(k => { const m = mine[k], t = team[k] || {};
+    const d = t.avg == null ? "" : m.avg - t.avg;
+    return `<div class="tile" style="flex:1;min-width:150px;margin:0"><div class="sub">${CS_K[k]}</div><div style="font-size:28px;font-weight:800">${esc(m.avg)}</div>
+      <div class="sub">${esc(m.n)} call${m.n == 1 ? "" : "s"} · team ${esc(t.avg == null ? "—" : t.avg)}${d === "" ? "" : ` <span class="pill ${d >= 0 ? "green" : "amber"}">${d >= 0 ? "+" : ""}${d}</span>`}</div></div>`; }).join("");
+  const pc = c => c.my_n ? Math.round(100 * c.my_yes / c.my_n) : null;
+  const rows = ch.filter(c => c.my_n >= 2).map(c => Object.assign({}, c, { p: pc(c) }));
+  const order = k => k === "reservation" ? 0 : k === "owner" ? 1 : 2;
+  const grow = rows.slice().sort((a, b) => a.p - b.p || order(a.kind) - order(b.kind)).slice(0, 5);
+  const best = rows.slice().sort((a, b) => b.p - a.p || order(a.kind) - order(b.kind)).slice(0, 3);
+  const short = l => esc(String(l || "").split(/[.:;(]/)[0].slice(0, 90));
+  const line = c => `<div class="row"><span class="lab" title="${esc(c.lab)}">${short(c.lab)} <span class="sub">(${esc(CS_K[c.kind] || c.kind)})</span></span>
+    <span class="trk" title="You ${c.p}% · team ${c.team_pct == null ? "—" : c.team_pct + "%"}"><i style="width:${Math.max(2, c.p)}%"></i></span><span class="val">${c.p}%</span></div>
+    <div class="sub" style="margin:-4px 0 6px">You did it on ${esc(c.my_yes)} of ${esc(c.my_n)} calls · team ${c.team_pct == null ? "—" : esc(c.team_pct) + "%"}</div>`;
+  const ic = r => r === "yes" ? "✅" : r === "no" ? "❌" : "➖";
+  const calls = (j.calls || []).slice(0, 25).map(c => `<details class="cslist" style="border-top:1px solid var(--line,#e5e7eb);padding:6px 0">
+    <summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="min-width:34px">${esc(c.score)}</b>
+      <span>${esc(CS_K[c.kind] || c.kind)}</span><span class="sub">${esc(c.day ? dnm(c.day) : "")}${c.secs ? " · " + Math.round(c.secs / 60) + " min" : ""}</span>
+      <span class="sub" style="flex:1">${esc(((c.coach || [])[0] || "").slice(0, 110))}${((c.coach || [])[0] || "").length > 110 ? "…" : ""}</span></summary>
+    <div style="padding:6px 0 4px 44px">${(c.strengths || []).length ? `<p style="margin:4px 0"><b>Went well:</b></p><ul style="margin:0 0 6px">${c.strengths.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      ${(c.coach || []).length ? `<p style="margin:4px 0"><b>Try next time:</b></p><ul style="margin:0 0 6px">${c.coach.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <details><summary class="sub" style="cursor:pointer">Every check on this call</summary>${(c.parts || []).map(p => `<div class="sub" style="margin:3px 0">${ic(p.result)} ${short(p.label)}${p.quote ? ` <i>"${esc(String(p.quote).slice(0, 160))}"</i>` : ""}</div>`).join("")}</details></div></details>`).join("");
+  return `<div class="tile" style="margin-bottom:12px"><h3 style="margin:0 0 4px">📞 My call scores</h3>
+    <p class="sub" style="margin:0 0 10px">Your phone calls since ${esc(dnm(j.since))}, scored on Doug Kennedy's Moose call flow (100 = every step done). Only you and the managers see your calls.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${tiles}</div>
+    ${grow.length ? `<h4 style="margin:8px 0 4px">Where you can grow</h4>${grow.map(line).join("")}` : ""}
+    ${best.length ? `<h4 style="margin:12px 0 4px">What you do best</h4>${best.map(line).join("")}` : ""}
+    <h4 style="margin:12px 0 4px">Your recent calls</h4>${calls}
+    <p class="muted sm" style="margin:8px 0 0">The hub scores each guest and owner call 45 seconds or longer from its Track transcript. Transcripts are machine-made, so a check can be wrong; tell a manager if one looks off.</p></div>`;
+}
+
 window.myPerf = async function(v){
   css(); v.innerHTML = `<div class="page stf wide"><p class="muted">Loading…</p></div>`;
-  const [r, pt, fcr] = await Promise.all([sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("my_field_coach", { p_days:56 })]); if(current() !== "stf_perf") return;
+  const [r, pt, fcr, csr] = await Promise.all([sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("my_field_coach", { p_days:56 }), sb.rpc("my_call_scores", { p_days:90 })]); if(current() !== "stf_perf") return;
   // PTO you're earning (Brandon 2026-10-29: "show how much PTO they are aquiring"); my_pto() = your own row (hub_my_pto.sql)
   const pto = (pt && pt.data) || [], hh = x => x == null ? "—" : (Math.round(+x * 10) / 10).toLocaleString() + " h";
   // Brandon 2026-11-09: "lets not push the pto so much" -> one quiet line near the bottom, details folded
@@ -563,7 +600,7 @@ window.myPerf = async function(v){
   const ix = i => i == null ? "" : ` <span class="pill ${i >= 115 ? "green" : i <= 85 ? "amber" : ""}" title="100 = the team's average">${i}</span>`;
   const grps = [...new Set(rows.map(x => x.grp))];
   fcCss(); v.innerHTML = `<div class="page stf wide mp"><div class="mhead"><h2>My performance</h2><p>See how you're doing and where you can shine. These numbers are about you, so you can beat your own best week.</p></div>
-    ${genCard((fcr && fcr.data) || [])}${fcCard((fcr && fcr.data) || [])}${grps.map(g => { const R = rows.filter(x => x.grp === g), cur = R.find(x => x.period === "30d") || R[0], m = (cur && cur.metrics) || {}, idx = m.idx || {};
+    ${callCard(csr && csr.data)}${genCard((fcr && fcr.data) || [])}${fcCard((fcr && fcr.data) || [])}${grps.map(g => { const R = rows.filter(x => x.grp === g), cur = R.find(x => x.period === "30d") || R[0], m = (cur && cur.metrics) || {}, idx = m.idx || {};
       const bar = (k, l) => { const n = idx[k]; if(n == null) return ""; const w = Math.max(2, Math.min(100, n / 2));
         return `<div class="row"><span class="lab">${esc(l)}</span><span class="trk" title="${esc(l)}: ${f(m[k])} · 100 = the team's average"><i style="width:${w}%"></i><b></b></span><span class="val">${f(m[k])}</span></div>`; };
       if(!m.grade && !Object.keys(idx).length) return "";   // nothing to show for this kind of work yet
@@ -573,7 +610,7 @@ window.myPerf = async function(v){
           <div class="sub" style="margin-top:4px">A+ top 10% · A top 25% · B top half · C · D bottom 25%</div></div></div>
         <div style="margin-top:10px">${(PM[g] || []).map(([k, l]) => bar(k, l)).join("")}</div>
         <div class="sub">The line in the middle of each bar = the team's average. Past it = above average.</div></div>`; }).join("")
-      || (pto.length ? "" : `<div class="card"><p class="muted" style="margin:0">There aren't enough numbers for you yet. Check back after a few weeks of work.</p></div>`)}${ptoCard}
+      || (pto.length || (csr && csr.data && (csr.data.calls || []).length) ? "" : `<div class="card"><p class="muted" style="margin:0">There aren't enough numbers for you yet. Check back after a few weeks of work.</p></div>`)}${ptoCard}
     <p class="muted sm">Your grade compares you with the others who do the same kind of work, per hour you're clocked in. Sources: Breezeway tasks, your hub clock-ins (Hubstaff before Nov 11), Reservation check lists, Freshdesk tickets, phone calls (Track), Work check computer activity and guest reviews, worked out once a day by the hub.</p></div>`;
 };
 
