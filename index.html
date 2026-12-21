@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261221calls">
+<meta name="mm-build" content="20261221authstop">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -406,7 +406,24 @@ try{ if(/type=(magiclink|recovery|signup|invite)/.test(location.hash)) sessionSt
 let HANDOFF = (location.hash.match(/^#mmapp=([A-Za-z0-9_-]{20,})(?:&u=[0-9a-f-]{36})?$/) || [])[1] || null;
 const HANDOFF_U = (location.hash.match(/&u=([0-9a-f-]{36})$/) || [])[1] || null;   // Moose Time 1.3.1+: who the sign-in is for
 if(HANDOFF) history.replaceState(null, "", location.pathname + location.search + "#/home");   // signed in from an emailed link -> offer "Set a password?" (2026-11-02)
-const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" }, global:{ fetch:(...a) => window.MMOFF ? MMOFF.fetch(...a) : fetch(...a) } });   // offline.js: saved copy on this device (2026-10-30)
+/* 2026-12-21: a tab whose sign-in has ended (calendar left open for days) used to retry every 2 minutes and get 401 each time.
+   Now the first 401 checks the sign-in once; if it really ended, the tab shows the sign-in screen and stops asking the database. */
+let MM_AUTH = { out:false, at:0 };
+async function mmAuthFetch(...a){
+  const u = String((a[0] && a[0].url) || a[0] || "");
+  const db = /\/(rest|functions)\/v1\//.test(u);
+  if(db && MM_AUTH.out) return new Response('{"message":"Signed out"}', { status:401, headers:{ "Content-Type":"application/json" } });
+  const r = await (window.MMOFF ? MMOFF.fetch(...a) : fetch(...a));
+  if(db && r.status === 401 && typeof ME !== "undefined" && ME && Date.now() - MM_AUTH.at > 60e3){
+    MM_AUTH.at = Date.now();
+    setTimeout(async () => { try {
+      const x = await sb.auth.refreshSession();
+      if(x.error && x.error.status >= 400 && x.error.status < 500){ MM_AUTH.out = true; await sb.auth.signOut({ scope:"local" }); }
+    } catch(_){} }, 0);
+  }
+  return r;
+}
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" }, global:{ fetch:(...a) => mmAuthFetch(...a) } });   // offline.js: saved copy on this device (2026-10-30)
 /* 2026-11-29 (Brandon "trim start-up"): the bell, banners and the page itself asked for the same read at the same moment.
    These read-only calls with no inputs now share one answer for 3 s; any other call (a save) clears it. */
 { const SHARE = new Set(["overtime_watch","overtime_mine","hub_checks_alerts","hub_checks_mine","work_app_mine","calls_upload_due","hub_banners_mine","maint_alerts","gateway_alerts_mine","cal_people","sched_req_list","hub_feedback_board","meet_bell","my_meeting_tasks"]);
@@ -3900,7 +3917,7 @@ async function clkCheck(){
 setInterval(clkCheck, 30 * 1000);
 window.addEventListener("hashchange", route);
 document.addEventListener("keydown", e => { if(e.key === "Escape"){ const m = document.querySelector(".modal.on"); if(m) m.classList.remove("on"); } });
-sb.auth.onAuthStateChange(ev => { if(ev === "SIGNED_OUT") { if(window.MMOFF) MMOFF.wipe(); LASTPW = null; ME = null; TS.ok = false; TS.weak = false; TS.mc = undefined; loginView(window.MMIDLE ? MMIDLE.reason() : ""); } });
+sb.auth.onAuthStateChange(ev => { if(ev === "SIGNED_IN" || ev === "TOKEN_REFRESHED") MM_AUTH.out = false; if(ev === "SIGNED_OUT") { if(window.MMOFF) MMOFF.wipe(); LASTPW = null; ME = null; TS.ok = false; TS.weak = false; TS.mc = undefined; loginView(window.MMIDLE ? MMIDLE.reason() : ""); } });
 if(window.MMIDLE) MMIDLE.watch(sb);   // signed out after 1 hour with no use (idle.js)
 boot();
 </script>
