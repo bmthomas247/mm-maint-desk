@@ -562,10 +562,24 @@ const fnorm = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const cur = () => P[parse().code];
 const reTab = () => { const h = cur(); if(h) $("#tabbody").innerHTML = tab(h); };
 
+/* 2026-12-21: a name that isn't a home code ("BH 3303", "Three Kings 8") opens the matching home or offers "Did you mean". */
+function ppResolve(code){
+  if(!H.length || H.some(h => h.code === code)) return null;
+  const k = String(code).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const ex = H.filter(h => h.code.toLowerCase().replace(/[^a-z0-9]/g, "") === k);
+  if(ex.length === 1) return { go: ex[0] };
+  const q = String(code).toLowerCase().trim(), num = (q.match(/\d{2,}[a-z]?\d*/) || [""])[0];
+  let hits = H.filter(h => findHit(h, q) === true);
+  if(!hits.length && num) hits = H.filter(h => h.code.toLowerCase().replace(/\s/g, "").endsWith(num));
+  return hits.length === 1 ? { go: hits[0] } : { maybe: hits.slice(0, 8) };
+}
 async function prof(code){
+  const rs = ppResolve(code);
+  if(rs && rs.go){ location.replace(link(rs.go.kind || S.type, rs.go.code, parse().tab || "")); return; }
+  if(rs){ $("#app").innerHTML = `<div class="fade"><div class="crumb"><a href="${link(S.type)}">Property Profiles</a> › <b>${esc(code)}</b></div><div class="empty">No home called “${esc(code)}”.${rs.maybe.length ? " Did you mean:<div style=\"margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center\">" + rs.maybe.map(h => `<a class="tap" href="${link(h.kind || S.type, h.code)}">${esc(h.code)}${h.name && h.name !== h.code ? " · " + esc(h.name) : ""}</a>`).join("") + "</div>" : ""} <div style="margin-top:10px"><a class="tap" href="${link(S.type)}">Back to the list</a></div></div></div>`; return; }
   if(!P[code]){ $("#app").innerHTML = `<div class="fade"><div class="crumb"><a href="${link(S.type)}">Property Profiles</a> › <b>${esc(code)}</b></div><div class="empty">Loading ${esc(code)}…</div></div>`;
     const r = await sb.rpc("pp_home", { p_code:code });
-    if(r.error || !r.data){ $("#app").innerHTML = `<div class="empty">Couldn't open ${esc(code)}. ${esc(r.error ? nerr(r.error) : "Not found")}. <a class="tap" href="${link(S.type)}">Back</a></div>`; return; }
+    if(r.error || !r.data){ $("#app").innerHTML = `<div class="empty">${r.error && /No such home/.test(r.error.message || "") ? "No home called “" + esc(code) + "”." : "Couldn't open " + esc(code) + ". " + esc(r.error ? nerr(r.error) : "Not found") + "."} <a class="tap" href="${link(S.type)}">Back</a></div>`; return; }
     P[code] = r.data; sb.rpc("pp_note_links_get", { p_home:code }).then(x => { LNK[code] = x.data || {}; }); signFiles(r.data); trkExtra(code, true); obLoad(code); clubLoad(r.data); sectLoad(code); }
   if(parse().code !== code) return;
   draw(P[code]);
