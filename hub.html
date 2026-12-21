@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261219guestbook">
+<meta name="mm-build" content="20261221calls">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -389,7 +389,7 @@ details.hmore[open]>summary{margin-bottom:10px}
 <script src="checks.js?v=20261130bn"></script>
 <script src="banners.js?v=20261130bn"></script>
 <script src="signins.js?v=20261130multi"></script>
-<script src="staffing.js?v=20261130peer"></script>
+<script src="staffing.js?v=20261221calls"></script>
 <script src="perks.js?v=20261118cb"></script>
 <script src="calls.js?v=20261130bn"></script>
 <script src="market_watch.js"></script>
@@ -411,7 +411,7 @@ const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true,
    These read-only calls with no inputs now share one answer for 3 s; any other call (a save) clears it. */
 { const SHARE = new Set(["overtime_watch","overtime_mine","hub_checks_alerts","hub_checks_mine","work_app_mine","calls_upload_due","hub_banners_mine","maint_alerts","gateway_alerts_mine","cal_people","sched_req_list","hub_feedback_board","meet_bell","my_meeting_tasks"]);
   // plain reads that run at start-up don't wipe the shared answers (only saves should)
-  const READ = new Set(["clock_people","sched_get","home_notes_recent","owner_notes_ok","owner_note_asks","cal_reminders_mine","hub_notify_mine","hub_me","hub_my_desks","hub_can","my_performance","my_pto","hub_my_prefs","hub_can_post_news","lock_must_change_pw","hub_two_step_mode","meet_mine","ms_cal_mine","cal_office","cal_meetings","cal_stays","hub_click_log","res_board","hubstaff_exit_status","home_quick","home_quick_q","maint_alerts","res_returning"]);
+  const READ = new Set(["clock_people","sched_get","home_notes_recent","owner_notes_ok","owner_note_asks","cal_reminders_mine","hub_notify_mine","hub_me","hub_my_desks","hub_can","my_performance","my_pto","my_call_scores_has","hub_my_prefs","hub_can_post_news","lock_must_change_pw","hub_two_step_mode","meet_mine","ms_cal_mine","cal_office","cal_meetings","cal_stays","hub_click_log","res_board","hubstaff_exit_status","home_quick","home_quick_q","maint_alerts","res_returning"]);
   const raw = sb.rpc.bind(sb), memo = new Map();
   sb.rpc = (fn, args, opts) => {
     if(!SHARE.has(fn) || (args && Object.keys(args).length) || opts){ if(!READ.has(fn)) memo.clear(); return raw(fn, args, opts); }
@@ -705,7 +705,7 @@ async function boot(){
   const mcP = (!OFFLINE && TS.mc === undefined) ? sb.rpc("lock_must_change_pw").then(r => !!r.data, () => false) : null;
   const meP = sb.rpc("hub_me").then(r => r, e => ({ error:e }));
   const sixP = Promise.all([sb.rpc("hub_can_post_news"), sb.rpc("hub_my_desks"), sb.rpc("hub_can", { p_desk:"maint_money" }),
-    sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("hub_my_prefs")].map(okP));
+    sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("hub_my_prefs"), sb.rpc("my_call_scores_has")].map(okP));
   if(mcP) TS.mc = await mcP;
   if(!OFFLINE && (TS.mc || TS.weak)) return pwView();
   if(!OFFLINE && pwOfferDue()) return pwOfferView();
@@ -719,9 +719,9 @@ async function boot(){
     return noAccess(me.error ? niceErr(me.error) : ""); }
   ME = me.data;
   // 2026-11-03 (Brandon: "even faster"): these 6 reads don't need each other, so they run at the same time (were one after another, ~0.6 s)
-  const [nw, d, mm, mp, mt, pf] = await sixP;
+  const [nw, d, mm, mp, mt, pf, csh] = await sixP;
   ME.canNews = !!nw.data; DESKS = d.data || []; { const dcb = DESKS.find(x => x.key === "damage_claims"); if(dcb && !/beta/i.test(dcb.label)) dcb.label += " (beta)"; }   /* Brandon 2026-12-03: beta tags */
-  const ex = { maint_money: !!mm.data, perf: !!((mp.data || []).length || (mt.data || []).length) };
+  const ex = { maint_money: !!mm.data, perf: !!((mp.data || []).length || (mt.data || []).length || (csh && csh.data)) };
   addDerived(DESKS, ex); betaTrim(DESKS, !!ME.admin);
   if(pf.data) PREFS = Object.assign(PREFS, pf.data);
   PREFS.desk_order = fixOrder(PREFS.desk_order);
