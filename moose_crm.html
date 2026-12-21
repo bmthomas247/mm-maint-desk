@@ -70,6 +70,8 @@ label.f > span{display:block;font-size:12.5px;font-weight:700;color:var(--ink-2)
 .mc .who{font-size:11px;font-weight:800;background:var(--moose-soft);color:var(--moose-ink);border-radius:999px;padding:2px 7px}
 .mc .ln{font-size:12.5px;color:var(--ink-2);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .mc .ln b{color:var(--ink);font-weight:700}
+.mc .seeit{border:0;background:var(--moose-soft);color:var(--moose-ink);font:inherit;font-weight:700;border-radius:8px;padding:1px 7px;cursor:pointer;text-align:left}
+.mc .seeit:hover{background:var(--moose);color:#fff}
 .mc .foot{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:2px}
 .mc .hm{background:var(--moose-soft);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;gap:3px}
 .mc .ha{font-size:12.5px;font-weight:700;color:var(--ink);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -366,7 +368,7 @@ function homeBox(c, H){
 const srcHtml = c => c.source ? `<span class="tag" title="${esc(c.source_detail || "")}">${esc(SRCL[c.source] || c.source)}</span>` : "";
 function sentLine(c){
   if(c.doc && c.doc.sent_at && (!c.us || new Date(c.doc.sent_at) >= new Date(c.us.at) - 5000))
-    return `${esc(DOCL[c.doc.kind] || "File")} v${c.doc.version} · ${esc(dshort(c.doc.sent_at))}`;
+    return `<button type="button" class="seeit" data-see="${c.id}" title="See what you sent, right here">📄 ${esc(DOCL[c.doc.kind] || "File")} v${c.doc.version} · ${esc(dshort(c.doc.sent_at))} · <u>See it</u></button>`;
   if(c.us) return `${KIND_I[c.us.kind] || ""} ${esc(c.us.text)} · ${esc(dshort(c.us.at))}`;
   return `<span class="muted">Nothing yet</span>`;
 }
@@ -459,6 +461,7 @@ function trailView(el){
     m.onclick = () => openLead(+m.dataset.id);
     m.ondragstart = e => { e.dataTransfer.setData("text/plain", m.dataset.id); };
   });
+  $$("[data-see]", el).forEach(b => b.onclick = e => { e.stopPropagation(); quickDoc(+b.dataset.see); });
   $$(".colm", el).forEach(col => {
     col.ondragover = e => { e.preventDefault(); col.classList.add("over"); };
     col.ondragleave = () => col.classList.remove("over");
@@ -832,6 +835,16 @@ async function viewDoc(id){
   msg.hidden = true; f.hidden = false;
 }
 const EM_PRE = {};
+// 📄 One tap from the board (Jeff 2026-12-21: "why is it so many clicks to look up Trevor's proforma"): the card's Sent line opens
+// what we sent in the viewer above, without opening the lead first. Same pick as the stage tag (the PDF before the emailed copy).
+async function quickDoc(id){
+  const c = cards().find(x => x.id === id);
+  const r = await sb.rpc("moose_crm_lead", { p_id:id }); if(r.error) return mmAlert(niceErr(r.error));
+  S.lead = r.data; const L = S.lead;
+  const x = stageDoc(L, L.card.stage) || sentDocs(L)[0] || (c && c.doc && (L.docs || []).find(y => y.id === c.doc.id));
+  if(!x) return openLead(id);
+  viewDoc(x.id);
+}
 async function openDoc(id){
   const x = (S.lead.docs || []).find(y => y.id === id); if(!x) return;
   if(x.url){ window.open(x.url, "_blank", "noopener"); return; }
