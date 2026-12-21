@@ -83,6 +83,7 @@ label.f > span{display:block;font-size:12.5px;font-weight:700;color:var(--ink-2)
 .tier{font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap;border:1px solid var(--line-2);color:var(--ink-2);background:var(--card)}
 .tier.papa{background:#2f4a0e;color:#fff;border-color:#2f4a0e}.tier.mama{background:#5b8a1e;color:#fff;border-color:#5b8a1e}
 .tier.kid{background:#a7c96b;color:#1d2c09;border-color:#a7c96b}.tier.baby{background:var(--moose-soft);color:var(--moose-ink)}
+.drafted{font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 8px;background:#eef3ff;color:#2f55b8;white-space:nowrap}
 .turn{font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 8px;background:var(--amber-soft);color:var(--amber)}
 .late{color:var(--red);font-weight:700}
 .signed{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;font-size:13.5px}
@@ -412,7 +413,7 @@ function cardHtml(c){
     <div class="ln"><b>Sent:</b> ${sentLine(c)}</div>
     <div class="ln"><b>They said:</b> ${saidLine(c)}</div>
     ${c.next_what || c.next_on ? `<div class="ln"><b>Next:</b> ${nextLine(c)}</div>` : ""}
-    <div class="foot">${tierHtml(c)}${srcHtml(c)}${yourTurn(c) ? `<span class="turn">🙋 Your turn</span>` : ""}</div></div>`;
+    <div class="foot">${tierHtml(c)}${srcHtml(c)}${yourTurn(c) ? `<span class="turn">🙋 Your turn</span>` : ""}${draftTag(c.id)}</div></div>`;
 }
 
 async function load(){
@@ -421,7 +422,9 @@ async function load(){
     if(/Not allowed/i.test(r.error.message)){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
     $("#app").innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return;
   }
-  S.b = r.data; render();
+  S.b = r.data;
+  try { const dr = await sb.rpc("owner_lead_drafts_list"); S.drafts = {}; (dr.error ? [] : (dr.data || [])).forEach(x => { if(!S.drafts[x.lead_id] || x.mine) S.drafts[x.lead_id] = x; }); } catch(_){ S.drafts = S.drafts || {}; }
+  render();
   const want = +((location.hash || "").replace(/^#\/?/, "")) || 0;
   if(want && !S.linked){ S.linked = true; openLead(want); }
 }
@@ -679,7 +682,7 @@ function drawLead(){
       <button class="btn light x" id="lx">✕</button></div>
     <div class="pb">
       <div class="contact">${c.phone ? `<a class="btn small" href="tel:${esc(phoneD)}">📞 ${esc(telFmt(c.phone))}</a><a class="btn small" href="sms:${esc(phoneD)}">💬 Text</a>` : (fph => fph ? `<span class="small">📞 In their email: <b>${esc(telFmt(fph))}</b></span> <button type="button" class="btn small primary" id="usephone" data-ph="${esc(fph)}">Save it on the card</button>` : `<span class="muted small">No phone yet</span>`)(phoneFromEmail(L))}
-        <button class="btn small primary" id="emgo">✉️ Email from the hub</button>${c.email ? `<span class="muted small">${esc(c.email)}</span>` : `<span class="muted small">No email yet</span>`}</div>
+        <button class="btn small primary" id="emgo">✉️ Email from the hub</button>${c.email ? `<span class="muted small">${esc(c.email)}</span>` : `<span class="muted small">No email yet</span>`}<span id="emdraft">${draftTag(c.id, true)}</span></div>
 
       ${sentStrip(c, L, (st[c.stage] || {}).label)}
       <div class="box next wh"><b>✍️ What happened?</b>
@@ -848,6 +851,55 @@ async function viewDoc(id){
   msg.hidden = true; f.hidden = false;
 }
 const EM_PRE = {};
+// ✏️ Half-written emails are kept until they're sent or cleared (Jeff 2026-12-21, Trevor Stohr): this computer right away + the database
+// (owner_lead_draft_save, a second after you stop). One draft per person per lead; the card shows "✏️ Draft not sent" to everyone.
+const DRK = id => "mm_crm_draft_" + id;
+function draftTag(id, big){
+  const d = (S.drafts || {})[id]; if(!d) return "";
+  const when = (() => { try { const t = new Date(d.at); return (t.toDateString() === new Date().toDateString() ? "" : dshort(d.at) + " ") + t.toLocaleTimeString("en-US", { hour:"numeric", minute:"2-digit" }); } catch(_){ return ""; } })();
+  return `<span class="drafted" title="Saved ${esc(when)}">✏️ ${d.mine ? "Draft not sent" : "Draft not sent · " + esc(first(d.by) || d.by)}${big ? " · " + esc(when) : ""}</span>`;
+}
+function draftShow(id){
+  const el = $("#emdraft"); if(el && S.open === id) el.innerHTML = draftTag(id, true);
+  try { if($("#body") && S.tab !== "list") body(); } catch(_){}
+}
+function draftCollect(c, box){
+  const st = EM[c.id] || {}, ms = $("#em_mode", box), comps = (st.data && st.data.comps) || [];
+  if(!$("#em_body", box)) return null;
+  return { to:$("#em_to", box).value, cc:$("#em_cc", box).value, sub:$("#em_sub", box).value, body:$("#em_body", box).value,
+    mode:ms && ms.value !== "__tk" ? ms.value : "", docOn:[...(st.docOn || [])], paperOn:[...(st.paperOn || [])],
+    inc:{ ours:!!(st.inc && st.inc.ours), comps:!!(st.inc && st.inc.comps) }, follow:st.follow == null ? null : st.follow,
+    compOff:comps.filter(x => !(st.compOn || new Set()).has(x.id)).map(x => x.id) };
+}
+function draftDirty(c, box, now){
+  clearTimeout(box._dt);
+  const go = async () => {
+    if(box._cleared) return;
+    const d = draftCollect(c, box); if(!d) return;
+    const js = JSON.stringify(d); if(js === box._last) return;
+    box._last = js; const at = new Date().toISOString();
+    try { localStorage.setItem(DRK(c.id), JSON.stringify({ draft:d, at })); } catch(_){}
+    const r = await sb.rpc("owner_lead_draft_save", { p_lead:c.id, p_draft:d });
+    const msg = $("#em_dst", box);
+    if(r.error){ if(msg) msg.textContent = "✏️ Draft kept on this computer (couldn't save it to the hub: " + niceErr(r.error) + ")"; return; }
+    try { localStorage.removeItem(DRK(c.id)); } catch(_){}
+    S.drafts = S.drafts || {}; S.drafts[c.id] = { lead_id:c.id, by:meName(), mine:true, at:r.data.saved_at };
+    if(msg) msg.textContent = "✏️ Draft saved " + new Date(r.data.saved_at).toLocaleTimeString("en-US", { hour:"numeric", minute:"2-digit" }) + ". It stays here until you send it.";
+  };
+  if(now) return go(); box._dt = setTimeout(go, 1200);
+}
+async function draftLoad(id){
+  let srv = null, loc = null;
+  try { const r = await sb.rpc("owner_lead_draft_get", { p_lead:id }); if(!r.error && r.data) srv = { draft:r.data.draft, at:r.data.saved_at }; } catch(_){}
+  try { loc = JSON.parse(localStorage.getItem(DRK(id)) || "null"); } catch(_){}
+  if(loc && (!srv || new Date(loc.at) > new Date(srv.at))) return loc;
+  return srv;
+}
+async function draftClear(id, why){
+  try { localStorage.removeItem(DRK(id)); } catch(_){}
+  try { await sb.rpc("owner_lead_draft_clear", { p_lead:id, p_why:why }); } catch(_){}
+  if(S.drafts) delete S.drafts[id];
+}
 // 📄 One tap from the board (Jeff 2026-12-21: "why is it so many clicks to look up Trevor's proforma"): the card's Sent line opens
 // what we sent in the viewer above, without opening the lead first. Same pick as the stage tag (the PDF before the emailed copy).
 async function quickDoc(id){
@@ -2526,15 +2578,35 @@ async function openEmail(c, L, fill){
   const box = $("#embox", g);
   const save = () => { const st = EM[c.id]; if(!st || !$("#em_body", box)) return;
     st.draft = { to:$("#em_to", box).value, cc:$("#em_cc", box).value, sub:$("#em_sub", box).value, body:$("#em_body", box).value, mode:$("#em_mode", box) ? $("#em_mode", box).value : null }; };
-  g.onclose = save;
+  g.onclose = () => { save(); draftDirty(c, box, true); draftShow(c.id); };
   $("#emx", g).onclick = () => g.close();
   if(!g.open) g.showModal();
+  // a draft saved earlier (this computer, or the hub from any computer) comes back with its ticks
+  let back = null;
+  if(!EM[c.id] || !EM[c.id].draft){
+    box.innerHTML = `<p class="muted small">Opening…</p>`;
+    const sd = await draftLoad(c.id);
+    if(sd && sd.draft){ back = sd;
+      const st0 = EM[c.id] || (EM[c.id] = { data:null, est:null, inc:{ pro:false, ours:false, comps:false }, compOn:new Set(), docOn:new Set(), paperOn:new Set(), follow:null });
+      const dd = sd.draft; st0.draft = { to:dd.to || "", cc:dd.cc || "", sub:dd.sub || "", body:dd.body || "", mode:dd.mode == null ? null : dd.mode };
+      const live = new Set((L.docs || []).filter(x => !x.off).map(x => x.id));
+      st0.docOn = new Set((dd.docOn || []).filter(x => live.has(x))); st0.paperOn = new Set(dd.paperOn || []);
+      st0.inc = { pro:false, ours:!!(dd.inc && dd.inc.ours), comps:!!(dd.inc && dd.inc.comps) }; st0.follow = dd.follow == null ? null : dd.follow;
+      st0.compOff = dd.compOff || []; }
+  }
   await emDraw(c, L, box);
+  { const st1 = EM[c.id]; if(st1 && st1.compOff && st1.compOff.length && st1.data){ st1.compOff.forEach(x => st1.compOn.delete(x)); st1.compOff = null; emDraw2(c, box); } }
   const st = EM[c.id] || {}, dr = st.draft;
   if(dr && $("#em_body", box)){ $("#em_to", box).value = dr.to; $("#em_cc", box).value = dr.cc; $("#em_sub", box).value = dr.sub; $("#em_body", box).value = dr.body;
     const ms = $("#em_mode", box); if(ms && dr.mode != null){ ms.value = dr.mode; ms.onchange && ms.onchange(); } }
   if(dr && dr.sub) box._autoSub = false;
   if(fill && $("#em_body", box)){ if(fill.subject){ $("#em_sub", box).value = fill.subject; box._autoSub = false; } $("#em_body", box).value = fill.body || ""; }
+  // keep it as you go: typing, ticks, picks, snippets
+  const base = draftCollect(c, box); box._last = base ? JSON.stringify(base) : "";
+  if(fill || (back && dr)) box._last = "";
+  if(back && dr){ const m = $("#em_dst", box); if(m) m.textContent = "✏️ Picked up your draft from " + new Date(back.at).toLocaleString("en-US", { weekday:"short", hour:"numeric", minute:"2-digit" }) + ". It stays here until you send it."; }
+  ["input", "change", "click"].forEach(ev => box.addEventListener(ev, () => draftDirty(c, box), true));
+  if(fill) draftDirty(c, box);
 }
 async function emDraw(c, L, box){
   const st = EM[c.id] || (EM[c.id] = { data:null, est:null, inc:{ pro:false, ours:false, comps:false }, compOn:new Set(), docOn:new Set(), paperOn:new Set(), follow:null });
@@ -2602,7 +2674,8 @@ function emDraw2(c, box){
 
     <div class="small" style="margin:10px 0 4px">Follow up after it goes out</div>
     <div class="chips" id="emfc"><button type="button" class="chip${st.follow == null ? " on" : ""}" data-emf="">Keep as is</button>${[["2 days",2],["3 days",3],["1 week",7],["2 weeks",14]].map(([l, n]) => `<button type="button" class="chip${st.follow === n ? " on" : ""}" data-emf="${n}">${l}</button>`).join("")}</div>
-    <div class="mrow" style="gap:8px;flex-wrap:wrap"><button class="btn" id="em_prev">👀 Preview</button><button class="btn primary" id="em_send">Send from hello@</button><span class="err" id="em_err"></span></div>
+    <div class="mrow" style="gap:8px;flex-wrap:wrap"><button class="btn" id="em_prev">👀 Preview</button><button class="btn primary" id="em_send">Send from hello@</button><button type="button" class="btn small" id="em_over" title="Throw away this draft and start a fresh email">🗑 Start over</button><span class="err" id="em_err"></span></div>
+    <div class="muted small" id="em_dst"></div>
     <div id="em_pv" hidden></div>
     <p class="muted small">Goes out from hello@moosemanagement.com through Freshdesk with you as the agent. It's added to this card right away, and their reply shows up here by itself. **bold** works; links turn clickable.</p>`;
 
@@ -2687,6 +2760,12 @@ function emDraw2(c, box){
     pv.innerHTML = `<div class="small muted" style="margin:8px 0 4px">This is what they'll get${names.length ? ` · with ${names.map(esc).join(", ")}` : ""}:</div><iframe class="empv" sandbox></iframe>`;
     $("iframe", pv).srcdoc = `<html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;margin:12px">${bodyHtml($("#em_body", box).value)}${sec.html}</body></html>`;
   };
+  $("#em_over", box).onclick = async e => { e.preventDefault();
+    if(!await mmConfirm("Throw away this email and start over? Your words and ticks go away. (Files saved on the card stay.)", { title:"Start over?", yes:"Start over", no:"Keep it" })) return;
+    clearTimeout(box._dt); box._cleared = true; await draftClear(c.id, "start over");
+    const d0 = EM[c.id]; if(d0){ d0.draft = null; d0.docOn = new Set(); d0.paperOn = new Set(); d0.inc = { pro:false, ours:false, comps:false }; d0.follow = null; (d0.data && d0.data.comps || []).forEach(x => d0.compOn.add(x.id)); }
+    $("#emdlg").onclose = null; draftShow(c.id); openEmail(c, st.L || S.lead);
+  };
   $("#em_send", box).onclick = async () => {
     const err = $("#em_err", box); err.textContent = "";
     if(ms && ms.value === "__tk"){ err.textContent = "Type the ticket # and press Use this ticket first, or pick another Send as."; return; }
@@ -2723,6 +2802,7 @@ function emDraw2(c, box){
         if(!up.error) await sb.rpc("owner_lead_doc_add", { p:{ lead:c.id, kind:st.inc.pro && st.est ? "proforma" : "other",
           title:(st.inc.pro && st.est ? "Proforma" : "Local data") + ` emailed ${dloc(new Date())}: ${sec.note}`, url:null, path, sent:true, how:"email" } });
       }
+      clearTimeout(box._dt); box._cleared = true; await draftClear(c.id, "sent");
       toast(`Sent ✓ Freshdesk #${j.ticket || ""}`);
       if(j.note) await mmAlert(j.note);
       delete EM[c.id]; const eg = $("#emdlg"); eg.onclose = null; if(eg.open) eg.close(); await load(); openLead(c.id);
