@@ -27,7 +27,7 @@ const dirName = d => /^in/i.test(d || "") ? "Inbound" : /^out/i.test(d || "") ? 
 const answered = c => /answered/i.test(c.routing_result || "");
 let S = { from: iso(new Date(Date.now() - 13 * 864e5)), to: iso(new Date()), agent: "", dir: "", result: "", queue: "", tr: "", party: "", q: "" };
 // who called (track_call_match.party, track_calls_match.py: Track contacts + stays + hub vendors by phone number)
-const PARTY = { guest:"Guest (has stayed or booked)", lead:"Lead (in Track, never stayed)", prospect:"Possible guest (not in Track)", owner:"Owner", vendor:"Vendor", other:"Other / unknown" };
+const PARTY = { staff:"Moose staff", guest:"Guest (has stayed or booked)", lead:"Lead (in Track, never stayed)", prospect:"Possible guest (not in Track)", owner:"Owner", vendor:"Vendor", other:"Other / unknown" };
 const digits = s => String(s || "").replace(/\D/g, "");
 const ownDesk = () => typeof DESKS !== "undefined" && DESKS.some(d => d.key === "owner_calls" && d.status === "live");   // owner calls live on Owners ▸ Communication for these people
 const phonef = s => { const d = digits(s).slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : (s || ""); };
