@@ -201,11 +201,12 @@ async function load(force){
   if(B && !force && Date.now() - loadedAt < 60000) return B;
   /* Brandon 2026-11-30 "fix the check lists slow load": the 4 small reads below used to wait for each other; now all start together */
   const _q = q => Promise.resolve(q).catch(e => ({ data:null, error:e }));
-  const [r, al, ch, sn, rg, ov, ak, fp, ab] = await Promise.all([sb.rpc("res_board"), sb.rpc("hub_home_alerts"), sb.rpc("res_charge_allowed"), sb.rpc("res_auto_seen_list"), rgLoad(),
+  const [r, al, ch, sn, rg, ov, ak, fp, ab, sv] = await Promise.all([sb.rpc("res_board"), sb.rpc("hub_home_alerts"), sb.rpc("res_charge_allowed"), sb.rpc("res_auto_seen_list"), rgLoad(),
     _q(sb.from("res_overrides").select("res,hold,on_,reason,by_name,at").order("at").range(0, 9999)),
     _q(sb.from("res_asks").select("id,res,step_key,note,by_name,at,status,answer,answered_by,answered_at,sent").gte("at", new Date(Date.now() - 3 * 864e5).toISOString()).order("id", { ascending:false })),
     _q(sb.from("hub_check_runs").select("day,items").eq("check_key", "failed_payments").order("id", { ascending:false }).limit(1)),
-    _q(sb.rpc("res_abb_list"))]); if(r.error) throw r.error;
+    _q(sb.rpc("res_abb_list")),
+    _q(sb.from("res_svc_animals").select("res,on_,count_,note,by_name,at").order("id").range(0, 9999))]); if(r.error) throw r.error;
   B = r.data; loadedAt = Date.now();
   if(B) B.alerts = al.data || [];   // home heads-ups (hub_penny_3.sql, Brandon 2026-10-28): warn before booking a home with a big open problem
   if(B) B.canCharge = ch.data === true;   // charge-the-balance button (hub_res_charge.sql switch + access)
@@ -221,6 +222,8 @@ async function load(force){
       if(run && run.day >= addDay(B.today, -2)) (Array.isArray(run.items) ? run.items : []).forEach(i => { if(i && i.res) B.failed[String(i.res)] = i; });
     } catch(e){} }
   if(B){ try { B.abb = ab.error ? null : ab.data; } catch(e){ B.abb = null; } }   // Airbnb payout matches (hub_res_abb_payouts.sql)
+  /* Service animals (2026-12-21, Porsha #121, hub_res_service_animal.sql): newest mark per stay wins */
+  if(B){ B.svc = {}; (sv && sv.data || []).forEach(o => { if(o.on_) B.svc[o.res] = o; else delete B.svc[o.res]; }); }
   if(B) B.stays.forEach(prep);
   if(B) seenRecord(sn && sn.data);
   if(B) mgrSnap();
@@ -288,7 +291,7 @@ function conds(s){
   const u = (s.unit || "").toUpperCase(), occ = s.occ || {}, cx = s.status === "Cancelled" || (s.list && s.list.stage === "cancelling");
   const rv = !!(s.ah && s.ah.verify === "review"), rl = (s.ah && s.ah.rules) || [], ahOk = autoOk(s, "ah_verified");
   const easy = rl.length > 0 && rl.every(r => UNDER25_OK.test(r)) && s.beds != null && s.beds <= 2;   // same rule as res_tick()
-  return { pets:(occ.pets || 0) > 0,
+  return { pets:(occ.pets || 0) > 0, svc:!!s.svcPets,
     // Pet section (Kim 2026-11-13 + Pet Pricing Reference Nov 14)
     pets2:(occ.pets || 0) >= 2, nopethome:s.unitPets === false && (occ.pets || 0) > 0,
     pet1flag:!((occ.pets || 0) > 0) && ((s.td && s.td.fees) || []).some(f => PET_FEE_RE.test(f.n)),
@@ -328,7 +331,7 @@ function autoOk(s, a){
     case "og_type": return OG_TYPE.test(s.type || "") && !(hasDW(s) && OWNER_NAMED.test(s.type || ""));   // DI on an "owner" type = Safely won't cover it
     case "pay_due": return (s.paid || 0) + 0.01 >= payDue(s);
     case "pet_home_known": return s.unitPets === true || s.unitPets === false;
-    case "og_pet_known": return tag(s, PETS) || tag(s, /^no pets$/i) || (s.occ && s.occ.pets || 0) > 0;
+    case "og_pet_known": return tag(s, PETS) || tag(s, /^no pets$/i) || (s.occ && s.occ.pets || 0) > 0 || !!s.svcPets;
     // Home takes dogs: Track unit allows pets, no "No Pets" tag, and no more pets than the cap (2, or a property rule "Pet cap: N")
     case "pets_ok": { const cap = Math.min(2, ...s.rules.map(r => +((/pet cap:\s*(\d+)/i.exec(r.text) || [])[1] || 9)));
       return s.unitPets === true && (s.occ && s.occ.pets || 0) <= cap && !tag(s, /^no pets$/i); }
@@ -442,7 +445,8 @@ function petBox(s){
     : s.chan === "abnb" ? "Check the Airbnb \"Pet Fee\" line and that the Airbnb pet form is completely filled out. Pet cleaning is in the Airbnb cleaning fee."
     : s.chan === "oguest" ? "Homeowner approves the pet; send the Owner Guest Pet Addendum; pet cleaning fee only ($50 / $100)."
     : "Send the pet form, then change the $1 Pet Hosting Fee to the real amount and add the pet cleaning fee.";
-  return `<div class="rmoney" style="display:block;margin:6px 0"><div>This home: ${h} · Guest: ${g}</div><div class="muted" style="margin-top:3px">${esc(next)} <button type="button" class="btn small" data-petinfo="1" style="min-height:26px;padding:0 8px;font-size:12px">🐾 Pet information</button></div></div>`;
+  if(s.svc) return `<div class="rmoney" style="display:block;margin:6px 0"><div>This home: ${h} · Guest: <b>🦮 ${s.svcPets} service animal${s.svcPets > 1 ? "s" : ""}</b> (no pet fee, allowed at any home)</div><div class="muted" style="margin-top:3px">“${esc(s.svc.note || "")}” · ${esc(s.svc.by_name || "")} · ${esc(when(s.svc.at))}. Send the Service Animal Addendum. <button type="button" class="btn small ghost" data-svc="off" style="min-height:26px;padding:0 8px;font-size:12px">Not a service animal</button> <button type="button" class="btn small" data-petinfo="1" style="min-height:26px;padding:0 8px;font-size:12px">🐾 Pet information</button></div></div>`;
+  return `<div class="rmoney" style="display:block;margin:6px 0"><div>This home: ${h} · Guest: ${g}</div><div class="muted" style="margin-top:3px">${esc(next)} <button type="button" class="btn small" data-petinfo="1" style="min-height:26px;padding:0 8px;font-size:12px">🐾 Pet information</button> <button type="button" class="btn small ghost" data-svc="on" title="Service animals: no pet fee, allowed at any home. Emotional support animals are pets." style="min-height:26px;padding:0 8px;font-size:12px">🦮 It's a service animal</button></div></div>`;
 }
 // Pet cleaning by home size (Janae, Pyper 2026-11-06): $50 studio / 1 / 2 BR, $100 3 BR and up; $150 was never used
 function petClean(s){
@@ -453,6 +457,7 @@ function petClean(s){
 }
 const TD_RULES = {
   td_pet_tag:    s => tag(s, PETS),
+  td_svc_doc:    s => doc(s, /service animal/i, true),
   td_pet_owner:  s => tag(s, PETS) && fee(s, /pet/i),
   td_pet_gp:     s => tag(s, PETS) && fee(s, /pet/i, false),
   td_pet_clean:  s => fee(s, /pet cleaning/i),
@@ -571,6 +576,8 @@ async function peekTrack(v, s){
   } catch(_){ }
 }
 function prep(s){
+  { const sv = B.svc && B.svc[String(s.res)]; if(!s._occ0) s._occ0 = s.occ || {};
+    if(sv){ s.svc = sv; s.svcPets = sv.count_ || s._occ0.pets || 1; s.occ = Object.assign({}, s._occ0, { pets:0 }); } else { s.svc = null; s.svcPets = 0; s.occ = s._occ0; } }
   { const pk = PEEK[s.res]; if(pk){ if(pk.campaign) s.campaign = pk.campaign; if(pk.agent) s.agent = pk.agent; } }
   const c = conds(s), ticks = s.ticks || {};
   s.rules = B.rules.filter(r => { const p = r.unit.toUpperCase(), u = (s.unit || "").toUpperCase(); return p.endsWith(" %") ? u.startsWith(p.slice(0, -1)) : u === p; });
@@ -928,7 +935,7 @@ async function card(v, res){
     <div class="card">
       <div class="rfacts"><span>Res <a href="${esc(LINKS.track.replace("{res}", encodeURIComponent(s.res)))}" target="_blank" rel="noopener" title="Open the reservation in Track"><b>#${esc(s.res)}</b></a> · <a href="${folioUrl(s.res)}" target="_blank" rel="noopener" class="muted">folio</a></span><span><b>${esc(day(s.arrive))}</b> → <b>${esc(day(s.depart))}</b> · ${esc(s.nights)} nights</span>
         <span>${esc(s.type || "")} <span class="muted">(${esc(CH[s.chan])})</span></span><span>Track: <b>${esc(s.status || "")}</b></span>
-        <span>${occ.adults || 0} adults${occ.children ? ", " + occ.children + " kids" : ""}${occ.pets ? `, <b>${occ.pets} pet${occ.pets > 1 ? "s" : ""}</b>` : ""}</span>
+        <span>${occ.adults || 0} adults${occ.children ? ", " + occ.children + " kids" : ""}${occ.pets ? `, <b>${occ.pets} pet${occ.pets > 1 ? "s" : ""}</b>` : ""}${s.svcPets ? `, <b>🦮 ${s.svcPets} service animal${s.svcPets > 1 ? "s" : ""}</b>` : ""}</span>
         ${s.vip ? `<span class="pill blue">VIP</span>` : ""}${s.dnr ? `<span class="pill red">Do not rent</span>` : ""}${s.list && s.list.asana ? `<a href="${esc(s.list.asana)}" target="_blank" rel="noopener" class="muted">Asana checklist (ends Nov 9)</a>` : ""}</div>
       <div id="rx_rg"></div>
       <div class="rmoney"><span class="muted">From Track</span><span>Campaign: <b>${esc(s.campaign || "—")}</b>${(s.bookedAt || "") >= CAMP_FROM && campPick(s) && /^office received\s*-/i.test(s.campaign || "") && s.campaign.toLowerCase() !== campName(s).toLowerCase() ? ` <span class="pill amber" title="The hub expected ${esc(campName(s))} from the booking type. Fine if you know better (e.g. a referral).">hub expected: ${esc(campPick(s))}</span>` : ""}</span><span>Res agent: <b>${esc(s.agent || "—")}</b></span>
@@ -979,6 +986,14 @@ async function card(v, res){
     </div>
   </div>`;
   v.querySelectorAll("[data-petinfo]").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); petInfo(); });
+  v.querySelectorAll("[data-svc]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation();
+    const on = b.dataset.svc === "on"; let note = null, n = null;
+    if(on){ note = await mmAsk("Service animal (trained to do a task, no pet fee, any home). What did the guest tell you? Emotional support animals are NOT service animals; they pay pet fees."); if(!note || note.trim().length < 3) return;
+      const c = await mmAsk("How many service animals?", String((s._occ0 && s._occ0.pets) || 1)); if(c === null) return; n = Math.max(1, parseInt(c, 10) || 1); }
+    else if(!(await mmConfirm("Take off the service animal mark? The pet steps and fees come back."))) return;
+    b.disabled = true; const r = await sb.rpc("res_svc_set", { p_res:String(s.res), p_on:on, p_count:n, p_note:note });
+    if(r.error){ b.disabled = false; $("#rx_msg").textContent = "Couldn't save: " + r.error.message; return; }
+    await load(true); card(v, res); });
   saleBox(v, s);
   const msg = t => $("#rx_msg").textContent = t;
   const set = async args => { const r = await sb.rpc("res_set", { p_res:s.res, ...args }); if(r.error){ msg("Couldn't save: " + r.error.message); return false; } await load(true); card(v, res); return true; };
