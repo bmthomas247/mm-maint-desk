@@ -306,8 +306,8 @@ const SRC = [["website","Website"],["estimator","Revenue Estimator"],["phone","P
   ["owner","Our owner"],["mailer","Mailer"],["google_ads","Google Ads"],["new_buyer","New buyer"],["for_sale","For sale nearby"],
   ["event","In person"],["contactpoint","Old list"],["zpoint","ZPoint"],["other","Other"]];
 const SRCL = Object.fromEntries(SRC);
-const DOCK = [["proforma","Proforma"],["proposal","Proposal"],["report","Report"],["contract","Contract"],["addendum","Addendum"],["questionnaire","Home questionnaire"],["other","Other file"]];
-const DOCL = Object.fromEntries(DOCK);
+const DOCK = [["proforma","Proforma"],["proposal","Proposal"],["report","Report"],["contract","Contract"],["addendum","Addendum"],["questionnaire","Home questionnaire"],["other","Other"]];
+const DOCL = Object.fromEntries([...DOCK, ["paper","Moose paper"]]);
 const KIND_I = { call:"📞", email:"✉️", text:"💬", meeting:"🤝", mail:"📮", note:"📝", auto:"🙋" };
 const STALE = 10;
 const S = { b:null, tab:"trail", mine:false, q:"", list:{ show:"old_open", q:"", rows:null, busy:false }, open:null, lead:null, logK:"call" };
@@ -652,6 +652,7 @@ async function openLead(id){
   const r = await sb.rpc("moose_crm_lead", { p_id:id });
   if(r.error){ d.innerHTML = `<div class="pane"><div class="ph"><h2>Couldn't open it</h2><button class="btn light x" id="lx">✕</button></div><div class="pb"><p class="err">${esc(niceErr(r.error))}</p></div></div>`; $("#lx", d).onclick = () => d.close(); return; }
   S.lead = r.data; drawLead();
+  if(!S.staff) sb.rpc("staff_today").then(x => { if(!x.error){ S.staff = x.data || []; if(S.open === id && $("#lead").open) drawLead(); } });
 }
 function drawLead(){
   const d = $("#lead"), L = S.lead, c = L.card, t = today();
@@ -666,7 +667,7 @@ function drawLead(){
         : `<span class="tag" style="background:rgba(255,255,255,.18);color:#fff">${esc((st[c.stage] || {}).label || c.stage)}</span>`}</div></div>
       <button class="btn light x" id="lx">✕</button></div>
     <div class="pb">
-      <div class="contact">${c.phone ? `<a class="btn small" href="tel:${esc(phoneD)}">📞 ${esc(telFmt(c.phone))}</a><a class="btn small" href="sms:${esc(phoneD)}">💬 Text</a>` : `<span class="muted small">No phone yet</span>`}
+      <div class="contact">${c.phone ? `<a class="btn small" href="tel:${esc(phoneD)}">📞 ${esc(telFmt(c.phone))}</a><a class="btn small" href="sms:${esc(phoneD)}">💬 Text</a>` : (fph => fph ? `<span class="small">📞 In their email: <b>${esc(telFmt(fph))}</b></span> <button type="button" class="btn small primary" id="usephone" data-ph="${esc(fph)}">Save it on the card</button>` : `<span class="muted small">No phone yet</span>`)(phoneFromEmail(L))}
         <button class="btn small primary" id="emgo">✉️ Email from the hub</button>${c.email ? `<span class="muted small">${esc(c.email)}</span>` : `<span class="muted small">No email yet</span>`}</div>
 
       ${sentStrip(c, L, (st[c.stage] || {}).label)}
@@ -675,7 +676,7 @@ function drawLead(){
         <div class="mrow" style="justify-content:space-between;margin-top:8px"><button class="btn small" id="whmic" hidden>🎤 Talk</button><span style="flex:1"></span><button class="btn primary" id="whgo">Save it</button></div>
         <div class="small muted" style="margin-top:4px">The hub saves your words and files the rest: call, email or text, the step on the trail, new facts, and a check-back date only if you give one.</div>
         ${whResHtml(c)}
-        <details class="fold whn" id="whn"${S.whnOpen === c.id ? " open" : ""}><summary>📅 ${c.next_on || c.next_what ? `Check back: ${esc(c.next_what || "Follow up")}${c.next_on ? " · " + esc(dshort(c.next_on)) : ""}` : "No check-back date (that's fine)"}</summary>
+        <details class="fold whn" id="whn"${S.whnOpen === c.id ? " open" : ""}><summary>📅 ${c.next_on || c.next_what ? `${c.next_on && c.next_on < t ? `<span class="late">⏰ Overdue since ${esc(dshort(c.next_on))}:</span> ` : "Check back: "}${esc(c.next_what || "Follow up")}${c.next_on && c.next_on >= t ? " · " + esc(dshort(c.next_on)) : ""}` : "No check-back date (that's fine)"}</summary>
           <div class="grid2" style="margin-top:8px"><input id="nwhat" placeholder="Example: Check if he picked a time" value="${esc(c.next_what || "")}"><input type="date" id="non" value="${esc(c.next_on || "")}"></div>
           <div class="chips" style="margin-top:8px">${[["Tomorrow",1],["In 2 days",2],["In a week",7]].map(x => `<button class="chip" data-nd="${x[1]}">${x[0]}</button>`).join("")}
             <span style="flex:1"></span>${c.next_on || c.next_what ? `<button class="btn small" id="nclear">Clear it</button>` : ""}<button class="btn small primary" id="nsave">Save</button></div></details></div>
@@ -699,15 +700,15 @@ function drawLead(){
           <label class="f" style="margin:0"><span>Home size</span><select id="ltier"><option value="">${c.beds != null ? "From bedrooms" : "Not set"}</option>
           ${TIERS.map(x => `<option value="${x[0]}"${c.tier_set && c.tier === x[0] ? " selected" : ""}>${x[1]} (${x[2]})</option>`).join("")}</select></label></div></div>
 
-      <div class="box"><b>📎 Proforma, proposal & contract</b>
-        ${(L.docs || []).length ? (L.docs || []).map(x => `<div class="doc"><div class="dn"><b>${esc(DOCL[x.kind] || x.kind)} v${x.version}</b> · ${esc(x.title)}<div class="small muted">${x.sent_at ? "Sent " + esc(dtime(x.sent_at)) + (x.sent_how ? " by " + esc(x.sent_how) : "") : "Saved, not sent yet"} · ${esc(x.by_name || "")}</div></div>
+      <div class="box"><b>📎 Files</b>
+        ${(L.docs || []).length ? (L.docs || []).map(x => `<div class="doc"><div class="dn"><b>${esc(x.title)}</b> <span class="small muted">· ${esc(DOCL[x.kind] || x.kind)}${x.version > 1 ? " v" + x.version : ""}</span><div class="small muted">${x.sent_at ? "Sent " + esc(dtime(x.sent_at)) + (x.sent_how ? " by " + esc(x.sent_how) : "") : "Saved, not sent yet"} · ${esc(x.by_name || "")}</div></div>
             <button class="btn small" data-dopen="${x.id}">Open</button>${x.sent_at ? "" : `<button class="btn small primary" data-dsent="${x.id}">Mark sent</button>`}</div>`).join("")
-          : `<p class="muted small" style="margin:0 0 6px">Nothing saved yet. Save every proforma and proposal here, so the newest one is always one tap away.</p>`}
+          : `<p class="muted small" style="margin:0 0 6px">Nothing saved yet. Save proformas, proposals and any other file here, so the newest one is always one tap away.</p>`}
         <details class="fold" id="docadd"><summary>＋ Save one</summary>
           <div class="grid2" style="margin-top:8px"><label class="f"><span>What is it</span><select id="dk">${DOCK.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select></label>
             <label class="f"><span>Name</span><input id="dt" placeholder="Example: 4BR proforma, winter numbers"></label></div>
           <label class="f"><span>A link (https://…) or a file</span><input id="du" placeholder="https://"></label><input type="file" id="df">
-          <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="dsent" checked> I sent it to them now, by
+          <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="dsent"> I already sent it to them, by
             <select id="dhow" style="width:auto"><option value="email">email</option><option value="text">text</option><option value="meeting">in person</option><option value="mail">mail</option></select></label>
           <div class="mrow"><button class="btn primary" id="dsave">Save</button></div></details></div>
 
@@ -726,6 +727,7 @@ function drawLead(){
     </div></div>`;
 
   $("#lx", d).onclick = () => { d.close(); };
+  const uph = $("#usephone", d); if(uph) uph.onclick = () => saveLead({ phone:uph.dataset.ph }, "Phone saved on the card");
   $("#emopen", d).onclick = () => openEmail(c, L);
   $("#rbopen", d).onclick = () => openReport(c, L);
   $("#emgo", d).onclick = () => openEmail(c, L);
@@ -886,6 +888,21 @@ const emTickets = L => { const tk = {};
   (L.notes || []).forEach(n => { if(n.kind !== "email") return; const m = /^(📤|📥)[^\n]*\(Freshdesk #(\d+)\)\nSubject: ([^\n]*)/u.exec(n.note || ""); if(!m) return;
     if(!tk[m[2]] || n.at > tk[m[2]].at) tk[m[2]] = { id:m[2], subject:m[3].replace(/^((re|fwd?):\s*)+/i, ""), at:n.at }; });
   return Object.values(tk).sort((a, b) => (a.at < b.at ? 1 : -1)); };
+// 📞 a phone number the owner wrote in their own email (signature), never one of ours (Jeff 2026-12-21, Trevor Stohr)
+const OUR_PH = ["4357146544", "4357147760", "4352142280"];
+function phoneFromEmail(L){
+  const ours = new Set(OUR_PH), rx = /(?:\+?1[\s.\-]?)?\(?\b([2-9]\d{2})\)?[\s.\-]?(\d{3})[\s.\-]?(\d{4})\b/g;
+  ((S.staff || [])).forEach(p => { const d = String(p.cell || "").replace(/\D/g, "").slice(-10); if(d.length === 10) ours.add(d); });
+  const notes = (L.notes || []).filter(n => n.kind === "email");
+  notes.filter(n => /^📤/u.test(n.note || "")).forEach(n => { let m; rx.lastIndex = 0; while((m = rx.exec(n.note))) ours.add(m[1] + m[2] + m[3]); });
+  const mine = notes.filter(n => /^📥/u.test(n.note || "")).sort((a, b) => (a.at < b.at ? 1 : -1));
+  for(const n of mine){ const body = String(n.note).replace(/https?:\/\/\S+/g, " "); let m; rx.lastIndex = 0;
+    while((m = rx.exec(body))){ const d = m[1] + m[2] + m[3]; if(!ours.has(d)) return d; } }
+  return "";
+}
+// ✍️ each person's own number in their email signature: saved on this computer > their cell on the Moose Profile > the office line
+const myCell = () => { const p = (S.staff || []).find(x => x.name === meName()); return p && p.cell ? p.cell : ""; };
+const sigPhone = () => localStorage.getItem("mm_my_phone") || myCell() || "435-714-6544";
 const meName = () => { const p = ((S.b && S.b.people) || []).find(x => x.id === (S.b && S.b.me)); return p ? p.name : ""; };
 const nWord = n => ["zero","one","two","three","four","five","six","seven","eight","nine","ten"][n] || String(n);
 const emBox = (title, inner, src) => `<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:18px 0;border:1px solid #dfe6d8;border-radius:10px;overflow:hidden">
@@ -2226,7 +2243,7 @@ const SN_CATS = ["Getting started", "Scheduling", "Follow-up", "Proforma & propo
 const SN_WORDS = [["{first}", "their first name"], ["{name}", "their full name"], ["{home}", "the home's street address"], ["{community}", "the community"],
   ["{me}", "your first name"], ["{my phone}", "your phone"]];
 async function snList(force){ if(S.sn && !force) return S.sn; const r = await sb.rpc("owner_snippets"); if(r.error) throw r.error; return (S.sn = r.data || []); }
-const snMyPhone = () => localStorage.getItem("mm_my_phone") || "";
+const snMyPhone = () => localStorage.getItem("mm_my_phone") || myCell() || "";
 function snFill(text, c, st){
   const a = pfAddr(c, st), h = (st.data && st.data.home) || {};
   const map = { "first":first(c.name) || "there", "name":c.name || "", "home":a.street || "your home", "community":h.community || c.community || "",
@@ -2370,7 +2387,10 @@ async function openEmail(c, L, fill){
   if(fill && $("#em_body", box)){ if(fill.subject){ $("#em_sub", box).value = fill.subject; box._autoSub = false; } $("#em_body", box).value = fill.body || ""; }
 }
 async function emDraw(c, L, box){
-  const st = EM[c.id] || (EM[c.id] = { data:null, est:null, inc:{ pro:false, ours:false, comps:false }, compOn:new Set(), docOn:new Set(), follow:null });
+  const st = EM[c.id] || (EM[c.id] = { data:null, est:null, inc:{ pro:false, ours:false, comps:false }, compOn:new Set(), docOn:new Set(), paperOn:new Set(), follow:null });
+  if(!st.paperOn) st.paperOn = new Set();
+  if(!S.papers){ const pr = await sb.rpc("owner_papers"); S.papers = pr.error ? [] : (pr.data || []); }
+  if(!S.staff){ try { const sr = await sb.rpc("staff_today"); S.staff = sr.error ? [] : (sr.data || []); } catch(_){ S.staff = []; } }
   if(EM_PRE[c.id]){ st.docOn.add(EM_PRE[c.id]); EM_PRE[c.id] = null; }
   st.L = L;
   if(!st.data){
@@ -2420,9 +2440,14 @@ function emDraw2(c, box){
           <p class="muted small">${esc(d.comps_src)}</p></details>` : `<div class="muted small">${!(h.beds || c.beds) ? "Add the bedrooms on the card (✏️ Edit details) and open the email again; comps load with it."
           : !h.lat ? "No address or community on the card, so the hub can't tell where the home is. Add the address to the card." : "No listings like it found within 2 miles."}</div>`}</div>
 
-      <div class="emsec"><b class="small">📎 Files saved on this card</b>
-        ${docs.length ? docs.map(x => `<label class="emtick"><input type="checkbox" data-edoc="${x.id}"${st.docOn.has(x.id) ? " checked" : ""}> ${esc(DOCL[x.kind] || x.kind)} v${x.version} · ${esc(x.title)} <span class="muted small">${x.path ? "attached as a file" : "sent as a link"}</span> <button type="button" class="btn small" data-eview="${x.id}" title="See it">👀</button></label>`).join("")
-          : `<div class="muted small">None yet. Save a proforma or proposal under 📎 below and it can go with this email.</div>`}</div>
+      <div class="emsec"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b class="small">📎 Files on this card</b>
+          <button type="button" class="btn small" id="em_addf">📎 Add a file</button><input type="file" id="em_file" hidden></div>
+        ${docs.filter(x => x.kind !== "paper").length ? docs.filter(x => x.kind !== "paper").map(x => `<label class="emtick"><input type="checkbox" data-edoc="${x.id}"${st.docOn.has(x.id) ? " checked" : ""}> ${esc(x.title)} <span class="muted small">${esc(DOCL[x.kind] || x.kind)}${x.version > 1 ? " v" + x.version : ""} · ${x.sent_at ? "sent " + esc(dshort(x.sent_at)) : x.path ? "not sent yet" : "a link"}</span> <button type="button" class="btn small" data-eview="${x.id}" title="See it">👀</button></label>`).join("")
+          : `<div class="muted small">None yet. "📎 Add a file" puts one on the card and ticks it for this email.</div>`}</div>
+      <div class="emsec"><b class="small">📚 Moose papers</b> <span class="muted small">our standard owner papers, tick any to attach</span>
+        ${(S.papers || []).length ? (S.papers || []).map(p => { const was = docs.find(x => x.path === p.path && x.sent_at);
+          return `<label class="emtick"><input type="checkbox" data-epaper="${esc(p.path)}"${st.paperOn.has(p.path) ? " checked" : ""}> ${esc(p.title)} <span class="muted small">${esc(p.blurb || "")}${was ? ` · sent to them ${esc(dshort(was.sent_at))}` : ""}</span> <button type="button" class="btn small" data-epview="${esc(p.path)}" title="See it">👀</button></label>`; }).join("")
+          : `<div class="muted small">No Moose papers loaded.</div>`}</div>
     </div>
 
     <div class="small" style="margin:10px 0 4px">Follow up after it goes out</div>
@@ -2439,7 +2464,7 @@ function emDraw2(c, box){
   $("#em_to", box).value = v(keep.to, c.email || "");
   $("#em_cc", box).value = v(keep.cc, "");
   $("#em_sub", box).value = v(keep.sub, c.property ? "Your home at " + String(c.property).split(",")[0] : "Moose Management");
-  $("#em_body", box).value = v(keep.body, `Hi ${fn},\n\n\n\nThanks,\n${me}\nMoose Management\n435-714-6544 · hello@moosemanagement.com`);
+  $("#em_body", box).value = v(keep.body, `Hi ${fn},\n\n\n\nThanks,\n${me}\nMoose Management\n${sigPhone()} · hello@moosemanagement.com`);
   const ms = $("#em_mode", box);
   if(ms){ ms.value = keep.mode ? keep.mode.value : (recent ? tks[0].id : ""); if(st.pickTk){ ms.value = st.pickTk; st.pickTk = null; } }
   const sync = () => { const mv = ms ? ms.value : "", rep = !!mv && mv !== "__tk";
@@ -2476,6 +2501,28 @@ function emDraw2(c, box){
   $$("[data-comp]", box).forEach(i => i.onchange = () => { i.checked ? st.compOn.add(i.dataset.comp) : st.compOn.delete(i.dataset.comp);
     const lab = ci && ci.closest(".emtick"); if(lab){ const s = lab.querySelector(".muted"); if(s) s.textContent = `(${st.compOn.size} of ${comps.length} ticked · untick any that don't fit)`; } });
   $$("[data-edoc]", box).forEach(i => i.onchange = () => { i.checked ? st.docOn.add(+i.dataset.edoc) : st.docOn.delete(+i.dataset.edoc); });
+  $$("[data-epaper]", box).forEach(i => i.onchange = () => { i.checked ? st.paperOn.add(i.dataset.epaper) : st.paperOn.delete(i.dataset.epaper); });
+  $$("[data-epview]", box).forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation();
+    const u = await sb.storage.from("owner-lead-files").createSignedUrl(b.dataset.epview, 600); if(u.error) return mmAlert(niceErr(u.error));
+    window.open(u.data.signedUrl, "_blank", "noopener"); });
+  // 📎 Add a file right here: saved on the card (not marked sent), ticked for this email; sent when the email goes out
+  const af = $("#em_addf", box), fi = $("#em_file", box);
+  if(af) af.onclick = () => fi.click();
+  if(fi) fi.onchange = async () => { const f = fi.files[0]; if(!f) return;
+    if(f.size > 20 * 1024 * 1024) return mmAlert("That file is over 20 MB, too big to email.");
+    af.disabled = true; af.textContent = "Adding…";
+    try {
+      const path = `${c.id}/${Date.now()}-${f.name.replace(/[^\w.\-]+/g, "_").slice(-80)}`;
+      const up = await sb.storage.from("owner-lead-files").upload(path, f, { contentType:f.type || undefined, upsert:false });
+      if(up.error) return mmAlert(niceErr(up.error));
+      const r = await sb.rpc("owner_lead_doc_add", { p:{ lead:c.id, kind:"other", title:f.name.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 200), url:null, path, sent:false } });
+      if(r.error) return mmAlert(niceErr(r.error));
+      st.docOn.add(r.data.id);
+      const lr = await sb.rpc("moose_crm_lead", { p_id:c.id });
+      if(!lr.error){ st.L = lr.data; if(S.open === c.id){ S.lead = lr.data; if($("#lead").open) drawLead(); } }
+      emDraw2(c, box); toast("Added and ticked for this email");
+    } finally { af.disabled = false; af.textContent = "📎 Add a file"; }
+  };
   const go = $("#ep_go", box); if(go) go.onclick = () => emRunEst(c, st, box);
   const erb = $("#em_rb", box); if(erb) erb.onclick = () => openReport(c, L);
   const pfb = $("#pf_open", box); if(pfb) pfb.onclick = () => pfOpen(c, st, box);
@@ -2497,14 +2544,19 @@ function emDraw2(c, box){
     if(!tk && !to){ err.textContent = "Add their email address."; return; }
     if(!tk && sub.length < 3){ err.textContent = "Add a subject."; return; }
     if(body.replace(/^Hi [^\n]*,/, "").replace(/Thanks,[\s\S]*$/, "").trim().length < 3){ err.textContent = "Write the email first."; return; }
-    const sec = emSections(st), files = docs.filter(x => st.docOn.has(x.id));
-    const withWhat = [sec.note, ...files.map(x => (x.path ? "📎 " : "🔗 ") + x.title)].filter(Boolean).join(" · ");
+    const sec = emSections(st), files = docs.filter(x => st.docOn.has(x.id) && x.kind !== "paper"), papers = (S.papers || []).filter(p => st.paperOn.has(p.path));
+    const withWhat = [sec.note, ...files.map(x => (x.path ? "📎 " : "🔗 ") + x.title), ...papers.map(p => "📚 " + p.title)].filter(Boolean).join(" · ");
     const who = tk ? `${c.name} (reply on Freshdesk #${tk})` : to;
     const left = [...new Set(((sub || "") + "\n" + body).match(/\{(first|name|home|community|me|my phone)\}|\[[^\]\n]{1,60}\]/gi) || [])];
     if(left.length && !await mmConfirm(`This email still has parts to fill in:\n${left.join("\n")}\n\nSend it anyway?`, { title:"Fill these in first?", yes:"Send anyway", no:"Go back" })) return;
     if(!await mmConfirm(`Send this email to ${who} from hello@moosemanagement.com?${cc ? "\nCc: " + cc : ""}${withWhat ? "\n\nWith: " + withWhat : ""}`, { title:"Send this email?", yes:"Send it" })) return;
     const btn = $("#em_send", box); btn.disabled = true; btn.textContent = "Sending…";
     try {
+      for(const p of papers){ const had = docs.find(x => x.path === p.path && !x.sent_at && !x.off);
+        if(had){ files.push(had); continue; }
+        const pr = await sb.rpc("owner_lead_doc_add", { p:{ lead:c.id, kind:"paper", title:p.title, url:null, path:p.path, sent:false } });
+        if(pr.error) throw new Error(niceErr(pr.error));
+        files.push(pr.data); }
       const { data:{ session } } = await sb.auth.getSession();
       const res = await fetch(C.url + "/functions/v1/owner-lead-email", { method:"POST",
         headers:{ "content-type":"application/json", apikey:C.anonKey, authorization:"Bearer " + (session ? session.access_token : C.anonKey) },
@@ -2602,6 +2654,9 @@ function addForm(){
   };
 }
 
+// ⎋ Esc in a drop-down or a box just leaves it; it doesn't close the whole pop-up (typed text stays). Esc again closes it.
+document.addEventListener("cancel", e => { const a = document.activeElement, dl = e.target;
+  if(dl && dl.tagName === "DIALOG" && a && dl.contains(a) && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName)){ e.preventDefault(); a.blur(); } }, true);
 $("#lead").addEventListener("click", e => { if(e.target.id === "lead") $("#lead").close(); });
 $("#dlg").addEventListener("click", e => { if(e.target.id === "dlg") $("#dlg").close(); });
 window.addEventListener("hashchange", () => { const id = +((location.hash || "").replace(/^#\/?/, "")) || 0; if(id) openLead(id); });
