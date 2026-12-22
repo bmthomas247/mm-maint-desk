@@ -1769,7 +1769,7 @@ async function rbPlan(c, box){
   st.planBusy = false;
   const d = r.data || {};
   if(r.error || !d.ok){ st.planErr = (d && d.error) || "The hub couldn't read their email."; if(box.isConnected) rbDraw(c, box); return; }
-  const p = st.plan = d.plan; st.asks = p.asks || []; st.read = d.read || null;
+  const p = st.plan = d.plan; st.asks = (p.asks || []).map(a => ({ ...a, text:String(a.text || "").replace(/\|/g, "/") })); st.read = d.read || null;
   if(!st.touched && (p.blocks || []).length){ const pk = rbWithPitch(p.blocks); st.on = new Set(pk); st.order = [...pk, ...st.order.filter(k => !pk.includes(k))]; st.start = "plan"; }
   if(st.beds == null && p.beds > 0) st.beds = p.beds;
   rbPickComm(c, st);
@@ -1905,7 +1905,7 @@ function rbDrawIn(c, box){
     : st.planErr ? `<p class="muted small" style="margin:0">${esc(st.planErr)} The report has a standard set of sections; change them as you like.</p>`
     : st.asks.length ? st.asks.map(a => { const bl = (a.blocks || []).filter(k => RBM[k]), by = bl.filter(k => st.on.has(k) && !rbMiss(st, k)), can = by.length ? [] : bl.filter(k => !st.on.has(k) && !rbMiss(st, k)), nm = z => z.map(k => esc(RBM[k][2])).join(" or ");
         if(by.length) askN++;
-        return `<div class="rbask"><span class="${by.length ? "ok" : "no"}">${by.length ? "✓" : "!"}</span><span>${esc(a.text)}<small>${by.length ? by.map(k => esc(RBM[k][2])).join(" · ")
+        return `<div class="rbask"><span class="${by.length ? "ok" : "no"}">${by.length ? "✓" : "!"}</span><span>${esc(a.text)}${a.from === "call" ? ` <span title="They said this on the phone" aria-label="said on the phone">📞</span>` : ""}<small>${by.length ? by.map(k => esc(RBM[k][2])).join(" · ")
           : can.length ? "Not in the report yet" : bl.length ? "We have no numbers for " + nm(bl) : "No section answers this, say it in your own words"}</small>${can.length ? `<button type="button" class="btn small" data-rbadd="${can[0]}">＋ Add ${esc(RBM[can[0]][2])}</button>` : ""}</span></div>`; }).join("")
     : `<p class="muted small" style="margin:0">Nothing specific yet. The report has the usual sections.</p>`;
   const askSum = !st.planBusy && !st.planErr && st.asks.length ? `<span class="ch"${askN < st.asks.length ? ` style="color:var(--amber)"` : ""}>${askN === st.asks.length ? "All in the report ✓" : `${askN} of ${st.asks.length} in the report`}</span>` : "";
