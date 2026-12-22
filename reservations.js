@@ -276,13 +276,13 @@ const UNDER25_OK = /^\s*(guest under 25|last minute reservation)\s*$/i;
 // Stays booked before the Oct 30 rules (Brandon 2026-10-30: "yes" to grandfathering) keep what the old steps said, so the team isn't
 // asked to redo work: names = contract came back; Autohost review = the old "Under review" tick or Autohost Verified; contact = address + email.
 const GF_DAY = "2026-10-30";
-const GF_DAYS = { pt_ask:"2026-11-23", pt_home:"2026-11-23", pt_dog2:"2026-11-23", pt_dog2fee:"2026-11-23", c_tag_contact:"2026-12-21" };   // pet section on every check list (Kim 2026-11-13)
+const GF_DAYS = { pt_ask:"2026-11-23", pt_home:"2026-11-23", pt_dog2:"2026-11-23", pt_dog2fee:"2026-11-23", c_tag_contact:"2026-12-20" };   // pet section on every check list (Kim 2026-11-13)
 const GRANDFATHER = {
   pt_ask:      s => true,
   pt_home:     s => true,
   pt_dog2:     s => true,
   pt_dog2fee:  s => true,
-  c_tag_contact: s => true,   // "Contact Info Added" tag (Kim #125, 2026-12-21): only stays booked from Dec 21 on
+  c_tag_contact: s => true,   // "Contact Info Added" tag (Kim #125, 2026-12-21): only stays booked from Dec 20 on = Track trigger #94
   c_sig:       s => autoOk(s, "agreement_received"),
   ah_rev_mgr:  (s, k) => !!(k.ah_review && k.ah_review.d) || autoOk(s, "ah_verified"),
   ah_rev_easy: (s, k) => !!(k.ah_review && k.ah_review.d) || autoOk(s, "ah_verified"),
