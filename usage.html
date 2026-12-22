@@ -114,7 +114,7 @@ function drawRange(){
   $("#range").querySelectorAll("[data-days]").forEach(b => b.onclick = () => { S.days = +b.dataset.days; S.from = S.to = ""; load(); });
   $("#rf").onchange = e => { S.from = e.target.value; load(); };
   $("#rt").onchange = e => { S.to = e.target.value; if(S.from) load(); };
-  $("#rel").onclick = load;
+  $("#rel").onclick = () => { RB.d = null; load(); };
 }
 
 async function load(){
@@ -138,7 +138,7 @@ function tilesHtml(d){
     + `<div class="tile" style="cursor:default"><b style="font-size:15px">${T.first ? esc(when(T.first)) : "—"}</b><span>first thing in this range · ${num(T.visits)} visits</span></div>`;
 }
 function tabsHtml(){
-  return [["people","People"],["pages","Pages"],["spots","Most clicked"],["problems","Problems"],["speed","Speed"],["bugs","Bug reports"],["steps","One person's steps"]].map(([k,l]) =>
+  return [["people","People"],["pages","Pages"],["spots","Most clicked"],["problems","Problems"],["speed","Speed"],["bugs","Bug reports"],["steps","One person's steps"],["robot","🤖 Robot"]].map(([k,l]) =>
     `<button class="btn ${S.tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("");
 }
 function sortRows(key, rows, def){
@@ -282,8 +282,9 @@ function draw(){
     h += `<div class="card"><h3>One person's steps</h3><p class="muted" style="margin:0">Newest first, up to 600. Use it to see what someone did right before an error.</p>
       <div class="bar"><select id="who"><option value="">Pick a person</option>${(d.people || []).slice().sort((a, b) => String(a.name).localeCompare(b.name)).map(p => `<option value="${esc(p.user_id)}" ${p.user_id === S.who ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
       <div id="steps"></div></div>`;
-  }
+  } else if(S.tab === "robot") h = `<div id="robot"><div class="card empty">Loading…</div></div>`;
   $("#out").innerHTML = h;
+  if(S.tab === "robot") robot();
   // wiring
   $("#out").querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { const key = th.closest("table").dataset.key, k = th.dataset.k, cur = S.sortK[key];
     S.sortK[key] = [k, cur && cur[0] === k ? -cur[1] : (k === "name" || k === "place" || k === "label" || k === "msg" || k === "ctx" ? 1 : -1)]; draw(); });
@@ -295,6 +296,39 @@ function draw(){
   if($("#pf")) $("#pf").onchange = e => { S.pageF = e.target.value; draw(); };
   if($("#sq")) $("#sq").oninput = e => { S.q = e.target.value.toLowerCase(); const p = e.target.selectionStart; draw(); const s = $("#sq"); s.focus(); s.setSelectionRange(p, p); };
   if($("#who")){ $("#who").onchange = e => { S.who = e.target.value; steps(); }; if(S.who) steps(); }
+}
+
+/* 🤖 Robot (Jeff 2026-12-22, hub_robot.sql + hub_robot/hub_robot.py): every evening a program opens every hub page as each kind of staff, presses
+   buttons and files what's broken. It works on a pretend copy: nothing it presses is ever saved or sent. */
+const RB = { lvl:"", kind:"", d:null, open:{} };
+const RL = { broken:["Broken","red"], slow:["Slow","amber"], look:["Looks off","blue"], idea:["Idea",""] };
+async function robot(){
+  const box = $("#robot"); if(!box) return;
+  if(!RB.d){ const r = await sb.rpc("hub_robot_report"); if(!$("#robot")) return;
+    if(r.error){ box.innerHTML = `<div class="card empty">Couldn't load: ${esc(r.error.message)}</div>`; return; } RB.d = r.data || {}; }
+  const d = RB.d, L = d.last, nm = Object.fromEntries(((L || {}).walked || []).flatMap(w => (w.pages || []).map(p => [p[0], p[1]]))), F = d.finds || [], on = F.filter(f => f.status === "open" || f.status === "queued"), kinds = [...new Set(on.flatMap(f => f.kinds || []))].sort();
+  const cnt = l => on.filter(f => f.level === l).length;
+  const show = (RB.lvl === "gone" ? F.filter(f => f.status === "gone") : RB.lvl === "ignored" ? F.filter(f => f.status === "ignored") : on.filter(f => !RB.lvl || f.level === RB.lvl)).filter(f => !RB.kind || (f.kinds || []).includes(RB.kind));
+  const tile = (k, n, l, c) => `<button class="tile ${c && n ? "warn" : ""} ${RB.lvl === k ? "on" : ""}" data-rl="${k}"><b>${num(n)}</b><span>${l}</span></button>`;
+  box.innerHTML = `<div class="card"><h3>What the robot found</h3><p class="muted" style="margin:0">Every evening a program opens each hub page the way front desk, field crew, managers and the rest do, presses buttons, and writes down what breaks.
+      It works on a pretend copy: nothing it presses is saved, sent or counted as anyone's use. ${L ? `Last full walk <b>${esc(ago(L.at))}</b>: ${num(L.pages)} page openings, ${num(L.clicks)} buttons, ${Math.max(1, Math.round((L.secs || 0) / 60))} min.` : "It hasn't walked yet."}</p></div>
+    <div class="tiles">${tile("broken", cnt("broken"), "broken", 1)}${tile("slow", cnt("slow"), "slow")}${tile("look", cnt("look"), "looks off")}${tile("idea", cnt("idea"), "ideas")}${tile("gone", F.filter(f => f.status === "gone").length, "fixed in the last 14 days")}${tile("ignored", F.filter(f => f.status === "ignored").length, "marked fine")}</div>
+    <div class="bar"><select id="rk"><option value="">Every kind of staff</option>${kinds.map(k => `<option ${k === RB.kind ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
+      <span class="muted">${num(show.length)} shown${RB.lvl || RB.kind ? ` · <button class="btn sm" id="rall">Show all</button>` : ""}</span></div>
+    ${show.length ? show.map(f => `<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pill ${RL[f.level][1]}">${RL[f.level][0]}</span><b>${esc(f.what)}</b><span class="muted">on <b title="${esc(f.page)}">${esc(nm[f.page] || f.page)}</b>${f.act ? " " + esc(f.act) : ""}</span>
+        ${f.status === "queued" ? `<span class="pill blue">fix in progress</span>` : ""}</div>
+      <div style="margin:4px 0;overflow-wrap:anywhere">${esc(f.words)}</div>
+      <div class="muted">${esc((f.kinds || []).join(", "))} · first seen ${esc(ago(f.first_at))} · last ${esc(ago(f.last_at))}${f.note ? ` · <b>${esc(f.by_name || "")}:</b> ${esc(f.note)}` : ""}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${f.detail ? `<button class="btn sm" data-rd="${esc(f.key)}">${RB.open[f.key] ? "Hide" : "Show"} the technical part</button>` : ""}
+        ${f.status === "ignored" ? `<button class="btn sm" data-rs="open" data-key="${esc(f.key)}">↺ Put it back</button>` : f.status === "gone" ? "" : `<button class="btn sm" data-rs="ignored" data-key="${esc(f.key)}">It's fine, stop showing this</button>`}</div>
+      ${RB.open[f.key] ? `<pre style="white-space:pre-wrap;font-size:12px;margin:8px 0 0;color:var(--ink-2)">${esc(f.detail)}</pre>` : ""}</div>`).join("") : `<div class="card empty">Nothing here.</div>`}`;
+  box.querySelectorAll("[data-rl]").forEach(b => b.onclick = () => { RB.lvl = RB.lvl === b.dataset.rl ? "" : b.dataset.rl; robot(); });
+  $("#rk").onchange = e => { RB.kind = e.target.value; robot(); };
+  if($("#rall")) $("#rall").onclick = () => { RB.lvl = RB.kind = ""; robot(); };
+  box.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => { RB.open[b.dataset.rd] = !RB.open[b.dataset.rd]; robot(); });
+  box.querySelectorAll("[data-rs]").forEach(b => b.onclick = async () => { b.disabled = true;
+    const r = await sb.rpc("hub_robot_set", { p_key:b.dataset.key, p_status:b.dataset.rs });
+    if(r.error){ b.disabled = false; b.textContent = "Not saved, try again"; return; } RB.d = null; robot(); });
 }
 
 async function steps(){
