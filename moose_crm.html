@@ -1139,7 +1139,7 @@ function emCompsHtml(st){
 function emSections(st){
   const out = [], note = [];
   if(st.inc.pro && st.est){ out.push(emProHtml(st)); note.push("📈 Proforma"); }
-  if(st.inc.ours && st.data && st.data.ours && st.data.ours.n >= 2){ out.push(emOursHtml(st.data.ours)); note.push("🏘 Homes we manage nearby"); }
+  if(st.inc.ours && st.data && st.data.ours && st.data.ours.n >= 3){ out.push(emOursHtml(st.data.ours)); note.push("🏘 Homes we manage nearby"); }
   if(st.inc.comps && st.data && st.compOn.size){ out.push(emCompsHtml(st)); note.push(`📊 ${st.compOn.size} local comps`); }
   return { html:out.join(""), note:note.join(" · ") };
 }
@@ -1491,7 +1491,7 @@ function rbInit(c, L){
   const bm = /(\d+)\s*(br|bd|bed)/i.exec(prop), ba = /(\d+(?:\.\d)?)\s*ba\b/i.exec(prop);
   return { order:RB_BLOCKS.map(b => b[0]), on:new Set([...(c.home ? ["history", "ours", "months", "market"] : ["ours", "months", "proj", "market", "fees"]), ...RB_PITCH]),
     touched:false, comm:"", commHow:"", commMi:null, place:"", placeHow:"", placePt:null, beds:c.beds != null ? c.beds : hf.beds != null ? +hf.beds : (bm ? +bm[1] : null), home:c.home || "",
-    baths:hf.baths != null ? +hf.baths : ba ? +ba[1] : null, sqft:hf.sqft ? +hf.sqft : null, type:/condo/.test(ht) ? "condo" : /town/.test(ht) ? "townhome" : "house", tub:"none", garage:false, hx:null, hxSet:new Set(),
+    baths:hf.baths != null ? +hf.baths : ba ? +ba[1] : null, sqft:hf.sqft ? +hf.sqft : null, type:/condo/.test(ht) ? "condo" : /town/.test(ht) ? "townhome" : "house", tub:"none", pool:"none", addr:"", hxV:2, garage:false, hx:null, hxSet:new Set(),
     own:14, goal:null, title:"", intro:"", note:"", fees:RB_FEES, asks:[], plan:null, planErr:null, planBusy:true,
     data:null, dataKey:"", est:null, estKey:"", estBusy:false, estErr:null, start:null, doc:null };
 }
@@ -1533,7 +1533,7 @@ async function openReport(c, L){
   if(!st.plan && !st.planErr) rbPlan(c, box);
   rbData(c, box);
 }
-const RB_KEEP = ["beds", "baths", "sqft", "type", "tub", "garage", "finish", "value", "sleeps", "remodel", "amen", "own", "ownSet", "goal", "home",
+const RB_KEEP = ["beds", "baths", "sqft", "type", "tub", "pool", "addr", "hxV", "garage", "finish", "value", "sleeps", "remodel", "amen", "own", "ownSet", "goal", "home",
   "window", "minStay", "floor", "fees", "title", "intro", "note", "touched", "clashOk"];
 function rbKeepOf(st){
   const o = {}; RB_KEEP.forEach(k => { if(st[k] !== undefined) o[k] = st[k]; });
@@ -1548,6 +1548,8 @@ function rbRestore(st, d){
   if(Array.isArray(s.on)) st.on = new Set(s.on.filter(k => RBM[k]));
   if(Array.isArray(s.order)){ const ok = s.order.filter(k => RBM[k]); st.order = [...ok, ...st.order.filter(k => !ok.includes(k))]; }
   if(Array.isArray(s.hxSet)) st.hxSet = new Set(s.hxSet);
+  // a report saved before Dec 22 keeps the pool and amenities it was made with
+  if(s.hxV !== 2){ st.hxSet = st.hxSet || new Set(); ["pool", "kitchen", "petFriendly", "bbq", "firePit", "ev", "workspace", "golf"].forEach(k => st.hxSet.add(k)); }
   if(s.commHow === "you" && s.comm){ st.comm = s.comm; st.commHow = "you"; }
   if(s.placeHow === "you" && s.place){ st.place = s.place; st.placeHow = "you"; }
   st.savedJson = JSON.stringify(rbKeepOf(st)); st.savedBy = d.by || ""; st.savedAt = d.at || "";
@@ -1609,6 +1611,14 @@ function rbClash(st){
     if(st.on.has("months") && !rbMiss(st, "months") && !rbMonthsEst(st) && o && o.ok){ const sum = (o.months || []).reduce((s, m) => s + (+m.rent || 0), 0);
       if(sum > 0 && how(sum)) out.push({ k:"months", pj:true, t:`Month by month adds up to about ${money(sum)} a year (our ${st.beds}-bedroom homes in ${st.comm}${far}), not the projection's ${money(e)}.` }); }
   }
+  // our own homes' numbers: few homes, years far apart, a slower last 12 months (same homes then and now), heavy owner use
+  if(st.on.has("ours") && !rbMiss(st, "ours") && o && o.ok){ const w = `Our ${st.beds}-bedroom homes in ${st.comm}`, sm = o.t12 && o.t12.same, ys = (o.years || []).filter(y => y.rent != null).map(y => +y.rent), bits = [];
+    if(+o.homes <= 4 || +o.home_years < 9) bits.push(`rest on only ${o.homes} homes and ${o.home_years} full years`);
+    if(o.uneven) bits.push(`had very different years${ys.length > 1 ? ` (${money(Math.min(...ys))} to ${money(Math.max(...ys))})` : ""}`);
+    if(+o.own_mid >= 30) bits.push(`had owners using them about ${o.own_avg ?? o.own_mid} nights a year, so rent runs lower than an owner who stays less`);
+    const t1 = bits.length ? `${w} ${bits.length > 1 ? bits.slice(0, -1).join(", ") + " and " + bits[bits.length - 1] : bits[0]}.` : "";
+    const t2 = sm && +sm.pct <= -25 ? `${t1 ? "They" : w} are down ${Math.abs(sm.pct)}% in the last 12 months: the same ${sm.homes} homes averaged ${money(sm.was)} a year in ${o.from}–${o.to} and ${money(sm.now)} now.` : "";
+    if(t1 || t2) out.push({ k:"ours", t:[t1, t2].filter(Boolean).join(" ") }); }
   if(st.on.has("lease") && !rbMiss(st, "lease")){ const ls = rbLease(st);
     if(ls && ls.n < 3) out.push({ k:"lease", t:`The lease numbers rest on only ${ls.n} rental${ls.n === 1 ? "" : "s"} this size ${ls.near ? `within about ${ls.mi} mile${ls.mi === 1 ? "" : "s"} of the home` : `near our homes in ${ls.where}`}. Check it before sending.` });
     else if(ls && ls.wide) out.push({ k:"lease", t:`Few rentals this size are listed close to the home, so the lease numbers use ${ls.n} rentals within about ${ls.mi} miles, other neighborhoods too. Check them before sending.` }); }
@@ -1639,6 +1649,8 @@ const rbPt = st => rbHomePt(st) || (st.place && st.placePt ? [st.placePt.lat, st
 // a real street address for the home (house number + street, not "3 bd / 2.5 ba condo in ..."), else ""
 const rbStreetOf = c => { const ok = s => /^\s*\d+[a-z]?\s+(?!(?:bd|br|bed|beds|bedroom|bedrooms|ba|bath|baths)\b)[a-z]/i.test(s || "");
   const a = c && c.hf && c.hf.addr; return ok(a) ? a : ok(c && c.property) ? c.property : ""; };
+// the home's street address: typed on the report, else the card's
+const rbAddrOf = (c, st) => { const a = String(st.addr || "").trim(); return /^\d/.test(a) ? a : rbStreetOf(c); };
 // the name the report uses for THEIR home's community (ours when it's one of ours)
 const rbWhere = st => st.place || st.comm;
 // our communities with results, nearest the home first: { community, beds, homes, mi }
@@ -1738,11 +1750,11 @@ async function rbEst(c, box){
   const a = st.amen || {};
   // the estimator reads the address text: send a real street address, else just the community name (free text like
   // "2BR condo at Powderwood Pines, Kimball Junction (considering purchase)" moved it from about $20K to $30K)
-  const pa = rbStreetOf(c), street = "";
-  const addr = hp ? (pa || street || st.comm) : st.place ? (pa || street || st.place) : st.commHow === "nearest" ? st.comm : (pa || street || st.comm || c.property || "");
+  const pa = rbAddrOf(c, st);
+  const addr = pa || (hp ? st.comm : st.place ? st.place : st.commHow === "nearest" ? st.comm : (st.comm || c.property || ""));
   const state = { address:addr, ...(pt ? { coords:{ lat:pt[0], lng:pt[1] } } : {}), bedrooms:beds, homeType:st.type, finishLevel:st.finish || "standard",
     sqFeet:+st.sqft || rbSqGuess(st) || beds * 600, sleepsCount:+st.sleeps || beds * 3, remodelYears:st.remodel ?? 5, homeValue:+st.value > 0 ? +st.value : 1000000, closestResort:hub, mgmtTier:"prime",
-    hotTubType:st.tub, poolType:"none", snowYear:0, isOlympicYear:false, milesToLift:mi, fullBaths:Math.floor(+st.baths || beds), halfBaths:(+st.baths || 0) % 1 ? 1 : 0,
+    hotTubType:st.tub, poolType:st.pool || "none", snowYear:0, isOlympicYear:false, milesToLift:mi, fullBaths:Math.floor(+st.baths || beds), halfBaths:(+st.baths || 0) % 1 ? 1 : 0,
     isPetFriendly:!!a.petFriendly, onGolfCourse:!!a.golf, skiInOut:!!a.skiInOut, isLakefront:!!a.lakefront, furnishedKitchen:!!a.kitchen, homeGym:!!a.gym, gameRoom:!!a.gameRoom, luxeBath:!!a.luxeBath, workspace:!!a.workspace,
     evCharger:!!a.ev, bbq:!!a.bbq, laundry:!!a.laundry, firePit:!!a.firePit, fireplace:!!a.fireplace, garage:!!st.garage, daysOwnerUsed:own, ownerUseWhen:st.window || "peak", hoaMinStay:st.minStay || 1, minPrice:st.floor || 0 };
   const key = JSON.stringify(state);
@@ -1767,12 +1779,13 @@ function rbHxApply(st){
   const x = st.hx || {}, set = st.hxSet || (st.hxSet = new Set());
   if(!x.found) return;
   const put = (k, v) => { if(v != null && v !== "" && !set.has(k)) st[k] = v; };
-  put("type", x.type); put("tub", x.tub);
+  put("type", x.type); put("tub", x.tub); put("pool", x.pool);
   if(x.garage) put("garage", true);
   if(+x.value > 0) put("value", Math.round(+x.value));
   if(!(st.sqft > 0) && +x.sqft > 200) put("sqft", +x.sqft);
   const a = st.amen || (st.amen = {});
-  [["skiInOut", x.ski_in], ["fireplace", x.fireplace], ["laundry", x.laundry]].forEach(([k, v]) => { if(v && !set.has(k)) a[k] = true; });
+  [["skiInOut", x.ski_in], ["fireplace", x.fireplace], ["laundry", x.laundry], ["kitchen", x.kitchen], ["petFriendly", x.pets], ["bbq", x.bbq], ["firePit", x.fire_pit],
+    ["ev", x.ev], ["workspace", x.workspace], ["golf", x.golf]].forEach(([k, v]) => { if(v && !set.has(k)) a[k] = true; });
 }
 // no size typed: the middle size of same-bedroom listings there (3 or more), else nothing
 function rbSqGuess(st){
@@ -1823,7 +1836,7 @@ function rbDraw(c, box){
 }
 function rbDrawIn(c, box){
   const st = RB[c.id], groups = S.rbGroups || [];
-  const reviewKey = JSON.stringify([st.comm, st.place, st.placePt, st.nh, st.beds, st.baths, st.sqft, st.type, st.tub, st.own, st.goal, st.home, st.garage, [...st.on], st.order, st.title, st.intro, st.note, st.fees, st.finish, st.window, st.sleeps, st.remodel, st.value, st.minStay, st.floor, st.amen, st.data, st.est, st.asks]);
+  const reviewKey = JSON.stringify([st.comm, st.place, st.placePt, st.nh, st.beds, st.baths, st.sqft, st.type, st.tub, st.pool, st.addr, st.own, st.goal, st.home, st.garage, [...st.on], st.order, st.title, st.intro, st.note, st.fees, st.finish, st.window, st.sleeps, st.remodel, st.value, st.minStay, st.floor, st.amen, st.data, st.est, st.asks]);
   if(st.reviewKey !== reviewKey) { st.reviewed = false; st.reviewKey = reviewKey; }
   if(!st.ui) st.ui = {};
   const mi = {}; rbNearComms(st).forEach(x => { if(x.mi != null && mi[x.community] == null) mi[x.community] = x.mi; });
@@ -1840,19 +1853,20 @@ function rbDrawIn(c, box){
   const mine = saved.find(x => String(x.id) === String(st.start) && x.mine);
   const TYPEL = { condo:"Condo", townhome:"Townhome", house:"House" };
   const homeLine = [st.beds != null ? (+st.beds === 0 ? "Studio" : st.beds + " bd") : "Bedrooms?", st.baths ? st.baths + " ba" : null, st.sqft ? rbNum(st.sqft) + " sq ft" : null,
-    TYPEL[st.type], (st.amen || {}).skiInOut ? "ski-in/ski-out" : null, st.tub !== "none" ? st.tub + " hot tub" : null, st.garage ? "garage" : null,
+    TYPEL[st.type], (st.amen || {}).skiInOut ? "ski-in/ski-out" : null, st.tub !== "none" ? st.tub + " hot tub" : null, st.pool && st.pool !== "none" ? st.pool + " pool" : null, st.garage ? "garage" : null,
     st.finish && st.finish !== "standard" ? st.finish + " finish" : null, st.value > 0 ? "value " + money(st.value) : null].filter(Boolean).join(" · ");
   const hx = st.hx || {}, hxl = [];
   if(hx.found){
     const got = [hx.type && (TYPEL[hx.type] || hx.type).toLowerCase(), hx.ski_in && "ski-in/ski-out", hx.tub && hx.tub + " hot tub" + (/guess/.test(hx.tub_src || "") ? " (private or shared is a guess from the home type)" : ""),
-      hx.garage && "garage", hx.fireplace && "fireplace", hx.laundry && "washer & dryer"].filter(Boolean);
+      hx.pool && hx.pool + " pool", hx.garage && "garage", hx.fireplace && "fireplace", hx.laundry && "washer & dryer", hx.kitchen && "furnished kitchen", hx.pets && "takes pets",
+      hx.bbq && "BBQ", hx.fire_pit && "fire pit", hx.ev && "EV charger", hx.workspace && "workspace", hx.golf && "next to a golf course"].filter(Boolean);
     if(got.length) hxl.push((hx.amen_src || "The listing data") + ": " + got.join(", ") + ".");
     if(hx.value_src) hxl.push("Value: " + hx.value_src + " (" + money(hx.value) + ").");
     if(+hx.beds > 0 && st.beds != null && +hx.beds !== +st.beds) hxl.push(`County records say ${+hx.beds} bedrooms; the report uses ${st.beds}.`);
     const ow = st.near && st.near.own; if(ow) hxl.push(`Its own listing (${ow.sites}) took in about ${money(ow.rent)} in rent last year; it's left out of the similar homes.`);
   }
   const hxNote = hx.found ? `<div class="rbwhy" style="margin-top:6px">📋 Filled in from the hub's records; change anything that's wrong here. ${esc(hxl.join(" "))}</div>`
-    : `<div class="rbwhy" style="margin-top:6px">📋 ${esc(hx.why || "No records found for this home.")} Set ski-in, fireplace, finish and value here.</div>`;
+    : `<div class="rbwhy" style="margin-top:6px">📋 ${esc(hx.why || "No records found for this home.")} Tick what the home has (hot tub, pool, fireplace, laundry, kitchen): the projection runs low without them.</div>`;
   const useBeds = hx.found && +hx.beds > 0 && st.beds != null && +hx.beds !== +st.beds ? `<button type="button" class="btn small" data-usebeds="${+hx.beds}" title="County records say ${+hx.beds} bedrooms">Use ${+hx.beds}</button>` : "";
   const cardDiff = rbCardDiff(c, st);
   const homeWhy = [`${st.own || 0} owner nights a year`, st.goal ? "goal " + money(st.goal) + " a year" : null, st.home ? "their home with us: " + st.home : null].filter(Boolean).join(" · ");
@@ -1899,11 +1913,14 @@ function rbDrawIn(c, box){
 
       <details class="rbsec" data-ui="home"${fold("home", false)}><summary><div class="rbhd">🏠 Their home<span class="ch"><span class="op">Change ▾</span><span class="cl">Close ▴</span></span></div>
         <div class="rbline">${esc(homeLine)}</div>${useBeds ? `<div class="rbwhy" style="color:#8a5300">County records say ${+hx.beds} bedrooms; the report uses ${st.beds}. ${useBeds}</div>` : ""}<div class="rbwhy">${esc(homeWhy)}${c.hf && c.hf.status === "found" ? " · from the home look-up (Zillow / Realtor.com)" : ""}</div></summary>
-        <div class="grid2"><label class="f"><span>Bedrooms</span><span class="rbbeds"><input id="rb_beds" type="number" min="0" max="20" value="${st.beds ?? ""}">${useBeds}</span></label>
+        <div class="grid2"><label class="f" style="grid-column:1/-1"><span>Street address (the projection uses it)</span><input id="rb_addr" maxlength="120" value="${esc(rbAddrOf(c, st))}" placeholder="e.g. 6821 N 2200 W #11H"></label>
+          ${rbAddrOf(c, st) ? "" : `<div class="rbwhy" style="grid-column:1/-1;margin:-4px 0 6px;color:#8a5300">No street address on the card, so the projection only knows the neighborhood. Type it here. To have the hub look the home up too, add it on the card (✏️ Edit details).</div>`}
+          <label class="f"><span>Bedrooms</span><span class="rbbeds"><input id="rb_beds" type="number" min="0" max="20" value="${st.beds ?? ""}">${useBeds}</span></label>
           <label class="f"><span>Baths</span><input id="rb_baths" type="number" min="1" max="20" step="0.5" value="${st.baths ?? ""}" placeholder="${st.beds || ""}"></label>
           <label class="f"><span>Sq ft</span><input id="rb_sqft" type="number" min="200" max="20000" value="${st.sqft ?? ""}" placeholder="${rbSqGuess(st) || (st.beds ? st.beds * 600 : "")}" title="Blank = ${rbSqGuess(st) ? "the middle size of same-size listings there" : "600 sq ft a bedroom"}"></label>
           <label class="f"><span>Type</span><select id="rb_type">${[["condo","Condo"],["townhome","Townhome"],["house","House"]].map(x => `<option value="${x[0]}"${st.type === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></label>
           <label class="f"><span>Hot tub</span><select id="rb_tub">${[["none","None"],["shared","Shared"],["private","Private"]].map(x => `<option value="${x[0]}"${st.tub === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></label>
+          <label class="f"><span>Pool</span><select id="rb_pool">${[["none","None"],["shared","Shared"],["private","Private"]].map(x => `<option value="${x[0]}"${(st.pool || "none") === x[0] ? " selected" : ""}>${x[1]}</option>`).join("")}</select></label>
           <label class="f"><span>Owner nights a year</span><input id="rb_own" type="number" min="0" max="180" value="${st.own ?? ""}"></label>
           <label class="f"><span>Their goal ($ a year)</span><input id="rb_goal" type="number" min="0" step="1000" value="${st.goal ?? ""}" placeholder="optional"></label>
           <label class="f"><span>Their home with us (code)</span><input id="rb_home" value="${esc(st.home)}" placeholder="optional, e.g. PW 12N"></label>
@@ -1979,7 +1996,7 @@ function rbStatus(st){
     [n ? `answers ${ok === n ? (n === 1 ? "what they asked" : n === 2 ? "both things they asked" : `all ${n} things they asked`) : `${ok} of ${n} things they asked`}` : "",
      left.length ? `left out (no data): ${left.join(", ")}` : ""].filter(Boolean).join(" · ")];
 }
-const rbTitle = st => { const c = st.c || {}, a = rbStreetOf(c);
+const rbTitle = st => { const c = st.c || {}, a = rbAddrOf(c, st);
   if(a && (st.commHow === "nearest" || st.commHow === "standin" || !st.comm)) return `${rbAddr(a)} · ${st.beds ? st.beds + "-bedroom " : ""}rental numbers`;
   return rbWhere(st) && st.beds ? `${rbWhere(st)} · ${st.beds}-bedroom rental numbers` : "Your rental numbers"; };
 function rbWire(c, box){
@@ -1996,14 +2013,15 @@ function rbWire(c, box){
   const tx = () => { st.title = (val("#rb_title") || "").trim(); st.intro = val("#rb_intro") || ""; if(F("#rb_note")) st.note = val("#rb_note"); if(F("#rb_fees")) st.fees = val("#rb_fees"); };
   let tm = 0;
   ["#rb_title", "#rb_intro", "#rb_note", "#rb_fees"].forEach(id => { const el = F(id); if(el) el.oninput = () => { tx(); clearTimeout(tm); tm = setTimeout(() => { rbDrawLight(c, box); }, 450); }; });
-  const facts = () => { st.ui.home = true; st.baths = +val("#rb_baths") || null; st.sqft = +val("#rb_sqft") || null; st.type = val("#rb_type"); st.tub = val("#rb_tub");
+  const facts = () => { st.ui.home = true; st.baths = +val("#rb_baths") || null; st.sqft = +val("#rb_sqft") || null; st.type = val("#rb_type"); st.tub = val("#rb_tub"); st.pool = val("#rb_pool") || "none";
+    const ad = (val("#rb_addr") || "").trim(); st.addr = ad === rbStreetOf(c) ? "" : ad;
     const o = val("#rb_own"); st.own = o === "" ? 0 : +o; st.ownSet = true; const gl = val("#rb_goal"); st.goal = gl === "" ? null : +gl; st.garage = F("#rb_gar").checked; };
-  ["#rb_baths", "#rb_sqft", "#rb_own", "#rb_goal"].forEach(id => F(id).onchange = () => { facts(); rbDraw(c, box); rbEst(c, box); });
-  const HXK = { "#rb_type":"type", "#rb_tub":"tub", "#rb_gar":"garage" };
+  ["#rb_addr", "#rb_baths", "#rb_sqft", "#rb_own", "#rb_goal"].forEach(id => F(id).onchange = () => { facts(); rbDraw(c, box); rbEst(c, box); });
+  const HXK = { "#rb_type":"type", "#rb_tub":"tub", "#rb_pool":"pool", "#rb_gar":"garage" };
   Object.keys(HXK).forEach(id => F(id).onchange = () => { (st.hxSet || (st.hxSet = new Set())).add(HXK[id]); facts(); rbDraw(c, box); rbEst(c, box); });
   const estChange = e => {
     const inHome = e && e.target && e.target.closest && e.target.closest('details[data-ui="home"]'); st.ui[inHome ? "home" : "estimator"] = true;
-    ["value", "finish", "skiInOut", "fireplace", "laundry"].forEach(k => (st.hxSet || (st.hxSet = new Set())).add(k));
+    ["value", "finish", "skiInOut", "fireplace", "laundry", "kitchen", "petFriendly", "bbq", "firePit", "ev", "workspace", "golf"].forEach(k => (st.hxSet || (st.hxSet = new Set())).add(k));
     st.finish = F("#rb_finish").value; st.window = F("#rb_window").value;
     st.sleeps = Math.max(1, Math.min(40, +F("#rb_sleeps").value || (st.beds || 1)*3));
     const rmv = F("#rb_remodel").value.trim(); st.remodel = rmv === "" ? null : Math.max(0, Math.min(100, +rmv || 0));
@@ -2336,6 +2354,8 @@ ul.ck li b{font-weight:700;color:#2b3424}
 .foot{position:absolute;left:48px;right:48px;bottom:16px;display:flex;justify-content:space-between;align-items:center;border-top:3px solid #7cb342;padding-top:9px;font:500 8.8px Poppins;color:#6b7461}
 .foot .w{display:flex;align-items:center;gap:7px;font:700 10.5px Poppins;color:#4f8a1e}
 .foot .w img{width:20px;height:20px}
+.yrs{margin:12px 0 4px}.yr{display:grid;grid-template-columns:104px 1fr 66px 56px;gap:10px;align-items:center;font:500 10.5px Poppins;color:#3b4532;margin:5px 0}
+.yr .trk{height:9px;margin-top:0}.yr .trk i{background:#5f9a29}.yr b{text-align:right}.yr em{font-style:normal;color:#6b7461;font-size:9.5px}
 .fine{padding:2px 48px 0;font:400 7.9px/1.55 Poppins;color:#8a9180}`;
 function rbBlocks(c, st){
   const d = st.data || {}, o = d.ours || {}, out = [], F = S.rbFacts || {};
@@ -2346,7 +2366,10 @@ function rbBlocks(c, st){
     if(!st.on.has(k) || rbMiss(st, k)) continue;
     let h = "";
     if(k === "ours"){
-      const t = o.t12 && o.t12.ok ? `<p>Last 12 months (${o.t12.homes} homes with us the whole time): about <b>${money(o.t12.rent_avg)}</b> in rent and <b>${o.t12.nights_avg} nights</b> booked a home, ${money(o.t12.adr)} a booked night.</p>` : "";
+      const sm = o.t12 && o.t12.same, t = o.t12 && o.t12.ok ? `<p>Last 12 months (${o.t12.homes} homes with us the whole time): about <b>${money(o.t12.rent_avg)}</b> in rent and <b>${o.t12.nights_avg} nights</b> booked a home, ${money(o.t12.adr)} a booked night.${sm ? ` ${+sm.homes === +o.t12.homes ? "The same homes averaged" : `${sm.homes} of them also have full years above: they averaged`} ${money(sm.was)} a year in ${o.from}–${o.to} and ${money(sm.now)} in the last 12 months.` : ""}</p>` : "";
+      // each year on its own (only years 3 or more homes had) + the last 12 months, so slow years are in plain sight
+      const yb = [...(o.years || []).filter(y => y.rent != null).map(y => ({ l:String(y.y), v:+y.rent, n:+y.homes })), ...(o.t12 && o.t12.ok ? [{ l:"Last 12 months", v:+o.t12.rent_avg, n:+o.t12.homes }] : [])], ybx = Math.max(1, ...yb.map(y => y.v));
+      const yrs = yb.length > 1 ? `<div class="yrs">${yb.map(y => `<div class="yr"><span>${esc(y.l)}</span><div class="trk"><i style="width:${pct(y.v / ybx * 100)}%"></i></div><b>${money(y.v)}</b><em>${y.n} homes</em></div>`).join("")}</div>` : "";
       const w = +o.winter || 0, su = +o.summer || 0, rest = Math.max(0, 100 - w - su);
       const why = st.commHow === "standin" ? `<p style="margin:-5px 0 11px">We don't manage homes in ${esc(st.place)} yet, so these are our closest ${st.beds}-bedroom homes${st.commMi != null ? `, about ${st.commMi} miles away` : ""}. They show how homes like it do with us; they aren't ${esc(st.place)} numbers.</p>`
         : st.commHow === "nearest" ? `<p style="margin:-5px 0 11px">The closest community where we manage ${st.beds}-bedroom homes${st.commMi != null ? `, about ${st.commMi} miles from ${rbHomePt(st) ? "the home" : "there"}` : ""}.${st.commMi >= 1 ? " They show how homes like it do with us; they aren't numbers for this home." : ""}</p>` : "";
@@ -2357,11 +2380,11 @@ function rbBlocks(c, st){
         <div class="tile"><div class="k">Per booked night</div><div class="v">${money(o.adr)}</div><div class="s">average rent a night</div></div></div>
         <div class="meters"><div class="meter"><div class="l"><span>Booked of the nights owners didn't use</span><b>${o.occ_low}–${o.occ_high}%</b></div>
           <div class="trk"><i style="width:${pct(o.occ_high)}%;background:#b9da91"></i><i style="width:${pct(o.occ_low)}%;background:#5f9a29"></i></div>
-          <div class="leg"><span>Owners used a middle of <b>${o.own_mid} nights</b> a year themselves</span></div></div>
+          <div class="leg"><span>Owners stayed about <b>${o.own_avg ?? o.own_mid} nights</b> a year themselves${o.open_avg ? `, so guests could book about ${o.open_avg}` : ""}</span></div></div>
         ${o.winter != null ? `<div class="meter"><div class="l"><span>When the rent comes in</span><b>${w}% in winter</b></div>
           <div class="split"><i style="width:${w}%;background:#5f9a29"></i><i style="width:${su}%;background:#e0b04a"></i><i style="width:${rest}%;background:#c9dbb3"></i></div>
           <div class="leg"><span><s style="background:#5f9a29"></s>Dec–Mar ${w}%</span>${o.summer != null ? `<span><s style="background:#e0b04a"></s>Jun–Aug ${su}%</span>` : ""}<span><s style="background:#c9dbb3"></s>Other months ${rest}%</span></div></div>` : ""}</div>
-        ${t}${src(o.src + " Shown only for 3 or more homes, so no one owner's numbers.")}`;
+        ${yrs}${t}${src(o.src + " Shown only for 3 or more homes, so no one owner's numbers.")}`;
     } else if(k === "months" && rbMonthsEst(st)){
       const e = st.est, ms = e.months.map(m => ({ m:MONS.indexOf(m.m) + 1, rent:+m.rev || 0 })).filter(m => m.m > 0);
       const mx = Math.max(1, ...ms.map(m => m.rent)), pk = ms.reduce((p, m) => (!p || m.rent > p.rent ? m : p), null);
@@ -2525,7 +2548,7 @@ function rbHero(st){
   if(mini.length < 3 && d.nearby && st.on.has("nearby") && !rbMiss(st, "nearby")) mini.push([String(d.nearby.all), "homes we manage in the Park City area"]);
   if(e){ const wh = rbEstWhere(st, e);
     return { k:"What we'd expect in rent, a year", v:money(e.expected), r:`Quiet year ${money(e.low)} · Banner year ${money(e.high)}`, f:`A ${st.beds}-bedroom ${(st.amen || {}).skiInOut ? "ski-in/ski-out " : ""}${st.type} ${wh}, ${e.own} owner nights · Moose Revenue Estimator`, mini }; }
-  if(o && o.ok && st.on.has("ours") && st.commHow !== "standin") return { k:`Our ${st.beds}-bedroom homes in ${st.comm}, rent a year`, v:money(o.rent_avg), r:`Full years ran ${money(o.rent_min)}–${money(o.rent_max)}`, f:`Average of ${o.home_years} full years at ${o.homes} of our homes · Track bookings`, mini };
+  if(o && o.ok && st.on.has("ours") && st.commHow !== "standin") return { k:`Our ${st.beds}-bedroom homes in ${st.comm}, rent a year`, v:money(o.rent_avg), r:`Full years ran ${money(o.rent_min)}–${money(o.rent_max)}`, f:`Average of ${o.home_years} full years at ${o.homes} of our homes, ${o.from}–${o.to} · Track bookings`, mini };
   if(mk) return { k:mk.area ? `Similar homes in ${st.place || mk.area}, rent a year (middle)` : "Similar homes nearby, rent a year (middle)", v:money(mk.mid), r:`Most between ${money(mk.p25)} and ${money(mk.p75)}`, f:"Airbnb & Vrbo listings · Key Data", mini };
   return null;
 }
@@ -2896,9 +2919,9 @@ function emDraw2(c, box){
         <div class="mrow" style="gap:8px;margin-top:6px;flex-wrap:wrap;justify-content:flex-start"><button type="button" class="btn small primary" id="em_rb">📊 Build a report</button>
           <span class="muted small">Our homes there, the projection, comps, for sale, lease and fees as a PDF. It comes back here, ticked under Files.</span></div></div>
 
-      <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_ours"${st.inc.ours ? " checked" : ""}${ours.n >= 2 ? "" : " disabled"}> 🏘 Homes we manage nearby</label>
-        <div class="muted small">${ours.n >= 2 ? `${nWord(ours.n)} ${nWord(ours.beds)}-bedroom homes ${oursWhere(ours)}${ours.how === "size" && ours.home_beds ? ` (theirs has ${ours.home_beds})` : ""} · middle one ${money(ours.mid)} in rent last 12 months (most ${money(ours.low)} to ${money(ours.high)}) · about ${ours.nights} nights`
-          : esc(ours.why || "Nothing to show yet.")}</div></div>
+      <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_ours"${st.inc.ours && ours.n >= 3 ? " checked" : ""}${ours.n >= 3 ? "" : " disabled"}> 🏘 Homes we manage nearby</label>
+        <div class="muted small">${ours.n >= 3 ? `${nWord(ours.n)} ${nWord(ours.beds)}-bedroom homes ${oursWhere(ours)}${ours.how === "size" && ours.home_beds ? ` (theirs has ${ours.home_beds})` : ""} · middle one ${money(ours.mid)} in rent last 12 months (most ${money(ours.low)} to ${money(ours.high)}) · about ${ours.nights} nights`
+          : esc(ours.n === 2 ? "Only 2 of our homes are like this one. We show our results only with 3 or more, so no one owner's numbers go out." : ours.why || "Nothing to show yet.")}</div></div>
 
       <div class="emsec"><label class="emtick"><input type="checkbox" id="ei_comps"${st.inc.comps ? " checked" : ""}${comps.length ? "" : " disabled"}> 📊 Local comps${d.area ? ` <span class="muted small">near ${esc(d.area)}</span>` : ""} <span class="muted small">(${st.compOn.size} of ${comps.length} ticked · untick any that don't fit)</span></label>
         ${comps.length ? `<details class="fold"><summary>See the comps</summary><div class="emcomps">${comps.map(x => `<label class="emc"><input type="checkbox" data-comp="${esc(x.id)}"${st.compOn.has(x.id) ? " checked" : ""}>
