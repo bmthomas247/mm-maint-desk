@@ -101,6 +101,13 @@ h3.sec{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--
 /* the opened card */
 dialog{border:none;padding:0;background:transparent;max-width:none;max-height:none}
 dialog::backdrop{background:rgba(10,20,12,.45)}
+#sodlg{margin:auto;width:min(420px,92vw)}
+#sodlg::backdrop{background:rgba(10,20,12,.7)}
+.sobox{background:var(--card);color:var(--ink);border-radius:20px;padding:26px 24px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.sobox .soi{font-size:38px;line-height:1}
+.sobox h2{margin:8px 0 6px;font-size:21px}
+.sobox p{margin:0 0 12px;line-height:1.45}
+.sobox .btn{width:100%;padding:12px;font-size:15px}
 #lead{position:fixed;inset:0 0 0 auto;margin:0;width:min(760px,100vw);height:100vh}
 #lead .pane{background:var(--ground);height:100%;overflow-y:auto;box-shadow:-8px 0 30px rgba(0,0,0,.18)}
 .ph{position:sticky;top:0;z-index:2;background:linear-gradient(135deg,#2f4a0e,#4f7a19);color:#fff;padding:14px 16px;display:flex;gap:10px;align-items:flex-start}
@@ -284,19 +291,29 @@ details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var
 <dialog id="sndlg"></dialog>
 <dialog id="docdlg"></dialog>
 <dialog id="dlg"></dialog>
+<dialog id="sodlg" aria-labelledby="soh"></dialog>
 <script src="confirm.js?v=20261120c"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
+<script src="idle.js"></script>
 <script>
 "use strict";
 const C = window.MM_CONFIG;
-const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+// 🔑 Signed out (2026-12-22): when the sign-in ends, say so plainly, keep the page as it is, and come back to the same card.
+//    SO.on = the message is up. A refused database call checks the sign-in before anything else is shown.
+const SO = { on:false, at:0 };
+async function crmFetch(...a){
+  const r = await fetch(...a), u = String((a[0] && a[0].url) || a[0] || "");
+  if((r.status === 401 || r.status === 403) && !SO.on && /\/(rest|functions|storage)\/v1\//.test(u)){ try { await soCheck(r.status); } catch(_){} }
+  return r;
+}
+const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" }, global:{ fetch:(...a) => crmFetch(...a) } });
 window.MM_SB = sb;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const errText = e => ((e && (e.message || e.error_description)) || String(e)).replace(/^.*?ERROR:\s*/, "");
-const niceErr = e => { const t = errText(e); return /fetch|network/i.test(t) ? "Couldn't reach the hub. Check your signal and try again." : t; };
+const niceErr = e => { const t = errText(e); return SO.on ? "You've been signed out. Sign in and try again." : /fetch|network/i.test(t) ? "Couldn't reach the hub. Check your signal and try again." : t; };
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
 const addDays = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
 const dshort = s => { if(!s) return ""; const d = String(s).length <= 10 ? new Date(s + "T12:00:00") : new Date(s);
@@ -308,7 +325,62 @@ const daysSince = s => s ? Math.floor((Date.now() - new Date(s)) / 864e5) : 999;
 const first = n => String(n || "").split(" ")[0];
 const initials = n => String(n || "").split(" ").filter(Boolean).map(w => w[0]).join("").slice(0, 2).toUpperCase();
 function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
-if(window.top !== window) document.body.classList.add("inhub");
+const FRAMED = window.top !== window;
+if(FRAMED) document.body.classList.add("inhub");
+const goHome = () => { if(FRAMED){ try { top.location.hash = "#/home"; return; } catch(_){} } location.replace("hub.html#/home"); };
+// the open card's number rides in the address, so a refresh or a new sign-in opens the same card
+function cardHash(id){
+  S.linked = true;
+  try {
+    if(!FRAMED) history.replaceState(null, "", location.pathname + location.search + (id ? "#" + id : ""));
+    else if(/^#\/owner_leads(\/|$)/.test(top.location.hash)) top.history.replaceState(null, "", "#/owner_leads" + (id ? "/" + id : ""));
+  } catch(_){}
+}
+async function soCheck(status){
+  const { data } = await sb.auth.getSession();
+  if(!data.session) return signedOut();
+  if(status !== 401 || Date.now() - SO.at < 60e3) return;
+  SO.at = Date.now();
+  const x = await sb.auth.refreshSession();
+  if(x.error && x.error.status >= 400 && x.error.status < 500){ await sb.auth.signOut({ scope:"local" }); signedOut(); }
+}
+function signedOut(){
+  if(SO.on) return; SO.on = true;
+  const eg = $("#emdlg"); try { if(eg && eg.open && eg.onclose) eg.onclose(); } catch(_){}   // keeps the email being written, without closing it
+  const open = $("#lead").open ? S.open : 0, id = open || +((location.hash || "").replace(/^#\/?/, "")) || 0;
+  const c = open && S.lead && S.lead.card && S.lead.card.id === open ? S.lead.card : null;
+  let kept = false; try { kept = !!(id && (localStorage.getItem(DRK(id)) || (S.drafts || {})[id])); } catch(_){}
+  const why = window.MMIDLE ? MMIDLE.reason() : "";
+  const d = $("#sodlg");
+  d.innerHTML = `<div class="sobox"><div class="soi">🫎</div><h2 id="soh">You've been signed out</h2>
+    <p>${why ? "The hub signs you out after an hour with no use. " : ""}Sign in to pick up where you left off${c ? `, right back on ${esc(c.name)}'s card` : id ? ", on the same card" : ""}.</p>
+    ${kept ? `<p class="muted">✏️ Your unsent email is saved.</p>` : ""}
+    <button class="btn primary" id="sogo">Sign in</button></div>`;
+  $("#sogo", d).onclick = () => {
+    const h = "#/owner_leads" + (id ? "/" + id : "");
+    if(FRAMED){ try { top.history.replaceState(null, "", h); top.location.reload(); return; } catch(_){} }
+    location.href = "hub.html" + h;
+  };
+  if(!d.open) d.showModal();
+}
+// signed back in from another tab: take the message down and carry on, with everything still as it was
+async function signedBack(){
+  if(!SO.on || SO.busy) return; SO.busy = true;
+  try {
+    const { data } = await sb.auth.getSession(); if(!data.session) return;
+    const r = await sb.rpc("hub_can", { p_desk:"owner_leads" }); if(r.error || r.data !== true) return;   // the 2-step code comes first
+    SO.on = false; $("#sodlg").close(); toast("You're signed back in ✓");
+    await load();
+    if($("#lead").open && !(S.lead && S.lead.card && S.lead.card.id === S.open)) openLead(S.open);
+  } finally { SO.busy = false; }
+}
+$("#sodlg").addEventListener("cancel", e => e.preventDefault());
+$("#sodlg").addEventListener("close", () => { if(SO.on) $("#sodlg").showModal(); });
+{ const a0 = window.mmAlert; window.mmAlert = (...a) => SO.on ? Promise.resolve() : a0(...a); }   // no error pop-up on top of the signed-out message
+sb.auth.onAuthStateChange(ev => setTimeout(() => { if(ev === "SIGNED_OUT") signedOut(); else if(SO.on) signedBack(); }, 0));
+document.addEventListener("visibilitychange", async () => { if(document.hidden) return; if(SO.on) return signedBack();
+  try { const { data } = await sb.auth.getSession(); if(!data.session) signedOut(); } catch(_){} });
+if(window.MMIDLE) MMIDLE.watch(sb);   // opened on its own, this page counts as using the hub (idle.js); inside the hub, the hub runs the clock
 
 const TRAIL = [["new","New"],["talking","Talking"],["proforma","Proforma sent"],["proposal","Proposal sent"],["agreement","Contract sent"]];
 const TRAILK = TRAIL.map(x => x[0]);
@@ -419,7 +491,8 @@ function cardHtml(c){
 async function load(){
   const r = await sb.rpc("moose_crm_board");
   if(r.error){
-    if(/Not allowed/i.test(r.error.message)){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
+    if(SO.on) return;
+    if(/Not allowed/i.test(r.error.message)) return goHome();
     $("#app").innerHTML = `<p class="err">${esc(niceErr(r.error))}</p>`; return;
   }
   S.b = r.data;
@@ -660,7 +733,7 @@ function whWire(c, d){
   }
 }
 async function openLead(id){
-  S.open = id;
+  S.open = id; cardHash(id);
   const d = $("#lead");
   if(!d.open){ d.innerHTML = `<div class="pane"><div class="ph"><h2>Loading…</h2></div></div>`; d.showModal(); }
   const r = await sb.rpc("moose_crm_lead", { p_id:id });
@@ -2889,9 +2962,10 @@ function addForm(){
 document.addEventListener("cancel", e => { const a = document.activeElement, dl = e.target;
   if(dl && dl.tagName === "DIALOG" && a && dl.contains(a) && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName)){ e.preventDefault(); a.blur(); } }, true);
 $("#lead").addEventListener("click", e => { if(e.target.id === "lead") $("#lead").close(); });
+$("#lead").addEventListener("close", () => cardHash(0));
 $("#dlg").addEventListener("click", e => { if(e.target.id === "dlg") $("#dlg").close(); });
 window.addEventListener("hashchange", () => { const id = +((location.hash || "").replace(/^#\/?/, "")) || 0; if(id) openLead(id); });
-sb.auth.getSession().then(({ data }) => { if(!data.session){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; } load(); });
+sb.auth.getSession().then(({ data }) => { if(!data.session) return signedOut(); load(); });
 </script>
 </body>
 </html>
