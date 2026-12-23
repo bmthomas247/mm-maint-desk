@@ -211,7 +211,7 @@ async function wcAppCard(el){
     <ol class="sm" style="margin:10px 0 0;padding-left:20px;line-height:1.6">
       <li>Open the downloaded file <b>MooseHubWorkCheck.exe</b>. If Windows says <i>"Windows protected your PC"</i>, click <b>More info</b> ▸ <b>Run anyway</b>.</li>
       <li>Sign in with your hub email and password (or "Email me a code instead"), then your 2-step code if you use one. The hub then opens in your browser, signed in.</li>
-      <li>Look for the round <b>M</b> by the clock (bottom right; it may be under the ^ arrow). <b>Green</b> = recording (you're clocked in), <b>grey</b> = clocked out, nothing recorded. Click the M to <b>clock in or out</b>; right-click for "Open the hub".</li>
+      <li>Look for the round <b>moose logo</b> by the clock (bottom right; it may be under the ^ arrow). <b>Green ring</b> = recording (you're clocked in), <b>grey</b> = clocked out, nothing recorded. Click the moose to <b>clock in or out</b>; right-click for "Open the hub".</li>
       <li>It starts by itself when Windows starts, and the hub starts it for you if it's off (your browser asks "Open Moose Time?" the first time: tick <b>Always allow</b>). You only install it once per computer. To update, download and open it again.</li></ol></details>`;
 }
 window.staffingView = async function(v){
