@@ -147,6 +147,7 @@ dialog::backdrop{background:rgba(10,20,12,.45)}
 .whr .whh{font-weight:800;font-size:13.5px;color:var(--forest);margin-bottom:4px}
 @media (prefers-color-scheme: dark){ .whr .whh{color:var(--moose-ink)} }
 .whr ul{margin:0 0 4px;padding-left:18px;font-size:13.5px}
+.dncb{margin:8px 0 2px;padding:9px 12px;border-radius:12px;background:#fdecea;border:1px solid #f0b7b0;color:#7a1f14;font-size:14px}
 .whr .whask{font-size:13.5px;margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .whr .whq{font-size:13px;color:var(--muted);margin-top:4px}
 .whn{margin-top:10px}
@@ -832,8 +833,15 @@ async function openLead(id){
   if(!d.open){ d.innerHTML = `<div class="pane"><div class="ph"><h2>Loading…</h2></div></div>`; d.showModal(); }
   const r = await sb.rpc("moose_crm_lead", { p_id:id });
   if(r.error){ d.innerHTML = `<div class="pane"><div class="ph"><h2>Couldn't open it</h2><button class="btn light x" id="lx">✕</button></div><div class="pb"><p class="err">${esc(niceErr(r.error))}</p></div></div>`; $("#lx", d).onclick = () => d.close(); return; }
-  S.lead = r.data; drawLead();
+  S.lead = r.data; if((S.dnc || {}).id !== id) S.dnc = null; drawLead();
+  sb.rpc("moose_lead_dnc", { p_lead:id }).then(x => { S.dnc = x.error || !x.data ? null : { id, ...x.data }; const el = $("#dncbox"); if(el && S.open === id) el.innerHTML = dncHtml(id); }, () => {});   // asked us to stop? (2026-12-23)
   if(!S.staff) sb.rpc("staff_today").then(x => { if(!x.error){ S.staff = x.data || []; if(S.open === id && $("#lead").open) drawLead(); } });
+}
+// 🚫 They asked us to stop (do-not-contact list, 2026-12-23). The send button refuses too; answering an email they sent us still works.
+function dncHtml(id){
+  const n = S.dnc; if(!n || n.id !== id) return "";
+  const what = n.all ? "Please don't contact them" : n.email && n.phone ? "Please don't email, call or text them" : n.email ? "Please don't email them" : "Please don't call or text them";
+  return `<div class="dncb"><b>🚫 ${what}.</b> ${esc(n.why)}. ${n.email ? "If they write to us, you can answer." : ""}</div>`;
 }
 function drawLead(){
   const d = $("#lead"), L = S.lead, c = L.card, t = today();
@@ -850,6 +858,7 @@ function drawLead(){
     <div class="pb">
       <div class="contact">${c.phone ? `<a class="btn small" href="tel:${esc(phoneD)}">📞 ${esc(telFmt(c.phone))}</a><a class="btn small" href="sms:${esc(phoneD)}">💬 Text</a>` : (fph => fph ? `<span class="small">📞 In their email: <b>${esc(telFmt(fph))}</b></span> <button type="button" class="btn small primary" id="usephone" data-ph="${esc(fph)}">Save it on the card</button>` : `<span class="muted small">No phone yet</span>`)(phoneFromEmail(L))}
         <button class="btn small primary" id="emgo">✉️ Email from the hub</button>${c.email ? `<span class="muted small">${esc(c.email)}</span>` : `<span class="muted small">No email yet</span>`}<span id="emdraft">${draftTag(c.id, true)}</span></div>
+      <div id="dncbox">${dncHtml(c.id)}</div>
 
       ${sentStrip(c, L, (st[c.stage] || {}).label)}
       <div class="box next wh"><b>✍️ What happened?</b>
