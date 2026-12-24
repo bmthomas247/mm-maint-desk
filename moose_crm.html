@@ -895,11 +895,17 @@ function dripView(el){
           ${c.who_name ? " · " + esc(first(c.who_name)) : ""}</div>
         <div class="sub">They said: ${saidLine(c)}</div></div>
       <button class="btn small primary" data-drip="${c.id}">✓ Checked in</button><button class="btn small" data-back="${c.id}">🥾 Back on the trail</button></div>`;
-  const due = cs.filter(c => c.drip_due && c.drip_due <= t), week = cs.filter(c => c.drip_due && c.drip_due > t && c.drip_due <= wk), later = cs.filter(c => !c.drip_due || c.drip_due > wk);
+  // In line = parked here until the drip is turned on: no clock, nothing due, nothing sent
+  const line = cs.filter(c => c.drip_wait).sort((a, b) => ((b.them && b.them.at) || "") < ((a.them && a.them.at) || "") ? -1 : 1);
+  const lineRow = c => `<div class="row"><div class="main" data-open="${c.id}"><div class="nm">${esc(c.name)} ${tierHtml(c)} ${srcHtml(c)}${c.no_mail ? ` <span class="tag" style="background:#fbe9e4;color:#8a2f17" title="They unsubscribed, so the drip can't email them">No email: they opted out</span>` : ""}</div>
+        <div class="sub">${esc([c.home, (c.hf && c.hf.addr) || c.property].filter(Boolean).join(" · ") || "No home on file yet")}${c.who_name ? " · " + esc(first(c.who_name)) : ""}</div>
+        <div class="sub">${c.them ? "They said: “" + esc(c.them.text) + "” · " + esc((String(c.them.at).slice(0, 4) === t.slice(0, 4) ? dshort : dlong)(c.them.at)) : `<span class="muted">What they told us is in the notes. Open the card to read it.</span>`}</div></div><button class="btn small" data-back="${c.id}">🥾 Back on the trail</button></div>`;
+  const due = cs.filter(c => c.drip_due && c.drip_due <= t), week = cs.filter(c => c.drip_due && c.drip_due > t && c.drip_due <= wk), later = cs.filter(c => !c.drip_wait && (!c.drip_due || c.drip_due > wk));
   el.innerHTML = `<p class="muted small">Moose Drip = we're here when they raise a hand. Check-ins at ${days.slice(0, 5).join(", ")} days, then 4 a year, then 2 a year, then the Moose Graveyard. A call, email back, estimator run or mailer scan puts them back on the trail by itself with one bell.</p>
     ${due.length ? `<h3 class="sec">Due now (${due.length})</h3><div class="rows">${due.map(row).join("")}</div>` : ""}
     ${week.length ? `<h3 class="sec">This week (${week.length})</h3><div class="rows">${week.map(row).join("")}</div>` : ""}
     ${later.length ? `<h3 class="sec">Later (${later.length})</h3><div class="rows">${later.map(row).join("")}</div>` : ""}
+    ${line.length ? `<h3 class="sec">⏳ In line (${line.length})</h3><p class="muted small">They talked to us and are parked here until the Moose Drip is turned on. Nothing goes out to them and nothing is due. Their first check-in is ${days[0] || 7} days after it's turned on.</p><div class="rows">${line.map(lineRow).join("")}</div>` : ""}
     ${!cs.length ? `<p class="muted">Nobody in the Moose Drip yet. Move a lead here from its card when they go quiet.</p>` : ""}
     ${S.b.counts.old_drip ? `<p class="muted small" style="margin-top:14px">${S.b.counts.old_drip} older "check back later" leads have no schedule. They're in the <a href="#" id="goolddrip">Full list</a>; start the drip on one when you want it.</p>` : ""}`;
   wireRows(el);
@@ -958,6 +964,7 @@ async function listRows(){
       const kind = (st[c.stage] || {}).kind, onTrail = TRAILK.includes(c.stage) && c.trail_at;
       const btn = onTrail ? `<span class="tag">On the trail</span>`
         : kind === "open" ? `<button class="btn small primary" data-trail="${c.id}">🥾 Put on the trail</button>`
+        : c.drip_wait ? `<span class="tag">⏳ In line</span> <button class="btn small" data-back="${c.id}">🥾 Back on the trail</button>`
         : c.stage === "drip" && !c.drip_at ? `<button class="btn small" data-startdrip="${c.id}">💧 Start the drip</button> <button class="btn small" data-back="${c.id}">🥾 Back on the trail</button>`
         : (kind === "drip" || kind === "lost") ? `<button class="btn small" data-back="${c.id}">🥾 Back on the trail</button>` : "";
       return `<div class="row"><div class="main" data-open="${c.id}"><div class="nm">${esc(c.name)} ${tierHtml(c)} ${srcHtml(c)} <span class="tag" style="background:var(--col)">${esc((st[c.stage] || {}).label || c.stage)}</span></div>
@@ -1105,7 +1112,7 @@ function drawLead(){
       <div class="box"><b>🥾 Moose Trail</b>
         <div class="steps">${TRAIL.map(([k, lbl]) => { const dx = stageDoc(L, k); return `<button class="chip${c.stage === k ? " on" : ""}" data-step="${k}">${esc(lbl)}</button>${dx ? `<button type="button" class="dpeek" data-dview="${dx.id}" title="See the ${esc(DOCL[dx.kind].toLowerCase())} you sent ${esc(dshort(dx.sent_at))}">📄</button>` : ""}`; }).join("")}</div>
         <div class="chips" style="margin-top:8px">
-          ${c.stage !== "drip" ? `<button class="btn small" data-mv="drip">💧 Move to Moose Drip</button>` : `<span class="muted small">In the Moose Drip · next check-in ${esc(dshort(c.drip_due))}</span> <button class="btn small" data-mv="talking">🥾 Back on the trail</button>`}
+          ${c.stage !== "drip" ? `<button class="btn small" data-mv="drip">💧 Move to Moose Drip</button>` : `<span class="muted small">${c.drip_wait ? "⏳ In line for the Moose Drip · nothing goes out yet" : c.drip_due ? "In the Moose Drip · next check-in " + esc(dshort(c.drip_due)) : "Check back later · no schedule"}</span> <button class="btn small" data-mv="talking">🥾 Back on the trail</button>`}
           ${kind !== "won" ? `<button class="btn small" data-mv="setup">✅ Signed</button>` : ""}
           ${kind !== "lost" ? `<button class="btn small red" data-mv="lost">🚫 Not a fit</button>` : ""}
           ${!onTrail && kind === "open" ? `<button class="btn small primary" data-puttrail="1">Put on the board</button>` : ""}</div>
