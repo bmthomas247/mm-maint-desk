@@ -90,6 +90,7 @@ button{font:inherit;cursor:pointer}a{color:inherit}
 .ph2 .acts{position:absolute;right:24px;top:24px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:52%}
 .ph2 .acts button,.acts a{text-decoration:none;cursor:pointer;display:inline-block;background:#fff;color:var(--f);border:0;border-radius:12px;padding:10px 14px;font-weight:800;font-size:13.5px;box-shadow:0 6px 16px rgba(0,0,0,.15)}
 .panel{background:#fff;border:1px solid var(--line);border-radius:22px;padding:18px 18px 16px;margin-top:16px}
+.vhg{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}.vhc{border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;background:#fff}.vhc>button{all:unset;cursor:pointer;display:block;width:100%}.vhc>button:hover b,.vhc>button:focus-visible b{text-decoration:underline}.vhc b{display:block;font-size:14.5px;font-weight:800;color:var(--f2,#3f6212)}.vhc span{display:block;color:var(--mut);font-size:12.5px;font-weight:600;margin-top:2px}
 .ph3{display:flex;align-items:baseline;gap:10px;margin:0 2px 12px}.ph3 h2{margin:0;font-size:20px;font-weight:800}.ph3 span{color:var(--mut);font-size:13px;font-weight:600}
 .hands2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .hand{border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;position:relative;overflow:hidden}
@@ -632,6 +633,7 @@ function draw(h){
    <div id="tabbody">${tab(h)}</div></section>
    <aside class="panel rn" style="margin:0">${nextSec(h)}</aside></div>
   ${tenantSec(h)}
+  ${vendSec(h)}
   ${filesSec(h)}
   ${hoaSec(h)}
   </div>`;
@@ -1220,6 +1222,14 @@ function hoaSec(h){ const Hs = h.hoas || []; if(!Hs.length) return "";
 /* Files on every home (Brandon 2026-12-15, Pyper #112): was only inside the lease/2nd-home tenant box. */
 function secPick(h, id, first, attr){ const S2 = [...new Set(((h.profile || {}).info || []).filter(x => !x.archived).map(x => x.cat))].sort((a, b) => a.localeCompare(b));
   return `<select ${id ? `id="${id}"` : ""} ${attr || ""} class="hfsel" title="Which section it goes in">${`<option value="">${esc(first)}</option>`}${S2.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select>`; }
+/* 🧰 Vendors who work here (Jeff, 2026-12-24): from vn_for_home = Breezeway visits + owner statement lines at this home */
+let VHM = {}, VHALL = false;
+function vhLoad(code){ if(VHM[code]) return; VHM[code] = []; sb.rpc("vn_for_home", { p_code:code }).then(r => { VHM[code] = r.data || []; const el = document.getElementById("ppvend"), c = cur(); if(el && c && c.code === code) el.outerHTML = vendSec(c); }); }
+function vendSec(h){ vhLoad(h.code); const V = VHM[h.code] || []; if(!V.length) return `<div id="ppvend"></div>`;
+  const day = t => new Date(t).toLocaleDateString("en-US", { month:"short", day:"numeric", year:new Date(t).getFullYear() === new Date().getFullYear() ? undefined : "numeric", timeZone:"America/Denver" }), L = VHALL ? V : V.slice(0, 6);
+  return `<section class="panel" id="ppvend"><div class="ph3"><h2>🧰 Vendors who work here</h2></div><div class="vhg">${L.map(v => `<div class="vhc"><button data-vhp="${esc(v.id)}" title="Open ${esc(v.n)}"><b>${v.s === "first" ? "★ " : ""}${esc(v.n)}</b><span>${esc((v.k || []).slice(0, 2).join(" · "))}</span><span>${[v.next ? "coming " + day(v.next) : "", v.last ? "last here " + day(v.last) : "", v.times > 1 ? v.times + " times" : ""].filter(Boolean).join(" · ")}</span></button>${v.phone ? `<a class="occ" href="tel:${esc(String(v.phone).replace(/[^0-9+]/g, ""))}" title="Call ${esc(v.n)}">📞 ${esc(v.phone)}</a>` : ""}</div>`).join("")}</div>${V.length > 6 ? `<button class="btn ghost sm" data-vhall style="margin-top:10px">${VHALL ? "Show fewer" : "Show all " + V.length}</button>` : ""}</section>`; }
+document.addEventListener("click", e => { const t = e.target.closest("[data-vhp],[data-vhall]"); if(!t) return; if("vhall" in t.dataset){ VHALL = !VHALL; const el = document.getElementById("ppvend"); if(el && cur()) el.outerHTML = vendSec(cur()); return; }
+  try { localStorage.setItem("mm_open_vendor", t.dataset.vhp); } catch(x){} const w = window.top || window; try { w.location.hash = "#/vendors"; } catch(x){ w.location.href = "hub.html#/vendors"; } });
 function filesSec(h){ if(!h.can || !h.can.files) return ""; const F = h.files || [];
   return `<section class="panel" id="ppfiles"><div class="ph3"><h2>📎 Files</h2><span>papers and photos for this home · admins, managers and leasing see these</span>${secPick(h, "hffsec", "Keep in Files only")}<label class="btn ghost sm" style="cursor:pointer">📎 Add a file<input type="file" id="hff" multiple hidden></label></div>
   ${F.length ? (() => { const im = F.filter(f => /^image\//.test(f.mime || "")), dc = F.filter(f => !/^image\//.test(f.mime || ""));
