@@ -231,6 +231,8 @@ tr.editing td{background:#fbfdf6}#edv{width:100%;font:inherit;font-size:14.5px;b
 .msg{border:1px solid var(--line);border-radius:14px;padding:10px 12px}.msg.note{background:#fff8e6;border-color:#f1dcae}.mmh{display:flex;justify-content:space-between;margin-bottom:4px}.mmb{white-space:pre-line;font-size:14px;line-height:1.5}
 .ph2{flex-direction:column}.ph2 .acts{position:relative;top:auto;right:auto;max-width:none;justify-content:flex-start;padding:0 30px 24px 124px}
 @media(max-width:900px){.ph2 .acts{padding:0 20px 20px}}
+/* phones: a short photo card, so the last talk is on the first screen (2026-12-23) */
+@media(max-width:600px){.ph2{border-radius:20px;min-height:0}.ph2 .ic,.ph2 .hp1:first-child b{display:none}.ph2 .img:before{background:linear-gradient(180deg,rgba(47,74,15,.82),rgba(47,74,15,.93))}.ph2 .in{padding:18px 18px 12px}.ph2 h1{font-size:30px}.ph2 .hp1{background:none!important;border:0!important;padding:0!important;gap:4px 14px!important}.ph2 .chips{margin-top:8px}.ph2 .acts{padding:0 18px 18px;gap:7px;bottom:0}.ph2 .acts a,.ph2 .acts button{padding:9px 11px;font-size:13px}}
 .ocr b small{display:block;font-size:10.5px;font-weight:700;color:var(--mut);letter-spacing:.04em}.occ.add{color:var(--mut);border-style:dashed}
 .oh summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}.oh summary::-webkit-details-marker{display:none}.oh .accv{margin-left:auto;font-style:normal;color:var(--mut);transition:.2s}.oh:not([open]) .accv{transform:rotate(-90deg)}
 .ph2 .chips span.forsale{background:#fbeed6;color:#7a4e0a;border-color:#f1dcae}
@@ -620,6 +622,7 @@ dialog.nodlg .pk{grid-template-columns:repeat(4,1fr)}
 <script src="confirm.js?v=20261120c"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
+<script src="owner_band.js?v=20261223"></script>
 <script>
 "use strict";
 /* Owner Profiles v2 (Brandon 2026-12-15: "we have property profiles now i need owner profiles ... we want everything to connect").
@@ -765,7 +768,8 @@ async function loadOwner(id, force){
     r = { data:{ owner_id:OID(id), newo:n, name:[n.first, n.last].filter(Boolean).join(" "), mailing:n.mailing, since:null, homes:(n.homes || []).map(c => ({ code:c })),
       feed:[{ people:[{ first:n.first, last:n.last, email:n.email, phone:n.phone }].concat(n.email2 || n.phone2 ? [{ first:n.first, last:n.last, email:n.email2, phone:n.phone2 }] : []) }],
       can:{ notes:true }, linked:[], tickets:[], calls:[], notes:[], stays:[], closed:[], signals:[] } }; }
-  else { r = await sb.rpc("owner_page", { p_owner:OID(id), p_contact:CID(id) }); if(r.error) throw r.error; if(!r.data) return null; }
+  else { const tk = sb.rpc("owner_talk_card", { p_owner:OID(id), p_contact:CID(id) }).then(x => x.data || null, () => null);   // the running talk log (Just talked to, 2026-12-23)
+    r = await sb.rpc("owner_page", { p_owner:OID(id), p_contact:CID(id) }); if(r.error) throw r.error; if(!r.data) return null; r.data.talk = await tk; }
   const X = r.data; if(X) X.name = fixNm(X.name); const codes = (X.homes || []).map(h => h.code);
   const [d, v, ex, dr, stt] = await Promise.all([sb.rpc("owner_docs_for", { p_codes:codes }), sb.rpc("owner_vendors_get", { p_owner:OID(id) }),
     CID(id) ? sb.rpc("owner_person_extra", { p_contact:CID(id), p_codes:codes }) : Promise.resolve({ data:null }),
@@ -805,10 +809,10 @@ function talkItems(X){
     sub:[m.status === "sent" ? "sent by " + (m.sent_by || "") : m.status, m.subject].filter(Boolean).join(" · "), url:m.fd_ticket ? FD + m.fd_ticket : "" }));
   const KN = { call:["📞","call"], email:["📧","email"], text:["💬","other"], meeting:["🤝","other"], in_person:["🧍","other"], other:["🗂","other"] };
   (X.comms || []).forEach(m => { const k = KN[m.kind] || KN.other;
-    E.push({ key:"m2" + m.id, mid:m.id, mine:m.mine, who:m.by, at:m.talked_on, kind:k[1], icon:k[0], dir:m.dir, logged:true,
+    E.push({ key:"m2" + m.id, mid:m.id, mine:m.mine, src:m.src, thread:m.thread, who:m.by, at:m.talked_at ? new Date(m.talked_at).toLocaleString("sv-SE", { timeZone:"America/Denver" }).replace(" ", "T") : m.talked_on, kind:k[1], icon:k[0], dir:m.dir, logged:true,
       title:({ call:"Call", email:"Email", text:"Text", meeting:"Meeting", in_person:"In person", other:"Note" }[m.kind] || "Note") + (m.home ? " · " + m.home : "") + (m.ticket ? " · " + (m.ticket.subject || "") : ""),
-      sub:["logged by " + (m.by || ""), m.fd_ticket ? "Freshdesk #" + m.fd_ticket : "", m.call_id ? "Pulse call #" + m.call_id : ""].filter(Boolean).join(" · "),
-      body:[m.summary, m.call && m.call.summary ? "Call summary: " + m.call.summary : ""].filter(Boolean).join("\n\n"), next:m.next_step || "",
+      sub:["logged by " + (m.by || ""), m.fd_ticket ? "Freshdesk #" + m.fd_ticket : "", m.call_id ? "Pulse call #" + m.call_id : "", (m.sent || []).length ? "sent to " + m.sent.map(x => x.dept).join(" and ") : "", m.private && !m.locked ? "private" : ""].filter(Boolean).join(" · "),
+      nobody:m.locked ? "Kept private. Ask " + firstNm(m.by) + " for the details." : "", body:[m.summary, m.call && m.call.summary ? "Call summary: " + m.call.summary : ""].filter(Boolean).join("\n\n"), next:m.next_step ? m.next_step + (m.next_done ? " (done)" : m.next_due ? " by " + FMTY(D0(m.next_due)) : "") : "",
       tk:m.fd_ticket, cid:m.call_id, url:m.fd_ticket ? FD + m.fd_ticket : m.call_id ? TRACK + "/pulse/calls/view/?id=" + m.call_id : "" }); });
   (X.feedback || []).forEach(f => E.push({ key:"f" + (f.id || f.received), dir:"in", at:f.received || f.created_at, kind:"feedback", icon:"💬", title:"Owner feedback · " + (f.topic || f.home || ""), body:f.complaint,
     sub:[f.action ? "What we did: " + f.action : "", f.result].filter(Boolean).join(" · ") }));
@@ -888,6 +892,7 @@ function draw(id){ if(document.querySelector("#cq_sum")) cqKeep();
     ${(X.company_ids || []).length ? `<a href="${TRACK}/pms/owner/profiles/view/${encodeURIComponent(X.company_ids[0])}/" target="_blank" rel="noopener" title="Opens this owner in Track. In the Contacts list, open the Actions menu next to ${esc(P[0] ? P[0].nm : "their name")} and tap Login As to see exactly what they see.">👁 Their owner portal ↗</a>` : ""}
     ${X.can.notes ? `<button data-addnote>📝 Owner note</button>` : ""}</div>
    ${(X.company_ids || []).length ? `<div class="portalhint">👁 Owner portal: in Track's Contacts list, Actions ▸ <b>Login As</b> next to ${esc(P[0] ? P[0].nm : "them")}${(((X.reach || {}).stats) || {}).portal_last ? " · they last logged in " + esc(ago(String(X.reach.stats.portal_last).slice(0, 10))) : ""}</div>` : ""}</section>
+  ${X.talk ? ownerBand(X.talk.band, { key:id, can:true, me:X.talk.me, or:X.talk.or_name, asks:X.talk.asks }) : ""}
   ${sig.length ? `<div class="sigs">${sig.map(s => `<button class="sig ${esc(s.level)}" data-tab="${esc(s.tab)}">${s.level === "bad" ? "🚩" : s.level === "info" ? "ℹ️" : "⚠️"} ${esc(s.text)}</button>`).join("")}</div>` : ""}
   <nav class="otabs">${tabs.map(([k, t, ic]) => `<button class="${S.tab === k ? "on" : ""}" data-tab="${k}"><i>${ic || ""}</i><span>${t}</span>${cnt[k] ? `<b>${cnt[k]}</b>` : ""}</button>`).join("")}</nav>
   <div class="two"><div>
@@ -904,7 +909,7 @@ function rail(X, P){
   return `<div class="ph3"><h2>Right now</h2></div>
    <div class="it"><div class="k">Linked owners</div>${(X.linked || []).length ? X.linked.map(l => `<a class="lnk" href="#/o/${l.owner_id}${l.contact_id ? "." + l.contact_id : ""}/over"><b>${esc(l.name || "Owner " + l.owner_id)}</b><span>${esc((l.homes || []).join(", "))}</span><span class="s">${esc(l.why)}</span></a>`).join("") : `<div class="s">None. Nobody else shares their homes, email or phone.</div>`}</div>
    <div class="it"><div class="k">Next owner stay</div>${nx ? `<div class="v">${esc(FMT(D0(nx.in)))} – ${esc(FMT(D0(nx.out)))}</div><div class="s">${esc(nx.home)} · ${esc(nx.label || "")}${nx.who ? " · " + esc(nx.who) : ""} · ${daysTo(nx.in) <= 0 ? "now" : "in " + daysTo(nx.in) + " days"}</div>` : `<div class="s">None booked</div>`}</div>
-   <div class="it"><div class="k">Last time we talked</div>${last ? `<div class="v">${esc(ago(String(last.at).slice(0, 10)))}</div><div class="s">${last.subject ? "✉ " + esc(last.subject) : "📞 " + (/^out/i.test(last.dir || "") ? "We called" : "They called")}${last.who ? " · " + esc(last.who) : ""}</div>` : `<div class="s">Nothing found in Freshdesk or Pulse</div>`}</div>
+   ${X.talk && (X.talk.band || {}).last ? "" : `<div class="it"><div class="k">Last time we talked</div>${last ? `<div class="v">${esc(ago(String(last.at).slice(0, 10)))}</div><div class="s">${last.subject ? "✉ " + esc(last.subject) : "📞 " + (/^out/i.test(last.dir || "") ? "We called" : "They called")}${last.who ? " · " + esc(last.who) : ""}</div>` : `<div class="s">Nothing found in Freshdesk or Pulse</div>`}</div>`}
    <div class="it"><div class="k">Still open</div><div class="v ${openItems(X).length ? "red" : ""}">${openItems(X).length}</div><div class="s"><a class="tap" data-tab="talk" data-seeopen>See them</a></div></div>
    ${lic.length ? `<div class="it"><div class="k">License due</div><div class="s">${lic.map(esc).join("<br>")}</div></div>` : ""}
    ${(X.profile || {}).built_at ? `<div class="it"><div class="s">Profile written ${esc(ago(String(X.profile.built_at).slice(0, 10)))} from emails, calls, notes and records.</div></div>` : ""}`;
@@ -1156,7 +1161,7 @@ function talkTab(X){
   // quick log (saves to the owner AND, when a home is picked, to that Property Profile)
   const cq = S.cq || (S.cq = { kind:"call", dir:"in", home:"", also:true });
   const QK = [["call","📞 Call"],["email","✉️ Email"],["text","💬 Text"],["meeting","🤝 Met"],["note","🗒 Note"]];
-  const quick = `<div class="cquick"><div class="cqh"><b>Log a conversation</b><span>takes 10 seconds · everyone sees it here${H.length ? " and on the home's Property Profile" : ""}</span></div>
+  const quick = X.talk && !S.cqOpen ? `<div style="margin:0 0 14px"><button class="btn ghost" data-cqopen>＋ Add a note, or link a ticket or call</button></div>` : `<div class="cquick"><div class="cqh"><b>${X.talk ? "Add a note, or link a ticket or call" : "Log a conversation"}</b><span>takes 10 seconds · everyone sees it here${H.length ? " and on the home's Property Profile" : ""}</span></div>
     <div class="cqr">${QK.map(k => `<button class="cqk ${cq.kind === k[0] ? "on" : ""}" data-cqk="${k[0]}">${k[1]}</button>`).join("")}
      ${cq.kind !== "note" ? `<span class="cqsep"></span><button class="cqk ${cq.dir === "in" ? "on" : ""}" data-cqd="in">↘ They reached out</button><button class="cqk ${cq.dir === "out" ? "on" : ""}" data-cqd="out">↗ We reached out</button>` : ""}</div>
     <textarea id="cq_sum" rows="2" placeholder="${cq.kind === "note" ? "What should the team know about this owner?" : "What was said? (the main points)"}">${esc(cq.sum || "")}</textarea>
@@ -1196,7 +1201,8 @@ function commRow(e, i){
       <div class="crow"><a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener" title="Plays the recording in Track Pulse (Track sign-in)">▶ Listen in Track</a>
       ${S.tx[e.cid] ? "" : `<button class="btn ghost sm" data-tx="${e.cid}">📜 Read the transcript</button>`}</div>
       ${S.tx[e.cid] ? `<div class="tx">${S.tx[e.cid] === "none" ? `<div class="src">No transcript for this call (Track only transcribes calls from Oct 2026).</div>` : S.tx[e.cid].map(l => `<div class="${l.speaker === "agent" ? "ta" : "tc"}"><b>${l.speaker === "agent" ? "Moose" : "Owner"}</b> ${esc(l.text)}</div>`).join("")}</div>` : ""}`;
-    else body = `${e.body ? `<div class="mail">${esc(e.body)}</div>` : ""}${e.next ? `<div>👉 Next: ${link(e.next)}</div>` : ""}<div class="crow">${e.tk ? `<button class="btn sm" data-thr="${esc(e.tk)}">📖 Read the ticket</button>` : ""}${e.cid && e.logged ? `<button class="btn ghost sm" data-tx="${e.cid}">📜 Read the call transcript</button>` : ""}${e.url ? `<a class="btn ghost sm" href="${esc(e.url)}" target="_blank" rel="noopener">Open ↗</a>` : ""}${e.mine ? `<button class="btn ghost sm" data-moff="${e.mid}">✕ Take off</button>` : ""}</div>
+    else body = `${e.body ? `<div class="mail">${esc(e.body)}</div>` : e.nobody ? `<div class="src">${esc(e.nobody)}</div>` : ""}${e.next ? `<div>👉 Next: ${link(e.next)}</div>` : ""}<div class="crow">${e.tk ? `<button class="btn sm" data-thr="${esc(e.tk)}">📖 Read the ticket</button>` : ""}${e.cid && e.logged ? `<button class="btn ghost sm" data-tx="${e.cid}">📜 Read the call transcript</button>` : ""}${e.url ? `<a class="btn ghost sm" href="${esc(e.url)}" target="_blank" rel="noopener">Open ↗</a>` : ""}${e.mine ? `<button class="btn ghost sm" data-moff="${e.mid}" data-msrc="${esc(e.src || "")}">✕ Take off</button>` : ""}</div>
+      ${(e.thread || []).length ? `<div class="thr">${e.thread.map(m => `<div class="tm ${m.me ? "out" : "in"}"><div class="mail">${esc(m.t)}</div></div>`).join("")}</div>` : ""}
       ${e.tk && S.th[e.tk] && S.th[e.tk].messages ? `<div class="thr">${S.th[e.tk].messages.map(m => `<div class="tm ${m.incoming ? "in" : "out"}"><div class="tmh"><b>${esc(m.incoming ? (m.from || "Owner") : "Moose")}</b><span>${esc(WHEN(m.at))}</span></div><div class="mail">${esc(m.text)}</div></div>`).join("")}</div>` : ""}
       ${e.cid && S.tx[e.cid] && e.logged ? `<div class="tx">${S.tx[e.cid] === "none" ? `<div class="src">No transcript for this call.</div>` : S.tx[e.cid].map(l => `<div class="${l.speaker === "agent" ? "ta" : "tc"}"><b>${l.speaker === "agent" ? "Moose" : "Owner"}</b> ${esc(l.text)}</div>`).join("")}</div>` : ""}`;
   }
@@ -1356,6 +1362,7 @@ function tabBody2(X){ const pr = X.profile || {}, p = pr.profile || {};
   if(S.tab === "story"){ const pe = X.person;
     return `<div class="ph3"><h2>Background</h2><span>how they found us, their realtor, and their history with Moose</span></div>
      ${realtorCard(X)}
+     ${signCard(X)}
      ${pe ? `<div class="fcard"><div class="fch"><b>Owner record</b><span class="src">${pe.first_seen ? "first seen " + esc(FMTY(D0(pe.first_seen))) : ""}</span>${X.can.leads ? `<a class="gbtn" href="owners.html?owner=${X.owner_id}" target="_top">Open their full owner record ↗</a>` : ""}</div>
        <div>${(pe.tags || []).map(t => `<span class="pill">${esc(String(t).replace(/_/g, " "))}</span> `).join("") || `<span class="src">No tags</span>`}</div>
        <div class="src" style="margin-top:6px">${(pe.homes || []).length ? "Homes in the county records: " + esc(pe.homes.length) : ""}${(pe.lead_ids || []).length ? " · " + pe.lead_ids.length + " owner lead(s) before they signed" : ""}</div></div>` : `<div class="src">No owner record from before they signed (they came before the owner CRM).</div>`}
@@ -1365,6 +1372,15 @@ function tabBody2(X){ const pr = X.profile || {}, p = pr.profile || {};
   if(S.tab === "files_old") return `<div data-efk="owner" data-efr="${esc(String(X.owner_id))}"></div>`;
   return "";
 }
+/* What we told them while signing: our CRM's own calls, texts and emails with them (owner_talk_card().signing; the whole talk = owner_signing_talk) */
+function signCard(X){ const g = (X.talk || {}).signing; if(!g || !((g.told || []).length || g.want)) return ""; const T = X.signTalk, n = Object.values(g.counts || {}).reduce((a, b) => a + (+b || 0), 0), d = s => FMTY(D0(String(s).slice(0, 10)));
+  return `<div class="fcard"><div class="fch"><b>🤝 What we told them while signing</b><span class="src">${g.first_at ? esc(d(g.first_at)) + (g.last_at && d(g.last_at) !== d(g.first_at) ? " to " + esc(d(g.last_at)) : "") : ""}</span></div>
+    ${g.want ? `<div>${esc(g.want)}</div>` : ""}${(g.told || []).length ? `<ul class="oul">${g.told.map(t => `<li>${esc(t.t)} <span class="src">${esc(t.how === "meeting" ? "in person" : t.how)}, ${esc(d(t.on))}</span></li>`).join("")}</ul>` : ""}
+    ${T === "loading" ? `<div class="src">Opening the whole conversation…</div>` : T ? `<div class="thr">${T.map(m => `<div class="tm ${m.them ? "in" : "out"}"><div class="tmh"><b>${esc(m.them ? firstNm(X.name) : firstNm(m.by) || "Moose")}</b><span>${esc(m.kind === "meeting" ? "In person" : (m.kind || "note")[0].toUpperCase() + (m.kind || "note").slice(1))} · ${esc(WHEN(m.at))}</span></div><div class="mail">${esc(m.text)}</div></div>`).join("") || `<div class="src">Nothing else on file.</div>`}</div><div class="crow"><button class="btn ghost sm" data-signtalk="0">Hide it</button></div>`
+      : `<div class="crow"><button class="btn ghost sm" data-signtalk="1">📖 Read the whole conversation${n ? " (" + n + ")" : ""}</button></div>`}</div>`; }
+document.addEventListener("click", async e => { const b = e.target.closest && e.target.closest("[data-signtalk]"); if(!b) return; const id = cur(), X = S.O[id]; if(!X) return;
+  if(b.dataset.signtalk === "0"){ X.signTalk = null; draw(id); return; }
+  X.signTalk = "loading"; draw(id); const r = await sb.rpc("owner_signing_talk", { p_owner:OID(id), p_contact:CID(id) }); X.signTalk = r.error ? null : r.data || []; if(r.error) toast("Couldn't open it: " + r.error.message); if(cur() === id) draw(id); });
 function noteForm(X){
   const H = X.homes || [];
   return `<details class="fcard nf" ${S.noteOpen ? "open" : ""}><summary><b>📝 Add an owner note</b> <span class="src">what they told us · shows here, on the home's Property Profile and on the Owner notes desk</span></summary>
@@ -1458,7 +1474,7 @@ document.addEventListener("click", async e => {
   if(d.thr){ const tid = d.thr; S.th[tid] = "loading"; draw(cur());
     try { const { data, error } = await sb.functions.invoke("owner-thread", { body:{ ticket:+tid } }); S.th[tid] = error ? { error:nerr(error) } : (data || { error:"no answer" }); } catch(x){ S.th[tid] = { error:String(x) }; }
     draw(cur()); return; }
-  if(d.moff){ const why = await mmAsk("Why take this off?"); if(why == null) return; const r = await sb.rpc("owner_comm_off", { p_id:+d.moff, p_why:why }); if(r.error) return mmAlert(nerr(r.error)); await loadOwner(cur(), true); draw(cur()); return; }
+  if(d.moff){ const tl = /^(talk|said)$/.test(d.msrc || ""), why = tl ? "" : await mmAsk("Why take this off?"); if(why == null || (tl && !(await mmConfirm("Take this talk off? Reminders and notes it sent inside the hub go with it.")))) return; const r = tl ? await sb.rpc("owner_talk_undo", { p_id:+d.moff }) : await sb.rpc("owner_comm_off", { p_id:+d.moff, p_why:why }); if(r.error) return mmAlert(nerr(r.error)); await loadOwner(cur(), true); draw(cur()); return; }
   if(d.rledit){ const X = S.O[cur()], r = ((X.realtor || {}).saved || []).find(z => String(z.id) === d.rledit); S.rledit = +d.rledit;
     document.body.insertAdjacentHTML("beforeend", factForm("realtor", X));
     if(r){ $("#ff_name").value = r.name || ""; $("#ff_co").value = r.company || ""; $("#ff_ph").value = r.phone || ""; $("#ff_em").value = r.email || ""; $("#ff_home").value = r.home || ""; $("#ff_note").value = r.note || ""; $("#ff_src").value = r.source || ""; } return; }
@@ -1572,10 +1588,11 @@ document.addEventListener("toggle", e => { if(e.target.classList && e.target.cla
 const cqKeep = () => { const c = S.cq || (S.cq = {}); const v = q => { const el = document.querySelector(q); return el ? (el.type === "checkbox" ? el.checked : el.value) : undefined; };
   ["sum:#cq_sum","next:#cq_next","home:#cq_home","also:#cq_also"].forEach(x => { const [k, q] = x.split(":"); const r = v(q); if(r !== undefined) c[k] = r; }); };
 document.addEventListener("click", async e => {
-  const b = e.target.closest && e.target.closest("[data-cqk],[data-cqd],[data-cqsave],[data-ttopic],[data-tshow],[data-thome],[data-tclear],[data-cjump]"); if(!b) return;
+  const b = e.target.closest && e.target.closest("[data-cqopen],[data-cqk],[data-cqd],[data-cqsave],[data-ttopic],[data-tshow],[data-thome],[data-tclear],[data-cjump]"); if(!b) return;
   const d = b.dataset, id = cur(); if(!id) return;
   if(d.cjump){ setTimeout(() => { const r = document.querySelector(".cr2.on"); if(r) r.scrollIntoView({ block:"center", behavior:"smooth" }); }, 60); return; }
   cqKeep();
+  if(d.cqopen !== undefined){ S.cqOpen = true; S.cq = Object.assign(S.cq || {}, { kind:"note" }); draw(id); const el = document.querySelector("#cq_sum"); if(el) el.focus(); return; }
   if(d.cqk){ S.cq.kind = d.cqk; draw(id); return; }
   if(d.cqd){ S.cq.dir = d.cqd; draw(id); return; }
   if(d.ttopic !== undefined){ S.ttopic = S.ttopic === d.ttopic ? "" : d.ttopic; draw(id); return; }
