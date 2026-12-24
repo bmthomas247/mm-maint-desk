@@ -514,7 +514,7 @@ document.addEventListener("click", async e => {
   const code = b.dataset.ownpop, ov = document.createElement("div"); ov.className = "lpov";
   ov.innerHTML = `<div class="lpbox"><h3>👤 Owner contact · ${esc(code)}</h3><div class="src">Loading…</div></div>`; document.body.appendChild(ov);
   ov.onclick = x => { if(x.target === ov || x.target.closest("[data-x]")) ov.remove(); };
-  let h = P[code]; if(!h){ const r = await sb.rpc("pp_home", { p_code:code }); if(r.error || !r.data){ ov.querySelector(".src").textContent = "Couldn't load: " + nerr(r.error || "not found"); return; } h = P[code] = r.data; }
+  let h = P[code]; if(!h){ const r = await sb.rpc("pp_home", { p_code:code }); if(r.error || !r.data){ ov.querySelector(".src").textContent = "Couldn't load: " + nerr(r.error || "not found"); return; } h = P[code] = ppFix(r.data); }
   const tel = p => String(p || "").replace(/[^\d+]/g, ""), hub = h.owners_hub, O = h.owners || [];
   const people = (Array.isArray(hub) && hub.length ? hub.filter(p => !p.off).map(p => ({ name:p.name, phone:p.phone, email:p.email }))
     : O.flatMap(o => (o.people && o.people.length ? o.people : [{ first:o.name, last:"", email:o.email, phone:o.phone }]).map(p => ({ name:[p.first, p.last].filter(Boolean).join(" "), phone:p.phone, email:p.email }))))
@@ -580,7 +580,7 @@ async function prof(code){
   if(!P[code]){ $("#app").innerHTML = `<div class="fade"><div class="crumb"><a href="${link(S.type)}">Property Profiles</a> › <b>${esc(code)}</b></div><div class="empty">Loading ${esc(code)}…</div></div>`;
     const r = await sb.rpc("pp_home", { p_code:code });
     if(r.error || !r.data){ $("#app").innerHTML = `<div class="empty">${r.error && /No such home/.test(r.error.message || "") ? "No home called “" + esc(code) + "”." : "Couldn't open " + esc(code) + ". " + esc(r.error ? nerr(r.error) : "Not found") + "."} <a class="tap" href="${link(S.type)}">Back</a></div>`; return; }
-    P[code] = r.data; sb.rpc("pp_note_links_get", { p_home:code }).then(x => { LNK[code] = x.data || {}; }); signFiles(r.data); trkExtra(code, true); obLoad(code); clubLoad(r.data); sectLoad(code); }
+    P[code] = ppFix(r.data); sb.rpc("pp_note_links_get", { p_home:code }).then(x => { LNK[code] = x.data || {}; }); signFiles(r.data); trkExtra(code, true); obLoad(code); clubLoad(r.data); sectLoad(code); }
   if(parse().code !== code) return;
   draw(P[code]);
 }
@@ -589,7 +589,8 @@ async function trkExtra(code, ask){ const r = await sb.rpc("pp_track_extra", { p
   if(ask && old && (P[code] || {}).track_id){ const a = await sb.rpc("pp_track_refresh_ask", { p_home:code }); if(a.error) return;
     for(let i = 0; i < 18; i++){ await new Promise(z => setTimeout(z, 6000)); const x = await sb.rpc("pp_track_extra", { p_home:code });
       if(x.data && x.data.refresh && x.data.refresh.status !== "queued"){ EX[code] = x.data; await reload(code); return; } } } }
-async function reload(code){ trkExtra(code); obLoad(code); if(P[code]) clubLoad(P[code], 1); sectLoad(code); const r = await sb.rpc("pp_home", { p_code:code }); if(r.data){ P[code] = r.data; signFiles(r.data); if(parse().code === code) draw(r.data); } }
+function ppFix(d){ (((d || {}).profile || {}).info || []).forEach(i => { if(/^false$/i.test(String(i.archived))) i.archived = false; }); return d; }   // archived saved as the word "False" hid every note (PE 13621, RJ 13287; 2026-12-23)
+async function reload(code){ trkExtra(code); obLoad(code); if(P[code]) clubLoad(P[code], 1); sectLoad(code); const r = await sb.rpc("pp_home", { p_code:code }); if(r.data){ P[code] = ppFix(r.data); signFiles(r.data); if(parse().code === code) draw(r.data); } }
 function signFiles(h){ const ip = (h.files || []).filter(f => /^image\//.test(f.mime || "") && f.path && !URLS["hf:" + f.path]).map(f => f.path);
   if(ip.length) sb.storage.from("home-files").createSignedUrls(ip, 3600).then(r => { (r.data || []).forEach(x => { if(x.signedUrl) URLS["hf:" + x.path] = x.signedUrl; }); const el = document.getElementById("ppfiles"); if(el && cur() === h) el.outerHTML = filesSec(h); });
   const paths = (h.nfiles || []).filter(f => f.path && !URLS[f.path]).map(f => f.path); if(!paths.length) return;
@@ -753,7 +754,7 @@ const SECT_DEF = [
       const U = [], KG = l => /owner.{0,12}closet|closet/i.test(l) ? "owner_closet" : /owner/i.test(l) ? "owner" : /master/i.test(l) ? "master" : /key ?box|lock ?box/i.test(l) ? "keybox" : /garage/i.test(l) ? "garage" : /gate|building|bldg/i.test(l) ? "gate" : /ski|storage|locker/i.test(l) ? "ski" : /door|digital|brivo|yale|schlage/i.test(l) ? "door" : "other";
       (t + "\n" + own).split("\n").map(l => l.trim()).filter(Boolean).forEach(l => { const loc = l.match(/location\s*:\s*(.+)/i);
         if(loc){ const k = KG(l), u = U.slice().reverse().find(x => x.kind === k) || U[U.length - 1]; if(u){ u.location = loc[1].trim(); return; } }
-        const c = l.match(/(•{3,}|\b\d{3,}\b\s*#?)/);
+        const c = l.replace(LKDATE, " ").match(/(•{3,}|\b\d{3,}\b\s*#?)/);
         if(c && /code|lock|key|\d{4}/i.test(l)){ const k = KG(l), rest = l.replace(c[0], "").replace(/\b(is the code|code)\b\s*:?/i, "").replace(/\s{2,}/g, " ").trim();
           U.push({ id:"p" + U.length, kind:k, name:"", code:c[0].trim(), notes:(rest.match(/\*\*(.+)/) || [0, ""])[1].trim() }); }
         else if(U.length) U[U.length - 1].notes = ((U[U.length - 1].notes || "") + " " + l).trim(); });
@@ -800,6 +801,8 @@ const SECT_DEF = [
     { k:"turn_on", l:"How to turn it on (step by step)", ic:"👉", area:1, rest:1 },
     { k:"tuneup", l:"Last tune-up", ic:"🧰", type:"date" },
     { k:"special", l:"Other special instructions (pilot light, glass is hot, flue, no wood…)", ic:"⚠️", area:1 }] }];
+/* a year inside a date ("Nov 2026", "11/20/2026") is never a lock code (Kim #123, 2026-12-23) */
+const LKDATE = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(?:19|20)\d\d\b|\b\d{1,2}[\/-]\d{1,2}[\/-](?:19|20)\d\d\b|\b(?:19|20)\d\d-\d\d-\d\d\b/gi;
 const sectDef = cat => SECT_DEF.find(d => d.re.test(cat || ""));
 function sectLoad(code){ sb.rpc("pp_sections_get", { p_home:code }).then(r => { SECTS[code] = r.data || {}; if(cur() && cur().code === code) reTab(); });
   if(!VEN) { VEN = []; sb.rpc("pp_vendors").then(r => { VEN = r.data || []; if(cur()) reTab(); }); } }
@@ -859,7 +862,7 @@ function sectCard(h, i, def, nth){ let d = sectData(h, i, def); const can = h.ca
      return (m.length ? `<optgroup label="${esc(def.title)} vendors">${m.map(v => `<option value="${esc(v.id)}">${esc(v.name)}${v.tier === "preferred" ? " ★" : ""}</option>`).join("")}</optgroup>` : "") + `<optgroup label="All vendors">${L2.map(v => `<option value="${esc(v.id)}">${esc(v.name)}${v.trade ? " · " + esc(v.trade) : ""}</option>`).join("")}</optgroup>`; })()}</select>` : ""}
    ${!vs.length && !can ? '<span class="src">None yet.</span>' : ""}</div>
   <div class="hit" style="display:none">${esc(sectText(def, d))}</div>
-  ${d._saved && String(i.notes || "").trim() ? `<details class="ovown"><summary>Old note for this home</summary><div style="white-space:pre-wrap;font-size:13px">${esc(String(i.notes || "").replace(/^\[codes\]\s*/, ""))}</div></details>` : ""}</div>`; }
+  ${(d._saved || def.codes) && String(i.notes || "").trim() ? `<details class="ovown"${def.codes && !(d.units || []).length ? " open" : ""}><summary>Old note for this home</summary><div style="white-space:pre-wrap;font-size:13px">${esc([i.notes].concat(def.codes && !/owner closet/i.test(i.cat) ? ((h.profile || {}).info || []).filter(x => !x.archived && /owner closet/i.test(x.cat)).map(x => x.notes) : []).map(x => String(x || "").replace(/^\[codes\]\s*/, "")).filter(Boolean).join("\n\n"))}</div></details>` : ""}</div>`; }
 /* HOA Info = a preview of the HOA's own profile (Brandon 2026-12-15); the old note folds under it */
 function hoaPrev(h, i){ const tel = v => v ? `<a href="tel:${esc(String(v).replace(/[^0-9+]/g, ""))}"><b>${esc(v)}</b></a>` : "";
   return (h.hoas || []).map(x => `<div class="club"><div class="clh"><b>🏘️ ${esc(x.name || "HOA")}</b>${x.status === "verified" ? `<span class="tpill">✓ verified${x.verified_by ? " by " + esc(x.verified_by) : ""}</span>` : `<span class="tpill warn">to verify</span>`}<a class="gbtn" style="margin-left:auto" href="${HOAURL}" target="_top">Open HOA profile ↗</a></div>
