@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261223logo">
+<meta name="mm-build" content="20261223hidedead">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -434,7 +434,7 @@ const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true,
    These read-only calls with no inputs now share one answer for 3 s; any other call (a save) clears it. */
 { const SHARE = new Set(["overtime_watch","overtime_mine","hub_checks_alerts","hub_checks_mine","work_app_mine","calls_upload_due","hub_banners_mine","maint_alerts","gateway_alerts_mine","cal_people","sched_req_list","hub_feedback_board","meet_bell","my_meeting_tasks"]);
   // plain reads that run at start-up don't wipe the shared answers (only saves should)
-  const READ = new Set(["clock_people","sched_get","home_notes_recent","owner_notes_ok","owner_note_asks","cal_reminders_mine","hub_notify_mine","hub_me","hub_my_desks","hub_can","my_performance","my_pto","my_call_scores_has","hub_my_prefs","hub_can_post_news","lock_must_change_pw","hub_two_step_mode","meet_mine","ms_cal_mine","cal_office","cal_meetings","cal_stays","hub_click_log","res_board","hubstaff_exit_status","home_quick","home_quick_q","maint_alerts","res_returning"]);
+  const READ = new Set(["clock_people","sched_get","home_notes_recent","owner_notes_ok","owner_note_asks","cal_reminders_mine","hub_notify_mine","hub_me","hub_my_desks","hub_can","my_performance","my_pto","my_call_scores_has","hub_my_prefs","hub_can_post_news","lock_must_change_pw","hub_two_step_mode","meet_mine","ms_cal_mine","cal_office","cal_meetings","cal_stays","hub_click_log","res_board","hubstaff_exit_status","home_quick","home_quick_q","maint_alerts","res_returning","pp_ok"]);
   const raw = sb.rpc.bind(sb), memo = new Map();
   sb.rpc = (fn, args, opts) => {
     if(!SHARE.has(fn) || (args && Object.keys(args).length) || opts){ if(!READ.has(fn)) memo.clear(); return raw(fn, args, opts); }
@@ -728,7 +728,7 @@ async function boot(){
   const mcP = (!OFFLINE && TS.mc === undefined) ? sb.rpc("lock_must_change_pw").then(r => !!r.data, () => false) : null;
   const meP = sb.rpc("hub_me").then(r => r, e => ({ error:e }));
   const sixP = Promise.all([sb.rpc("hub_can_post_news"), sb.rpc("hub_my_desks"), sb.rpc("hub_can", { p_desk:"maint_money" }),
-    sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("hub_my_prefs"), sb.rpc("my_call_scores_has")].map(okP));
+    sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("hub_my_prefs"), sb.rpc("my_call_scores_has"), sb.rpc("pp_ok")].map(okP));
   if(mcP) TS.mc = await mcP;
   if(!OFFLINE && (TS.mc || TS.weak)) return pwView();
   if(!OFFLINE && pwOfferDue()) return pwOfferView();
@@ -742,9 +742,9 @@ async function boot(){
     return noAccess(me.error ? niceErr(me.error) : ""); }
   ME = me.data;
   // 2026-11-03 (Brandon: "even faster"): these 6 reads don't need each other, so they run at the same time (were one after another, ~0.6 s)
-  const [nw, d, mm, mp, mt, pf, csh] = await sixP;
+  const [nw, d, mm, mp, mt, pf, csh, ppk] = await sixP;
   ME.canNews = !!nw.data; DESKS = d.data || []; { const dcb = DESKS.find(x => x.key === "damage_claims"); if(dcb && !/beta/i.test(dcb.label)) dcb.label += " (beta)"; }   /* Brandon 2026-12-03: beta tags */
-  const ex = { maint_money: !!mm.data, perf: !!((mp.data || []).length || (mt.data || []).length || (csh && csh.data)) };
+  const ex = { maint_money: !!mm.data, perf: !!((mp.data || []).length || (mt.data || []).length || (csh && csh.data)), out: !!(ppk && ppk.data === false) };
   addDerived(DESKS, ex); betaTrim(DESKS, !!ME.admin);
   if(pf.data) PREFS = Object.assign(PREFS, pf.data);
   PREFS.desk_order = fixOrder(PREFS.desk_order);
@@ -757,14 +757,15 @@ const fixOrder = o => (o || []).map(k => k === "maintenance" ? "g:maint" : k ===
    admins keep them, tagged (beta). To give one back to staff, take its key out of BETA_HIDE. */
 const BETA_HIDE = ["owner_leads","adv_owners","adv_guest","adv_realtor","adv_general","own_flyer","own_campaigns","own_listings","competitor","competitor_add","property_setup","psu_desc","tools_listing","tools_guestbook","psu_photos","psu_qr","season_photos","rev_superhost","rev_alerts","reviews","rev_patterns","rev_improve","rev_listing","hk_routines","lic_lease","field_gps"];
 const betaTrim = (D, admin) => { if(admin) return D; for(let i = D.length - 1; i >= 0; i--) if(BETA_HIDE.includes(D[i].key)) D.splice(i, 1); return D; };
-/* Desks made in the page from a parent desk (no DB rows). ex = { maint_money, perf } worked out for the person (View as passes another person's). */
+/* Desks made in the page from a parent desk (no DB rows). ex.out (2026-12-23, Jeff "Hide them") = pages that refuse outside accounts (Property Profiles,
+   Guest book: pp_ok / info_ok) would only drop this person on Home, so they aren't listed. ex = { maint_money, perf } worked out for the person (View as passes another person's). */
 function addDerived(DESKS, ex){
   { const hD = DESKS.find(x => x.key === "home" && x.status === "live"); if(hD && !DESKS.some(x => x.key === "info")) DESKS.push({ key:"info", label:"Information", icon:"book", status:"live", sort:hD.sort + 0.5 }); }   /* Home ▸ Information: shared files/links + my notes (Brandon 2026-12-11; hub_info.sql, infoView) */
   // Property Details drop-down (Brandon 2026-11-04: "under property details it has: STR, Lease, 2nd-Home, HOA"): each opens desk.html on its
   // own home type (desk.html ?htype=, chips hidden); Moose Office stays in it as the last entry. All follow the homes desk's access.
   const pdD = DESKS.find(x => x.key === "homes" && x.status === "live" && x.url);
   if(pdD){ const pu = ty => pdD.url + (pdD.url.includes("?") ? "&" : "?") + "htype=" + ty;
-    [["homes_str","str","Short-Term"],["homes_lease","lease","Lease"],["homes_2h","2h","2nd Home"],["homes_hoa","hoa","HOA"],["homes_co","co","Moose Profile"]]
+    [["homes_str","str","Short-Term"],["homes_lease","lease","Lease"],["homes_2h","2h","2nd Home"],["homes_hoa","hoa","HOA"],["homes_co","co","Moose Profile"]].filter(x => !(ex && ex.out) || !["str","lease","2h"].includes(x[1]))
       .forEach((x, i) => DESKS.push({ key:x[0], label:"Property Profiles · " + x[2], icon:pdD.icon, url:(["str","lease","2h"].includes(x[1]) ? "property_profiles.html?type=" + x[1] : pu(x[1])), status:"live", sort:pdD.sort + 0.01 * (i + 1) })); }
   /* Maintenance drop-down (Brandon 2026-10-28): Workbench · Projects · Expenses & Time. Projects follows Maintenance;
      Expenses & Time follows the maint_money section (hub_can; RLS on desk_docs enforces it too). */
@@ -833,7 +834,7 @@ function addDerived(DESKS, ex){
   // Tools ▸ Guest books (build list n-guestbook, 2026-11-16, Jeff): guest_books.html, follows Property Details (homes); the office edits (home_insp_can_add)
   if(DESKS.some(x => x.key === "homes" && x.status === "live")) DESKS.push({ key:"tools_guestbook", label:"Tools · Guest books", icon:"grid", url:"guest_books.html", status:"live", sort:70.12 });
   // Guest ▸ Guest book (beta), Brandon 2026-12-19: Kim's digital guest book work with Track (notes/files + QR maker); follows the home desk
-  if(DESKS.some(x => x.key === "home" && x.status === "live")) DESKS.push({ key:"guest_book", label:"Guest · Guest book (beta)", icon:"smile", url:"guest_book_hub.html", status:"live", sort:48.5 });
+  if(!(ex && ex.out) && DESKS.some(x => x.key === "home" && x.status === "live")) DESKS.push({ key:"guest_book", label:"Guest · Guest book (beta)", icon:"smile", url:"guest_book_hub.html", status:"live", sort:48.5 });
   if(DESKS.some(x => x.key === "res_report" && x.status === "live")) DESKS.push({ key:"tools_report", label:"Tools · Report folio", icon:"grid", url:"#tools_report", status:"live", sort:70.5 });
   // Licensing drop-down (Brandon 2026-10-28): Licenses · Fire suppression · Leases. Both follow licensing's access (lic_fire / lic_lease RLS: hub_can('licensing'))
   const lD = DESKS.find(x => x.key === "licensing" && x.status === "live");
@@ -2179,7 +2180,7 @@ async function viewAs(id, name){
   if(!$("#vam")) return;
   if(r.error || !r.data) return $("#vabody").innerHTML = `<p class="muted">Couldn't work it out: ${esc(r.error ? niceErr(r.error) : "no answer")}</p>`;
   const j = r.data, D = (j.desks || []).slice();
-  addDerived(D, { maint_money:!!j.maint_money, perf:!!j.perf });
+  addDerived(D, { maint_money:!!j.maint_money, perf:!!j.perf, out:((j.me || {}).teams || []).join() === "accountant" });
   const SN = sideNav(D, fixOrder((j.prefs || {}).desk_order), (j.me || {}).admin === true, true);
   const rep = j.reports || [], dn = k => (D.find(x => x.key === k) || {}).label || k.replace(/_/g, " "), grp = {};
   rep.forEach(x => (grp[dn(x.desk_key)] = grp[dn(x.desk_key)] || []).push(x));
