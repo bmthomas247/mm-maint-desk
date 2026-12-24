@@ -1114,16 +1114,17 @@ function routineRow(r){
     (done?'<span>· done by '+esc(nameFor(lg.by))+'</span>':(ld?'<span>· last '+esc(ago(ymd(ld.at)))+' by '+esc(nameFor(ld.by))+'</span>':''))+'</span>'+
     (isTrash(r)?trashBlock(r):'')+(r.detail?'<span class="rd">'+esc(r.detail)+'</span>':'')+
     (r._rc!=null?'<span class="rd"><b>'+r._rc+' appliance'+(r._rc===1?'':'s')+' matched a recall now.</b> <a href="desk.html?only=recalls" onclick="if(window.top!==window){try{top.RPRUN=&#39;desk.html?only=recalls&#39;;if(top.location.hash===&#39;#/reports&#39;&&top.route)top.route();else top.location.hash=&#39;#/reports&#39;;return false;}catch(e){}}">Open the Appliance recalls report →</a></span>':'')+
-    '<span class="rbtns">'+(r.draft?'<button class="btn sm" data-rconfirm="'+esc(r.id)+'">Confirm</button>':'')+
+    '<span class="rbtns">'+(r.draft&&!window.MM_NORTN?'<button class="btn sm" data-rconfirm="'+esc(r.id)+'">Confirm</button>':'')+
     (r.autoBw?'<span class="pill done">Breezeway schedules it</span>':(r.cadence==="monthly"||r.cadence==="seasonal"?routineBwBtn(r):''))+
     (r.cadence==="seasonal"&&vemMode()?'<button class="btn sm ghost" data-rvem="'+esc(r.id)+'">✉ Vendor email</button>':'')+
     '<button class="btn sm ghost" data-redit="'+esc(r.id)+'">Edit</button>'+(r.url?'<a class="golink" href="'+esc(r.url)+'" target="_blank" rel="noopener">Asana ↗</a>':'')+'</span></div>';
 }
 function routineBwBtn(r){ var k=sid("r_"+r.id+"_"+period(r)), q=S.bwq[k], ps=planState(r);
-  if(ps) return '<span class="pill '+(ps.created===ps.n?'done':'waiting')+'">'+ps.created+' of '+ps.n+' days in Breezeway'+(ps.failed?' · '+ps.failed+' failed':'')+'</span><button class="btn sm ghost" data-rplan="'+esc(r.id)+'">Re-plan</button>';
+  if(ps) return '<span class="pill '+(ps.created===ps.n?'done':'waiting')+'">'+ps.created+' of '+ps.n+' days in Breezeway'+(ps.failed?' · '+ps.failed+' failed':'')+'</span>'+(window.MM_NOBW?'':'<button class="btn sm ghost" data-rplan="'+esc(r.id)+'">Re-plan</button>');
   if(q && q.status==="created") return '<span class="pill done">In Breezeway ('+(q.created||[]).length+')</span>';
   if(q && q.status==="queued") return '<span class="pill waiting">Going to Breezeway</span>';
-  if(q && q.status==="failed") return '<span class="pill stop" title="'+esc(q.error||"")+'">Breezeway failed — retry</span><button class="btn sm" data-rbw="'+esc(r.id)+'">Retry</button>';
+  if(q && q.status==="failed") return '<span class="pill stop" title="'+esc(q.error||"")+'">Breezeway failed'+(window.MM_NOBW?'</span>':' — retry</span><button class="btn sm" data-rbw="'+esc(r.id)+'">Retry</button>');
+  if(window.MM_NOBW) return "";   /* 2026-12-23: this person's save to Breezeway is refused, so no dead buttons (desk-shim.js asks the save rule) */
   var nh=routineHomes(r).length;
   return (r.cadence==="seasonal"&&nh>1?'<button class="btn sm pri" data-rplan="'+esc(r.id)+'">Plan by community ('+nh+' homes)</button>':'')+
     '<button class="btn sm'+(r.cadence==="seasonal"&&nh>1?' ghost':' pri')+'" data-rbw="'+esc(r.id)+'">'+(r.cadence==="seasonal"&&nh>1?'All on one day':'Schedule in Breezeway'+(r.props&&r.props.length?' ('+r.props.length+' homes)':''))+'</button>'; }
@@ -1145,7 +1146,7 @@ function seasCard(r){
     '<span class="right'+(dd!=null&&dd<=45&&!done?' soon':'')+'">'+(n?'Next: '+esc(fmtD(n))+(dd<=0?' · now':' · in '+dd+' days'):'No date set')+'</span></header>'+
     '<div class="srow"><div class="g"><div class="meta">'+meta+'</div>'+(r.detail?'<div class="rd">'+esc(r.detail)+'</div>':'')+
     (r._rc!=null?'<div class="rd"><b>'+r._rc+' appliance'+(r._rc===1?'':'s')+' matched a recall now.</b></div>':'')+'</div>'+
-    '<div class="sbtns">'+(r.draft?'<button class="btn sm" data-rconfirm="'+esc(r.id)+'">Confirm</button>':'')+
+    '<div class="sbtns">'+(r.draft&&!window.MM_NORTN?'<button class="btn sm" data-rconfirm="'+esc(r.id)+'">Confirm</button>':'')+
     (r.autoBw?'<span class="spill ok">Breezeway schedules it</span>':routineBwBtn(r))+
     (vemMode()?'<button class="btn sm ghost" data-rvem="'+esc(r.id)+'">✉ Vendor email</button>':'')+
     '<button class="btn sm ghost" data-redit="'+esc(r.id)+'">Edit</button>'+(r.url?'<a class="golink" href="'+esc(r.url)+'" target="_blank" rel="noopener">Asana ↗</a>':'')+
@@ -1153,8 +1154,8 @@ function seasCard(r){
 }
 function vRoutines(){
   var rs=routines(), cols=[["seasonal","Seasonal & yearly","once a year"]];
-  var h='<div class="sechead"><h2>Seasonal & yearly</h2><p>Heat tape, irrigation, spring and fall services — the once-a-year work. Plan each one by community so it spreads over the month. '+
-    'Trash is on its own Trash page and other weekly routines show on Today; filters, BBQ cleans and other repeat care are on Home care.</p><button class="btn pri" data-act="newroutine">+ Routine</button>'+(vemMode()?' <button class="btn" data-rvem="">✉ Vendor email</button>':'')+'</div><div class="rcols" style="grid-template-columns:minmax(0,1fr)">';
+  var h='<div class="sechead"><h2>Seasonal & yearly</h2><p>Heat tape, irrigation, spring and fall services — the once-a-year work. '+(window.MM_NOBW?'':'Plan each one by community so it spreads over the month. ')+
+    'Trash is on its own Trash page and other weekly routines show on Today; filters, BBQ cleans and other repeat care are on Home care.</p>'+(window.MM_NORTN?'':'<button class="btn pri" data-act="newroutine">+ Routine</button>')+(vemMode()?' <button class="btn" data-rvem="">✉ Vendor email</button>':'')+'</div><div class="rcols" style="grid-template-columns:minmax(0,1fr)">';
   cols.forEach(function(c){ var list=rs.filter(function(r){ return r.cadence===c[0]; }).map(function(r){ r._next=nextWhen(r.when); return r; })
       .sort(function(a,b){ return (a._next||"9999").localeCompare(b._next||"9999"); });
     var isLeft=function(r){ var l=rlogFor(r); return !(l&&!l.undone); }, left=list.filter(isLeft).length, rOn=!!pfOn("rseas");
