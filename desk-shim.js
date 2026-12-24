@@ -120,7 +120,11 @@
         gate('<h2>One more step</h2><p>Type the code from your authenticator app to finish signing in.</p><p><a href="hub.html" target="_top" style="font-weight:700">Go to the Moose Hub →</a></p>'); return; } }catch(e){}
     // 2026-11-30 (Brandon "time property details too"): who you are + the 3 access checks asked together (were one after another)
     var _c = function(d){ return Promise.resolve(sb.rpc("hub_can", { p_desk:d })).then(function(r){ return !!(r && r.data); }, function(){ return false; }); };
-    var _all = await Promise.all([sb.rpc("my_desk_identity"), _c("maint_money"), _c("home_codes"), _c("home_entry")]);
+    // 2026-12-23 (Jeff "Hide them"): buttons whose save would be refused aren't drawn. Same rule the save itself uses (desk_can_write2); only asked where those buttons are
+    var _rt = /^(routines)?$/.test(new URLSearchParams(location.search).get("only") || "");
+    var _w = function(c){ return !_rt ? undefined : Promise.resolve(sb.rpc("desk_can_write2", { c:c, i:"r_x" })).then(function(r){ return r && !r.error ? !!r.data : undefined; }, function(){ return undefined; }); };
+    var _all = await Promise.all([sb.rpc("my_desk_identity"), _c("maint_money"), _c("home_codes"), _c("home_entry"), _w("bwq"), _w("recurring")]);
+    window.MM_NOBW = _all[4] === false; window.MM_NORTN = _all[5] === false;
     var me = _all[0].data;
     me = me && me[0];
     if(!me){ if(!s){ gate('<h2>No signal</h2><p>Open Property Details once with service and it will open here next time.</p>'); return; }
