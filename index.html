@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261223ownertalk">
+<meta name="mm-build" content="20261224nightly">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -389,7 +389,7 @@ details.hmore[open]>summary{margin-bottom:10px}
 <script src="idle.js"></script>
 <script src="reservations.js?v=20261222ctag"></script>
 <script src="analytics.js?v=20261203notabs"></script>
-<script src="meetings.js?v=20261215orlic"></script>
+<script src="meetings.js?v=20261224due"></script>
 <script src="owner_notes.js?v=20261118cb"></script>
 <script src="calendar.js?v=20261216past"></script>
 <script src="hubcal.js?v=20261216phone"></script>
@@ -419,7 +419,8 @@ let MM_AUTH = { out:false, at:0 };
 async function mmAuthFetch(...a){
   const u = String((a[0] && a[0].url) || a[0] || "");
   const db = /\/(rest|functions)\/v1\//.test(u);
-  if(db && MM_AUTH.out) return new Response('{"message":"Signed out"}', { status:401, headers:{ "Content-Type":"application/json" } });
+  const tk = (a[1] && a[1].headers && a[1].headers.get) ? a[1].headers.get("Authorization") || "" : "";
+  if(db && MM_AUTH.out && (!tk || tk === "Bearer " + C.anonKey)) return new Response('{"message":"Signed out"}', { status:401, headers:{ "Content-Type":"application/json" } });
   const r = await (window.MMOFF ? MMOFF.fetch(...a) : fetch(...a));
   if(db && r.status === 401 && typeof ME !== "undefined" && ME && Date.now() - MM_AUTH.at > 60e3){
     MM_AUTH.at = Date.now();
@@ -3938,7 +3939,8 @@ async function clkCheck(){
 setInterval(clkCheck, 30 * 1000);
 window.addEventListener("hashchange", route);
 document.addEventListener("keydown", e => { if(e.key === "Escape"){ const m = document.querySelector(".modal.on"); if(m) m.classList.remove("on"); } });
-sb.auth.onAuthStateChange(ev => { if(ev === "SIGNED_IN" || ev === "TOKEN_REFRESHED") MM_AUTH.out = false; if(ev === "SIGNED_OUT") { if(window.MMOFF) MMOFF.wipe(); LASTPW = null; ME = null; TS.ok = false; TS.weak = false; TS.mc = undefined; loginView(window.MMIDLE ? MMIDLE.reason() : ""); } });
+sb.auth.onAuthStateChange(ev => { if(ev === "SIGNED_IN" || ev === "TOKEN_REFRESHED") MM_AUTH.out = false; if(ev === "SIGNED_OUT") { MM_AUTH.out = true;   /* 2026-12-24: timers in a signed-out tab (calendar, bell) stop asking the database until someone signs in */
+  if(window.MMOFF) MMOFF.wipe(); LASTPW = null; ME = null; TS.ok = false; TS.weak = false; TS.mc = undefined; loginView(window.MMIDLE ? MMIDLE.reason() : ""); } });
 if(window.MMIDLE) MMIDLE.watch(sb);   // signed out after 1 hour with no use (idle.js)
 boot();
 </script>
