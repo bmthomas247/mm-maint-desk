@@ -20,7 +20,7 @@ function css(){
 }
 let CB = { at:0, a:[] };
 function draw(){
-  css(); document.querySelectorAll(".cbanner").forEach(x => x.remove());
+  css(); document.querySelectorAll(".cbanner:not(.callbanner):not(.gwbanner)").forEach(x => x.remove());
   const v = document.getElementById("view"); if(!v || !v.parentNode) return;
   CB.a.forEach(x => { const [ic, bg] = LV[x.level] || LV.warn;
     const b = document.createElement("div"); b.className = "cbanner"; b.style.background = bg; b.setAttribute("role", x.level === "urgent" ? "alert" : "status");
