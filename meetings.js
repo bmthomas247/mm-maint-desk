@@ -508,6 +508,7 @@ let orCssDone = false;
 const orCss = () => { if(orCssDone) return; orCssDone = true; const s = document.createElement("style"); s.textContent = ORCSS; document.head.appendChild(s); };
 function render(v, key, data, ppl){
   const orKeep = key === "meet_or" && v.querySelector(".page") ? v.querySelector(".page").scrollTop : 0;   // the split view keeps its place on redraws
+  const dueOk = el => { if(!el || !el.validity || !el.validity.badInput) return true; mmAlert("Finish the due date first: pick it from the calendar, or type the month, day and year. Clear it to save with no due date."); el.focus(); return false; };   // 2026-12-24: a half-typed date reads as empty, so it used to save with no due date
   // 2026-11-13 (Pyper + Kim): files on notes and tasks, notes on tasks, edit a task (hub_meeting_task_edit.sql)
   const EX = data.ex || {}, tNotes = id => (EX.task_notes || []).filter(n => n.task === id), tFiles = id => (EX.files || []).filter(f => f.task === id),
     iFiles = k => (EX.files || []).filter(f => !f.task && f.item === k && f.day === ST.day[key]),
@@ -1087,6 +1088,7 @@ function render(v, key, data, ppl){
       msg.textContent = bad.length ? "Couldn't send to " + bad.join("; ") : "✓ Sent"; if(!bad.length) setTimeout(redraw, 700); };
     box.querySelector("#mmtask").onclick = async e => { const to = targets(), text = box.querySelector("#mmtx").value.trim().split("\n")[0];
       if(!to.length) return msg.textContent = "Pick who gets it.";
+      if(!dueOk(box.querySelector("#mmdue"))) return;
       const t = await mmAsk("Task for " + to.map(p => p.name.split(" ")[0]).join(", ") + ":", it.ask ? it.ask.replace(/\?$/, "") + " (" + short(it.title, 60) + ")" : text); if(!t) return;
       e.target.disabled = true; let err = "";
       for(const p of to){ const r = await sb.rpc("meeting_task_add2", { p_meet:key, p_day:day, p_item:it.key, p_item_title:it.title, p_text:t, p_who:p.id, p_due:box.querySelector("#mmdue").value || null }); if(r.error) err = r.error.message; }
@@ -1194,6 +1196,7 @@ function render(v, key, data, ppl){
     fileWire(o);
     const msg = o.querySelector("#tdmsg");
     o.querySelector("#tds").onclick = async () => {
+      if(!dueOk(o.querySelector("#tdd"))) return;
       const nm = o.querySelector("#tdm").value, b = o.querySelector("#tds"); b.disabled = true; msg.textContent = "Saving…";
       const r = await sb.rpc("meeting_task_edit", { p_id:t.id, p_text:o.querySelector("#tdt").value, p_who:o.querySelector("#tdw").value || null,
         p_due:o.querySelector("#tdd").value || null, p_meet:nm, p_day:o.querySelector("#tdy").value || null });
@@ -1268,6 +1271,7 @@ function render(v, key, data, ppl){
     root.querySelectorAll("[data-tadd]").forEach(b => b.onclick = async () => {
       const f = b.closest(".mtask"), g = n => f.querySelector(`[data-tf="${n}"]`).value.trim();
       if(g("text").length < 2) return f.querySelector('[data-tf="text"]').focus();
+      if(!dueOk(f.querySelector('[data-tf="due"]'))) return;
       b.disabled = true; const r = await sb.rpc("meeting_task_add2", { p_meet:key, p_day:day, p_item:b.dataset.tadd, p_item_title:f.dataset.ttitle || null, p_text:g("text"), p_who:g("who") || null, p_due:g("due") || null }); b.disabled = false;
       if(r.error) return await mmAlert("Couldn't add: " + (window.niceErr ? niceErr(r.error) : r.error.message));
       delete MX.sug[b.dataset.tadd]; redraw(); });
