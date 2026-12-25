@@ -705,10 +705,10 @@ window.staffCallsView = async function(v){
 };
 let BN = { at:0, j:null };
 function bannerDraw(){
-  css(); document.querySelectorAll(".cbanner").forEach(x => x.remove());
+  css(); document.querySelectorAll(".callbanner").forEach(x => x.remove());   // only its own: banners.js draws .cbanner too
   const j = BN.j, v = document.getElementById("view");
   if(!j || !j.due || !v || !v.parentNode) return;
-  const b = document.createElement("div"); b.className = "cbanner"; b.setAttribute("role", "status");
+  const b = document.createElement("div"); b.className = "cbanner callbanner"; b.setAttribute("role", "status");
   b.innerHTML = (j.uploaded && j.missing ? `📞 Yesterday's calls (${esc(dayf(j.day))}) are incomplete: ${j.missing} call${j.missing === 1 ? " is" : "s are"} missing. Export again from Track with only the Created filter.`
     : `📞 Upload yesterday's calls (${esc(dayf(j.day))}) from Track so Call review has them.`) + `<a href="#/call_review/upload">Upload now →</a>`;
   v.parentNode.insertBefore(b, v);
