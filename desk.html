@@ -4678,7 +4678,9 @@ function busyList(){ return D.homes.filter(function(h){ return !h.company && hom
   .sort(function(a,b){ return b.u.n180-a.u.n180; }); }
 /* behind the scenes: tell Brandon and Chris once a year when a home passes 120 guest nights */
 var _busyQ=false;
-function autoBusyNote(){ if(_busyQ||!S.db||!S.me||!S.slackq||!S.feeds.usage||!S.config.slack) return; _busyQ=true; var y=today().slice(0,4);
+/* 2026-12-25: only desk admins may save Slack notes (desk_can_write2, slackq). Everyone else was refused on every page load, so the page no longer tries for them. */
+function slqNo(){ return !!window.MM_ROLE && window.MM_ROLE!=="admin"; }
+function autoBusyNote(){ if(slqNo()||_busyQ||!S.db||!S.me||!S.slackq||!S.feeds.usage||!S.config.slack) return; _busyQ=true; var y=today().slice(0,4);
   var first=!Object.keys(S.slackq).some(function(k){ return S.slackq[k].topic==="busy"; });
   var hs=busyList().filter(function(x){ return !S.slackq[sid("busy_"+y+"_"+x.code)]; }); if(!hs.length) return;
   var mk=function(x){ return {kind:"followup",topic:"busy",prop:x.code,title:"Renting very well — "+x.code,text:x.code+" has had guests (not owners) "+(x.u.n365||x.u.n180)+" nights in the last year — heavy use. Plan paint touch-ups and drain maintenance for it in spring and fall (Maintenance Desk → Home care).",to:["Brandon","Chris"],channel:"",status:"queued",by:"desk",at:Date.now()}; };
@@ -4688,7 +4690,7 @@ function autoBusyNote(){ if(_busyQ||!S.db||!S.me||!S.slackq||!S.feeds.usage||!S.
   hs.forEach(function(x){ qSlackAuto(sid("busy_"+y+"_"+x.code),mk(x)); }); }
 /* at the start of each paint season, one Slack note to Chris listing the busy homes due touch-ups (editable in "Slack messages waiting to go") */
 var _paintQ=false;
-function autoPaintNote(){ if(_paintQ||!S.db||!S.me||!D.bwLoaded||!S.slackq||!S.feeds.usage) return; _paintQ=true;
+function autoPaintNote(){ if(slqNo()||_paintQ||!S.db||!S.me||!D.bwLoaded||!S.slackq||!S.feeds.usage) return; _paintQ=true;
   careItems().filter(function(c){ return c.k==="paint"||c.k==="drain"; }).forEach(function(c){ var t=today(), y=t.slice(0,4), a=y+"-"+c.season[0], b=y+"-"+c.season[1];
     if(t<a||t>b) return; var id=sid("paint_"+y+"_"+c.key); if(S.slackq[id]) return;
     var hs=busyList().filter(function(x){ var n=careNext(c,x.code); return n.state==="due"; }); if(!hs.length) return;
@@ -4761,7 +4763,7 @@ function repeatDoc(x,status){ var m=repeatMsg(x); return {kind:"repeat",v:2,prop
   to:["Chris","Jeff"],chris:m.chris,jeff:m.jeff,status:status,by:S.me||"desk",at:Date.now()}; }
 function slackState(x){ var q=S.slackq&&S.slackq[repeatKey(x)]; return q?q.status:""; }
 var _autoRep=false;
-function autoQueueRepeats(){ if(typeof autoClose==="function") autoClose(); if(_autoRep || !S.db || !S.me || !D.bwLoaded || !S.slackq) return; _autoRep=true;
+function autoQueueRepeats(){ if(typeof autoClose==="function") autoClose(); if(slqNo() || _autoRep || !S.db || !S.me || !D.bwLoaded || !S.slackq) return; _autoRep=true;
   var mode=(S.config.slack||{}).repeats||"review";   /* "auto" = send on the next run; "review" = wait for a click */
   /* the first time, today's repeats are the starting line — only new ones (or ones that happen again) go to Slack, so Chris and Jeff aren't flooded */
   var first=!Object.keys(S.slackq).some(function(k){ return S.slackq[k].kind==="repeat" && S.slackq[k].v===2; });   /* v2 = counted by separate calls; its first pass is a new starting line */
@@ -5275,7 +5277,7 @@ function sureMatch(j){ if(!j.bw) return false; if(j.bw.how==="linked"||j.bw.how=
   var a=titleWords(j.title).filter(function(w){ return !CLOSE_GENERIC[w]; }), bw=titleWords(b.title).filter(function(w){ return !CLOSE_GENERIC[w]; });
   return a.filter(function(w){ return bw.indexOf(w)>-1; }).length>=2; }
 var _autoClose=false;
-function autoClose(){ if(_autoClose || !S.db || !S.me || !D.bwLoaded || !S.slackq) return; _autoClose=true;
+function autoClose(){ if(slqNo() || _autoClose || !S.db || !S.me || !D.bwLoaded || !S.slackq) return; _autoClose=true;
   /* someone replied in the thread that it isn't finished → reopen it here and stop matching that Breezeway task */
   Object.keys(S.slackq).forEach(function(k){ var q=S.slackq[k]; if(q.kind!=="close"||!q.reopen||q.reopened) return; var j=D.byId[q.jobId]; if(!j) return;
     var cur=S.edits[sid(j.id)]||{};
