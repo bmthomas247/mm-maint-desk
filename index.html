@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261226setup">
+<meta name="mm-build" content="20261226five">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -307,6 +307,9 @@ nav.desks{gap:2px}
 .pmsg.me{justify-content:flex-end;color:var(--ink)} .pmsg.me .bub{background:var(--moose-soft);color:var(--ink);border-color:transparent;border-radius:14px 4px 14px 14px} /* the banner's .me{color:#fff} was turning your own messages white */
 .pmsg .fbk{display:flex;gap:4px;margin-top:4px} .pmsg .fbk button{border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;font-size:13px;padding:2px 7px}
 .pmsg .fbk button.on{background:var(--moose-soft);border-color:var(--moose)}
+.pwhy{margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:13.5px;max-width:420px} .pws{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.pwhy button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;cursor:pointer;font:inherit;padding:6px 12px} .pwhy button.on{background:var(--moose-soft);border-color:var(--moose)}
+.pwhy .go{background:var(--forest,#234d2e);color:#fff;border-color:transparent;font-weight:700} .pwhy input{margin-top:8px;width:100%;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 .pmsg .pchoices{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px} .pmsg .pchoices button{border:1px solid var(--line-2);background:var(--card);color:inherit;border-radius:999px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer} .pmsg .pchoices button:hover{border-color:var(--moose,#2f5d3a)}
 .pmsg .plinks{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px} .pmsg .plinks a{text-decoration:none}
 .pmsg .pask{margin-top:6px} .pmsg .pask textarea{width:100%;min-height:0;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
@@ -392,12 +395,12 @@ details.hmore[open]>summary{margin-bottom:10px}
 <script src="meetings.js?v=20261224due"></script>
 <script src="owner_notes.js?v=20261118cb"></script>
 <script src="calendar.js?v=20261216past"></script>
-<script src="hubcal.js?v=20261216phone"></script>
+<script src="hubcal.js?v=20261226times"></script>
 <script src="checks.js?v=20261130bn"></script>
 <script src="banners.js?v=20261225bn"></script>
 <script src="signins.js?v=20261130multi"></script>
 <script src="staffing.js?v=20261223logo"></script>
-<script src="perks.js?v=20261118cb"></script>
+<script src="perks.js?v=20261226hotels"></script>
 <script src="calls.js?v=20261225bn"></script>
 <script src="market_watch.js"></script>
 <script src="maint_alerts.js"></script>
@@ -3271,11 +3274,27 @@ async function pennyAnswers(){
     pennySay("assistant", `📬 You asked: "${String(x.body || "").replace(/^Asked Penny:\s*/, "").slice(0, 160)}"\n\nThe answer: ${x.admin_note}`); seen.push(x.id); });
   try { localStorage.setItem("penny_seen_answers", JSON.stringify(seen.slice(-200))); } catch(e){}
 }
+// 👎 asks what was wrong (build list j23, 2026-12-26): saved on that answer (penny_chats.why) for Reports > Penny - missed & 👎 / teach her this week
+function pennyWhy(el, id){
+  const w = document.createElement("div"); w.className = "pwhy"; let pick = "";
+  w.innerHTML = `<b>What was wrong with it?</b><div class="pws">${["Wrong answer", "Didn't answer me", "Out of date", "Too long"].map(x => `<button type="button" data-w="${x}">${x}</button>`).join("")}</div>
+    <input maxlength="400" placeholder="What should it have said? (optional)" aria-label="What should it have said?"><div class="pws"><button type="button" class="go">Send</button><span class="muted"></span></div>`;
+  el.querySelector(".fbk").after(w); w.scrollIntoView({ block:"nearest" });
+  const inp = w.querySelector("input"), msg = w.querySelector(".muted");
+  w.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { pick = pick === b.dataset.w ? "" : b.dataset.w; w.querySelectorAll("[data-w]").forEach(x => x.classList.toggle("on", x.dataset.w === pick)); msg.textContent = "";
+    if(pick) sb.rpc("penny_feedback", { p_id:id, p_helpful:false, p_note:[pick, inp.value.trim()].filter(Boolean).join(": ") }).then(() => {}, () => {}); });   // a tap is kept even if they never press Send
+  const send = async () => { const t = [pick, inp.value.trim()].filter(Boolean).join(": "); if(!t){ msg.textContent = "Pick one or type a few words."; return; }
+    msg.textContent = "Saving…"; const r = await sb.rpc("penny_feedback", { p_id:id, p_helpful:false, p_note:t });
+    if(r.error) msg.textContent = "Couldn't save: " + niceErr(r.error); else w.innerHTML = `<b>Thanks. That helps us teach Penny.</b>`; };
+  w.querySelector(".go").onclick = send; inp.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); send(); } };
+}
+const pennyWhyLine = x => x.why ? `<p style="margin:6px 0"><b>What was wrong:</b> ${esc(x.why)}</p>` : "";
 function pennySay(role, text, id, links){
   const el = document.createElement("div"); el.className = "pmsg" + (role === "user" ? " me" : "");
   el.innerHTML = role === "user" ? `<div class="bub">${esc(text)}</div>` : `<span class="pav"><img src="penny-face.png" alt="Penny"></span><div><div class="bub">${esc(text)}</div>${(links || []).length ? `<div class="plinks">${links.filter(l => /^#\//.test(l.href)).map(l => `<a class="btn small" href="${esc(l.href)}">${esc(l.label)} →</a>`).join("")}</div>` : ""}${id ? `<div class="fbk"><button data-h="1" title="Helpful">👍</button><button data-h="0" title="Not helpful">👎</button><button data-ask="1" title="Send this question to an admin">🙋 Ask an admin</button></div>` : ""}</div>`;
   $("#pennyLog").appendChild(el); $("#pennyLog").scrollTop = 1e9;
   el.querySelectorAll("[data-h]").forEach(b => b.onclick = async () => { el.querySelectorAll("[data-h]").forEach(x => x.classList.toggle("on", x === b));
+    const old = el.querySelector(".pwhy"); if(old) old.remove(); if(b.dataset.h === "0") pennyWhy(el, id);
     await sb.rpc("penny_feedback", { p_id:id, p_helpful:b.dataset.h === "1", p_note:null }); });
   const ab = el.querySelector("[data-ask]"); if(ab) ab.onclick = () => pennyAdmin(el, ab);
   return el;
@@ -3649,7 +3668,7 @@ async function pennyTeachView(v){
   const miss = x => x.helpful === false || /can.?t help|don.?t have|not sure|not in my notes|don.?t know|couldn.?t find/i.test((x.answer || "").slice(0, 220));
   const rows = (c.data || []).filter(x => !/^(accuracy check|action)/.test(x.note || "") && miss(x));
   $("#pteach").innerHTML = rows.length ? rows.map(x => `<div class="card"><div class="hd" style="display:flex;gap:8px;flex-wrap:wrap"><b>${esc(x.user_name || "")}</b>${x.helpful === false ? `<span class="pill red">👎</span>` : `<span class="pill amber">didn't know</span>`}<span class="muted">${new Date(x.created_at).toLocaleString()}</span></div>
-      <p><b>Q:</b> ${esc(x.question)}</p><details class="acc2"><summary>What Penny said</summary><p style="white-space:pre-wrap">${esc(x.answer || "")}</p></details>
+      <p><b>Q:</b> ${esc(x.question)}</p>${pennyWhyLine(x)}<details class="acc2"><summary>What Penny said</summary><p style="white-space:pre-wrap">${esc(x.answer || "")}</p></details>
       <label class="field"><span>The right answer (no codes or passwords)</span><textarea data-ta="${x.id}"></textarea></label>
       <label class="field"><span>Penny shares it with</span><select data-td="${x.id}"><option value="">Everyone</option>${DESKS.map(d => `<option value="${esc(d.key)}">People who can open ${esc(d.label)}</option>`).join("")}</select></label>
       <label class="field"><span>For a check: words the answer must include (optional, one per line)</span><textarea data-tm="${x.id}" style="min-height:44px"></textarea></label>
@@ -3757,7 +3776,7 @@ async function pennyView(v){
   if(missedOnly){ $("#pins").remove(); v.querySelector("h2").textContent = "Penny — missed & 👎"; }
   $("#plog").innerHTML = `<b style="font-size:17px">Questions</b> <span class="muted">${rows.filter(needs).length} to teach first · ${rows.length} shown · $${tot.toFixed(2)} · 👍 ${rows.filter(x => x.helpful === true).length} · 👎 ${rows.filter(x => x.helpful === false).length}</span>` +
     (rows.length ? rows.map((x, i) => `<div class="fb"><div class="hd"><b>${esc(x.user_name || "")}</b>${needs(x) ? `<span class="pill amber">teach her</span>` : ""}<span class="muted">${new Date(x.created_at).toLocaleString()} · ${esc(x.page || "")}</span>${x.helpful === true ? `<span class="pill green">👍</span>` : x.helpful === false ? `<span class="pill red">👎</span>` : ""}<span class="muted" style="margin-left:auto">$${(+x.cost_usd || 0).toFixed(4)}</span></div>
-      <p><b>Q:</b> ${esc(x.question)}</p><p class="muted"><b>Penny:</b> ${esc(x.answer || "")}</p><button class="btn small" data-teach="${i}">🎓 Teach Penny</button></div>`).join("") : `<p class="muted">No questions yet.</p>`);
+      <p><b>Q:</b> ${esc(x.question)}</p>${pennyWhyLine(x)}<p class="muted"><b>Penny:</b> ${esc(x.answer || "")}</p><button class="btn small" data-teach="${i}">🎓 Teach Penny</button></div>`).join("") : `<p class="muted">No questions yet.</p>`);
   const kb = k.data || [];
   $("#pkb").innerHTML = `<div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">What Penny knows</b><span class="muted">${kb.length} notes</span><button class="btn small" id="pkbnew" style="margin-left:auto">+ Note</button></div><div id="pkbform"></div>` +
     kb.map((x, i) => `<details class="acc2"><summary><b>${esc(x.topic)}</b>${x.desk_key ? `<span class="pill">${esc(x.desk_key)} only</span>` : ""}${x.active ? "" : `<span class="pill amber">off</span>`}</summary>
