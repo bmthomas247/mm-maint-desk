@@ -453,6 +453,8 @@ const HCCSS = `
 .hc .ol .hc-dh.we,.hc .ol .hc-adc.we,.hc .ol .hc-col.we{background-color:color-mix(in srgb,var(--ground) 75%,var(--card))}
 .hc .ol .hc-adc.td,.hc .ol .hc-col.td{background-color:color-mix(in srgb,var(--moose-soft) 30%,var(--card))}
 .hc .ol .hc-ad{border-bottom:2px solid var(--line-2)}
+.hc .ol .hc-ad.cap{overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(transparent,transparent),var(--card)}
+.hc .ol .hc-ad.cap .hc-gut{position:sticky;top:0;align-self:start;text-align:right;line-height:1.35}
 .hc .ol .hc-adc{gap:2px;padding:3px 3px 6px;min-height:34px}
 .hc .hc-chip{display:flex;align-items:center;gap:4px;color:var(--ct);border-radius:3px;font-weight:600;font-size:11.5px;padding:2px 5px 2px 6px;line-height:1.35}
 .hc .hc-chip .tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -732,7 +734,10 @@ function draw(k, o){
   if(o.open){ const id = o.open; o.open = null; setTimeout(() => openItem(k, id), 60); }
   if(C.reopen){ const id = C.reopen; C.reopen = null; setTimeout(() => { const el = cal.querySelector(`[data-it="${CSS.escape(id)}"]`); if(el) openItem(k, id, el); }, 60); }
 }
-function fitAd(cal){ cal.querySelectorAll(".hc-hd,.hc-bd").forEach(r => r.style.paddingRight = ""); }   // the all-day part no longer scrolls on its own (Jeff 2026-11-25)
+function fitAd(cal){   // on a busy day the all-day part scrolls on its own: keep the day columns lined up beside its scroll bar, and keep its place when the page redraws
+  const ad = cal.querySelector(".hc-ad.cap"), w = ad ? ad.offsetWidth - ad.clientWidth : 0;
+  cal.querySelectorAll(".hc-hd,.hc-bd").forEach(r => r.style.paddingRight = w > 0 ? w + "px" : "");
+  if(ad){ if(C.adPos && C.adPos.k === cal.dataset.r) ad.scrollTop = C.adPos.y; ad.addEventListener("scroll", () => { C.adPos = { k:cal.dataset.r, y:ad.scrollTop }; }, { passive:true }); } }
 window.addEventListener("resize", () => { clearTimeout(C.rsz); C.rsz = setTimeout(() => { const cal = C.v && C.v.querySelector("#hccal"); if(cal && C.k && alive(C.k) && cal.querySelector(".hc-wk.ol")) draw(C.k); }, 200); });   // re-fit the week
 function scrollToHours(k, sc){   // opens at 8 AM (or a little before the first thing that day); the all-day part stays pinned above
   const g = C.g || { a:6 }; if(sc.closest(".hc-wk.ol") && !sc.querySelector(".hc-stick .hc-ad")){ sc.scrollTop = 0; return; }
@@ -759,10 +764,11 @@ function gridHTML(k, days){
   // fit the screen: the all-day lines get the room they need (a too-full day shows "+N more"), the hours share what is left
   const calEl = C.v && C.v.querySelector("#hccal"), avail = calEl ? Math.floor(window.innerHeight - Math.max(0, calEl.getBoundingClientRect().top) - 14) : 0,   /* room from the top of the calendar to the bottom of the window */ LH = 17, MINH = 20, hrs = gB - gA, headH = C.headH || 58;
   let adMax = 0; days.forEach(s => adMax = Math.max(adMax, I(s).filter(x => !x.start).length));
-  let cap = 999; HPX = 48;
+  let cap = 999, adCap = 0; HPX = 48;
   let stk = true;
   if(avail > 320){ const room = avail - headH - 6;
-    const adH = Math.max(34, adMax * LH + 10); let hh = hrs; stk = adH <= room * 0.65;   // the top always shows every line; pinned unless it is very tall
+    const full = Math.max(34, adMax * LH + 10), most = Math.max(5 * LH + 10, Math.round(Math.min(10 * LH + 10, room * 0.4))); adCap = full > most ? most : 0;   // up to 10 lines: every line shows. More: the all-day part keeps this height and scrolls on its own, so the hours never get squeezed (Kim #122; Jeff 2026-12-27 "only on busy days")
+    const adH = adCap || full; let hh = hrs; stk = true;
     // lots of room (big screen, few lines)? show more of the day (to 9 PM, then from 7 AM) instead of very tall hours
     HPX = Math.max(22, Math.min(64, Math.floor(((stk ? room - adH : room) - 16) / 11))); C.g = { a:gA, b:gB }; }   // 8 AM-7 PM (11 hours) fills the window under the pinned top; all 24 hours scroll (Jeff 2026-11-25)
   C.cap = cap; C.wide = !!calEl && n > 1 && (calEl.clientWidth - 52) / n >= 190;
@@ -770,7 +776,7 @@ function gridHTML(k, days){
   let h = `<div class="hc-wk ol${n === 1 ? " one" : ""}" style="--hpx:${HPX}px${HPX < 36 ? ";--half:transparent" : ""}${avail > 320 ? `;flex:none;height:${avail}px` : ""}"><div class="hc-sc"><div class="hc-in"><div class="hc-stick"><div class="hc-row hc-hd" style="${cols}"><div class="hc-gut"></div>`;
   const we = s => { const w = D(s).getDay(); return w === 0 || w === 6 ? " we" : ""; }, dnum = s => D(s).getDate() === 1 ? MONS[D(s).getMonth()] + " 1" : D(s).getDate();
   days.forEach(s => h += `<div class="hc-dh${s === t ? " td" : ""}${we(s)}"><button class="hc-dn" data-gday="${s}" title="Open ${html(flong(s))}">${DAYS[D(s).getDay()]}</button><div class="hc-dd"><b>${dnum(s)}</b>${badge(k, s, true)}${canAddOn(k) ? `<button class="hc-dadd" data-addday="${s}" data-keep-pop title="Add something on ${html(fday(s))}" aria-label="Add on ${html(fday(s))}">+</button>` : ""}</div></div>`);
-  h += `${stk ? "</div>" : "</div></div>"}<div class="hc-row hc-ad" style="${cols}"><div class="hc-gut"><span>all day</span></div>`;
+  h += `${stk ? "</div>" : "</div></div>"}<div class="hc-row hc-ad${adCap ? " cap" : ""}" style="${cols}${adCap ? `;max-height:${adCap}px` : ""}"${adCap ? ' tabindex="0" aria-label="All-day items, scroll for more"' : ""}><div class="hc-gut"><span>all day${adCap ? "<br>↕ scroll" : ""}</span></div>`;
   let maxAd = 0; days.forEach(s => maxAd = Math.max(maxAd, I(s).filter(x => !x.start).length));
   days.forEach(s => { const ad = I(s).filter(x => !x.start), lim = cap;
     h += `<div class="hc-adc${s === t ? " td" : ""}${we(s)}" data-adday="${s}">${ad.slice(0, ad.length > lim ? lim - 1 : lim).map(x => chip(x)).join("")}${ad.length > lim ? `<button class="hc-more" data-adm="${s}" data-keep-pop>+${ad.length - lim + 1} more</button>` : ""}</div>`; });
