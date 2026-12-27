@@ -81,7 +81,9 @@ function table(el, cols, rows, sortK, cls, asc){   // asc = start ascending (dat
 let MK = null;
 async function market(v){
   v.innerHTML = `<div class="page wide">${back}<h2>Market trends by neighborhood</h2><p class="muted">Loading…</p></div>`;
-  if(!MK){ const r = await sb.rpc("analytics_market_trend"); if(r.error) return fail(v, r.error); MK = r.data || []; }
+  if(!MK){ const all = [];   // 1,000 rows at a time (the most one question brings back): before 2026-12-27 only the first 12 of 41 neighborhoods showed, and never Park City as a whole
+    for(let i = 0; i < 12; i++){ const r = await sb.rpc("analytics_market_trend").range(i * 1000, i * 1000 + 999); if(r.error) return fail(v, r.error); all.push(...(r.data || [])); if((r.data || []).length < 1000) break; }
+    MK = all; }
   if(!MK.length){ location.replace("#/reports"); return; }
   const markets = [...new Set(MK.map(x => x.market))].sort(), cap = MK.reduce((a, x) => x.captured_at > a ? x.captured_at : a, "");
   const thisMonth = new Date().toISOString().slice(0, 7) + "-01";
