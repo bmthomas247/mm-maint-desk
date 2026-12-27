@@ -6,7 +6,9 @@
    person's name). City search = airports.json (OurAirports, public domain; large + medium airports with scheduled service) + PLACES
    below (popular places whose airport has another town's name, and cities with several airports). PTO = my_pto() (your own row only).
    2026-10-31 (Brandon): "Compare with Provo" (on by default) runs every search from both airports at once and shows them side by side.
-   The hub never books or pays: every result links to Google Flights. */
+   The hub never books or pays: every result links to Google Flights.
+   2026-12-26 (Brandon 2026-11-04, build list n-perkhotels): third tab "Hotels" = Edge Function perks-hotels (SerpApi Google Hotels),
+   cheapest first with taxes and fees in, plus "Hotels for these dates" under a flight search. */
 (function(){
 const PF = { tab:"find", busy:"", from:{ label:"Salt Lake City (SLC)", codes:["SLC"] }, to:null, s:[], rterr:"", view:[], f:{ mo:"0", du:"2", ad:"1", ch:"0", in:"popular", cmp:true }, air:null, pto:undefined };
 // IATA codes; groups = every main airport of that place (explore uses the first one)
@@ -52,6 +54,8 @@ const CSS = `.prk .hd{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-star
 .prk .cmpc{margin-top:6px;font-size:14px;color:var(--ink)!important}
 .prk .cr{border-top:1px solid var(--line,#e5e7eb);padding:6px 0 2px;margin-top:4px}.prk .cr .pr{font-size:20px}.prk .cr.win .pr{color:#1f6b33}
 @media (prefers-color-scheme: dark){.prk .cr.win .pr{color:#9fe0ad}}
+.prk .htl{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line,#e5e7eb)}
+.prk .dst .ph.none{display:grid;place-items:center;font-size:30px}
 @media (max-width:900px){.prk .cmp2{grid-template-columns:1fr}}
 @media (max-width:640px){.prk .grid{grid-template-columns:1fr 1fr}.prk .dst .ph{height:72px}.prk .cities{grid-template-columns:1fr}.prk .pto{max-width:none;width:100%}}`;
 let cssOn = false;
@@ -68,9 +72,9 @@ const MONTHS = () => { const out = [], d = new Date(); for(let i = 0; i < 6; i++
   out.push([String(x.getMonth() + 1), x.toLocaleDateString([], { month:"short" })]); } return out; };
 const KINDS = [["popular", "Popular"], ["beaches", "Beaches"], ["outdoors", "Outdoors"], ["skiing", "Skiing"], ["museums", "Museums"], ["history", "History"]];
 
-async function call(body){
+async function call(body, fn){
   const { data:{ session } } = await sb.auth.getSession();
-  const r = await fetch(MM_CONFIG.url + "/functions/v1/perks-flights", { method:"POST", headers:{ "content-type":"application/json", apikey:MM_CONFIG.anonKey,
+  const r = await fetch(MM_CONFIG.url + "/functions/v1/" + (fn || "perks-flights"), { method:"POST", headers:{ "content-type":"application/json", apikey:MM_CONFIG.anonKey,
     authorization:"Bearer " + (session ? session.access_token : MM_CONFIG.anonKey) }, body:JSON.stringify(body) });
   return r.json().catch(() => ({ ok:false, error:"No answer from the hub. Check your signal and try again." }));
 }
@@ -240,6 +244,59 @@ function datesOut(){
   return `${cmpLine(rtPrice(a.rt), rtPrice(b.rt), a.o, b.o, "")}<div class="cmp2">${PF.s.map(s => `<div class="best"><div class="from">From ${esc(s.o.label)}</div>${routeHtml(s.rt, s.out, s.ret, true)}</div>`).join("")}</div>`;
 }
 
+/* ---------- hotels ---------- */
+// PF.h = { place, in, out, ad, ch, max, rt, free, busy, err, x:{at, cached}, list, more, for }
+const HT = () => PF.h || (PF.h = { place:"", in:"", out:"", ad:"2", ch:"0", max:"", rt:"7", free:false, list:[], more:null });
+const town = () => PF.to ? PF.to.label.replace(/ \(.*\)$/, "").replace(/ area$/i, "") : "";
+const nightsOf = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+// under a flight search with dates: one tap to the hotels for that same trip
+function hotelLink(){
+  const s = PF.s.find(x => x.rt && x.rt.result && x.out && x.ret && x.ret > x.out); if(!s || !PF.to || PF.busy) return "";
+  return `<div class="htl row"><button class="btn" data-hfor="${esc(s.out)}|${esc(s.ret)}">🏨 See hotels in ${esc(town())} for ${esc(dshort(s.out))} – ${esc(dshort(s.ret))}</button></div>`;
+}
+function hotelForm(){
+  const h = HT(), t = new Date().toLocaleDateString("en-CA"), opt = (l, v) => l.map(([k, n]) => `<option value="${k}" ${String(k) === String(v) ? "selected" : ""}>${n}</option>`).join("");
+  return `<p class="muted" style="margin:0 0 6px">The cheapest hotels for your nights, with taxes and fees already in the price when Google gives them.</p>
+    <div class="cities"><div><div class="lbl">Where are you staying?</div><div class="city"><input id="hpl" autocomplete="off" placeholder="Town or city, like Moab or Las Vegas" value="${esc(h.place)}"></div></div></div>
+    <div class="frm" style="margin-top:12px"><label>Check in<input id="hin" type="date" min="${t}" value="${esc(h.in)}"></label>
+      <label>Check out<input id="hout" type="date" min="${t}" value="${esc(h.out)}"></label>
+      <label>Adults<select id="had">${opt([1,2,3,4,5,6].map(n => [n, n]), h.ad)}</select></label>
+      <label>Kids<select id="hch">${opt([0,1,2,3,4,5,6].map(n => [n, n]), h.ch)}</select></label>
+      <label>Guest rating<select id="hrt">${opt([["", "Any"], ["7", "3.5 or better"], ["8", "4.0 or better"], ["9", "4.5 or better"]], h.rt)}</select></label>
+      <label>Most a night<input id="hmx" type="number" min="0" step="10" value="${esc(h.max)}" placeholder="any" style="width:100px"></label>
+      <label class="chk"><input type="checkbox" id="hfr" ${h.free ? "checked" : ""}> Free cancellation</label></div>
+    <button class="btn primary go" id="hgo" ${h.busy ? "disabled" : ""}>${h.busy === "new" ? "Searching…" : "Find cheap hotels"}</button>
+    ${h.err ? err(h.err) : hotelOut()}`;
+}
+function hotelOut(){
+  const h = HT(); if(!h.x || h.busy === "new") return "";
+  const f = h.for, n = nightsOf(f.in, f.out), nt = n + " night" + (n === 1 ? "" : "s");
+  if(!h.list.length) return `<p class="muted" style="margin-top:14px">Google didn't find a hotel in ${esc(f.place)} for those nights. Check the spelling, try "Any" rating, or take off the price limit.</p>`;
+  return `<div style="margin-top:16px"><b>${h.list.length} hotels in ${esc(f.place)}, cheapest first</b> <span class="muted sm">${esc(dshort(f.in))} – ${esc(dshort(f.out))} · ${nt}</span></div>
+    <div class="grid">${h.list.map(x => `<div class="dst"><div class="ph ${x.img ? "" : "none"}" style="${x.img ? `background-image:url('${esc(x.img)}')` : ""}">${x.img ? "" : "🏨"}</div><div class="bd">
+      <b>${esc(x.name)}</b><span class="muted sm">${esc([x.stars ? x.stars + "-star hotel" : x.rental ? "Vacation rental" : "", x.rating ? `${x.rating}★${x.reviews ? ` (${x.reviews.toLocaleString()})` : ""}` : ""].filter(Boolean).join(" · "))}</span>
+      <div><span class="pr">${money(x.total)}</span> <span class="muted sm">for ${nt}</span></div>
+      <span class="sm">${money(x.night)} a night${x.taxed ? ", taxes and fees in" : ", <b>before</b> taxes and fees"}</span>
+      ${x.deal ? `<span><span class="pill green">${esc(x.deal)}</span></span>` : ""}
+      <div class="row" style="padding-top:6px;margin-top:auto"><a class="btn small" href="https://www.google.com/travel/search?q=${encodeURIComponent(x.name + " " + f.place)}" target="_blank" rel="noopener">See it on Google ↗</a>${x.site ? `<a class="sm" href="${esc(x.site)}" target="_blank" rel="noopener">Hotel's site ↗</a>` : ""}</div></div></div>`).join("")}</div>
+    ${h.more ? `<button class="btn" id="hmore" style="margin-top:12px" ${h.busy ? "disabled" : ""}>${h.busy === "more" ? "Loading…" : "Show more hotels"}</button>` : ""}
+    <p class="muted sm" style="margin:10px 0 0">Source: Google Hotels (through SerpApi), ${h.x.cached ? "saved search from " : "checked at "}${when(h.x.at)}. One room${+f.ch ? ", kids priced as age 10" : ""}. Prices change fast; put your dates in and check the price before you book.</p>`;
+}
+async function runHotels(v, more){
+  const h = HT(); h.err = "";
+  if(!more){ h.place = h.place.trim(); h.x = null; h.list = []; h.more = null; h.for = { place:h.place, in:h.in, out:h.out, ad:h.ad, ch:h.ch, max:h.max, rt:h.rt, free:h.free };
+    if(!h.place) h.err = "Type the town you're staying in."; else if(!h.in || !h.out) h.err = "Pick the day you check in and the day you check out."; else if(h.out <= h.in) h.err = "Check-out has to be after check-in.";
+    if(h.err){ draw(v); return; } }
+  const f = h.for, tk = more ? h.more : null; h.busy = more ? "more" : "new"; draw(v);
+  const j = await call({ place:f.place, in:f.in, out:f.out, adults:f.ad, children:f.ch, max:f.max, rating:f.rt, free:f.free, token:tk }, "perks-hotels").catch(bad);
+  h.busy = "";
+  if(h.for !== f) return;
+  if(!j.ok){ if(more) h.more = null; else h.err = j.error || "Something went wrong. Try again."; draw(v); return; }
+  const have = new Set(h.list.map(x => x.name)), add = j.result.hotels.filter(x => !have.has(x.name));
+  h.list = [...h.list, ...add].sort((a, b) => a.total - b.total); h.more = add.length ? j.result.more : null; h.x = { at:j.at, cached:j.cached };
+  draw(v);
+}
+
 /* ---------- page ---------- */
 function travelers(){
   const f = PF.f;
@@ -275,19 +332,25 @@ function datesForm(){
 }
 function keep(v){ const g = id => v.querySelector("#" + id);
   [["fad", "ad"], ["fch", "ch"], ["fin", "in"], ["fmp", "mp"], ["fout", "out"], ["fret", "ret"]].forEach(([id, k]) => { if(g(id)) PF.f[k] = g(id).value; });
+  if(g("hpl")){ const h = HT(); [["hpl", "place"], ["hin", "in"], ["hout", "out"], ["had", "ad"], ["hch", "ch"], ["hrt", "rt"], ["hmx", "max"]].forEach(([id, k]) => { h[k] = g(id).value; }); h.free = g("hfr").checked; }
   if(g("fns")) PF.f.ns = g("fns").checked; if(g("fcmp")) PF.f.cmp = g("fcmp").checked; if(g("more")) PF.f.more = g("more").open; }
 const clear = () => { PF.s = []; PF.rterr = ""; };
 
 function draw(v){
   if(current() !== "stf_perks") return;
   v.innerHTML = `<div class="page prk wide"><div class="hd"><div><h2 style="margin:0 0 4px">Perks</h2><p class="muted" style="margin:0">Extras for the Moose team.</p></div>${ptoBox()}</div>
-    <div class="card"><b style="font-size:18px">✈️ Cheap flights</b>
-      <div class="tabs"><button data-tab="find" class="${PF.tab === "find" ? "on" : ""}">Find a cheap trip</button><button data-tab="dates" class="${PF.tab === "dates" ? "on" : ""}">I know my dates</button></div>
-      ${PF.tab === "find" ? findForm() + findOut() : datesForm()}
-      <p class="muted sm" style="margin:14px 0 0">Your searches aren't saved with your name. The hub doesn't book or pay for flights; you book your own trip.${PF.airSrc ? ` City list: ${esc(PF.airSrc)}.` : ""}</p></div></div>`;
+    <div class="card"><b style="font-size:18px">${PF.tab === "hotels" ? "🏨 Cheap hotels" : "✈️ Cheap flights"}</b>
+      <div class="tabs"><button data-tab="find" class="${PF.tab === "find" ? "on" : ""}">Find a cheap trip</button><button data-tab="dates" class="${PF.tab === "dates" ? "on" : ""}">I know my dates</button><button data-tab="hotels" class="${PF.tab === "hotels" ? "on" : ""}">🏨 Hotels</button></div>
+      ${PF.tab === "hotels" ? hotelForm() : (PF.tab === "find" ? findForm() + findOut() : datesForm()) + hotelLink()}
+      <p class="muted sm" style="margin:14px 0 0">Your searches aren't saved with your name. The hub doesn't book or pay for anything; you book your own trip.${PF.airSrc && PF.tab !== "hotels" ? ` City list: ${esc(PF.airSrc)}.` : ""}</p></div></div>`;
   ["cfrom", "dfrom"].forEach(id => wireCity(v, id, "from")); ["cto", "dto"].forEach(id => wireCity(v, id, "to"));
   const on = (sel, fn) => v.querySelectorAll(sel).forEach(b => b.onclick = e => { e.preventDefault(); keep(v); fn(b); draw(v); });
-  on("[data-tab]", b => { PF.tab = b.dataset.tab; clear(); });
+  on("[data-tab]", b => { const to = b.dataset.tab, h = HT(); if(to === PF.tab) return;
+    if(to === "hotels"){ if(!h.place) h.place = town(); if(!h.in && PF.f.out && PF.f.ret){ h.in = PF.f.out; h.out = PF.f.ret; } if(!h.x && +PF.f.ad > 1) h.ad = PF.f.ad; }
+    else if(PF.tab !== "hotels") clear();                                 // the two flight tabs share one result; hotels keep theirs
+    else if(PF.s.length && to !== (PF.ftab || "find")) clear();
+    if(PF.tab !== "hotels") PF.ftab = PF.tab; PF.tab = to; });
+  on("[data-hfor]", b => { const h = HT(), [a, z] = b.dataset.hfor.split("|"); PF.ftab = PF.tab; h.place = town(); h.in = a; h.out = z; h.ad = String(PF.f.ad || 1); h.ch = String(PF.f.ch || 0); PF.tab = "hotels"; setTimeout(() => { runHotels(v); window.scrollTo(0, 0); }, 0); });
   on("[data-mo]", b => { PF.f.mo = b.dataset.mo; });
   on("[data-du]", b => { PF.f.du = b.dataset.du; });
   on("[data-pop]", b => { const p = POP.find(x => x[0] === b.dataset.pop)[1];
@@ -299,6 +362,10 @@ function draw(v){
   const od = v.querySelector("#otherdates"); if(od) od.onclick = e => { e.preventDefault(); keep(v);
     const s = PF.s.find(s => s.picked); if(s){ PF.f.out = s.picked.start; PF.f.ret = s.picked.end || ""; } PF.tab = "dates"; clear(); draw(v); };
   const fg = v.querySelector("#fgo"); if(fg) fg.onclick = () => { keep(v); runFind(v); };
+  const hg = v.querySelector("#hgo"); if(hg) hg.onclick = () => { keep(v); runHotels(v); };
+  const hm2 = v.querySelector("#hmore"); if(hm2) hm2.onclick = () => { keep(v); runHotels(v, true); };
+  const hp = v.querySelector("#hpl"); if(hp) hp.onkeydown = e => { if(e.key === "Enter"){ keep(v); runHotels(v); } };
+  const hi = v.querySelector("#hin"), ho = v.querySelector("#hout"); if(hi) hi.onchange = () => { if(hi.value && (!ho.value || ho.value <= hi.value)){ const d = new Date(hi.value + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 2); ho.value = d.toISOString().slice(0, 10); } ho.min = hi.value; };
   const dg = v.querySelector("#dgo"); if(dg) dg.onclick = () => { keep(v); runRoute(v); };
 }
 const bad = e => ({ ok:false, error:String((e && e.message) || e) });
