@@ -45,7 +45,7 @@ h2{font-size:16px;margin:0;font-weight:800}
 .tab{border:1px solid var(--line-2);background:var(--card);color:var(--ink);padding:7px 16px;border-radius:999px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;min-height:40px}
 .tab.on{background:var(--forest);color:#fff;border-color:var(--forest)}
 .head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:14px 0}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
 .tile b{display:block;font-size:22px;font-weight:800;line-height:1.2} .tile span{font-size:12.5px;color:var(--muted);font-weight:700}
 .tile.on{outline:2px solid var(--forest-2)}
@@ -198,6 +198,9 @@ const modeBar = () => `<div class="tabs" style="margin-bottom:10px">${[["moves",
   `<button class="tab${S.mode === k ? " on" : ""}" data-mode="${k}">${l}</button>`).join("")}</div>`;
 /* 2026-12-15 (Brandon, from Cheree): Arrivals & departures, each tagged with the housekeeper on its clean, or NONE */
 const MGRONLY = /managers only|no clean needed/i;
+/* 2026-12-26 (Brandon #114 + #115): each stay's check-in / check-out time from Track (hk_moves: tin, tout, early, late) */
+const clockTx = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ""); return m ? ((+m[1] % 12) || 12) + (m[2] === "00" ? "" : ":" + m[2]) + (+m[1] < 12 ? " am" : " pm") : ""; };
+const oddT = r => r.k === "in" ? !!r.s.early : !!r.s.late;
 function cleanFor(home, lo, hi, pickLast){
   const ts = ((S.M && S.M.tasks) || []).filter(t => t.home === home && t.date >= lo && t.date <= hi && !/no clean needed/i.test(t.name || ""));
   const real = ts.filter(t => !MGRONLY.test(t.name || "")), pool = real.length ? real : ts;
@@ -223,21 +226,22 @@ function renderMoves(){
   const q = S.q.toLowerCase();
   const all = rows.filter(r => !q || [r.s.home, names[r.s.home], r.s.guest, (r.t && r.t.who || []).join(" ")].join(" ").toLowerCase().includes(q));
   const done = r => r.t && state(r.t)[0] === "done", nohk = r => !(r.t && r.t.who && r.t.who.length);
-  const F = { "":() => true, in:r => r.k === "in", out:r => r.k === "out", turn:r => r.turn, risk:r => r.k === "in" && !done(r), own:r => r.s.owner, nohk };
-  const T = [["", "Coming & going"], ["in", "Arriving"], ["out", "Leaving"], ["turn", "Same-day turns"], ["risk", "Arriving, not clean yet"], ["own", "Owner stays"], ["nohk", "No cleaner assigned"]];
+  const F = { "":() => true, in:r => r.k === "in", out:r => r.k === "out", turn:r => r.turn, risk:r => r.k === "in" && !done(r), own:r => r.s.owner, nohk, odd:oddT };
+  const T = [["", "Coming & going"], ["in", "Arriving"], ["out", "Leaving"], ["turn", "Same-day turns"], ["risk", "Arriving, not clean yet"], ["odd", "Early in or late out"], ["own", "Owner stays"], ["nohk", "No cleaner assigned"]];
   const list = all.filter(F[S.mshow] || F[""]);
   const ago = M.pulled ? Math.max(0, Math.round((Date.now() - new Date(M.pulled)) / 60000)) : null;
   const row = r => {
     const s = r.s, t = r.t, who = s.owner ? (s.guest ? "Owner stay: " + s.guest : "Owner stay") : (s.guest || "Guest");
     const occ = s.occ || {}, ppl = (+occ.adults || 0) + (+occ.children || 0);
-    const meta = [s.nights ? s.nights + " nights" : "", ppl ? ppl + " guests" : "", occ.pets ? "🐾 pet" : "",
+    const at = clockTx(r.k === "in" ? s.tin : s.tout);
+    const meta = [at && !oddT(r) ? (r.k === "in" ? "in at " : "out by ") + at : "", s.nights ? s.nights + " nights" : "", ppl ? ppl + " guests" : "", occ.pets ? "🐾 pet" : "",
       r.k === "out" && !r.turn ? "next guest " + (r.next ? dayName(r.next).replace(/^\w+, /, "") : "none booked") : ""].filter(Boolean).join(" · ");
     const [ck, cl] = t ? state(t) : ["none", "No clean in Breezeway"];
     const tag = t && t.who && t.who.length ? `<span class="pill clean">🧹 ${esc(t.who.join(", "))}</span>` : `<span class="pill" style="background:var(--red);color:#fff">🧹 NONE</span>`;
     const pc = ck === "done" ? "clean" : ck === "prog" ? "dirty" : "low";
     return `<div class="mv"><div><b>${esc(s.home)}</b><div class="muted" style="font-size:12px">${esc(names[s.home] || "")}</div></div>
       <div><div style="font-weight:700">${esc(who)}${s.vip ? " · VIP" : ""}</div><div class="muted" style="font-size:12.5px">${esc(meta)}</div>
-        <div class="mvt">${r.turn ? `<span class="pill turn">🔁 Same-day turn</span>` : ""}${s.owner ? `<span class="pill own">🏠 Owner</span>` : ""}
+        <div class="mvt">${at && oddT(r) ? `<span class="pill in">⏰ ${r.k === "in" ? "Early check-in" : "Late check-out"} ${esc(at)}</span>` : ""}${r.turn ? `<span class="pill turn">🔁 Same-day turn</span>` : ""}${s.owner ? `<span class="pill own">🏠 Owner</span>` : ""}
       ${tag}<span class="pill ${pc}">${esc(t ? cl + (t.date ? " · " + dayName(t.date).replace(/^\w+, /, "") : "") : cl)}</span>
         ${t ? `<a href="${esc(t.url)}" target="_blank" rel="noopener" class="muted">Open in Breezeway ↗</a>` : ""}</div></div></div>`;
   };
