@@ -104,7 +104,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&am
 const usd = n => n == null || n === "" ? "—" : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const fmtDT = d => d ? new Date(d).toLocaleString("en-US", { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
 if(window.top !== window) document.body.classList.add("inhub");
-const S = { rows: [], f: "" };
+const S = { rows: [], f: "", ai: null };
 const GOING = r => /cancel|replac|goes away|being replaced/i.test((r.plan || "") + " " + (r.what_for || "") + " " + (r.note || "") + " " + (r.renews || ""));
 const MONTHLY = r => !r.off && r.monthly != null && !GOING(r);
 
@@ -137,7 +137,25 @@ function render(){
       <td class="num"><b>${usd(r.monthly)}</b>${r.billing && r.billing !== "monthly" ? `<div class="src">${r.billing === "per booking" ? "average" : "about"}</div>` : ""}</td>
       <td>${usageCell(r)}</td><td>${esc(r.renews || "")}${r.cancel_by ? `<div class="src">Cancel by ${esc(r.cancel_by)}</div>` : ""}</td>
       <td><button class="btn sm" data-e="${esc(r.key)}">✎ Edit</button></td></tr>`).join("")}</table></div>
-    <p class="src">"A month" for per-use services is the most we let them spend or the average of the last bills. Totals leave out services with no price yet and ones going away.</p></div>`;
+    <p class="src">"A month" for per-use services is the most we let them spend or the average of the last bills. Totals leave out services with no price yet and ones going away.</p></div>${aiCard()}`;
+}
+/* What AI costs (build list r-ai, 2026-12-26): ai_costs() adds up the cost each AI helper writes down, next to what the company card paid Anthropic */
+const AI = { penny:["Ask Penny", "staff questions and the 🔍 search"], patterns:["Penny's daily look for patterns", "runs every morning"], insights:["Reviews ▸ Patterns and Improvements", "runs every Tuesday"],
+  listing:["Listing ideas from reviews", "runs when a home gets new reviews"], writer:["Listing descriptions", "only when someone asks for one"], replies:["Review reply drafts", "only when someone asks for one"],
+  calls:["Phone call summaries", "every call Track writes down"], scores:["Phone call scores", "guest and owner calls"], owners:["Owner profiles", "built by hand, not on a timer"],
+  patrick:["Ask Patrick", "guests on our website"], other:["Paint cans and meeting notes", "one-time reads"] };
+function aiCard(){
+  const a = S.ai; if(!a) return ""; if(a.error) return `<div class="card"><h2 style="margin:0">🤖 What AI costs</h2><p class="muted">Couldn't load the AI numbers. Reload the page to try again.</p></div>`;
+  const sum = k => a.tools.reduce((n, t) => n + Number(t[k]), 0), rows = a.tools.filter(t => Number(t.total) >= 0.005), two = n => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits:2, maximumFractionDigits:2 });
+  const mon = m => new Date(m + "-15T12:00:00Z").toLocaleDateString("en-US", { month:"long", year:"numeric", timeZone:"UTC" });
+  return `<div class="card" id="ai"><h2 style="margin:0 0 2px">🤖 What AI costs</h2><p class="muted" style="margin:0">What each AI helper in the hub wrote down as it worked.</p>
+    <div class="tiles"><div class="tile" style="cursor:default"><b>${two(sum("d7"))}</b><span>last 7 days</span></div><div class="tile" style="cursor:default"><b>${two(sum("d30"))}</b><span>last 30 days</span></div><div class="tile" style="cursor:default"><b>${two(sum("prev30"))}</b><span>the 30 days before that</span></div></div>
+    <div class="scroll"><table><tr><th>Helper</th><th class="num">Last 7 days</th><th class="num">Last 30 days</th><th class="num">Times used, 30 days</th><th class="num">Since we started</th></tr>
+    ${rows.map(t => `<tr><td><b>${esc((AI[t.k] || [t.k])[0])}</b><div class="src">${esc((AI[t.k] || ["", ""])[1])}</div></td><td class="num">${two(t.d7)}</td><td class="num"><b>${two(t.d30)}</b></td><td class="num">${Number(t.n30).toLocaleString()}</td><td class="num">${two(t.total)}</td></tr>`).join("")}</table></div>
+    <p class="src"><b>The real bill is higher.</b> Some newer helpers don't write down their cost yet: leads, receipts, owner notes, calendar emails, appliance look-ups and the owner campaign tools.</p>
+    ${a.card.length ? `<b style="display:block;margin-top:14px">What the company card paid Anthropic</b><div class="scroll"><table><tr><th>Month</th><th class="num">Claude plans for staff</th><th class="num">Everything else</th><th class="num">Total</th></tr>
+      ${a.card.map(c => `<tr><td>${mon(c.m)}</td><td class="num">${two(c.plans)}</td><td class="num">${two(c.amount - c.plans)}</td><td class="num"><b>${two(c.amount)}</b></td></tr>`).join("")}</table></div>
+      <p class="src">Source: the company card file loaded in Accounting, charges through ${new Date(a.card_to + "T12:00:00Z").toLocaleDateString("en-US", { month:"short", day:"numeric", timeZone:"UTC" })}. "Claude plans" are charges with Claude in the name.</p>` : ""}</div>`;
 }
 function edit(key){
   const r = S.rows.find(x => x.key === key) || { key: "", billing: "monthly" };
@@ -163,6 +181,7 @@ async function load(){
   const r = await sb.from("hub_tool_costs").select("*").order("sort");
   if(r.error){ $("#app").innerHTML = `<h1>Tools &amp; costs</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
   S.rows = r.data || []; render();
+  if(!S.ai || S.ai.error){ const a = await sb.rpc("ai_costs"); S.ai = a.error ? { error:true } : a.data; render(); }
 }
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-f],[data-e],#add,#all,#off"); if(!t) return;
