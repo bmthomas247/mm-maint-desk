@@ -713,6 +713,7 @@ function bwState(j){ /* "on" | "done" | "queued" | "missing" | "noprop" | "" */
   var q=S.bwq[sid(j.id)]; if(j.bw) return j.bw.t.status==="done"?"done":"on";
   if(q && (q.status==="queued"||q.status==="sending")) return "queued";
   if(q && q.status==="created") return "on";
+  if(j.sentBw && !q) return "queued";   /* sent by desk_job_send; people who can't read the queue still see it is on its way */
   if(!j.prop && homesFor(j).length) return "multi";
   return j.prop?"missing":"noprop";
 }
@@ -5815,11 +5816,18 @@ function mNewJob(prefill){ prefill=prefill||{};
   openModal("New job",'<div class="fields">'+fld("m_title","What needs doing",prefill.title||"")+fld("m_prop","Home",prefill.prop||"","text",'list="dl_units" autocomplete="off"')+
     sel("m_kind","Kind",KINDS.filter(function(k){return k[0]!=="info";}),"repair")+'<label class="f"><span>Who</span><select id="m_who">'+whoOptions("","Unassigned")+'</select></label>'+
     fld("m_vendor","Vendor","","text",'list="dl_vendors" autocomplete="off"')+fld("m_due","Due","","date")+area("m_detail","Details","","What was reported, access notes, parts")+'</div>'+
-    '<div class="note">'+(ONLY?'Maintenance sees it on the Workbench.':'Book the visit in Breezeway as usual — this puts it on the desk so it can be tracked with everything else.')+'</div>',
-  function(){ var t=fv("m_title"); if(!t){ toast("Say what needs doing"); return; } var id=uid("desk-");
+    '<label class="toggle" style="margin-top:10px;font-size:14px"><input type="checkbox" id="m_bw" checked> <b>Put it in Breezeway too</b></label>'+
+    '<div class="note">It shows up in Breezeway in a minute or two: for Chris if nobody is picked, for tomorrow if there is no date. If a stay is in the home that day, it moves to the first empty day.</div>',
+  function(){ var t=fv("m_title"); if(!t){ toast("Say what needs doing"); return; } var id=uid("desk-"), bwOn=!!($("m_bw")&&$("m_bw").checked), hm=fv("m_prop");
+    if(bwOn&&!hm){ toast("Pick the home, or untick Breezeway"); return; }
+    if(bwOn&&!D.homes.some(function(p){ return p.code===hm; })){ toast("Pick the home from the list, or untick Breezeway"); return; }
+    /* 2026-12-27 (Kim #123: 4 meeting jobs never reached Breezeway): the hub queues it itself, for anyone who may add a job (desk_job_send) */
+    var sendBw=function(){ if(!bwOn) return Promise.resolve(""); return Promise.resolve(window.MM_SB.rpc("desk_job_send",{p_id:id})).then(function(r){ if(r&&r.error) throw r.error; return " and on its way to Breezeway for "+((r.data||{}).who||"Chris")+", "+fmtD((r.data||{}).due||""); })
+      .catch(function(e){ return ", but not sent to Breezeway: "+((e&&e.message)||"try again from the job"); }); };
+    inspBusy("Adding…");   /* one tap = one job (a second tap would make a second Breezeway task) */
     return put("deskjobs",id,{id:id,src:"desk",title:t,prop:fv("m_prop"),kind:fv("m_kind"),who:fv("m_who"),vendor:fv("m_vendor"),due:fv("m_due"),detail:fv("m_detail"),
-      status:"open",created:today(),updated:today(),list:"Desk",props:[],links:[]}).then(function(){ if(ONLY){ toast("Job added — Maintenance sees it on the Workbench"); schedule(); return; }
-      S.ui.sel=id; toast("Job added"); go("jobs"); }); },"Add job"); }
+      status:"open",created:today(),updated:today(),list:"Desk",props:[],links:[]}).then(sendBw).then(function(x){ closeModal(); toast("Job added"+x); if(ONLY||S.ui.meeting){ schedule(); return; }
+      S.ui.sel=id; go("jobs"); },function(){ inspBusy(""); var b=document.querySelector('#modal [data-act="msave"]'); if(b) b.textContent="Add job"; }); },"Add job"); }
 
 /* pick the job at that home the money or time belongs to */
 function jobOptions(prop,sel){ var js=(D.byProp[prop]||[]).filter(function(j){ return j.kind!=="info" && !bwNoise(j) && !j.autoDone && (j.status!=="done" || daysBetween((j.finished||j.when||"2000-01-01"),today())<=45); })
