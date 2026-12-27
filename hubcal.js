@@ -44,6 +44,10 @@ const stayKind = x => { const ty = String(x.type || ""); if(/^o-guest|owner gues
 const ciTitle = x => { const kd = stayKind(x), g = String(x.guest || "").trim();
   return "CHECK-IN " + x.unit + (g || kd === "owner" ? "; " + (kd === "owner" ? ("OWNER " + g).trim() : g + (kd === "oguest" ? " OWNER GUEST" : "")) : ""); };
 const ciShort = x => { const kd = stayKind(x), g = String(x.guest || "").trim(); return x.unit + (g || kd === "owner" ? " · " + (kd === "owner" ? ("Owner " + g).trim() : g + (kd === "oguest" ? " (owner guest)" : "")) : ""); };
+// 2026-12-26 (Brandon #114 + #115): check-in / check-out time of each stay, from Track (cal_stays: tin, tout, early, late)
+const stayT = (x, out) => { const t = out ? x.tout : x.tin; return t ? ftime(t) : ""; };
+const stayCol = x => `${html(ftime(x.at))}<small>${x.dir === "out" ? "leaving" : "arriving"}</small>`;   // left column of the lists
+const stayTx = (x, out) => { const t = stayT(x, out), odd = out ? x.late : x.early; return t ? (odd ? "⏰ " : "") + t + " · " : ""; };
 const SIDE_SKIP = new Set(["checkins","stay","check","checks"]);   // the side panel lists events + meetings only
 
 /* ---------- small helpers ---------- */
@@ -258,10 +262,10 @@ function buildItems(k, d){
   // stays (Reservations tab, or the Check-ins layer)
   (d.stays || []).forEach(x => {
     if(isRes){
-      if(layerOn(k, "arr") && (layerOn(k, "own") || !x.owner)) add(x.in, { id:"ri" + x.unit + x.in, type:"stay", stay:x, day:x.in, start:null, title:(x.owner ? "Owner · " : "") + x.unit + (x.guest ? " · " + x.guest : ""), cls:"k-" + stayKind(x), dir:"in" });
-      if(layerOn(k, "dep") && (layerOn(k, "own") || !x.owner)) add(x.out, { id:"ro" + x.unit + x.out, type:"stay", stay:x, day:x.out, start:null, title:(x.owner ? "Owner · " : "") + x.unit, cls:"c-dp", dir:"out" });
+      if(layerOn(k, "arr") && (layerOn(k, "own") || !x.owner)) add(x.in, { id:"ri" + x.unit + x.in, type:"stay", stay:x, day:x.in, start:null, at:x.tin, so:x.tin ? toMin(x.tin) : 0, pre:x.early ? stayTx(x) : "", title:(x.owner ? "Owner · " : "") + x.unit + (x.guest ? " · " + x.guest : ""), cls:"k-" + stayKind(x), dir:"in" });
+      if(layerOn(k, "dep") && (layerOn(k, "own") || !x.owner)) add(x.out, { id:"ro" + x.unit + x.out, type:"stay", stay:x, day:x.out, start:null, at:x.tout, so:x.tout ? toMin(x.tout) : 0, pre:x.late ? stayTx(x, 1) : "", title:(x.owner ? "Owner · " : "") + x.unit, cls:"c-dp", dir:"out" });
     } else if(x.in >= d.a && x.in <= d.b){
-      if(T(k).view !== "month") add(x.in, { id:"ci:" + x.unit + ":" + x.in, type:"stay", stay:x, day:x.in, start:null, title:ciTitle(x), short:ciShort(x), cls:"k-" + stayKind(x), ord:3 });   // one line per check-in, like the old Outlook calendar
+      if(T(k).view !== "month") add(x.in, { id:"ci:" + x.unit + ":" + x.in, type:"stay", stay:x, day:x.in, start:null, title:ciTitle(x) + (x.early ? " (⏰ early, " + stayT(x) + ")" : ""), short:(x.early ? stayTx(x) : "") + ciShort(x), cls:"k-" + stayKind(x), ord:3 });   // one line per check-in, like the old Outlook calendar
       else (extra.stays[x.in] = extra.stays[x.in] || []).push(x); }
   });
   if(!isRes) Object.keys(extra.stays).forEach(s => { const L = extra.stays[s]; add(s, { id:"ci" + s, type:"checkins", day:s, start:null, list:L, title:"🏠 " + L.length + " check-in" + (L.length === 1 ? "" : "s"), cls:"c-st", ord:3 }); });
@@ -703,7 +707,7 @@ async function refresh(k, o){
   prefetch(k);
 }
 const ckey = (k, a, b) => k + "|" + a + "|" + b + (k !== "cal_res" && layerOn(k, "stays") ? "|st" : "") + (k !== "cal_res" && layerOn(k, "chk") ? "|ck" : "");
-const dsig = d => JSON.stringify([d.a, d.b, d.evs.map(e => [e.id, e.updated_at, e.busy, e.office_show]), d.ox, (d.busy || []).map(x => [x.id, x.shown, x.title, x.location, x.day, x.start_time, x.end_time]), d.tor, d.hm, d.stays.map(x => x.unit + x.in + x.out + (x.guest || "")).join(), d.links, d.guests, Object.keys(d.series), (d.chk || []).map(c => c.key + c.updated_at), (d.runs || []).map(r => r.id)]);
+const dsig = d => JSON.stringify([d.a, d.b, d.evs.map(e => [e.id, e.updated_at, e.busy, e.office_show]), d.ox, (d.busy || []).map(x => [x.id, x.shown, x.title, x.location, x.day, x.start_time, x.end_time]), d.tor, d.hm, d.stays.map(x => x.unit + x.in + x.out + (x.guest || "") + (x.tin || "") + (x.tout || "")).join(), d.links, d.guests, Object.keys(d.series), (d.chk || []).map(c => c.key + c.updated_at), (d.runs || []).map(r => r.id)]);
 function upd(s){ const u = C.v && C.v.querySelector(".hc-upd"); if(u) u.textContent = s; }
 let pfT = null;
 function prefetch(k){ clearTimeout(pfT); pfT = setTimeout(async () => { if(!alive(k)) return; const t = T(k), sel = t.sel, rs = t.rs, re = t.re; stepSel(k, 1); const [a, b] = rangeOf(k); t.sel = sel; t.rs = rs; t.re = re;
@@ -742,7 +746,7 @@ function badge(k, s, small){ if(k !== "cal_office" || !layerOn(k, "work")) retur
   return `<button class="hc-bdg" data-who="${s}" data-keep-pop title="Who's working and who's out">👥 ${wk.length}${small ? "" : " working"}${o.length ? ` · <em>${o.length} out</em>` : ""}</button>`; }
 function resBadge(s){ const st = T("cal_res").data ? T("cal_res").data.stays : []; const i = st.filter(x => x.in === s).length, o = st.filter(x => x.out === s).length;
   return i || o ? `<span class="hc-bdg" style="cursor:default">↘ ${i} in · ↗ ${o} out</span>` : ""; }
-const tip = x => x.title + " · " + (x.start ? frange(x.start, x.fin) : x.span ? fday(x.span.a) + " – " + fday(x.span.b) : "All day") + (x.sub ? " · " + x.sub : "");
+const tip = x => x.title + " · " + (x.at ? (x.dir === "out" ? "leaves by " : "arrives at ") + ftime(x.at) : x.start ? frange(x.start, x.fin) : x.span ? fday(x.span.a) + " – " + fday(x.span.b) : "All day") + (x.sub ? " · " + x.sub : "");
 const chip = (x, month) => `<div class="hc-chip ${x.cls}${x.past ? " past" : ""}${month && x.start ? " t" : ""}" role="button" tabindex="0" data-it="${html(x.id)}"${x.edit && x.type !== "event" || (x.edit && !x.span) ? " data-drag" : ""} title="${html(tip(x))}"><span class="tx">${x.start ? `<em>${html(fshort(x.start))}</em> ` : ""}${x.short && !month && !C.wide ? `<b class="in">IN</b>${html(x.short)}` : html((x.pre || "") + x.title)}${x.span && x.onDay !== x.span.a ? ` <em>(cont.)</em>` : ""}</span>${x.rep ? `<i class="rp" aria-label="repeats">↻</i>` : ""}</div>`;
 function lay(list){ list.sort((x, y) => x.s - y.s || y.e - x.e); let cols = [], grp = [], end = -1; const fin = () => grp.forEach(x => x.n = cols.length);
   list.forEach(x => { if(grp.length && x.s >= end){ fin(); grp = []; cols = []; } let c = cols.findIndex(e => e <= x.s); if(c < 0){ c = cols.length; cols.push(0); } cols[c] = x.e; x.c = c; grp.push(x); end = Math.max(end, x.e); });
@@ -785,7 +789,7 @@ function monthHTML(k){ const [a, b] = rangeOf(k), days = daysOf(a, b), m = T(k).
   days.forEach(s => { let its = I(s); if(isRes) its = its.filter(x => x.dir === "in"); const max = 4, show = its.length > max ? its.slice(0, max - 1) : its;
     h += `<div class="hc-mc${s.slice(0, 7) !== m ? " out" : ""}${s === t ? " td" : ""}${s === T(k).sel ? " sl" : ""}" data-mday="${s}"><div class="hc-mtop"><button class="hc-mn" data-gday="${s}" title="Open ${html(flong(s))}">${D(s).getDate() === 1 ? MONS[D(s).getMonth()] + " 1" : D(s).getDate()}</button>${badge(k, s, true)}</div>${show.map(x => chip(x, true)).join("")}${its.length > show.length ? `<button class="hc-more" data-more="${s}" data-keep-pop>+${its.length - show.length} more</button>` : ""}</div>`; });
   return h + `</div></div>`; }
-function agRow(x){ return `<div class="hc-ar ${x.cls}${x.past ? " past" : ""}" role="button" tabindex="0" data-it="${html(x.id)}"><span class="hc-at">${x.start ? html(fshort(x.start)) + (x.fin ? `<small>${html(fshort(x.fin))}</small>` : "") : "All day"}</span><span class="hc-ab"><b>${x.rep ? "↻ " : ""}${x.bell ? "🔔 " : ""}${html(x.title)}</b>${x.sub || x.span ? `<small>${html([x.span ? fday(x.span.a) + " – " + fday(x.span.b) : "", x.sub].filter(Boolean).join(" · "))}</small>` : ""}</span>${x.join && !x.past ? `<a class="hc-jb" href="${html(x.join)}" target="_blank" rel="noopener noreferrer" data-join>Join</a>` : ""}</div>`; }
+function agRow(x){ return `<div class="hc-ar ${x.cls}${x.past ? " past" : ""}" role="button" tabindex="0" data-it="${html(x.id)}"><span class="hc-at">${x.start ? html(fshort(x.start)) + (x.fin ? `<small>${html(fshort(x.fin))}</small>` : "") : x.at ? stayCol(x) : "All day"}</span><span class="hc-ab"><b>${x.rep ? "↻ " : ""}${x.bell ? "🔔 " : ""}${html(x.title)}</b>${x.sub || x.span ? `<small>${html([x.span ? fday(x.span.a) + " – " + fday(x.span.b) : "", x.sub].filter(Boolean).join(" · "))}</small>` : ""}</span>${x.join && !x.past ? `<a class="hc-jb" href="${html(x.join)}" target="_blank" rel="noopener noreferrer" data-join>Join</a>` : ""}</div>`; }
 function listHTML(k){ const [a, b] = rangeOf(k), t = today(); let h = "", n = 0;
   daysOf(a, b).forEach(s => { const its = I(s); if(!its.length && s !== t) return; n++;
     h += `<section class="hc-agd${s === t ? " td" : ""}"><h4 class="hc-agh">${s === t ? "Today · " : s === addD(t, 1) ? "Tomorrow · " : ""}${html(phone() ? fday(s) : flong(s))}<span class="hc-sp"></span>${badge(k, s)}</h4>${its.length ? its.map(agRow).join("") : `<p class="hc-none">Nothing on.</p>`}</section>`; });
@@ -794,7 +798,7 @@ function listHTML(k){ const [a, b] = rangeOf(k), t = today(); let h = "", n = 0;
 const dayWord = (s, short) => { const t = today(); return s === t ? "Today" : s === addD(t, 1) ? "Tomorrow" : s === addD(t, -1) ? "Yesterday"
   : D(s).toLocaleDateString(undefined, short ? { weekday:"short", month:"short", day:"numeric" } : { weekday:"long" }); };
 function pdRow(x){ const ck = x.type === "check" || x.type === "checks";
-  return `<div class="hc-pr ${x.cls}${x.past ? " past" : ""}" role="button" tabindex="0" data-it="${html(x.id)}"><span class="hc-pt">${x.start ? html(fshort(x.start)) + (x.fin ? `<small>${html(fshort(x.fin))}</small>` : "") : "All day"}</span>`
+  return `<div class="hc-pr ${x.cls}${x.past ? " past" : ""}" role="button" tabindex="0" data-it="${html(x.id)}"><span class="hc-pt">${x.start ? html(fshort(x.start)) + (x.fin ? `<small>${html(fshort(x.fin))}</small>` : "") : x.at ? stayCol(x) : "All day"}</span>`
     + `<span class="hc-pb"><b>${html(x.pre || "")}${x.rep && !ck ? "↻ " : ""}${x.bell ? "🔔 " : ""}${html(x.title)}</b>${x.sub || x.span ? `<small>${html([x.span ? fday(x.span.a) + " – " + fday(x.span.b) : "", x.sub].filter(Boolean).join(" · "))}</small>` : ""}</span>`
     + `${x.join && !x.past ? `<a class="hc-pj" href="${html(x.join)}" target="_blank" rel="noopener noreferrer" data-join>Join</a>` : ""}</div>`; }
 function phoneDayHTML(k){ const t = T(k), s = t.sel, td = today(), its = I(s), nm = nowMin();
@@ -815,16 +819,17 @@ function phoneDayHTML(k){ const t = T(k), s = t.sel, td = today(), its = I(s), n
   </div>`; }
 function resWeekHTML(k, days){ const t = today();
   return `<div class="hc-rw" style="grid-template-columns:repeat(${days.length},minmax(118px,1fr))">${days.map(s => { const its = I(s), ins = its.filter(x => x.dir === "in"), outs = its.filter(x => x.dir === "out");
+    const usual = (L, odd) => { const x = L.find(y => y.at && !y.stay[odd]); return x ? ` <span style="font-weight:600;text-transform:none;letter-spacing:0">· ${html(ftime(x.at))}${L.some(y => y.stay[odd]) ? " unless ⏰" : ""}</span>` : ""; };
     return `<div class="hc-rc${s === t ? " td" : ""}"><div class="hc-rh"><button class="hc-dn" data-gday="${s}"><span>${DOW[D(s).getDay()]}</span><b>${D(s).getDate()}</b></button></div><div class="hc-rs">
-      ${layerOn(k, "arr") ? `<h5>↘ ${ins.length} arriving</h5>${ins.map(x => chip(x)).join("") || `<span class="muted" style="font-size:12px;padding:0 4px">—</span>`}` : ""}
-      ${layerOn(k, "dep") ? `<h5>↗ ${outs.length} leaving</h5>${outs.map(x => chip(x)).join("") || `<span class="muted" style="font-size:12px;padding:0 4px">—</span>`}` : ""}</div></div>`; }).join("")}</div>`; }
+      ${layerOn(k, "arr") ? `<h5>↘ ${ins.length} arriving${usual(ins, "early")}</h5>${ins.map(x => chip(x)).join("") || `<span class="muted" style="font-size:12px;padding:0 4px">—</span>`}` : ""}
+      ${layerOn(k, "dep") ? `<h5>↗ ${outs.length} leaving${usual(outs, "late")}</h5>${outs.map(x => chip(x)).join("") || `<span class="muted" style="font-size:12px;padding:0 4px">—</span>`}` : ""}</div></div>`; }).join("")}</div>`; }
 function resDetail(st, sel){
   const show = x => layerOn("cal_res", "own") || !x.owner;
   const arr = st.filter(x => x.in === sel && show(x)), dep = st.filter(x => x.out === sel && show(x)), inh = st.filter(x => x.in <= sel && x.out > sel && show(x));
-  const row = (x, what) => `<div class="hc-who"><span><b>${html(x.unit)}</b> ${x.owner ? `<span class="pill amber">Owner</span> ` : ""}${html(x.guest || "")}</span><small>${what} · ${x.nights} night${x.nights === 1 ? "" : "s"}${x.type ? " · " + html(x.type) : ""}</small></div>`;
+  const row = (x, what, out) => `<div class="hc-who"><span><b>${html(x.unit)}</b> ${stayT(x, out) ? `<span class="pill${(out ? x.late : x.early) ? " amber" : ""}">${out ? "out" : "in"} ${html(stayT(x, out))}${(out ? x.late : x.early) ? (out ? " · late" : " · early") : ""}</span> ` : ""}${x.owner ? `<span class="pill amber">Owner</span> ` : ""}${html(x.guest || "")}</span><small>${what} · ${x.nights} night${x.nights === 1 ? "" : "s"}${x.type ? " · " + html(x.type) : ""}</small></div>`;
   return `<h4 style="margin:6px 0 2px;font-size:16px">${html(flong(sel))}</h4><p class="muted" style="margin:0 0 8px;font-size:13px">${inh.length} home${inh.length === 1 ? "" : "s"} with someone in</p>
     <h5 style="margin:10px 0 2px">↘ Arriving (${arr.length})</h5>${arr.map(x => row(x, "until " + fday(x.out))).join("") || `<p class="muted" style="margin:2px 0">None</p>`}
-    <h5 style="margin:10px 0 2px">↗ Leaving (${dep.length})</h5>${dep.map(x => row(x, "since " + fday(x.in))).join("") || `<p class="muted" style="margin:2px 0">None</p>`}`; }
+    <h5 style="margin:10px 0 2px">↗ Leaving (${dep.length})</h5>${dep.map(x => row(x, "since " + fday(x.in), 1)).join("") || `<p class="muted" style="margin:2px 0">None</p>`}`; }
 
 /* ---------- side panel ---------- */
 function miniHTML(k){ const t = T(k), m = (t.mini || t.sel).slice(0, 7), s0 = weekStart(m + "-01"), td = today(), [a, b] = rangeOf(k);
@@ -948,10 +953,10 @@ async function openItem(k, id, el){
   if(x.type === "checkins") return dayList(k, x.day, el, x.list);
   if(x.type === "stay"){ const s = x.stay, kd = stayKind(s), canRes = typeof DESKS !== "undefined" && (DESKS || []).some(q => q.key === "reservations" && q.status === "live");
     const p = pop(`<div class="pbar ${x.cls}" style="background:var(--c)"></div><div class="pb"><h3><span>${html(s.unit)} · ${html(KIND_L[kd])}</span><button class="px" aria-label="Close">✕</button></h3>
-    ${s.guest ? `<div class="pl"><i>👤</i><span>${html(s.guest)}</span></div>` : ""}<div class="pl"><i>📅</i><span>In ${html(fday(s.in))} · out ${html(fday(s.out))} · ${s.nights} night${s.nights === 1 ? "" : "s"}${s.type ? " · " + html(s.type) : ""}</span></div>
+    ${s.guest ? `<div class="pl"><i>👤</i><span>${html(s.guest)}</span></div>` : ""}<div class="pl"><i>📅</i><span>In <b>${html(fday(s.in) + (stayT(s) ? ", " + stayT(s) : ""))}</b> · out <b>${html(fday(s.out) + (stayT(s, 1) ? ", " + stayT(s, 1) : ""))}</b> · ${s.nights} night${s.nights === 1 ? "" : "s"}${s.type ? " · " + html(s.type) : ""}</span></div>${s.early || s.late ? `<div class="pl"><i>⏰</i><span>${[s.early ? "Early check-in" : "", s.late ? "Late check-out" : ""].filter(Boolean).join(" and ")}</span></div>` : ""}
     ${s.res && canRes ? `<div class="pa"><a class="btn small primary" href="#/reservations/${encodeURIComponent(s.res)}">Open the check list</a></div>` : ""}
     ${s.res ? `<div class="pa" style="margin-top:6px"><a class="btn small" href="https://moosemanagement.trackhs.com/pms/reservations/view/${encodeURIComponent(s.res)}/" target="_blank" rel="noopener">Open in Track ↗</a></div>` : ""}
-    <p class="muted" style="font-size:12px;margin:8px 0 0">From Track${s.res ? " · reservation " + html(s.res) : ""}. Contact info stays on Home for the teams that have it.</p></div>`, el, x.cls);
+    <p class="muted" style="font-size:12px;margin:8px 0 0">From Track${s.res ? " · reservation " + html(s.res) : ""}. ${s.res ? "To change a check-in or check-out time, open the stay in Track; it shows here within about 10 minutes. " : ""}Contact info stays on Home for the teams that have it.</p></div>`, el, x.cls);
     p.querySelectorAll("a[href^='#/']").forEach(a => a.addEventListener("click", popGo)); return p; }
   if(x.type === "check") return chkPeek(k, x, el);
   if(x.type === "checks") return chkList(k, x, el);
@@ -1079,7 +1084,7 @@ function findBox(k, el){
 /* ---------- print ---------- */
 function printView(k){
   const t = T(k), [a, b] = rangeOf(k), days = daysOf(a, b).filter(s => t.view !== "month" || true), name = (TABS.find(x => x[0] === k) || [k, ""])[1];
-  const line = x => `<div class="it"><span class="tm">${x.start ? html(fshort(x.start)) + (x.fin ? "–" + html(fshort(x.fin)) : "") : "all day"}</span> <span class="ti">${x.rep ? "↻ " : ""}${html((x.pre || "") + x.title)}</span>${x.sub ? ` <span class="sb">· ${html(x.sub)}</span>` : ""}</div>`;
+  const line = x => `<div class="it"><span class="tm">${x.start ? html(fshort(x.start)) + (x.fin ? "–" + html(fshort(x.fin)) : "") : x.at ? (x.dir === "out" ? "out " : "in ") + html(ftime(x.at)) : "all day"}</span> <span class="ti">${x.rep ? "↻ " : ""}${html((x.pre || "") + x.title)}</span>${x.sub ? ` <span class="sb">· ${html(x.sub)}</span>` : ""}</div>`;
   const dayBox = s => { const its = I(s), w = k === "cal_office" && layerOn(k, "work") ? whoLists(k, s) : null;
     return `<div class="dy${s === today() ? " td" : ""}"><h3>${html(D(s).toLocaleDateString(undefined, { weekday:"short", month:"short", day:"numeric" }))}</h3>${its.map(line).join("") || `<div class="sb">—</div>`}${w && (w.wk.length || w.out.length) ? `<div class="wk">👥 ${w.wk.map(x => html(x.n.split(" ")[0])).join(", ") || "—"}${w.out.length ? `<br>🌴 Out: ${w.out.map(x => html(x.n.split(" ")[0])).join(", ")}` : ""}</div>` : ""}</div>`; };
   let body;
