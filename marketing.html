@@ -1038,12 +1038,15 @@ async function loadPlaces(){
 }
 function placesHtml(){
   const on = S.places.filter(p => !p.off), off = S.places.filter(p => p.off), t = today();
-  const soon = p => p.renews_on && p.renews_on >= t && p.renews_on <= new Date(Date.now() + 45 * 864e5).toLocaleDateString("en-CA", { timeZone:"America/Denver" });
+  // 2026-12-28 (Brandon: "renewal notices for all our advertising avenues"): place_renew_tips() reminds the admins 30 and 7 days before
+  const left = p => Math.round((Date.parse(p.renews_on + "T12:00:00Z") - Date.parse(t + "T12:00:00Z")) / 864e5);
+  const rpill = p => { if(!p.renews_on) return ""; const n = left(p); return n < 0 ? `<span class="pill red">Was due ${esc(fmtD(p.renews_on))}</span>` : n <= 45 ? `<span class="pill amber">Renews in ${n} day${n === 1 ? "" : "s"} · ${esc(fmtD(p.renews_on))}</span>` : `<span class="pill">Renews ${esc(fmtD(p.renews_on))}</span>`; };
+  const next = on.filter(p => p.renews_on).sort((x, y) => x.renews_on < y.renews_on ? -1 : 1);
   const a = (u, l, cls) => u ? `<a class="btn small ${cls || ""}" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${l} ↗</a>` : "";
   const card = p => `<div class="kpi plc" ${p.off ? 'style="opacity:.6"' : ""}>
       <div class="bar" style="justify-content:space-between;margin:0"><span class="pill">${PKINDS[p.kind] || p.kind}</span><button class="btn small" data-place="${p.id}">✎ Edit</button></div>
       <b style="font-size:16px">${p.edit_url ? `<a href="${esc(p.edit_url)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(p.name)} ↗</a>` : esc(p.name)}</b>
-      ${p.renews || p.renews_on ? `<small>${soon(p) ? '<span class="pill amber">Renews soon</span> ' : ""}${p.renews_on ? "Renews " + esc(fmtD(p.renews_on)) + (p.renews ? " · " : "") : ""}${esc(p.renews || "")}</small>` : ""}
+      ${p.renews || p.renews_on ? `<small>${rpill(p)} ${esc(p.renews || "")}</small>${p.renews_on && left(p) <= 45 && !p.off ? `<div><button class="btn small" data-renewed="${p.id}">✓ Renewed</button></div>` : ""}` : ""}
       ${p.note ? `<small>${esc(p.note)}</small>` : ""}
       <div class="bar" style="margin:6px 0 0;gap:6px">${a(p.edit_url, "Sign in & edit", "primary")}${a(p.our_url, "Our page")}
         ${(p.links || []).map(l => a(l.url, esc(l.label))).join("")}
@@ -1053,9 +1056,19 @@ function placesHtml(){
   return `<h2>Where we advertise the business</h2>
   <div class="bar"><button class="btn primary" data-newplace="1">+ Add a place</button>
     <span class="muted">Chambers, directories, review sites and ads for Moose Management itself (not single homes). "Sign in & edit" goes straight to their sign-in page (LastPass fills it in).</span></div>
+  ${next.length ? `<div class="card" style="margin:10px 0"><b>Coming renewals</b> <span class="muted">Admins get a reminder on Home 30 days and 7 days before.</span><div class="bar" style="gap:8px 18px;margin:8px 0 0">${next.map(p => `<span>${rpill(p)} ${esc(p.name)}</span>`).join("")}</div></div>` : ""}
   <div class="kpis" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))">${on.map(card).join("") || '<p class="muted">Nothing added yet.</p>'}</div>
   ${off.length ? `<details><summary class="muted">Hidden places · ${off.length}</summary><div class="kpis" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))">${off.map(card).join("")}</div></details>` : ""}
   <p class="src">"Sign in & edit" opens their sign-in page and LastPass fills it in. Passwords stay in LastPass, never in the hub. Nothing here is ever deleted: hide a place you stop using.</p>`;
+}
+// moves the date on a year, so the next reminder is set (2026-12-28)
+async function placeRenewed(p){
+  if(!p) return; let y = +p.renews_on.slice(0, 4), d; do { y++; d = y + p.renews_on.slice(4); } while(d <= today());
+  if(d.slice(5) === "02-29") d = y + "-02-28";
+  if(!await mmConfirm(`${p.name}: is it paid and renewed? The next renewal is set for ${fmtD(d)}. You can change the date with ✎ Edit.`, { title:"Mark as renewed?", yes:"Yes, renewed", danger:false })) return;
+  const r = await sb.from("mkt_places").update({ renews_on:d, renews:`Renewed: marked ${fmtD(today())}`, checked_on:today() }).eq("id", p.id);
+  if(r.error) return mmAlert("Couldn't save: " + r.error.message);
+  await refresh();
 }
 function placeDialog(x){
   const d = $("#dlg"), p = x || { kind:"directory", links:[] };
@@ -1095,7 +1108,8 @@ function placeDialog(x){
   };
 }
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-place],[data-newplace]"); if(!b) return;
+  const b = e.target.closest("[data-place],[data-newplace],[data-renewed]"); if(!b) return;
+  if(b.dataset.renewed) return placeRenewed(S.places.find(x => x.id == b.dataset.renewed));
   if(b.dataset.newplace) return placeDialog(null);
   const p = S.places.find(x => x.id == b.dataset.place); if(p) placeDialog(p);
 });
