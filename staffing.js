@@ -23,7 +23,7 @@ const CSS = `.stf .big{font-size:20px;padding:14px 28px;border-radius:12px}.stf 
 .otplan{background:#fff8e6;color:#1f2937;padding:10px 18px;border-bottom:1px solid #f0d9a6;font-size:14px;flex:none}.otplan .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.otplan input:where(:not([type=checkbox],[type=radio])){font:inherit;padding:4px 6px;border:1px solid #d1d5db;border-radius:6px}
 .stf input:where(:not([type=checkbox],[type=radio])),.stf select{font:inherit;padding:6px 8px;border:1px solid var(--line,#d1d5db);border-radius:8px}
 .stf .ed{border:0;background:none;cursor:pointer;color:var(--muted);font-size:13px;padding:2px 4px}.stf .ed:hover{color:var(--ink)}
-.stf .edbox{background:var(--ground,#f5f7f0);border-radius:10px;padding:8px;margin:6px 0}
+.stf .edbox{background:var(--ground,#f5f7f0);border-radius:10px;padding:8px;margin:6px 0} .stf .edbox input[type=time],.stf .edbox input[type=date],.stf .edbox select{width:auto;min-width:118px}
 .stf .now{display:flex;flex-wrap:wrap;gap:18px;align-items:center}.stf .now ul{list-style:none;margin:0;padding:0}.stf .now li{margin:3px 0;font-size:14px}
 .stf .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .stf .rings{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0 4px}.stf .rg{text-align:center;width:84px;font-size:12px}.stf .rg svg{display:block;margin:0 auto 2px}
@@ -341,6 +341,10 @@ window.staffingView = async function(v){
    ends after midnight and counts on the day it starts. ---------- */
 const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const shH = x => { const m = s => { const [H, M] = s.split(":").map(Number); return H * 60 + M; }; return ((m(x.end) - m(x.start) + 1440) % 1440 || 1440) / 60; };
+// what a repeating schedule says for one day (2026-12-28): every week by day of week, or every N days counted from its anchor day
+const dayNo = d => Math.round(Date.parse(d + "T12:00:00Z") / 864e5);
+const patOn = (p, d) => !p ? [] : (p.shifts || []).filter(x => p.cycle ? x.n === (((dayNo(d) - dayNo(p.anchor)) % p.cycle) + p.cycle) % p.cycle : x.dow === new Date(d + "T12:00:00Z").getUTCDay());
+const patSay = p => !p || !(p.shifts || []).length ? "" : p.cycle === 2 ? "every other day" : p.cycle === 14 ? "two weeks that take turns" : "";
 const pair = (k, i, x) => `<span class="row" style="gap:4px"><input type="time" data-${k}s="${i}" value="${x ? x.start : ""}"> to <input type="time" data-${k}e="${i}" value="${x ? x.end : ""}"></span>`;
 const readPairs = (box, k, n) => { const out = []; for(let i = 0; i < n; i++){ const s = box.querySelector(`[data-${k}s="${i}"]`).value, e = box.querySelector(`[data-${k}e="${i}"]`).value;
   if(s || e){ if(!s || !e) throw new Error("Each shift needs a start and an end time"); out.push({ i, start:s, end:e }); } } return out; };
@@ -364,6 +368,7 @@ window.staffSched = async function(v){
     put(r.user_id, d, r.status === "pending" ? `<span class="pill amber">Asked off</span>` : `<span class="pill red">Off${r.start ? " " + t12(r.start) + "–" + t12(r.end) : ""}</span>`); });
   ((ev && ev.data) || []).filter(x => !x.off && (x.kind === "out" || x.kind === "working")).forEach(x => { for(let d = x.day; d <= (x.end_day || x.day); d = addK(d, 1))
     put(x.person_id, d, x.kind === "out" ? `<span class="pill red">Out${x.start_time ? " " + t12(x.start_time) + "–" + t12(x.end_time) : ""}</span>` : `<span class="pill green">Working${x.start_time ? " " + t12(x.start_time) + "–" + t12(x.end_time) : ""}</span>`); });
+  const says = u => { const t = patSay((sg.weeks || []).filter(x => x.user_id === u && x.starts_on <= e).sort((a, b) => a.starts_on < b.starts_on ? -1 : 1).pop()); return t ? `<div class="muted sm">${t}</div>` : ""; };
   const rows = ppl.filter(p => cell[p.id] || can.has(p.id)).sort((a, b) => a.name.localeCompare(b.name)), none = ppl.filter(p => !cell[p.id] && !can.has(p.id));
   const days = [...Array(7)].map((_, i) => addK(w, i)), anyEdit = can.size > 0, name = id => (ppl.find(p => p.id === id) || {}).name || "";
   const over = rows.filter(p => (hrs[p.id] || 0) > 40);
@@ -375,34 +380,59 @@ window.staffSched = async function(v){
       <button class="btn small" data-w="7">Next week →</button>${w !== wk(today) ? ` <button class="btn small" data-w="0">This week</button>` : ""}</div>
     <div id="sedbox"></div>
     ${over.length ? `<p class="sm" style="margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#fde8e8;color:#7f1d1d">⚠ Scheduled over 40 hours this week (Sat–Fri): ${over.map(p => `<b>${esc(p.name)}</b> ${Math.round(hrs[p.id] * 10) / 10} h`).join(" · ")}. Over 40 is overtime and needs an OK first${anyEdit ? " (Staffing ▸ Clock In / Clock Out ▸ Approve overtime, or change the schedule)" : ""}.</p>` : ""}
-    ${anyEdit ? `<p class="muted sm" style="margin:0 0 8px">✎ Weekly sets someone's regular shifts from a date on. Tap a day to change just that day.</p>` : ""}
+    ${anyEdit ? `<p class="muted sm" style="margin:0 0 8px">✎ Schedule sets someone's regular shifts from a date on: every week, every other day, or two weeks that take turns. Tap a day to change just that day.</p>` : ""}
     <div class="tow"><table><tr><th>Who</th>${days.map(d => `<th${d === today ? ' style="color:var(--forest,#3c5f12)"' : ""}>${dnm(d)}</th>`).join("")}<th class="r">Hours</th></tr>
-      ${rows.map(p => `<tr><td><b>${esc(p.name)}</b>${can.has(p.id) ? `<br><button class="btn small" data-wk="${p.id}">✎ Weekly</button>` : ""}</td>${days.map(d => td(p, d)).join("")}${hcol(p.id)}</tr>`).join("")
+      ${rows.map(p => `<tr><td><b>${esc(p.name)}</b>${can.has(p.id) ? `<br><button class="btn small" data-wk="${p.id}">✎ Schedule</button>${says(p.id)}` : ""}</td>${days.map(d => td(p, d)).join("")}${hcol(p.id)}</tr>`).join("")
         || `<tr><td colspan="9" class="muted">Nothing scheduled this week.</td></tr>`}</table></div>
     ${none.length ? `<p class="muted sm" style="margin:8px 0 0">No schedule this week: ${none.map(p => esc(p.name.split(" ")[0])).join(", ")}.</p>` : ""}</div>
     <p class="muted sm">Sources: shifts set in the hub (Staffing ▸ Schedule; the office schedule from Nov 2 is Kim's Moose_Staff_Schedule_Sept_2026 Final.xlsx); for anyone without one, the work schedule copied from Hubstaff before it was cancelled${o.at ? " (updated " + esc(new Date(o.at).toLocaleString([], { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" })) + ")" : ""}. Time off from the hub (older time off came from Hubstaff); Out / Working from the Office calendar. A late shift like 6p–2a ends the next morning and counts on the day it starts. Ask for time off under Staffing ▸ Request Time Off.</p></div>`;
   v.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { const n = +b.dataset.w; SS.sched = n ? addK(w, n) : null; staffSched(v); });
   const box = v.querySelector("#sedbox"), close = () => { box.innerHTML = ""; }, re = () => staffSched(v);
-  // weekly pattern for one person from a date on
-  const weekEd = (u, from) => {
-    const pat = (sg.weeks || []).filter(x => x.user_id === u && x.starts_on <= from).sort((a, b) => a.starts_on < b.starts_on ? -1 : 1).pop()
-      || (sg.weeks || []).filter(x => x.user_id === u).sort((a, b) => a.starts_on < b.starts_on ? -1 : 1)[0];
-    const cur = pat ? pat.shifts : [], later = (sg.weeks || []).filter(x => x.user_id === u && x.starts_on > from);
-    box.innerHTML = `<div class="edbox"><b>Weekly schedule for ${esc(name(u))}</b>
-      <div class="row" style="margin:6px 0"><label>Starts <input type="date" id="sdfrom" value="${from}"></label><span class="muted sm">${pat ? `Set by ${esc(pat.by || "")} from ${dnm(pat.starts_on)}${pat.note ? " — " + esc(pat.note) : ""}` : "No hub schedule yet."}</span></div>
+  // one person's repeating schedule from a date on (2026-12-28: every week, every other day, or two weeks that take turns)
+  const weekEd = (u, from, how) => {
+    const mine = (sg.weeks || []).filter(x => x.user_id === u).sort((a, b) => a.starts_on < b.starts_on ? -1 : 1);
+    const pat = mine.filter(x => x.starts_on <= from).pop() || mine[0], later = mine.filter(x => x.starts_on > from);
+    const seen = (sg.shifts || []).filter(x => x.user_id === u), kind = how || (pat && pat.cycle === 2 ? "2" : pat && pat.cycle === 14 ? "14" : "7");
+    if(!how && kind === "2") while(!patOn(pat, from).length) from = addK(from, 1);   // land on a day they work
+    const on = d => { const p = patOn(pat, d); return p.length ? p : pat && (pat.shifts || []).length ? [] : seen.filter(x => x.day === d); };
+    const one = patOn(pat, from)[0] || ((pat && pat.shifts) || [])[0] || seen[0], w1 = wk(from), w2 = addK(w1, 7);
+    const body = kind === "2" ? `<div class="row" style="margin:6px 0"><b>Shift</b> ${pair("a", 0, one)} <span class="muted sm">and, for a split shift,</span> ${pair("b", 0, null)}</div>
+        <p class="sm" style="margin:4px 0">Works ${[0, 2, 4, 6].map(i => dnm(addK(from, i))).join(", ")} and so on.</p>`
+      : kind === "14" ? `<table><tr><th></th><th>Week 1</th><th></th><th>Week 2</th></tr>${[...Array(7)].map((_, i) => { const d1 = addK(w1, i), d2 = addK(w2, i);
+          return `<tr><td class="sm"><b>${dnm(d1)}</b></td><td>${pair("a", i, on(d1)[0])}</td><td class="sm"><b>${dnm(d2)}</b></td><td>${pair("b", i, on(d2)[0])}</td></tr>`; }).join("")}</table>
+        <p class="muted sm" style="margin:4px 0">After week 2 it goes back to week 1. Leave a day empty for a day off.</p>`
+      : `<table>${DOW.map((n, i) => { const s = pat && !pat.cycle ? pat.shifts.filter(x => x.dow === i) : []; return `<tr><td><b>${n}</b></td><td>${pair("a", i, s[0])}</td><td>${pair("b", i, s[1])}</td></tr>`; }).join("")}</table>
+        <p class="muted sm" style="margin:4px 0">Leave a day empty for a day off. Second column = a split shift.</p>`;
+    box.innerHTML = `<div class="edbox"><b>Schedule for ${esc(name(u))}</b>
+      <div class="row" style="margin:6px 0"><label>How it repeats <select id="sdhow">${[["7", "Same every week"], ["2", "Every other day"], ["14", "Two weeks that take turns"]].map(x => `<option value="${x[0]}"${x[0] === kind ? " selected" : ""}>${x[1]}</option>`).join("")}</select></label>
+        <label>${kind === "2" ? "First day they work" : "Starts"} <input type="date" id="sdfrom" value="${from}"></label></div>
+      <p class="muted sm" style="margin:0 0 6px">${pat ? `Now: ${patSay(pat) || "same every week"}, set by ${esc(pat.by || "")} from ${dnm(pat.starts_on)}${pat.note ? " — " + esc(pat.note) : ""}` : "No repeating schedule yet."}</p>
       ${later.length ? `<p class="sm" style="margin:0 0 6px;color:var(--red,#b3261e)">A schedule set to start ${later.map(x => dnm(x.starts_on)).join(", ")} still takes over from then.</p>` : ""}
-      <table>${DOW.map((n, i) => { const s = cur.filter(x => x.dow === i); return `<tr><td><b>${n}</b></td><td>${pair("a", i, s[0])}</td><td>${pair("b", i, s[1])}</td></tr>`; }).join("")}</table>
-      <p class="muted sm" style="margin:4px 0">Leave a day empty for a day off. Second column = a split shift. An end time earlier than the start runs past midnight.</p>
-      <div class="row"><input id="sdnote" placeholder="Note (optional)" style="flex:1;min-width:180px"><button class="btn small primary" id="sdsave">Save weekly schedule</button>
-        ${pat && cur.length ? `<button class="btn small" id="sdstop">Stop scheduling from this date</button>` : ""}<button class="btn small" id="sdx">Cancel</button></div></div>`;
+      ${body}
+      <p class="muted sm" style="margin:4px 0">An end time earlier than the start runs past midnight. A day you changed by itself still wins.</p>
+      <div class="row"><input id="sdnote" placeholder="Note (optional)" style="flex:1;min-width:180px"><button class="btn small primary" id="sdsave">Save schedule</button>
+        ${pat && (pat.shifts || []).length ? `<button class="btn small" id="sdstop">Stop scheduling from this date</button>` : ""}<button class="btn small" id="sdx">Cancel</button></div></div>`;
     box.scrollIntoView({ block:"nearest" });
-    const send = async shifts => { const r = await sb.rpc("sched_week_set", { p_user:u, p_from:box.querySelector("#sdfrom").value, p_shifts:shifts, p_note:box.querySelector("#sdnote").value }); if(!err(r)) re(); };
+    const val = () => box.querySelector("#sdfrom").value;
+    const send = async (shifts, cycle, anchor) => { const f = val(), note = box.querySelector("#sdnote").value, ah = await sb.rpc("sched_days_ahead", { p_user:u, p_from:f }); if(err(ah)) return;
+      const n = (ah.data || {}).n || 0; let over = false;
+      if(n) over = await mmConfirm(`${name(u)} has ${n} day${n === 1 ? "" : "s"} from ${dnm(f)} on that ${n === 1 ? "was" : "were"} set one at a time (the last is ${dnm(ah.data.last)}). ${shifts.length ? "Should the new schedule take over those days too?" : "Take those off too?"}
+
+Days marked “not working” stay either way.`, { title:"Days already set", yes:shifts.length ? "Yes, use the new schedule" : "Yes, take them off", no:"No, keep those days", danger:false });
+      const r = await sb.rpc("sched_week_set", { p_user:u, p_from:f, p_shifts:shifts, p_note:note, p_cycle:cycle || null, p_anchor:anchor || null, p_over:over }); if(!err(r)) re(); };
+    box.querySelector("#sdhow").onchange = ev2 => { const h = ev2.target.value; let f = val() || from; if(h === "2"){ const d = [...Array(7)].map((_, i) => addK(f, i)).find(x => seen.some(y => y.day === x) || patOn(pat, x).length); f = d || f; } weekEd(u, f, h); };
+    box.querySelector("#sdfrom").onchange = () => { if(kind !== "7" && val()) weekEd(u, val(), kind); };
     box.querySelector("#sdx").onclick = close;
-    box.querySelector("#sdsave").onclick = () => { let sh; try { sh = ["a", "b"].flatMap(k => readPairs(box, k, 7).map(x => ({ dow:x.i, start:x.start, end:x.end }))); } catch(x){ return alert(x.message); }
-      const tot = Math.round(sh.reduce((a, x) => a + shH(x), 0) * 10) / 10;   // Brandon 2026-10-30: warn when someone is scheduled over 40 hours
-      if(tot > 40 && !confirm(`This schedules ${name(u)} for ${tot} hours a week. Over 40 is overtime, which needs an OK first. Save anyway?`)) return;
-      send(sh); };
-    const st = box.querySelector("#sdstop"); if(st) st.onclick = () => { if(confirm(`Stop ${name(u)}'s weekly schedule from ${box.querySelector("#sdfrom").value}? (Kept in the history.)`)) send([]); };
+    box.querySelector("#sdsave").onclick = async () => { let a, b; try { a = readPairs(box, "a", kind === "2" ? 1 : 7); b = readPairs(box, "b", kind === "2" ? 1 : 7); } catch(x){ return alert(x.message); }
+      if(!val()) return alert("Pick the day it starts.");
+      if(!a.length && !b.length) return alert(kind === "7" ? "Add at least one shift, or use “Stop scheduling from this date”." : "Add the shift times first.");
+      const sum = l => l.reduce((t, x) => t + shH(x), 0), r1 = x => Math.round(x * 10) / 10;
+      const tot = r1(kind === "2" ? (sum(a) + sum(b)) * 4 : kind === "14" ? Math.max(sum(a), sum(b)) : sum(a) + sum(b));   // Brandon 2026-10-30: warn when someone is scheduled over 40 hours
+      if(tot > 40 && !await mmConfirm(`This schedules ${name(u)} for ${tot} hours in ${kind === "7" ? "a week" : "the busier weeks"}. Over 40 is overtime, which needs an OK first. Save anyway?`, { yes:"Save anyway" })) return;
+      if(kind === "2") return send(a.concat(b).map(x => ({ n:0, start:x.start, end:x.end })), 2, val());
+      if(kind === "14") return send(a.map(x => ({ n:x.i, start:x.start, end:x.end })).concat(b.map(x => ({ n:x.i + 7, start:x.start, end:x.end }))), 14, wk(val()));
+      send(a.concat(b).map(x => ({ dow:x.i, start:x.start, end:x.end }))); };
+    const st = box.querySelector("#sdstop"); if(st) st.onclick = async () => { if(await mmConfirm(`Stop ${name(u)}'s schedule from ${dnm(val())}? It is kept in the history.`, { yes:"Stop it" })) send([]); };
   };
   // one day for one person
   const dayEd = (u, d) => {
@@ -412,7 +442,7 @@ window.staffSched = async function(v){
       <div class="row" style="margin:6px 0">${pair("d", 0, now[0])} ${pair("d", 1, now[1])}</div>
       <label class="sm"><input type="checkbox" id="sdoff"> Not working this day</label>
       <div class="row" style="margin-top:6px"><input id="sdnote" placeholder="Why (optional)" style="flex:1;min-width:180px"><button class="btn small primary" id="sdsave">Save this day</button>
-        ${ch && !ch.cleared ? `<button class="btn small" id="sdback">Back to the weekly schedule</button>` : ""}<button class="btn small" id="sdx">Cancel</button></div></div>`;
+        ${ch && !ch.cleared ? `<button class="btn small" id="sdback">Back to the regular schedule</button>` : ""}<button class="btn small" id="sdx">Cancel</button></div></div>`;
     box.scrollIntoView({ block:"nearest" });
     const send = async (shifts, clear) => { const r = await sb.rpc("sched_day_set", { p_user:u, p_day:d, p_shifts:shifts, p_clear:clear, p_note:box.querySelector("#sdnote").value }); if(!err(r)) re(); };
     box.querySelector("#sdx").onclick = close;
