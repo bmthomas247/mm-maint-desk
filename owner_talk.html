@@ -169,6 +169,17 @@ textarea:focus,.inp:focus{outline:0;border-color:var(--f4);box-shadow:0 0 0 3px 
 .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;font-size:15px;z-index:99;box-shadow:var(--sh2);width:max-content;max-width:min(92vw,480px);display:flex;gap:14px;align-items:center;text-align:left}
 .toast button{border:0;background:none;color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:3px;min-height:40px;padding:0 4px;flex:none}
 
+/* shared from an iPhone */
+.cry{margin-top:16px;max-width:640px}.cry .shots{margin-top:0}.cry2{margin-top:22px;max-width:640px}
+.pst{margin:18px auto 0;max-width:560px;text-align:center}.pst p{margin-top:10px;font-weight:600;color:var(--ink2);font-size:16.5px}.pst .shotb{margin-top:20px}.pst .lnk{margin-top:6px}
+.tip{margin-top:18px;background:var(--soft);border-radius:20px;padding:16px 18px;display:flex;gap:10px 18px;align-items:center;justify-content:space-between;flex-wrap:wrap}.tip b{font-size:16.5px;font-weight:800}.tip p{font-weight:600;color:var(--ink2);margin-top:2px}.tipb{display:flex;gap:16px;align-items:center}
+.hi .sub{margin-top:12px;font-size:17px;font-weight:600;color:#e6f0d3}
+.steps{list-style:none;counter-reset:s;margin:18px 0 0;max-width:720px;padding-top:6px;padding-bottom:6px}.steps li{counter-increment:s;display:grid;grid-template-columns:38px minmax(0,1fr);gap:14px;padding:16px 0}.steps li+li{border-top:1px solid var(--line)}
+.steps li:before{content:counter(s);width:38px;height:38px;border-radius:50%;background:var(--f2);color:#fff;font-weight:800;font-size:17px;display:grid;place-items:center}.steps h3{font-size:17.5px;font-weight:800;letter-spacing:-.01em;line-height:1.25;padding-top:7px}.steps p{font-weight:600;color:var(--ink2);margin-top:4px;font-size:16px}.steps .btn{margin-top:11px}
+.addr{font-weight:800;color:var(--ink);overflow-wrap:break-word;user-select:all;-webkit-user-select:all}
+.look{margin-top:18px;max-width:720px}.look h2{font-size:18.5px}.look p{font-weight:600;color:var(--ink2);margin-top:10px;font-size:16px}.look .btn{margin-top:16px}
+.blk{background:var(--soft);border-radius:14px;padding:13px 16px;font-weight:800;font-size:16px;color:var(--sink)}.look h2+.blk{margin-top:14px}.blk small{display:block;font-weight:600;color:var(--ink2);font-size:14px;overflow-wrap:anywhere}.look>i{display:block;width:3px;height:12px;background:var(--f4);margin:0 0 0 26px;border-radius:2px}
+
 @media (max-width:920px){
   #app{padding:12px 14px 96px}
   .cols,.own{grid-template-columns:minmax(0,1fr)}.cols{gap:24px;margin-top:20px}.log{position:static}
@@ -197,7 +208,7 @@ textarea:focus,.inp:focus{outline:0;border-color:var(--f4);box-shadow:0 0 0 3px 
 const C = window.MM_CONFIG || {}, sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
 const $ = (s, r = document) => r.querySelector(s), app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
-const S = { L:[], W:null, q:"", key:"", K:null, P:null, all:false, rout:false, open:{} };
+const S = { L:[], W:null, q:"", key:"", K:null, P:null, all:false, rout:false, open:{}, carry:[] };   // carry = screenshots waiting for an owner (shared from the phone)
 
 /* ---------- words and days (Park City days) ---------- */
 const TZ = "America/Denver", dayOf = t => new Date(t).toLocaleDateString("en-CA", { timeZone:TZ }), today = () => dayOf(Date.now());
@@ -242,14 +253,15 @@ function find(q){ const s = q.trim().toLowerCase(), d = s.replace(/\D/g, ""), nu
     const all = `${n} ${h.join(" ")} ${h.map(x => x.replace(/\s/g, "")).join(" ")} ${(o.where || "").toLowerCase()}`; return w.every(x => all.includes(x)) ? 2 : 0; };
   return S.L.map(o => [sc(o), o]).filter(x => x[0]).sort((a, b) => b[0] - a[0] || a[1].n.localeCompare(b[1].n)).map(x => x[1]); }
 function home(){ S.key = ""; S.K = null; stopMic();
-  app.innerHTML = `<section class="hi"><div><h1>${S.full ? "Who did you just talk to?" : "Which owner is it?"}</h1><label class="find">${SEARCH}<input id="q" type="search" autocomplete="off" enterkeyhint="go" placeholder="Name, home or number" aria-label="Find an owner by name, home or phone number" value="${esc(S.q)}"></label></div><img class="pat" src="rb_web_thumbs.png" alt=""></section><div id="hb"></div>`;
+  app.innerHTML = `<section class="hi"><div><h1>${S.carry.length ? "Whose texts are these?" : S.full ? "Who did you just talk to?" : "Which owner is it?"}</h1><label class="find">${SEARCH}<input id="q" type="search" autocomplete="off" enterkeyhint="go" placeholder="Name, home or number" aria-label="Find an owner by name, home or phone number" value="${esc(S.q)}"></label></div><img class="pat" src="rb_web_thumbs.png" alt=""></section>${S.carry.length ? `<section class="card cry">${shotsH(S.carry, "uncarry", "cshot")}</section>` : ""}<div id="hb"></div>`;
   body(); if(innerWidth > 920) $("#q").focus({ preventScroll:true }); }
 function body(){ const b = $("#hb"); if(!b) return;
   if(S.q.trim()){ const L = find(S.q), M = L.slice(0, 24);
     b.innerHTML = L.length ? `<div class="list hits">${M.map(row).join("")}</div>${L.length > M.length ? `<p class="mut" style="margin:14px 4px;font-weight:600">${L.length - M.length} more. Type a little more to narrow it down.</p>` : ""}`
       : `<div class="pen" style="margin-top:20px"><img src="penny-face.png" alt=""><div><b>No owner matches that</b><p>Try a last name, a home like PL 616, or the last four digits of their number.${S.prof ? ` New owner? <a href="hub.html#/own_profiles" target="_top">Add them on Owner Profiles</a>.` : ""}</p></div></div>`; return; }
   const lately = S.L.filter(o => o.last && o.last.src !== "assist").sort((a, b) => a.last.at < b.last.at ? 1 : -1), seen = new Set(), T = lately.filter(o => { const k = (o.homes || []).join(); if(seen.has(k)) return false; seen.add(k); return true; }).slice(0, 7);
-  b.innerHTML = `<div class="cols"><section id="wb">${waitBox()}</section><section><h2 class="sec">Latest talks with owners</h2><div class="list">${T.map(row).join("") || `<div class="pen"><img src="penny-face.png" alt=""><p>No talks on file yet.</p></div>`}</div></section></div>`; }
+  if(S.carry.length){ b.innerHTML = `<section class="cry2"><h2 class="sec">Latest talks with owners</h2><div class="list">${T.map(row).join("")}</div></section>`; return; }
+  b.innerHTML = `${tipH()}<div class="cols"><section id="wb">${waitBox()}</section><section><h2 class="sec">Latest talks with owners</h2><div class="list">${T.map(row).join("") || `<div class="pen"><img src="penny-face.png" alt=""><p>No talks on file yet.</p></div>`}</div></section></div>`; }
 function wLine(w){ const who = w.n || "Someone", by = fn(w.by);
   if(w.t === "promise"){ const n = w.due ? diff(w.due) : 9; return { n:w.b, b:"", m:`${who}${(w.homes || []).length ? ", " + w.homes.join(", ") : ""}`, d:w.due ? (n < 0 ? "Was due " + nice(w.due) : "Due " + nice(w.due)) : "", late:n < 1 }; }
   if(w.t === "reply") return { n:who, b:w.b, m:`${by || "The front desk"} wrote it down ${ago(w.at)}`, d:"Wants to hear from " + (S.or ? "you" : J()), late:true };
@@ -304,7 +316,8 @@ async function open(key, lf){ const [o, c] = key.split("."); stopMic(); S.key = 
   app.innerHTML = `<header class="oh">${o0.img ? `<img src="${esc(o0.img)}" alt="">` : ""}<button class="bk" data-home>&lsaquo; All owners</button><div><h1>${esc(o0.n || "One moment")}</h1><p class="hm">${esc((o0.homes || []).join(", "))}</p></div></header><div class="own"><div class="sk" style="height:180px"></div><div class="sk" style="height:320px"></div></div>`; scrollTo(0, 0);
   let K; try { K = await rpc("owner_talk_card", { p_owner:+o, p_contact:c == null ? null : +c }); } catch(e){ if(S.key === key) app.innerHTML = `<div class="pen"><img src="penny-face.png" alt=""><div><b>That didn't load</b><p>${esc(oops(e))}</p><button class="lnk" data-again>Try again</button></div></div>`; return; }
   if(S.key !== key) return; if(!K){ toast("That owner isn't on the list any more."); go(""); return; }
-  K.name = fixNm(K.name); S.K = K; const D = draft(); S.P = { step:"say", kind:D ? D.kind : "call", text:D ? D.text : "", shots:[], t0:Date.now() }; owner();
+  K.name = fixNm(K.name); S.K = K; const D = draft(), sh = S.full ? S.carry : []; S.carry = []; S.P = { step:"say", kind:sh.length ? "text" : D ? D.kind : "call", text:D ? D.text : "", shots:sh, t0:Date.now() }; owner();
+  if(sh.length && !D) fileIt();
   if(innerWidth > 920){ const t = $("#say"); if(t) t.focus({ preventScroll:true }); }
   if(K.signing_due) helper({ mode:"signing", o:+o, c:c == null ? null : +c }, 100000).then(r => { if(S.key === key && r.signing && S.K){ S.K.signing = r.signing; know(); } }).catch(() => {}); }
 
@@ -314,11 +327,12 @@ function draft(){ try { const d = JSON.parse(localStorage.getItem(dk()) || "null
 function keep(){ const P = S.P; if(!P) return; try { P.text.trim() ? localStorage.setItem(dk(), JSON.stringify({ text:P.text, kind:P.kind, at:Date.now() })) : localStorage.removeItem(dk()); } catch(e){} }
 function log(){ const el = $("#log"); if(!el) return; const P = S.P; el.innerHTML = P.step === "filed" ? filedH() : P.step === "done" ? doneH() : sayH(); grow(); }
 const grow = () => ["#ft", "#say"].forEach(q => { const e = $(q); if(e && e.scrollHeight > e.clientHeight + 2) e.style.height = Math.min(e.scrollHeight + 4, 460) + "px"; });
+const shotsH = (L, off, id) => `<div class="shots">${L.map((s, i) => `<figure><img src="${s.url}" alt="Screenshot ${i + 1}" data-mm-keep><button data-${off}="${i}" aria-label="Take screenshot ${i + 1} off"><i>&#10005;</i></button></figure>`).join("")}${L.length < 4 ? `<label class="shotb">Add another<input type="file" id="${id}" accept="image/*" multiple></label>` : ""}</div>`;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function sayH(){ const P = S.P, f = S.K.first || "them", b = P.busy;
   return `<section class="card"><h2>${S.full ? "What did you two talk about?" : "Write down what was said"}</h2>
    <div class="seg" role="group" aria-label="How did you talk?">${KIND.map(k => `<button data-kind="${k[0]}" class="${P.kind === k[0] ? "on" : ""}" aria-pressed="${P.kind === k[0]}">${k[1]}</button>`).join("")}</div>
-   ${S.full && P.kind === "text" ? P.shots.length ? `<div class="shots">${P.shots.map((s, i) => `<figure><img src="${s.url}" alt="Screenshot ${i + 1}" data-mm-keep><button data-unshot="${i}" aria-label="Take screenshot ${i + 1} off"><i>&#10005;</i></button></figure>`).join("")}${P.shots.length < 4 ? `<label class="shotb">Add another<input type="file" id="shot" accept="image/*" multiple></label>` : ""}</div>` : `<label class="shotb">Add a screenshot of the texts<input type="file" id="shot" accept="image/*" multiple></label>` : ""}
+   ${S.full && P.kind === "text" ? P.shots.length ? shotsH(P.shots, "unshot", "shot") : `<label class="shotb">Add a screenshot of the texts<input type="file" id="shot" accept="image/*" multiple></label>` : ""}
    <div class="say ${SR ? "" : "nomic"}"><textarea id="say" aria-label="${S.full ? "What did you two talk about?" : "What was said"}" placeholder="${esc(S.full ? (P.shots.length ? "Anything the texts don't say? You can leave this blank." : `What did you tell ${f}, and what's next?`) : `What did ${f} need, and what did you tell them?`)}">${esc(P.text)}</textarea>${SR ? `<button class="mic" id="mic">${MIC}<span>Talk</span></button>` : ""}</div>
    ${S.full ? `<button class="btn go big" data-file ${b ? "disabled" : ""}>${b ? `<span class="spin"></span>Filing it` : "File it"}</button>`
      : `<div class="duo"><button class="btn go big" data-said="0" ${b ? "disabled" : ""}>${b === "0" ? `<span class="spin"></span>Saving` : "Save"}</button><button class="btn big" data-said="1" ${b ? "disabled" : ""}>${b === "1" ? "Saving" : `Save, and ${esc(J())} calls them back`}</button></div>`}</section>`; }
@@ -367,11 +381,38 @@ async function undo(){ const P = S.P; if(P.busy) return; P.busy = true; log(); l
   toast(r && r.in_breezeway ? "Taken back. The maintenance job already reached Breezeway, so cancel it there too." : "Taken back. Your words are still here."); }
 
 /* ---------- screenshots and voice ---------- */
-async function addShots(files){ const P = S.P; if(!P) return; grab(); for(const f of [...files].filter(f => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name)).slice(0, 4 - P.shots.length)){
+async function shotsOf(files, max){ const out = []; for(const f of [...files].filter(f => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name || "")).slice(0, max)){
     try { const u = URL.createObjectURL(f), im = new Image(); await new Promise((y, n) => { im.onload = y; im.onerror = n; im.src = u; }); const k = Math.min(1, 1900 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
-      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); const url = c.toDataURL("image/jpeg", .86); P.shots.push({ url, data:url.split(",")[1] }); }
-    catch(e){ toast("That picture wouldn't open. Try a screenshot from your phone."); } }
-  if(S.P === P && P.step === "say"){ P.kind = "text"; log(); } }
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); const url = c.toDataURL("image/jpeg", .86); out.push({ url, data:url.split(",")[1] }); }
+    catch(e){ toast("That picture wouldn't open. Try a screenshot from your phone."); } } return out; }
+async function addShots(files){ const P = S.P; if(!P) return; grab(); P.shots.push(...await shotsOf(files, 4 - P.shots.length)); if(S.P === P && P.step === "say"){ P.kind = "text"; log(); } }
+
+/* ---------- shared from an iPhone: Share > Moose Hub > texts.html > #paste. #setup = the one-time steps ---------- */
+const PHONE = /iPhone/.test(navigator.userAgent), ADDR = "https://crew.moosemanagement.com/texts", canClip = () => !!(navigator.clipboard && navigator.clipboard.read);
+const kept = (k, v) => { try { if(v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ return null; } };
+function tipH(){ return PHONE && S.full && !kept("mm_talk_share") ? `<section class="tip"><div><b>Text owners from this iPhone?</b><p>Put Moose Hub in your Share menu, and a screenshot of the texts lands right here.</p></div><div class="tipb"><button class="btn go s" data-go="setup">Show me how</button><button class="lnk" data-notip>Not now</button></div></section>` : ""; }
+function pasteV(){ S.key = ""; S.K = null; stopMic(); const c = canClip();
+  app.innerHTML = `<section class="hi"><div><h1>Drop in the texts</h1></div><img class="pat" src="rb_web_thumbs.png" alt=""></section>
+   <section class="card pst">${c ? `<button class="btn go big" data-clip>Paste the screenshot</button><p>${PHONE ? "Then tap the small <b>Paste</b> that pops up." : "Copy the picture first."}</p>` : ""}<label class="shotb">${c ? "Or pick it from your photos" : "Pick the screenshot from your photos"}<input type="file" id="cshot" accept="image/*" multiple></label><button class="lnk" data-home>See all owners</button></section>`; }
+function clip(){ let r; try { r = navigator.clipboard.read(); } catch(e){ r = Promise.reject(e); }   // has to start inside the tap, or Safari refuses
+  r.then(async L => { const B = []; for(const it of L){ const t = it.types.find(x => /^image\//.test(x)); if(t) B.push(await it.getType(t)); }
+    if(B.length) carry(B, true); else toast("There's no picture to paste. Share the screenshot again, or pick it from your photos."); })
+   .catch(() => toast("Nothing was pasted. Try again, or pick it from your photos.")); }
+async function carry(files, shared){ const L = await shotsOf(files, 4 - S.carry.length); if(!L.length || S.key) return; if(shared && PHONE) kept("mm_talk_share", "1"); S.carry.push(...L); home(); scrollTo(0, 0); }
+function setupV(){ S.key = ""; S.K = null; stopMic(); const st = (h, p, x) => `<li><div><h3>${h}</h3><p>${p}</p>${x || ""}</div></li>`;
+  app.innerHTML = `<section class="hi"><div><h1>Put Moose Hub in your Share menu</h1><p class="sub">You only do this once. It takes about two minutes.</p></div><img class="pat" src="rb_web_thumbs.png" alt=""></section>
+   ${PHONE ? "" : `<p class="warn" style="margin-top:16px">These steps are for your iPhone. You can read them here and do them on the phone.</p>`}
+   <ol class="steps card">
+    ${st("Copy this address", `<span class="addr">${ADDR.replace(/(\/+)(?=[a-z])/g, "$1<wbr>")}</span>`, `<button class="btn s" data-addr>Copy it</button>`)}
+    ${st("Start a new shortcut", "Shortcuts is Apple's own app. It comes with your iPhone.", PHONE ? `<a class="btn s" href="shortcuts://create-shortcut" target="_top">Open Shortcuts</a>` : "")}
+    ${st("Name it Moose Hub", "Tap <b>New Shortcut</b> at the top, then <b>Rename</b>.")}
+    ${st("Turn on sharing", "Tap the small <b>i</b> in a circle. Turn on <b>Show in Share Sheet</b>, then tap <b>Done</b>.")}
+    ${st("Add the first action", "Search for <b>Copy to Clipboard</b> and tap it. It should say it copies the <b>Shortcut Input</b>.")}
+    ${st("Add the second action", "Search for <b>Open URLs</b> and tap it. Tap <b>URL</b> and paste the address.")}
+    ${st("Tap Done", "That's it. It's in your Share menu now.")}
+   </ol>
+   <section class="card look"><h2>When you're finished, it has these three parts</h2><div class="blk">What you share</div><i></i><div class="blk">Copy to Clipboard</div><i></i><div class="blk">Open URLs<small>${ADDR.slice(8)}</small></div></section>
+   <section class="card look"><h2>How you'll use it</h2><p>Take a screenshot of the texts. Tap <b>Share</b>, then <b>Moose Hub</b>. Scroll down a little if you don't see it. The hub opens, you tap <b>Paste</b>, and you pick the owner.</p><p>The first time, your iPhone may ask if this is okay. Tap <b>Allow</b>.</p><button class="btn big" data-home>Back to all owners</button></section>`; }
 let rec = null; function stopMic(){ if(rec){ const r = rec; rec = null; try { r.stop(); } catch(e){} } }
 function mic(){ const b = $("#mic"), t = $("#say"); if(rec){ stopMic(); return; } const r = new SR(); r.lang = "en-US"; r.continuous = true; r.interimResults = false;
   r.onresult = e => { for(let k = e.resultIndex; k < e.results.length; k++) if(e.results[k].isFinal){ const x = $("#say"); if(!x) return; const w = e.results[k][0].transcript.trim(); x.value = (x.value.trim() ? x.value.trim() + " " : "") + w; S.P.text = x.value; keep(); } };
@@ -382,7 +423,7 @@ function mic(){ const b = $("#mic"), t = $("#say"); if(rec){ stopMic(); return; 
 /* ---------- taps ---------- */
 const go = h => { if(location.hash.slice(1) === h) route(); else location.hash = h; };
 document.addEventListener("click", ev => { const b = ev.target.closest("button"); if(!b) return; const d = b.dataset, P = S.P;
-  if(d.pick){ S.q = ""; go(d.pick + (S.or ? "/log" : "")); }
+  if(d.pick){ S.q = ""; go(d.pick + (S.or || S.carry.length ? "/log" : "")); }
   else if("home" in d) go("");
   else if("again" in d) open(S.key, S.lf);
   else if(d.done) wDone(d.done);
@@ -391,6 +432,11 @@ document.addEventListener("click", ev => { const b = ev.target.closest("button")
   else if(d.kd){ const [t, i] = d.kd.split(":"); b.disabled = true; rpc("owner_talk_done", { p_t:t, p_id:+i }).then(async () => { const k = S.key; toast("Marked done.", "Undo", () => rpc("owner_talk_done", { p_t:t, p_id:+i, p_undo:true }).then(() => S.key === k && recard()).catch(e => toast(oops(e)))); await recard(); refresh(); }).catch(e => { b.disabled = false; toast(oops(e)); }); }
   else if(d.kind){ grab(); P.kind = d.kind; keep(); log(); const s = $(`[data-kind="${d.kind}"]`); if(s) s.focus({ preventScroll:true }); }
   else if("unshot" in d){ grab(); P.shots.splice(+d.unshot, 1); log(); }
+  else if("uncarry" in d){ S.carry.splice(+d.uncarry, 1); S.carry.length || location.hash.slice(1) !== "paste" ? home() : pasteV(); }
+  else if("clip" in d) clip();
+  else if("addr" in d){ (navigator.clipboard ? navigator.clipboard.writeText(ADDR) : Promise.reject()).then(() => toast("Copied. Now open Shortcuts."), () => toast("Press and hold the address to copy it.")); }
+  else if("notip" in d){ kept("mm_talk_share", "0"); const t = $(".tip"); if(t) t.remove(); }
+  else if(d.go) go(d.go);
   else if(b.id === "mic") mic();
   else if("file" in d) fileIt();
   else if(d.said) save(true, d.said === "1");
@@ -404,16 +450,17 @@ document.addEventListener("click", ev => { const b = ev.target.closest("button")
 });
 async function recard(){ const [o, c] = S.key.split("."), k = S.key; try { const K = await rpc("owner_talk_card", { p_owner:+o, p_contact:c == null ? null : +c }); if(K && S.key === k){ K.name = fixNm(K.name); S.K = K; know(); if(S.P && S.P.step === "filed"){ grab(); log(); } } } catch(e){} }
 document.addEventListener("input", ev => { const e = ev.target; if(e.id === "q"){ S.q = e.value; body(); } else if(e.id === "say"){ S.P.text = e.value; keep(); } else if(e.id === "ft" || e.id === "fn") grab(); });
-document.addEventListener("change", ev => { const e = ev.target, F = S.P && S.P.F; if(e.id === "shot"){ addShots(e.files); return; } if(!F) return;
+document.addEventListener("change", ev => { const e = ev.target, F = S.P && S.P.F; if(e.id === "shot"){ addShots(e.files); return; } if(e.id === "cshot"){ carry(e.files); return; } if(!F) return;
   if(e.id === "nd"){ if(!e.value) return; grab(); F.due = e.value < today() ? today() : e.value; if(!F.next.trim()) F.next = `Check in with ${S.K.first || "them"}`; log(); }
   else if(e.id === "fp") F.private = e.checked;
   else if(e.dataset.wk){ grab(); F.work[+e.dataset.wk].on = e.checked; log(); }
   else if(e.dataset.cl){ const i = +e.dataset.cl; F.close = F.close.filter(x => x !== i); if(e.checked) F.close.push(i); } });
-document.addEventListener("keydown", ev => { if(ev.key === "Enter" && ev.target.id === "q"){ ev.preventDefault(); const L = find(S.q); if(L[0]){ S.q = ""; go(keyOf(L[0]) + (S.or ? "/log" : "")); } } else if(ev.key === "Escape" && ev.target.id === "q" && S.q){ S.q = ""; ev.target.value = ""; body(); }
+document.addEventListener("keydown", ev => { if(ev.key === "Enter" && ev.target.id === "q"){ ev.preventDefault(); const L = find(S.q); if(L[0]){ S.q = ""; go(keyOf(L[0]) + (S.or || S.carry.length ? "/log" : "")); } } else if(ev.key === "Escape" && ev.target.id === "q" && S.q){ S.q = ""; ev.target.value = ""; body(); }
   else if(ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.id === "say" && S.full) fileIt(); });
-document.addEventListener("paste", ev => { if(!S.full || !S.P || S.P.step !== "say" || !$("#say")) return; const f = [...(ev.clipboardData || {}).files || []].filter(x => /^image\//.test(x.type)); if(f.length){ ev.preventDefault(); addShots(f); } });
+document.addEventListener("paste", ev => { if(!S.full) return; const say = S.P && S.P.step === "say" && $("#say"); if(S.key && !say) return; const f = [...(ev.clipboardData || {}).files || []].filter(x => /^image\//.test(x.type)); if(f.length){ ev.preventDefault(); say ? addShots(f) : carry(f); } });
 document.addEventListener("toggle", ev => { if(ev.target.classList && ev.target.classList.contains("rout")) S.rout = ev.target.open; }, true);
-function route(){ let h = location.hash.slice(1); try { h = decodeURIComponent(h); } catch(e){} const m = h.replace(/^\//, "").match(/^(-?\d+)(?:\.(-?\d+))?(\/log)?$/); S.P = null; if(m) open(m[1] + (m[2] ? "." + m[2] : ""), !!m[3]); else { home(); scrollTo(0, 0); } }
+function route(){ let h = location.hash.slice(1); try { h = decodeURIComponent(h); } catch(e){} const m = h.replace(/^\//, "").match(/^(-?\d+)(?:\.(-?\d+))?(\/log)?$/); if(S.P && S.P.shots.length && S.P.step !== "done") S.carry = S.P.shots;   // wrong person? the screenshots stay in hand
+  S.P = null; if(m) open(m[1] + (m[2] ? "." + m[2] : ""), !!m[3]); else { S.full && h === "setup" ? setupV() : S.full && h === "paste" && !S.carry.length ? pasteV() : home(); scrollTo(0, 0); } }
 addEventListener("hashchange", route);
 let left = Date.now(); document.addEventListener("visibilitychange", () => { if(document.hidden) left = Date.now(); else if(Date.now() - left > 60000) refresh(); });
 setInterval(() => { if(!document.hidden && !S.key && !S.q.trim() && S.L.length) refresh(); }, 180000);
