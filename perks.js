@@ -48,6 +48,15 @@ const CSS = `.prk .hd{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-star
 .prk .lv{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:700;font-size:13px}
 .prk .lv.low{background:#e3f4e6;color:#1f6b33}.prk .lv.typical{background:var(--line-2,#eef0ea);color:var(--ink)}.prk .lv.high{background:#fde5e3;color:#a1261b}
 @media (prefers-color-scheme: dark){.prk .lv.low{background:#1f3a26;color:#9fe0ad}.prk .lv.high{background:#45201c;color:#f5aaa2}}
+.prk .sdg{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;margin-top:12px}
+.prk .sdl{border:1px solid var(--line,#e5e7eb);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--card,#fff)}
+.prk .sdt{display:flex;gap:10px;align-items:flex-start}.prk .sdi{font-size:26px;line-height:1}.prk .sdd{color:var(--forest-2,#2f5d3a);font-weight:700}
+.prk .sdh{font-weight:700;font-size:14px}.prk .sdl ol,.prk .sdl ul{margin:0;padding-left:20px;font-size:14px}.prk .sdl li{margin:3px 0}
+.prk .sdc{background:var(--line-2,#eef0ea);border-radius:10px;padding:8px 10px}.prk .go2{align-self:flex-start;text-decoration:none}
+.prk .sdn{font-size:13px;background:#fff6dd;color:#5b4300;border-radius:10px;padding:8px 10px}
+.sdlg{border:0;border-radius:16px;padding:18px;width:min(560px,94vw);max-height:90vh;overflow:auto;background:var(--card,#fff);color:var(--ink)}.sdlg::backdrop{background:rgba(0,0,0,.45)}
+.sdlg label{display:block;font-size:13px;color:var(--muted);margin-top:10px}.sdlg label input:where(:not([type=checkbox],[type=radio])),.sdlg textarea,.sdlg select{width:100%;box-sizing:border-box;display:block;margin-top:3px;font:inherit;padding:8px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--card,#fff);color:var(--ink)}
+@media (prefers-color-scheme: dark){.prk .sdn{background:#3a3114;color:#f3dd9c}.prk .sdd{color:#9fe0ad}}
 .prk .best{border:2px solid var(--forest-2,#2f5d3a);border-radius:14px;padding:12px 14px;margin-top:14px}
 .prk .cmp2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.prk .cmp2 .best{margin-top:0}
 .prk .from{font-weight:800;font-size:15px;margin:0 0 6px;color:var(--forest-2,#2f5d3a)}.prk .cmpl{margin:14px 0 10px;font-size:15px}
@@ -339,10 +348,12 @@ const clear = () => { PF.s = []; PF.rterr = ""; };
 function draw(v){
   if(current() !== "stf_perks") return;
   v.innerHTML = `<div class="page prk wide"><div class="hd"><div><h2 style="margin:0 0 4px">Perks</h2><p class="muted" style="margin:0">Extras for the Moose team.</p></div>${ptoBox()}</div>
+    <div id="sdeals"></div>
     <div class="card"><b style="font-size:18px">${PF.tab === "hotels" ? "🏨 Cheap hotels" : "✈️ Cheap flights"}</b>
       <div class="tabs"><button data-tab="find" class="${PF.tab === "find" ? "on" : ""}">Find a cheap trip</button><button data-tab="dates" class="${PF.tab === "dates" ? "on" : ""}">I know my dates</button><button data-tab="hotels" class="${PF.tab === "hotels" ? "on" : ""}">🏨 Hotels</button></div>
       ${PF.tab === "hotels" ? hotelForm() : (PF.tab === "find" ? findForm() + findOut() : datesForm()) + hotelLink()}
       <p class="muted sm" style="margin:14px 0 0">Your searches aren't saved with your name. The hub doesn't book or pay for anything; you book your own trip.${PF.airSrc && PF.tab !== "hotels" ? ` City list: ${esc(PF.airSrc)}.` : ""}</p></div></div>`;
+  sdDraw(v);
   ["cfrom", "dfrom"].forEach(id => wireCity(v, id, "from")); ["cto", "dto"].forEach(id => wireCity(v, id, "to"));
   const on = (sel, fn) => v.querySelectorAll(sel).forEach(b => b.onclick = e => { e.preventDefault(); keep(v); fn(b); draw(v); });
   on("[data-tab]", b => { const to = b.dataset.tab, h = HT(); if(to === PF.tab) return;
@@ -394,8 +405,66 @@ async function runRoute(v){
   PF.busy = ""; draw(v);
 }
 
+/* Staff deals (Brandon 2026-12-28): discounts local partners give the Moose team + how to book and use each one. staff_deals() = live deals for
+   everyone with Staffing, plus setup / paused ones for managers + admins; staff_deal_save() = managers + admins. SQL hub_staff_deals.sql. */
+const SD = { d:null, err:"", busy:false };
+const sdErr = e => window.niceErr ? window.niceErr(e) : String((e && e.message) || e);
+const sdUrl = u => /^https:\/\//i.test(u || "") ? u : "";
+const sdDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" });
+const sdLines = (t, tag) => { const l = String(t || "").split("\n").map(x => x.trim()).filter(Boolean); return l.length ? `<${tag}>${l.map(x => `<li>${esc(x)}</li>`).join("")}</${tag}>` : ""; };
+function sdCard(x, can){
+  const u = sdUrl(x.url), live = x.status === "live", old = x.expires && x.expires < new Date().toLocaleDateString("en-CA");
+  return `<div class="sdl"><div class="sdt"><span class="sdi">${esc(x.icon || "🎁")}</span><div><b>${esc(x.name)}</b><div class="sdd">${esc(x.deal)}</div></div></div>
+    ${x.how ? `<div class="sdh">How to use it</div>${sdLines(x.how, "ol")}` : ""}
+    ${x.code ? `<div class="sdc">Team code <b>${esc(x.code)}</b> <button class="btn" data-sdcopy="${esc(x.code)}">Copy</button></div>` : ""}
+    ${u && (live || can) ? `<a class="btn go2" href="${esc(u)}" target="_blank" rel="noopener">${x.how ? "Book it ↗" : "Their website ↗"}</a>` : ""}
+    ${x.know ? `<details><summary>Good to know</summary>${sdLines(x.know, "ul")}</details>` : ""}
+    ${x.contact ? `<div class="muted sm">Questions: ${esc(x.contact)}</div>` : ""}${x.expires ? `<div class="muted sm">${old ? "Ended" : "Good through"} ${sdDay(x.expires)}</div>` : ""}
+    ${can ? `${x.todo ? `<div class="sdn"><b>Still to do:</b> ${esc(x.todo)}</div>` : ""}<div class="row">${live ? "" : `<button class="btn" data-sdlive="${x.id}">✓ Show it to the team</button>`}<button class="btn" data-sded="${x.id}">✎ Edit</button></div>` : ""}</div>`;
+}
+function sdDraw(v){
+  const el = v.querySelector("#sdeals"); if(!el) return; const D = SD.d;
+  if(!D){ el.innerHTML = SD.err ? `<div class="card"><b style="font-size:18px">🎁 Staff deals</b><p class="muted">${esc(SD.err)}</p></div>` : ""; return; }
+  const live = D.deals.filter(x => x.status === "live"), rest = D.deals.filter(x => x.status !== "live");
+  if(!live.length && !D.can){ el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><b style="font-size:18px">🎁 Staff deals</b>${D.can ? `<button class="btn" data-sdnew="1">+ Add a deal</button>` : ""}</div>
+    <p class="muted" style="margin:4px 0 0">Discounts for the Moose team. Book it yourself, pay for it yourself, and go on your own time.</p>
+    ${live.length ? `<div class="sdg">${live.map(x => sdCard(x, D.can)).join("")}</div>` : `<p class="muted">No deals are showing to the team yet.</p>`}
+    ${rest.length ? `<div class="sdh" style="margin-top:16px">Being set up (${rest.length})</div><div class="sdg">${rest.map(x => sdCard(x, true)).join("")}</div>` : ""}</div>`;
+  const on = (s, f) => el.querySelectorAll(s).forEach(b => b.onclick = () => f(b)), by = id => D.deals.find(x => x.id === +id);
+  on("[data-sdcopy]", async b => { try { await navigator.clipboard.writeText(b.dataset.sdcopy); b.textContent = "Copied ✓"; } catch(e){ b.textContent = "Couldn't copy"; } });
+  on("[data-sdnew]", () => sdEdit(v, null)); on("[data-sded]", b => sdEdit(v, by(b.dataset.sded)));
+  on("[data-sdlive]", async b => { const x = by(b.dataset.sdlive); if(!await mmConfirm(`Show "${x.name}" to the whole team?${x.todo ? `\n\nStill to do: ${x.todo}` : ""}`)) return;
+    await sdSave(v, x.id, { status:"live" }); });
+}
+async function sdLoad(v){
+  let r; try { r = await sb.rpc("staff_deals"); } catch(e){ r = { error:e }; }
+  if(r.error) SD.err = sdErr(r.error); else { SD.d = r.data; SD.err = ""; }
+  sdDraw(v);
+}
+async function sdSave(v, id, p){
+  let r; try { r = await sb.rpc("staff_deal_save", { p_id:id, p }); } catch(e){ r = { error:e }; }
+  if(r.error){ await mmAlert("Not saved: " + sdErr(r.error)); return false; }
+  await sdLoad(v); return true;
+}
+function sdEdit(v, x){
+  const n = !x; x = x || { status:"setup" }; const d = document.createElement("dialog"); d.className = "prk sdlg";
+  const t = (k, l, ph) => `<label>${l}<input data-f="${k}" value="${esc(x[k] || "")}" placeholder="${esc(ph || "")}" autocomplete="off"></label>`;
+  const a = (k, l, ph) => `<label>${l}<textarea data-f="${k}" rows="3" placeholder="${esc(ph || "")}">${esc(x[k] || "")}</textarea></label>`;
+  d.innerHTML = `<b style="font-size:18px">${n ? "Add a staff deal" : "Edit " + esc(x.name)}</b>
+    ${t("name", "Business")}${t("deal", "What the team gets", "15% off")}${a("how", "How to use it (one step per line)")}${t("code", "Team code, if there is one")}${t("url", "Booking link", "https://")}
+    ${a("know", "Good to know (one per line)")}${t("contact", "Who to ask")}${t("icon", "Emoji")}<label>Good through<input type="date" data-f="expires" value="${esc(x.expires || "")}"></label>
+    <label>Who sees it<select data-f="status">${[["setup", "Being set up (managers)"], ["live", "The whole team"], ["paused", "Paused (managers)"]].map(o => `<option value="${o[0]}" ${o[0] === x.status ? "selected" : ""}>${o[1]}</option>`).join("")}</select></label>
+    ${a("todo", "Still to do")}${t("source", "Where this came from", "Email, call, website…")}
+    <div class="row" style="margin-top:12px"><button class="btn" data-ok="1">Save</button><button class="btn" data-no="1">Cancel</button>${n ? "" : `<button class="btn" data-off="1" style="margin-left:auto">Take it off the list</button>`}</div>`;
+  document.body.appendChild(d); d.onclose = () => d.remove(); d.showModal();
+  d.querySelector("[data-no]").onclick = () => d.close();
+  const ok = d.querySelector("[data-ok]"); ok.onclick = async () => { const p = {}; d.querySelectorAll("[data-f]").forEach(i => p[i.dataset.f] = i.value); ok.disabled = true; if(await sdSave(v, n ? null : x.id, p)) d.close(); else ok.disabled = false; };
+  const off = d.querySelector("[data-off]"); if(off) off.onclick = async () => { if(await mmConfirm(`Take "${x.name}" off the staff deals list?`) && await sdSave(v, x.id, { off:true })) d.close(); };
+}
+
 window.perksView = async function(v){
-  css(); draw(v); airports();
+  css(); draw(v); airports(); sdLoad(v);
   if(PF.pto === undefined){ let r = null; try { r = await sb.rpc("my_pto"); } catch(e){}   // supabase-js builders have no .catch()
     PF.pto = (r && r.data) || []; draw(v); }
 };
