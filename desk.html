@@ -4829,6 +4829,8 @@ function repOff(v){ if(!need()) return; var a=v.split("|"), key=a[0]+"|"+a[1], l
       var cur=S.config.repeat_off||{}, items=Object.assign({},cur.items||{}); items[key]={by:S.me,at:Date.now(),why:w,last:last};
       return put("config","repeat_off",{items:items},cur).then(function(){ closeModal(); savedPop("Taken off the meeting"); render(); }); },"Not needed"); }
 function meetLog(mk){ return (S.config["meet_"+mk]||{}).items||{}; }
+/* Kim 2026-12-27: from Tuesday on the page opens on the NEXT Monday, so new notes and projects go to the coming meeting; on a Monday it opens that day. Older meetings: pick the date. */
+function meetMon(){ var t=today(), m=mondayOf(t); return m===t?m:new Date(Date.parse(m+"T12:00:00Z")+7*864e5).toISOString().slice(0,10); }
 function prevMeets(mk){ return Object.keys(S.config).filter(function(k){ return k.indexOf("meet_")===0 && k.slice(5)<mk; }).map(function(k){ return k.slice(5); }).sort().reverse(); }
 function meetCount(){ return meetItems().length; }
 /* each person keeps their own note per item (2026-11-09, Brandon: anyone can add notes, not just Kim). Old single notes still show. */
@@ -4840,7 +4842,7 @@ function meetHist(it,k,past,ppl){ var a=[];
   if(it.proj){ (it.proj.updates||[]).forEach(function(u){ if(u.text||u.head) a.push({d:u.date||"",by:u.by||u.author||"",src:"Asana",text:(u.head?u.head+(u.text?" — ":""):"")+(u.text||"")}); });
     (it.proj.notesD||[]).forEach(function(n){ a.push({d:ymd(n.at),at:n.at,by:nameFor(n.by),text:n.text,next:n.next||""}); }); }
   else if(it.job){ ((S.edits[sid(it.job.id)]||{}).notes||[]).forEach(function(n){ a.push({d:ymd(n.at),at:n.at,by:nameFor(n.by),text:n.text,next:n.next||""}); }); }
-  else { var mk=S.ui.meetDay||mondayOf(); ppl.forEach(function(x){ if(x.text||x.next) a.push({d:mk,at:x.at,by:nameFor(x.by),text:x.text||"",next:x.next||""}); });
+  else { var mk=S.ui.meetDay||meetMon(); ppl.forEach(function(x){ if(x.text||x.next) a.push({d:mk,at:x.at,by:nameFor(x.by),text:x.text||"",next:x.next||""}); });
     past.forEach(function(d){ meetPeople(meetLog(d)[k]||{}).forEach(function(x){ if(x.text||x.next) a.push({d:d,at:x.at,by:nameFor(x.by),text:x.text||"",next:x.next||""}); }); }); }
   return a.sort(function(x,y){ return String(y.d||"").localeCompare(String(x.d||"")) || ((y.at||0)-(x.at||0)); }); }
 function meetTouched(it,mk){ var ns=it.proj?(it.proj.notesD||[]):it.job?((S.edits[sid(it.job.id)]||{}).notes||[]):[]; return ns.some(function(n){ return ymd(n.at)>=mk; }); }
@@ -4868,7 +4870,7 @@ function mupText(f){ var n=(f.name||"").toLowerCase();
     .then(function(b){ return pdfjsLib.getDocument({data:b}).promise; }).then(function(doc){ var ps=[]; for(var i=1;i<=Math.min(doc.numPages,80);i++) ps.push(doc.getPage(i).then(function(pg){ return pg.getTextContent(); }).then(function(c){ return c.items.map(function(x){ return x.str; }).join(" "); })); return Promise.all(ps); }).then(function(a){ return a.join("\n"); });
   return Promise.resolve(""); }
 function mupKind(f){ return /^(audio|video)\//.test(f.type) || /\.(m4a|mp3|mp4|wav|webm|mov|ogg|aac)$/i.test(f.name)?"recording":"text"; }
-function meetUpload(){ var sb=window.MM_SB; if(!sb) return toast("Sign in first"); var mk=S.ui.meetDay||mondayOf();
+function meetUpload(){ var sb=window.MM_SB; if(!sb) return toast("Sign in first"); var mk=S.ui.meetDay||meetMon();
   openModal("Upload a recording or notes · "+fmtD(mk),'<div class="prose" style="font-size:13px">Send in anything from the meeting: the Zoom (or Teams / Google Meet) <b>transcript</b> or AI summary, your own notes, or the <b>recording</b>. '+
     'The hub reads the words and fills in notes and next steps on each item for you to check. Recordings are kept with the meeting, but the hub can\'t turn sound into words yet, so add the transcript too (Zoom: Recordings ▸ the meeting ▸ Audio transcript ▸ Download, a .vtt file).</div>'+
     '<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px"><input type="file" id="mup_f" multiple accept=".vtt,.srt,.txt,.md,.docx,.pdf,.m4a,.mp3,.mp4,.wav,.webm,.mov,audio/*,video/*,text/*">'+
@@ -4922,14 +4924,14 @@ function meetUploadShow(res,from){ var el=$("mup_res"); if(!el||!res) return; va
     ((res.answered||[]).length?'<div class="note" style="margin-top:6px">Updated with your answers ('+res.answered.length+').</div>':'')+
     ((its.length||nw.length)?'<div style="margin-top:10px"><button class="btn pri" id="mup_put">Put the ticked ones into the meeting notes</button> <span class="note">You still press Add / Update on each item, so nothing is saved until you check it.</span></div>':'');
   var qg=$("mup_qgo"); if(qg) qg.onclick=meetUploadAnswer;
-  var put=$("mup_put"); if(put) put.onclick=function(){ S.ui.mnDraft=S.ui.mnDraft||{}; var n=0, log=meetLog(S.ui.meetDay||mondayOf());
+  var put=$("mup_put"); if(put) put.onclick=function(){ S.ui.mnDraft=S.ui.mnDraft||{}; var n=0, log=meetLog(S.ui.meetDay||meetMon());
     el.querySelectorAll("[data-mupi]").forEach(function(cb){ if(!cb.checked) return; var x=its[+cb.dataset.mupi], k=sid(x.key), ent=log[k]||{}, mine=meetPeople(ent).filter(function(y){ return y.by===S.me; })[0]||{};
       var cur=S.ui.mnDraft["mt_"+k]!=null?S.ui.mnDraft["mt_"+k]:(mine.text||""), curx=S.ui.mnDraft["mx_"+k]!=null?S.ui.mnDraft["mx_"+k]:(mine.next||"");
       S.ui.mnDraft["mt_"+k]=(cur?cur+"\n":"")+x.note; if(x.next) S.ui.mnDraft["mx_"+k]=(curx?curx+"\n":"")+x.next; n++; });
     var add=[]; el.querySelectorAll("[data-mupn]").forEach(function(cb){ if(!cb.checked) return; var x=nw[+cb.dataset.mupn]; add.push("• "+x.title+": "+x.note+(x.next?" Next: "+x.next:"")); });
-    if(add.length){ var doc=S.config["meet_"+(S.ui.meetDay||mondayOf())]||{}, nv=S.ui.meetDraft!=null?S.ui.meetDraft:(doc.text||""); S.ui.meetDraft=(nv?nv+"\n":"")+add.join("\n"); }
+    if(add.length){ var doc=S.config["meet_"+(S.ui.meetDay||meetMon())]||{}, nv=S.ui.meetDraft!=null?S.ui.meetDraft:(doc.text||""); S.ui.meetDraft=(nv?nv+"\n":"")+add.join("\n"); }
     closeModal(); render(); savedPop((n+add.length)+" note"+(n+add.length===1?"":"s")+" filled in — check each one, then press Add / Update"); }; }
-function meetSaveItem(key,quiet,bt){ var it=meetItems().filter(function(x){ return x.key===key; })[0]; if(!it) return; var ik=sid(it.key), tx3=fv("mt_"+ik), nx3=fv("mx_"+ik), tk3=quiet?[]:meetTkNums(fv("mk_"+ik)), mk3=S.ui.meetDay||mondayOf();
+function meetSaveItem(key,quiet,bt){ var it=meetItems().filter(function(x){ return x.key===key; })[0]; if(!it) return; var ik=sid(it.key), tx3=fv("mt_"+ik), nx3=fv("mx_"+ik), tk3=quiet?[]:meetTkNums(fv("mk_"+ik)), mk3=S.ui.meetDay||meetMon();
   if(!S.me) return; if(bt) bt.disabled=true; meetStat(ik,"Saving…");
   return S.db.doc("config/meet_"+mk3).get().then(function(snap){   // fresh copy so two people saving don't wipe each other
       var cm=(snap&&snap.exists?snap.data():S.config["meet_"+mk3])||{}, items=Object.assign({},cm.items||{}), ent=Object.assign({},items[ik]||{}), ppl=Object.assign({},ent.people||{});
@@ -4948,7 +4950,7 @@ function meetSaveItem(key,quiet,bt){ var it=meetItems().filter(function(x){ retu
     .catch(function(){ meetStat(ik,"Not saved — check your signal and press the button",true); })
     .then(function(){ if(bt) bt.disabled=false; }); }
 var MSTAT={}; function meetStat(ik,t,bad){ MSTAT[ik]={t:t,bad:!!bad}; var e=document.getElementById("ms_"+ik); if(e){ e.textContent=t; e.style.color=bad?"#b33":""; } }
-function meetDraftKey(ik){ return "mm_meetdraft_"+(S.ui.meetDay||mondayOf())+"_"+ik; }
+function meetDraftKey(ik){ return "mm_meetdraft_"+(S.ui.meetDay||meetMon())+"_"+ik; }
 function meetDraftDrop(ik){ try{ localStorage.removeItem(meetDraftKey(ik)); }catch(e){} if(S.ui.mnDraft){ delete S.ui.mnDraft["mt_"+ik]; delete S.ui.mnDraft["mx_"+ik]; } }
 function meetDraftGet(id){ var ik=id.slice(3); try{ var j=JSON.parse(localStorage.getItem(meetDraftKey(ik))||"null"); return j&&j[id]!=null?j[id]:null; }catch(e){ return null; } }
 var MAUTO={}; function meetAuto(t){ var id=t.id, ik=id.slice(3);   // auto-save 2 s after someone stops typing (Brandon 2026-11-09: "some notes got lost")
@@ -4956,7 +4958,7 @@ var MAUTO={}; function meetAuto(t){ var id=t.id, ik=id.slice(3);   // auto-save 
   meetStat(ik,"Typing… saves by itself"); clearTimeout(MAUTO[ik]);
   MAUTO[ik]=setTimeout(function(){ var it=meetItems().filter(function(x){ return sid(x.key)===ik; })[0]; if(it) meetSaveItem(it.key,true); },2000); }
 var MAUTON; function meetAutoNotes(){ clearTimeout(MAUTON); var st=$("meetnotes_st"); if(st) st.textContent="Typing… saves by itself";
-  MAUTON=setTimeout(function(){ if(!S.me) return; var mk2=S.ui.meetDay||mondayOf(); put("config","meet_"+mk2,{text:fv("meetnotes"),day:mk2},S.config["meet_"+mk2]).then(function(){ S.ui.meetDraft=null; var st2=$("meetnotes_st"); if(st2) st2.textContent="Saved ✓ "+new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}); }); },2000); }
+  MAUTON=setTimeout(function(){ if(!S.me) return; var mk2=S.ui.meetDay||meetMon(); put("config","meet_"+mk2,{text:fv("meetnotes"),day:mk2},S.config["meet_"+mk2]).then(function(){ S.ui.meetDraft=null; var st2=$("meetnotes_st"); if(st2) st2.textContent="Saved ✓ "+new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}); }); },2000); }
 /* Done / Not needed / Postpone on a project or job (Brandon 2026-11-09). Nothing is deleted: a project goes to stage done (closedWhy done | not needed),
    a job to status done; Postpone keeps it open and off the Monday meeting until the date (laterUntil). Each one leaves a note with who + why. */
 function pjxBtns(coll,id){ return '<span style="display:inline-flex;gap:4px"><button class="btn sm" data-pjx="done|'+esc(coll)+'|'+esc(id)+'" title="It\'s finished">✓ Done</button>'+
@@ -5036,7 +5038,7 @@ function savedPop(msg){ var e=document.getElementById("savedpop"); if(!e){ e=doc
   e.innerHTML='✅ '+esc(msg); e.style.opacity="1"; e.style.display="block"; clearTimeout(savedPop._t);
   savedPop._t=setTimeout(function(){ e.style.opacity="0"; setTimeout(function(){ e.style.display="none"; },260); },1800); }
 function vMeet(){
-  var mk=S.ui.meetDay||mondayOf(), doc=(S.config["meet_"+mk]||{}), log=doc.items||{}, t=today(), items=meetItems(), past=prevMeets(mk);
+  var mk=S.ui.meetDay||meetMon(), doc=(S.config["meet_"+mk]||{}), log=doc.items||{}, t=today(), items=meetItems(), past=prevMeets(mk);
   var covered=items.filter(function(it){ return meetPeople(log[sid(it.key)]||{}).some(function(x){ return String(x.text||"").trim(); }) || meetTouched(it,mk); }).length;
   var act=activeJobs(), missing=act.filter(function(j){ var s=bwState(j); return s==="missing"||s==="noprop"||s==="multi"; });
   var fu=followups().filter(function(f){ return f.state==="missing"; }), fx=bwFixes(), cb=careBoard().filter(function(b){ return b.due.length; });
@@ -5112,7 +5114,7 @@ function vMeet(){
 /* recording — the browser's own speech-to-text (Chrome sends audio to Google), saved to this week's meeting */
 var MREC={on:false,text:"",live:"",r:null};
 function meetRec(){ var SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return;
-  var mk=S.ui.meetDay||mondayOf();
+  var mk=S.ui.meetDay||meetMon();
   if(MREC.on){ MREC.on=false; try{ MREC.r.onend=null; MREC.r.stop(); }catch(e){} MREC.live="";
     return put("config","meet_"+mk,{transcript:((S.config["meet_"+mk]||{}).transcript?S.config["meet_"+mk].transcript+"\n":"")+MREC.text.trim()},S.config["meet_"+mk]).then(function(){ MREC.text=""; toast("Recording saved to this meeting"); render(); }); }
   if(!need()) return; var r=new SR(); r.continuous=true; r.interimResults=true; r.lang="en-US";
@@ -6065,7 +6067,7 @@ document.addEventListener("click",function(ev){
   if(d.meetgo){ ev.preventDefault(); S.ui.meeting=false; return go(d.meetgo); }
   if(d.meetitem){ if(!need()) return; return meetSaveItem(d.meetitem,false,ev.target.closest("button")); }
   if(d.meetnote){ if(!need()) return; var P2=projects().filter(function(x){ return x.id===d.meetnote; })[0]; var tx2=fv("mn_"+sid(d.meetnote)); if(!P2||!tx2) return; var pk2=sid(P2.id), cur2=S.projedits[pk2]||{};
-    return put("projedits",pk2,{notes:(cur2.notes||[]).concat([{by:S.me,at:Date.now(),text:"Monday meeting "+fmtD(S.ui.meetDay||mondayOf())+": "+tx2}])},cur2).then(function(){ if(S.ui.mnDraft) delete S.ui.mnDraft["mn_"+sid(d.meetnote)]; toast("Added to the project"); }); }
+    return put("projedits",pk2,{notes:(cur2.notes||[]).concat([{by:S.me,at:Date.now(),text:"Monday meeting "+fmtD(S.ui.meetDay||meetMon())+": "+tx2}])},cur2).then(function(){ if(S.ui.mnDraft) delete S.ui.mnDraft["mn_"+sid(d.meetnote)]; toast("Added to the project"); }); }
   if(d.copen){ S.ui.cOpen=S.ui.cOpen||{}; if(S.ui.cOpen[d.copen]) delete S.ui.cOpen[d.copen]; else S.ui.cOpen[d.copen]=1; return render(); }
   if(d.rdyopen){ S.ui.openTask=S.ui.openTask||{}; S.ui.openTask[d.rdyopen]=1; S.ui.bwAll=S.ui.bwAll||!!(D.byId["bw-"+d.rdyopen]&&(D.byId["bw-"+d.rdyopen].auto||D.byId["bw-"+d.rdyopen].kind==="inspection")); return render(); }
   if(d.rdyoff){ if(!need()) return; return put("taskbill",d.rdyoff,{ready:false},S.taskbill[d.rdyoff]).then(function(){ toast("Taken off the ready list"); }); }
@@ -6113,7 +6115,7 @@ document.addEventListener("click",function(ev){
     return put("edits",ek,{handled:!!d.fuok,by:S.me,at:Date.now()},S.edits[ek]).then(function(){ toast(d.fuok?"Marked handled":"Back on the list"); }); }
   var j=S.ui.sel&&D.byId[S.ui.sel];
   switch(d.act){
-    case "meetsave": { if(!need()) return; var mk2=S.ui.meetDay||mondayOf(); return put("config","meet_"+mk2,{text:fv("meetnotes"),day:mk2},S.config["meet_"+mk2]).then(function(){ S.ui.meetDraft=null; savedPop("Meeting notes saved"); }); }
+    case "meetsave": { if(!need()) return; var mk2=S.ui.meetDay||meetMon(); return put("config","meet_"+mk2,{text:fv("meetnotes"),day:mk2},S.config["meet_"+mk2]).then(function(){ S.ui.meetDraft=null; savedPop("Meeting notes saved"); }); }
     case "meetprint": return window.print();
     case "meetrec": return meetRec();
     case "mclose": return closeModal();
