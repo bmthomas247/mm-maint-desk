@@ -3419,11 +3419,11 @@ function srStale() { const now = Date.now(), age = t => t ? Math.floor((now - ne
   const t30 = addD(new Date().toISOString().slice(0, 10), 30), today = new Date().toISOString().slice(0, 10);
   const cal = med((SR.nightly || []).filter(n => n.tier !== "Ours" && n.tier !== "Secondary").map(n => age(n.captured_at)));
   const q = med((SR.ck || []).filter(r => r.tier === "Primary" && r.check_in >= today && r.check_in <= t30).map(r => age(r.captured_at)));
-  return { cal, q, stale: (cal != null && cal > 4) || (q != null && q > 7) }; }
+  return { cal, q, stale: (cal != null && cal > 9) || (q != null && q > 7) }; }
 function srStaleCheck() { const st = srStale(); SR.stale = st; if (!st.stale) return;
   const key = `mm_stale_${SR.code}_${new Date().toISOString().slice(0, 10)}`; try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch (e) {}
   srModal("⚠ The comp prices are old",
-    `<p>Prices built now use comp numbers that aren't fresh:</p><ul>${st.cal != null ? `<li>Comps' <b>daily rates</b> (Key Data / AirROI calendars): <b>${st.cal} days old</b>${st.cal > 4 ? " ⚠" : ""}</li>` : ""}${st.q != null ? `<li>Comps' <b>Airbnb checkout prices</b> for the next 30 nights: <b>${st.q} days old</b>${st.q > 7 ? " ⚠" : ""}</li>` : ""}</ul>
+    `<p>Prices built now use comp numbers that aren't fresh:</p><ul>${st.cal != null ? `<li>Comps' <b>daily rates</b> (Key Data / AirROI calendars): <b>${st.cal} days old</b>${st.cal > 9 ? " ⚠" : ""}</li>` : ""}${st.q != null ? `<li>Comps' <b>Airbnb checkout prices</b> for the next 30 nights: <b>${st.q} days old</b>${st.q > 7 ? " ⚠" : ""}</li>` : ""}</ul>
      <p class="small muted">The nightly pull (2 AM) refreshes them. Until then, check prices before saving or sending. This shows once a day per home; the same warning is in the 🔔 bell.</p>`,
     `<span class="sp"></span><button class="ovbtn dygo" data-mclose>Got it</button>`); }
 // ---- price history: one night, or everything saved for this home
@@ -6119,11 +6119,11 @@ function csDraw() {
   const frAges = inuse.map(x => Math.max((CS.fresh[x.id] || {}).Airbnb || 0, (CS.fresh[x.id] || {}).VRBO || 0)).filter(Boolean).sort((p, q) => p - q);
   const frT = frAges.length ? frAges[Math.floor(frAges.length / 2)] : 0, frDays = frT ? Math.floor((Date.now() - frT) / 864e5) : null;
   const frBusy = CS.refresh && CS.refresh.set === CS.set;
-  const frState = frBusy ? "busy" : frDays != null && frDays <= 2 ? "ok" : "old";
+  const frState = frBusy ? "busy" : frDays != null && frDays <= 7 ? "ok" : "old";
   const frTxt = frBusy ? "Getting fresh comp prices from Key Data… this page updates by itself in a minute or two."
     : frDays == null ? "No comp prices on file yet."
     : frState === "ok" ? `Comp prices up to date (read ${frDays === 0 ? "today" : frDays === 1 ? "yesterday" : frDays + " days ago"}).`
-    : `Comp prices are ${frDays} days old.` + (frDays > 5 ? " Getting fresh ones…" : " They refresh every few days; live and test homes' comps every night.");
+    : `Comp prices are ${frDays} days old.` + (frDays > 9 ? " Getting fresh ones…" : " Each comp refreshes about once a week, sooner if its prices move a lot.");
   $("csOut").innerHTML = `
     <div class="csfr"><img src="moose-logo.png" alt="" class="${frState}"><span>${frTxt}</span></div>
     <div class="pctiles cstiles">
@@ -6194,7 +6194,7 @@ function csDraw() {
     </table></div>
     <p class="small muted" style="margin-top:8px">${pcEsc(d.source)} Asking = middle daily rate on ${CH} for open nights in the next 120 days (before fees and cleaning). Guest pays / night = what a guest would pay at checkout per night on ${CH} for open dates (rent + cleaning + fees, from our price checks; not booked nights). Our homes on the Airbnb tab: read from Airbnb (Key Data calendar of our listing, airbnb.com checkout quotes) when we have it, else Track's channel price; on VRBO always Track's price until a Vrbo source is added (2–4 night stays when there are any; number of quotes in brackets). Key Data tracks each comp on one site, so booked rate, booked % and rating show N/A on the other tabs. Red miles = more than 0.2 mi from our homes. Site logos: colored = prices from that site in the last 7 days; grey = no fresh data, needs fixing (tap a logo to open the listing). Delete switches a comp off; its history is kept.</p></div>`;
   const W = $("csOut");
-  if (!frBusy && inuse.length && (frDays == null || frDays > 5) && !(CS.asked || (CS.asked = {}))[CS.set]) {
+  if (!frBusy && inuse.length && (frDays == null || frDays > 9) && !(CS.asked || (CS.asked = {}))[CS.set]) {
     CS.asked[CS.set] = 1; const setNow = CS.set;
     setTimeout(async () => { if (CS.set !== setNow) return;
       const rq = await sb.rpc("rates_comp_refresh_ask", { p_comps: inuse.map(x => x.id), p_label: d.name || d.grp });
@@ -7582,7 +7582,7 @@ const PL_STEPS = [
   ["airroi", "AirROI (second Airbnb source + backup)", "Sundays: Airbnb daily rates for the test homes' comps. The 1st: the oldest third of comp sets. Every night (from Nov 26): comps that got no Airbnb price from anything else in 7 days, up to 20 a night ($4) and $40 a month. AirROI totals leave out Airbnb's fees, so backups save nightly rates only."],
   ["vrbo", "Vrbo prices (Apify)", "Every night. Real Vrbo guest totals (all fees) for 240 comp stays through Apify's Vrbo reader, test homes' comps first. 'No answer' usually means the Vrbo link is gone; after 3 empty nights the link is switched off by itself."],
   ["pull", "Airbnb page prices, direct sites, our Track prices (pull.py)", "The big one, up to 8 hours. 1) Our homes' prices from Track for 365 days. 2) One Airbnb calendar call per comp listing (open/booked, minimum stay). 3) Opens each due comp stay on Airbnb in a hidden Chrome and reads the guest total (about 9 seconds a stay, one at a time). From Nov 26 stays are priced by freshness: next 14 days wanted every 2 days, 15–30 every 3, 31–60 every 5, 61–90 every 10, most overdue first, test homes' comps first; anything SerpApi already priced counts. 4) Direct sites: Vacasa every night, PCRP and other managers on Tuesdays, our own website. Stops at 8 hours; what's left goes first the next night."],
-  ["keydata", "Key Data calendars + listings", "Runs alongside. Key Data API: every comp's Airbnb calendar with asking price each night (the comps' daily rates on Set rates and Comp sets), Vrbo calendars, market numbers on Sundays and listing details (reviews, booked rate, last booking). Our plan is 25,000 calls a month."],
+  ["keydata", "Key Data calendars + listings", "Runs alongside. Key Data API: every comp's Airbnb calendar with asking price each night (the comps' daily rates on Set rates and Comp sets), Vrbo calendars, market numbers every other Sunday and listing details (reviews, booked rate, last booking) once a month. It learns how often to look: comps whose prices move a lot every 4 days, most once a week, steady ones every 2 weeks, listings Key Data stopped updating once a month. Our plan is 25,000 calls a month; we stop ourselves at 12,000."],
   ["kolleen", "Kolleen weekly sheet", "Wednesdays. The weekly suggestions sheet for Beyond (Kolleen): which homes to raise or lower."],
   ["pacing", "Pacing", "Booking chance model from the comps' calendars (how fast nights fill), used on Market pacing."],
   ["quality", "Home Rater score", "Scores every home (listing, reviews, inside the home) for the Home Rater and the price adjustment."],
