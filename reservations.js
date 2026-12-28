@@ -251,7 +251,7 @@ const lastOf = a => (a || []).filter(Boolean).sort().slice(-1)[0] || null;
 function autoWhen(s, t){
   const td = s.td || {}, pays = (td.tx && td.tx.payDates) || [];
   const exact = { agreement_sent:() => trkSeen(s, CONTRACT_IDS), agreement_received:() => trkSeen(s, [10]),
-    trk_35:() => trkSeen(s, [71, 72]), trk_adv:() => trkSeen(s, [99]),
+    trk_35:() => trkSeen(s, OG_35), td_og_conf:() => trkSeen(s, OG_AGREE.concat(OG_RESEND)), trk_adv:() => trkSeen(s, [99]),
     td_msgs_ok:() => td.msgs && td.msgs.lastOut, hk_any:() => lastOf((s.hk || []).map(m => m.at)),
     hk_after_cancel:() => lastOf((s.hk || []).map(m => m.at)), hk_after_extend:() => lastOf((s.hk || []).map(m => m.at)),
     td_paid_some:() => pays.slice().sort()[0], pay_due:() => lastOf(pays), balance_zero:() => lastOf(pays) }[t.autoKey];
@@ -311,6 +311,8 @@ function conds(s){
     safely:s.chan !== "owner" && !SAFELY_NO.test(s.type || ""), keycard:u.startsWith("PL ") || u.startsWith("WG "), wp129:u === "WP 129" || u === "M-WP 129",
     codehome:!(u.startsWith("PL ") || u.startsWith("WG ") || u === "WP 129" || u === "M-WP 129"),
     review:rv, review_easy:rv && easy, review_hard:rv && !easy,
+    // owner guest pays, agreement signed, still not paid 7 days before check-in (Kim 2026-12-27)
+    og7:!cx && s.chan === "oguest" && /guest pays/i.test(s.type || "") && s.agreement === "received" && !tag(s, /^pre-?mgmt booking$/i) && !autoOk(s, "pay_due") && s.arrive >= B.today && daysTo(B.today, s.arrive) <= 7,
     half:!cx && !["owner", "oguest"].includes(s.chan) && ahOk !== (s.agreement === "received") };   // owner guests do no ID check (Janae 2026-11-02)
 }
 const ovr = (s, b) => !!(B && B.ovr && B.ovr[String(s.res)] && B.ovr[String(s.res)][b]);
@@ -476,7 +478,7 @@ const TD_RULES = {
   td_gp_cl:      s => fee(s, /clean\/laundry\)?\s*gp|owner guest.*clean/i, false),   // "Owner Guest (Clean/Laundry) GP" (Track 2026-11-02)
   td_dw:         s => hasDW(s),
   td_nofee_ok:   s => OG_DI.test(s.type || "") ? hasDW(s) : !hasDW(s),
-  td_og_conf:    s => doc(s, /rental confirmation/i),   // e-sign subject "Park City Rental Confirmation-Action Required" (docs 25 / 62)
+  td_og_conf:    s => doc(s, /rental confirmation/i) || trkHit(s, OG_AGREE.concat(OG_RESEND)),   // e-sign subject "Park City Rental Confirmation-Action Required" (docs 25 / 62)
   td_gp_not:     s => !fee(s, OWNER_CL, true),
   td_owner_cl:   s => fee(s, OWNER_CL, true),
   td_no_dw:      s => !hasDW(s),
@@ -513,7 +515,8 @@ const TD_RULES = {
   td_wg_pet:       s => !!(s.td.fdc && s.td.fdc.wg && s.td.fdc.wg.pet),
   td_extra_notes:  s => !!(s.td.notes && s.td.notes.extra && s.td.notes.extra[0] >= s.td.notes.extra[1]),
   // 2026-11-03: Track's own automations that fired on this stay (folio events stamp the automation number; track_res_details.py)
-  trk_35:          s => trkHit(s, [71, 72]),   // Owner Guest Payment / Agreement Reminder (35 Days), Track sends to guest + owner
+  trk_35:          s => trkHit(s, OG_35),   // Owner guest 35-day reminder: agreement missing (179, 183, 187 since 2026-12-27; 71 + 72 before)
+  td_premgmt:      s => tag(s, /^pre-?mgmt booking$/i),   // Track tag 245 (Kim 2026-12-27)
   trk_adv:         s => trkHit(s, [99]),       // 30+ Day Reservations to Advantage Mgmt. (RentalManager@amres.co + hello@)
 };
 /* ---------- Track automations (Track ▸ Automation jobs + triggers, read 2026-11-03 in Brandon's Chrome; numbers are Track's own).
@@ -522,22 +525,28 @@ const TD_RULES = {
 const trkSeen = (s, ids) => { const a = (s.td && s.td.auto) || {}; return ids.map(i => a[String(i)]).filter(Boolean).sort()[0] || null; };
 const trkHit = (s, ids) => !!trkSeen(s, ids);
 const GUEST = ["abnb", "vrbo", "ws"];
+const FINAL_IDS = [142, 143, 144, 145, 146, 147], OG_AGREE = [213, 214, 215, 216], OG_RESEND = Array.from({ length:16 }, (_, i) => 217 + i), OG_35 = [179, 183, 187, 71, 72], OG_LAST = [180, 184, 188];
 const CONTRACT_IDS = [35, 36, 38, 39, 40, 41, 42, 43, 44, 45, 74, 75, 76, 77, 78, 79, 82, 83, 84, 85, 86];
 // "Not sent · … now" = Track never sent it and the thing it asks for is done now (no reason left to send it)
 const docsIn = s => s.agreement === "received" && (s.chan !== "abnb" && s.chan !== "vrbo" && s.chan !== "ws" || autoOk(s, "ah_verified"));
 const NN = "Not sent · documents are in now";
+/* Kim 2026-12-27: Track's new guest messages (numbers from Kim). 71 + 72 are turned off in Track; 72 stays here so older stays keep their tick. */
 const TRK = [
   { l:"Rental agreement sent", ids:CONTRACT_IDS, on:s => GUEST.includes(s.chan), skip:s => !trkHit(s, CONTRACT_IDS) && ["sent", "received"].includes(s.agreement) ? "Sent another way (by hand or the channel)" : null },
-  { l:"Contract / ID reminder · 6 hours", ids:[55, 56], on:s => GUEST.includes(s.chan), why:"only if the contract or ID is still missing", skip:s => docsIn(s) && NN },
-  { l:"Contract / ID reminder · 24 hours", ids:[58, 59], on:s => GUEST.includes(s.chan), why:"only if still missing", skip:s => docsIn(s) && NN },
-  { l:"Contract / ID reminder · 48 hours", ids:[62, 63], on:s => GUEST.includes(s.chan), why:"only if still missing", skip:s => docsIn(s) && NN },
+  { l:"Contract / ID reminder · 6 hours", ids:[55, 56, 130, 131, 132, 133], on:s => GUEST.includes(s.chan), why:"only if the contract or ID is still missing", skip:s => docsIn(s) && NN },
+  { l:"Contract / ID reminder · 24 hours", ids:[58, 59, 134, 135, 136, 137], on:s => GUEST.includes(s.chan), why:"only if still missing", skip:s => docsIn(s) && NN },
+  { l:"Contract / ID reminder · 48 hours", ids:[62, 63, 138, 139, 140, 141], on:s => GUEST.includes(s.chan), why:"only if still missing", skip:s => docsIn(s) && NN },
+  { l:"Day 4 FINAL NOTICE to the guest", ids:FINAL_IDS, on:s => GUEST.includes(s.chan), why:"only if the contract or ID is still missing", skip:s => docsIn(s) && NN },
+  { l:"Owner guest rental agreement sent at booking", ids:OG_AGREE, on:s => s.chan === "oguest" && !OG_RENT.test(s.type || ""), skip:s => !trkHit(s, OG_AGREE) && ["sent", "received"].includes(s.agreement) ? "Sent another way (by hand)" : null },
+  { l:"New agreement sent (the first one expired unsigned)", ids:OG_RESEND, on:s => s.chan === "oguest", why:"only if it expired unsigned", skip:s => docsIn(s) && "Not needed · agreement is back" },
   { l:"Contract reminder · 24 hours", ids:[57], on:s => s.chan === "oguest", why:"only if the agreement is still out", skip:s => docsIn(s) && "Not sent · agreement is back now" },
   { l:"Contract reminder · 72 hours", ids:[60], on:s => s.chan === "oguest", why:"only if still out", skip:s => docsIn(s) && "Not sent · agreement is back now" },
-  { l:"35-day agreement reminder to guest + owner", ids:[72], on:s => s.chan === "oguest", why:"only if the agreement is still out", skip:s => docsIn(s) && "Not sent · agreement is back now" },
-  { l:"35-day payment reminder to guest + owner", ids:[71], on:s => s.chan === "oguest", why:"only if a balance is still due", skip:s => (s.balance || 0) <= 1 && "Not sent · paid now" },
+  { l:"35-day agreement reminder", ids:OG_35, on:s => s.chan === "oguest", why:"only if the agreement is still out", skip:s => docsIn(s) && "Not sent · agreement is back now" },
+  { l:"35-day payment reminder to guest + owner", ids:[71], on:s => s.chan === "oguest" && trkHit(s, [71]) },   // turned off in Track 2026-12 (Kim); older stays only
+  { l:"Day 4 last-chance message (booked late)", ids:OG_LAST, on:s => s.chan === "oguest", why:"only for stays booked late with the agreement still out", skip:s => docsIn(s) && "Not sent · agreement is back now" },
   { l:"Office told: owner guest agreement or payment not in", ids:[73], on:s => s.chan === "oguest", why:"only if missing", skip:s => docsIn(s) && (s.balance || 0) <= 1 && "Not sent · agreement + payment are in now" },
   { l:"Office told: e-sign document signed", ids:[10], on:s => GUEST.includes(s.chan) || s.chan === "oguest" },
-  { l:"“Documents received” email to the guest", ids:[54], on:s => GUEST.includes(s.chan), why:"when the documents come in 4+ days before arrival" },
+  { l:"“Documents received” email to the guest", ids:[54, 148], on:s => GUEST.includes(s.chan), why:"when the documents come in 4+ days before arrival" },
   { l:"Office told: day 4, documents still missing", ids:[91], on:s => GUEST.includes(s.chan), why:"only if missing", skip:s => docsIn(s) && NN },
   { l:"Office told: day 7, documents still missing", ids:[90], on:s => GUEST.includes(s.chan), why:"only if missing", skip:s => docsIn(s) && NN },
   { l:"Check-in info (78 hours before, or when documents come in inside 4 days)", ids:[9, 26, 48, 93, 61, 64, 65, 66, 87, 88, 89], on:s => GUEST.includes(s.chan) || s.chan === "oguest", why:"once the agreement is back and it's paid" },
@@ -546,7 +555,7 @@ const TRK = [
   { l:"Departure email (18 hours before check-out)", ids:[68, 69, 70], on:s => GUEST.includes(s.chan) },
   { l:"Advantage Mgmt. told (30+ nights)", ids:[99], on:s => (s.nights || 0) >= 30 && s.chan !== "owner", why:"once the agreement is back and the ID is verified" },
 ];
-const TRK_STEP = { i_contract:CONTRACT_IDS, g_35:[71, 72], t_email:[99] };   // check list steps Track's automations do
+const TRK_STEP = { i_contract:CONTRACT_IDS, g_35:OG_35, oc_doc_g:OG_AGREE.concat(OG_RESEND), gp_doc:OG_AGREE.concat(OG_RESEND), t_email:[99] };   // check list steps Track's automations do
 const trkLogo = (on, title) => `<span class="trk ${on ? "on" : ""}" title="${esc(title || "")}"><svg viewBox="0 0 500 354.4" aria-hidden="true"><path fill="currentColor" transform="translate(-303 2197)" d="M674.3-2197h-248c-68.5,0.4-123.7,56.2-123.3,124.7c0.4,67.9,55.4,122.9,123.3,123.3h85.8v-62h-85.8c-32.7,0-57.2-29.6-57.2-62c-0.7-30.9,23.8-56.5,54.7-57.2c0.8,0,1.6,0,2.5,0h248c30.9-0.7,56.6,23.9,57.2,54.8c0,0.8,0,1.6,0,2.4c0,32.4-24.5,62-57.2,62h-85.8v157.4l52.5-95.4h33.4c69.6,0,128.8-55.1,128.8-124C803-2141.9,743.9-2197,674.3-2197z"/><path fill="currentColor" opacity=".75" d="M284.9,354.4V185.5h92.8L284.9,354.4z"/></svg></span>`;
 function trkSection(s, og){
   if(!s.td || !s.td.auto) return "";
@@ -605,9 +614,11 @@ function prep(s){
     const d = daysTo(String(s.bookedAt).slice(0, 10), today) + 1;   // booking day = day 1
     if(miss.length && d >= 4){
       s.dayFlag = d >= 7 ? 7 : 4; s.blockers.push(d >= 7 ? "Day 7: act today" : "Day 4: missing documents");
+      // Kim 2026-12-27: Track sends the FINAL NOTICE by itself on day 4, so one sent by hand on day 7 is the second
+      const fin = trkSeen(s, FINAL_IDS), was = addDay(String(s.bookedAt).slice(0, 10), 3) < "2026-12-27";   // its day 4 came before Track did this by itself
       s.alerts2.push({ lvl:d >= 7 ? "stop" : "warn", t:d >= 7
-        ? `Day ${d} without the ${miss.join(", ")}. Act today: call the guest, send "FINAL NOTICE to Complete Reservation Requirements" with a deadline, then cancel${s.chan === "abnb" ? " (Airbnb: call Airbnb, we can't cancel it ourselves; our house rules say 24 hours)" : ""}. A manager handles this one.`
-        : `Day ${d}: still no ${miss.join(", ")}. Track's reminders have gone; reach out now. Day 7 = act (call, last email, cancel).` }); }
+        ? `Day ${d} without the ${miss.join(", ")}. Act today: call the guest. ${fin ? `Track already sent the first FINAL NOTICE (${when(fin)}), so if you send "FINAL NOTICE to Complete Reservation Requirements" now, it's the second one` : was ? `Send "FINAL NOTICE to Complete Reservation Requirements" (Track didn't send one by itself yet when this stay was on day 4)` : `Track sends the first FINAL NOTICE by itself on day 4, but the hub doesn't see it on this stay. Check in Track: if it went, one you send now is the second`}. Give a deadline, then cancel${s.chan === "abnb" ? " (Airbnb: call Airbnb, we can't cancel it ourselves; our house rules say 24 hours)" : ""}. A manager handles this one.`
+        : `Day ${d}: still no ${miss.join(", ")}. ${fin ? `Track sent the FINAL NOTICE (${when(fin)}).` : "Track sends the FINAL NOTICE by itself on day 4; the hub doesn't see it yet, so check in Track that it went out."} Check for a pet addendum, call the guest, and add a note.` }); }
   }
   // VRBO / direct walkthrough 2026-11-03: the contract sometimes doesn't send by itself (mostly direct bookings); pet fee left at $1
   if(live && ["vrbo", "ws"].includes(s.chan)){
@@ -632,11 +643,16 @@ function prep(s){
   if(s.chan === "ws" && s.status !== "Cancelled" && Math.abs(s.balance || 0) > 1) s.alerts2.push({ lvl:"warn", t:`Whimstay / Hopper stays should show $0 in Track (the site pays us after check-in). This one shows ${money(s.balance)}: check the folio.` });
   // Owner guests: agreement + payment due now; 35-day reminder (Track sends it); 30 days = change it to an Owner Stay (Kim 2026-11-02, OG 23)
   if(live && s.chan === "oguest"){
-    const d = daysTo(today, s.arrive), ty = s.type || "", miss = [s.agreement !== "received" && "signed agreement", !autoOk(s, "pay_due") && `payment (${money(payDue(s))} due now)`,
-      !tdOk(s, "td_contact_ep") && "guest email + phone (ask the owner)"].filter(Boolean);
-    if(miss.length && d <= 35) s.alerts2.push({ lvl:d <= 30 ? "stop" : "warn", t:d <= 30
-      ? `${d} days out, still missing: ${miss.join(", ")}. Change it to an Owner Stay and send "Res Changed From OG to Owner" (the owner stays liable; the guest gets no check-in info).`
-      : `${d} days out, still missing: ${miss.join(", ")}. Track's 35-day reminder goes to the guest; no check-in info until it's done.` });
+    // Kim 2026-12-27: Owner Stay at 30 days only when the agreement isn't signed; signed but not paid 7 days out = Owner Pays Fees, owner billed the cleaning fee only.
+    // Pre-Mgmt Booking guests paid somewhere else: never ask them for payment
+    const d = daysTo(today, s.arrive), ty = s.type || "", signed = s.agreement === "received", pre = tdOk(s, "td_premgmt"),
+      unpaid = !pre && !autoOk(s, "pay_due"), noInfo = !tdOk(s, "td_contact_ep") && "guest email + phone (ask the owner)",
+      miss = [!signed && "signed agreement", unpaid && `payment (${money(payDue(s))} due now)`, noInfo].filter(Boolean);
+    if(!signed && d <= 35) s.alerts2.push({ lvl:d <= 30 ? "stop" : "warn", t:d <= 30
+      ? `${d} days out, still missing: ${miss.join(", ")}. The agreement isn't signed: change it to an Owner Stay and send "Res Changed From OG to Owner" (the owner stays liable; the guest gets no check-in info).`
+      : `${d} days out, still missing: ${miss.join(", ")}. Track's 35-day reminder goes out for the agreement; no check-in info until it's signed.` });
+    else if(signed && conds(s).og7) s.alerts2.push({ lvl:"stop", t:`${d} days out, signed but not paid (${money(payDue(s))} due). Change it to Owner Pays Fees and bill the owner the cleaning fee only.` });
+    else if(signed && miss.length && d <= 35) s.alerts2.push({ lvl:"warn", t:`${d} days out, still missing: ${miss.join(", ")}. The agreement is signed, so it stays an owner guest.${unpaid ? " Not paid by 7 days before check-in: change it to Owner Pays Fees." : ""}` });
     if(hasDW(s) && OWNER_NAMED.test(ty)) s.alerts2.push({ lvl:"stop", t:`Safely won't insure this stay: it has damage insurance but the type "${ty}" starts with "Owner". Change it to "O-Guest Owner Pays-Add DI" (free stay) or "O-Guest (Guest pays RENT/TAXES/FEES)" (discounted rent).` });
     else if(/guest pays/i.test(ty) && !hasDW(s)) s.alerts2.push({ lvl:"warn", t:"Guest pays fees: add damage insurance, and use an O-Guest type so Safely covers it." });
     if(OG_DI.test(ty) && !hasDW(s)) s.alerts2.push({ lvl:"warn", t:`Type is "${ty}" but there's no damage insurance fee yet.` });
@@ -951,7 +967,6 @@ async function card(v, res){
         ${msgOwed(s) ? `<span class="pill amber">Reply owed since ${esc(when(s.td.msgs.lastIn))}</span>` : `<span class="pill green">Answered</span>`}</div>` : ""}
       ${s.ah && s.ah.verify === "review" ? `<div class="rrule stop">Autohost has this guest under review${(s.ah.rules || []).length ? ": " + esc(s.ah.rules.join(", ")) : ""}. ${conds(s).review_easy ? "Under 25 at a studio–2 BR: you can approve it in Autohost if the guest gives a good reason for the stay (write it on the step)." : "A manager has to approve it (second set of eyes)."} ${!B.canMgr && !conds(s).review_easy ? askBtn("ah_rev_mgr") : ""}</div>` : ""}
       ${(B.asks || []).some(a => a.res === s.res) ? `<div class="rmoney" style="display:block"><span class="muted">Asked a manager</span>${B.asks.filter(a => a.res === s.res).map(askLine).join("")}</div>` : ""}
-      ${conds(s).half ? `<div class="rrule warn">Only ${autoOk(s, "ah_verified") ? "the ID check" : "the contract"} is in. Send “Reminder to Sign Contract or Submit ID Verification” from Track.</div>` : ""}
       ${(B.bwMissing || []).includes(s.unit) ? `<div class="rmoney"><span class="muted">Breezeway</span><span>This home has no Breezeway id in the hub's home list, so its tasks can't be checked here.</span></div>`
         : s.bw && s.bw.length ? `<div class="rmoney" style="display:block"><span class="muted">Breezeway, ${esc(day(addDay(s.arrive, -5)))} to ${esc(day(addDay(s.depart, 1)))}</span>
           ${s.bw.map(t => `<div style="display:flex;gap:8px;flex-wrap:wrap;padding:3px 0"><b style="min-width:92px">${esc(day(t.sd))}</b><span style="flex:1;min-width:140px">${esc(t.n)} <span class="muted">· ${esc(t.dp)}</span></span>
