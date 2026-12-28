@@ -1,6 +1,9 @@
 <!doctype html><html><head><meta charset=utf8>
 <script src="media.js?v=20261123"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 .pnb{border:0;background:none;color:#7a8570;font:inherit;font-size:14px;min-width:30px;min-height:28px;padding:2px 7px;border-radius:7px;cursor:pointer} .pnb:hover,.pnb:focus-visible{background:#eef3e4;color:#3c5f12}
+.nbb{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)} .nbb label{display:flex;gap:8px;align-items:center;font-weight:600;min-height:32px;margin-right:auto;cursor:pointer} .nbb button[disabled]{opacity:.45;cursor:default}
+.nbw{display:flex;align-items:flex-start} .nbw>.nbm{flex:1;min-width:0} .nbk{display:flex;align-items:center;justify-content:center;width:42px;min-height:48px;flex:none;cursor:pointer} .nbw>.pnb{margin:10px 8px 0 0;flex:none}
+.nbf>summary{padding:12px 14px;font-weight:600;cursor:pointer;color:#3c5f12} .nbr{display:flex;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line)} .nbr .nbt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body><script>/* Planner tabs (Brandon 2026-12-11: Seasonal & yearly lives in the Planner) */ if(/[?&]ptabs=1/.test(location.search)) document.write("<div class=\"mmptabs\" style=\"display:flex;gap:6px;flex-wrap:wrap;max-width:1800px;margin:10px auto 0;padding:0 16px\"><a href=\"crew_plan.html\" style=\"text-decoration:none;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px;background:#fff;color:#15201a;border:1px solid #cfd8cb\">\ud83d\udc77 Crew</a><a href=\"inspections.html#plan\" style=\"text-decoration:none;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px;background:#fff;color:#15201a;border:1px solid #cfd8cb\">\ud83d\udd0e Inspections</a><a href=\"desk.html?only=routines&ptabs=1\" style=\"text-decoration:none;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px;background:#3c5f12;color:#fff;border:1px solid #3c5f12\">\ud83c\udf42 Seasonal & yearly</a></div>");</script>
 <title>Maintenance Desk · Moose</title>
 <link rel="icon" href="icon.svg">
@@ -106,7 +109,7 @@ button.stat:hover{border-color:var(--accent)}
 
 .grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;align-items:start}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;align-items:start}
-@media (max-width:1000px){.grid2{grid-template-columns:1fr}}
+@media (max-width:1000px){.grid2{grid-template-columns:minmax(0,1fr)}.grid2>*{min-width:0}}
 
 /* list rows */
 .rows{display:flex;flex-direction:column}
@@ -592,6 +595,8 @@ function fdPlain(h){ h=String(h||""); if(!/<[a-z!\/]/i.test(h)) return h;
   return h.replace(/<(style|script|head)[\s\S]*?<\/\1>/gi," ").replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi,"\n").replace(/<[^>]+>/g," ").replace(/<[^>]*$/,"")
     .replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&#39;|&rsquo;/g,"'").replace(/&quot;/g,'"')
     .replace(/[ \t]+/g," ").replace(/ *\n */g,"\n").replace(/\n{3,}/g,"\n\n").trim(); }
+/* Slack's channel, link and phone codes read as plain words (2026-12-28) */
+function slackPlain(s){ s=String(s).replace(/<#\w+(?:\|([^>]*))?>/g,function(m,n){ return n?"#"+n:""; }).replace(/<(?:tel|mailto|https?)[^|>]*\|([^>]+)>/g,"$1").replace(/<((?:https?|mailto):[^>|]+)>/g,"$1").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").replace(/\s+/g," ").replace(/^[\s&|,-]+/,"").trim(); return s||"(Slack message)"; }
 function derive(){
   var all=[];
   Object.keys(S.feeds).sort(function(a,b){ var r=function(k){ return k==="jobs-0-live"?0:(k.indexOf("jobs-0-live-")===0?2:1); }; return r(a)-r(b); }).forEach(function(k){ if(k.indexOf("jobs-")===0) (S.feeds[k].jobs||[]).forEach(function(j){ if(k==="jobs-0-live-fd"){ if(!fdLiveOk(j)) return; j=Object.assign({},j,{detail:fdPlain(j.detail).slice(0,1500)}); } all.push(j); }); });
@@ -605,6 +610,7 @@ function derive(){
     var e=S.edits[sid(j.id)]||{}; var x=Object.assign({},j);
     ["status","who","vendor","due","prop","cost","kind","estimate"].forEach(function(f){ if(e[f]!=null && e[f]!=="") x[f]=e[f]; });
     x.handoff=(e.handoff&&e.handoff.state==="waiting")?e.handoff:null; x.notes=e.notes||[]; x.edited=!!e.at; x.editAt=e.at||0; x.doneBy=e.doneBy||""; x.doneAt=e.doneAt||0;
+    if(x.src==="slack"&&/[<&]/.test(x.title||"")) x.title=slackPlain(x.title);
     x.prop=canon(x.prop); x.props=(x.props||[]).map(canon);
     if(!x.prop && !(x.props||[]).length && /^Owner Relations/.test(x.list||"")) x.props=ownerHomes(x);
     if(!x.prop && COMPANY_RX.test((x.title||"")+" "+(x.detail||""))) { x.prop="Moose company"; x.company=true; }
@@ -622,6 +628,7 @@ function derive(){
   D.bwByProp={}; D.bwById={};
   D.jobs.forEach(function(x){ if(x.src!=="breezeway") return; D.bwById[x.id.slice(3)]=x; if(x.prop) (D.bwByProp[x.prop]=D.bwByProp[x.prop]||[]).push(x); });
   D.bwLoaded=D.jobs.some(function(x){ return x.src==="breezeway"; });
+  if(D.bwLoaded && !ONLY && S.sent===undefined){ S.sent=null; setTimeout(function(){ if(!Object.keys(S.bwq).length) loadSent(); },1500); }
   D.jobs.forEach(function(x){ if(x.src!=="breezeway") x.bw=bwMatch(x); });
   /* combined jobs: a Slack post, Asana task or desk job folded into another job lives under it (notes, links, history) and leaves the lists */
   var kids=D.jobs.filter(function(x){ var e=S.edits[sid(x.id)]||{}; return x.src!=="breezeway" && e.mergedInto && e.mergedInto!==x.id && D.byId[e.mergedInto]; });
@@ -678,7 +685,7 @@ function bwMatch(j){
   var direct=null; (j.links||[]).concat([j.srcUrl||""]).forEach(function(l){ var m=String(l).match(/breezeway\.io\/task\/(\d+)/); if(m && D.bwById[m[1]]) direct=D.bwById[m[1]]; });
   if(direct) return {t:direct, how:"linked"};
   var pk=(S.edits[sid(j.id)]||{}).bwPick; if(pk && D.byId[pk]) return {t:D.byId[pk], how:"picked"};
-  var q=S.bwq[sid(j.id)]; if(q && q.status!=="failed" && q.bwUrl){ var mm=q.bwUrl.match(/task\/(\d+)/); if(mm && D.bwById[mm[1]]) return {t:D.bwById[mm[1]], how:"created"}; }
+  var q=bwqOf(j); if(q && q.status!=="failed" && q.taskIds && j.prop && D.bwById[q.taskIds[j.prop]]) return {t:D.bwById[q.taskIds[j.prop]], how:"created"}; if(q && q.status!=="failed" && q.bwUrl){ var mm=q.bwUrl.match(/task\/(\d+)/); if(mm && D.bwById[mm[1]]) return {t:D.bwById[mm[1]], how:"created"}; }
   if(!j.prop) return null;
   var from=j.created||j.when||today(), cand=D.bwByProp[j.prop]||[], tw=titleWords(j.title), dw=words(j.detail||"").filter(function(w){ return tw.indexOf(w)<0; }), best=null, bs=0;
   /* the job's title has to share a word with the Breezeway task — long notes alone match almost anything at a busy home */
@@ -709,16 +716,24 @@ var CLEAN_RX=/\b(clean(ed|ing)?|messy|mess|dirty|filthy|pet hair|hair|dust(y)?|s
 var BROKE_RX=/\b(broke(n)?|break|repair|replace|replacement|leak(s|ing)?|not working|doesn'?t work|won'?t|crack(ed)?|damage(d)?|missing|fix|torn|ripped|loose|burn(ed|t)|clog(ged)?|no hot|no heat|beeping|tripped|flood)/i;
 var NOTMAINT_RX=/\b(log ?in code|sign[- ]?in code|verification|verify|claim your business|chatgpt|amazon(\.com)? order|your order|order #|newsletter|invoice from|receipt from|reservation (cancell?ed|confirmed)|booking (cancell?ed|confirmed)|replace your modem|password)\b/i;
 function cleanOnly(j){ var t=(j.title||"")+" "+(j.desc||j.details||""); return CLEAN_RX.test(j.title||"") && !BROKE_RX.test(t) && !/\b(bbq|grill|gutter|vent|duct|chimney|filter|hot ?tub|drain|hanger|holder|rack|bar|hook)\b/i.test(j.title||""); }
-function notMaint(j){ if(cleanOnly(j)) return true; if(/\bamazon(\.com)? order of\b/i.test(j.title||"")) return false;  /* Amazon order that names the item stays (Brandon 2026-11-11) */ if(j.src==="freshdesk" && (!j.prop && !homesFor(j).length || NOTMAINT_RX.test(j.title||""))) return true; return NOTMAINT_RX.test(j.title||"") && j.src!=="breezeway"; }
+/* 2026-12-28: mail that isn't a job to put in Breezeway: Breezeway's own notices (the task is already there), door alerts, HOA meeting mail */
+var BWMAIL_RX=/^\s*(?:(?:re|fwd?)\s*:\s*)*(?:(?:urgent|high|normal|medium|low|watch)\s+priority\s*:\s*new\s+(?:maintenance|inspection|housekeeping|cleaning)\b|breezeway assist mentioned you\b)/i;
+var MAILNOISE_RX=/\bentered\b.{2,90}\bafter hours\b|\b(?:annual|board|owners'?)\s+(?:meeting|vote)\b/i;
+function notMaint(j){ if(cleanOnly(j)) return true; if(j.src==="freshdesk" && (BWMAIL_RX.test(j.title||"")||MAILNOISE_RX.test(j.title||""))) return true; if(/\bamazon(\.com)? order of\b/i.test(j.title||"")) return false;  /* Amazon order that names the item stays (Brandon 2026-11-11) */ if(j.src==="freshdesk" && (!j.prop && !homesFor(j).length || NOTMAINT_RX.test(j.title||""))) return true; return NOTMAINT_RX.test(j.title||"") && j.src!=="breezeway"; }
 function bwState(j){ /* "on" | "done" | "queued" | "missing" | "noprop" | "" */
   if(!D.bwLoaded || notMaint(j) || j.src==="breezeway" || j.company || j.status==="done" || j.kind==="info" || j.kind==="seasonal" || j.autoDone) return "";
-  var q=S.bwq[sid(j.id)]; if(j.bw) return j.bw.t.status==="done"?"done":"on";
+  var q=bwqOf(j); if(j.bw) return j.bw.t.status==="done"?"done":"on";
   if(q && (q.status==="queued"||q.status==="sending")) return "queued";
   if(q && q.status==="created") return "on";
   if(j.sentBw && !q) return "queued";   /* sent by desk_job_send; people who can't read the queue still see it is on its way */
+  if(chkIgnored("notbw|"+j.id)) return "";   /* someone took it off the list (2026-12-28) */
   if(!j.prop && homesFor(j).length) return "multi";
   return j.prop?"missing":"noprop";
 }
+/* 2026-12-28: one list behind every "Not in Breezeway" number, so the tile, the tab, the button and All jobs agree. No home on it = kept apart. */
+function notInBw(){ return activeJobs().filter(function(j){ var s=bwState(j); return s==="missing"||s==="multi"; }); }
+function noHomeBw(){ return activeJobs().filter(function(j){ return bwState(j)==="noprop"; }); }
+function offBw(){ return activeJobs().filter(function(j){ return chkIgnored("notbw|"+j.id) && !j.bw; }); }
 
 /* ================= db ================= */
 function need(){ if(!S.me){ toast(EMB?"Your desk name isn't set up yet. Tell Brandon.":"Pick your name top right first"); var nw=$("who"); if(nw) nw.focus(); return false; }
@@ -745,7 +760,7 @@ function renderNav(){
   var open=activeJobs().length;
   var rep=repeats(S.ui.rwin).same.length;
   var rc=recallHits().length;
-  var n={check:(typeof bwFixes==="function"&&D.bwLoaded?(function(){ var f=bwFixes(); return activeJobs().filter(function(j){ var s=bwState(j); return s==="missing"||s==="noprop"||s==="multi"; }).length+followups().filter(function(x){ return x.state==="missing"; }).length+f.overdue.length+f.nobody.length+f.timer.length; })():0), repeats:rep, recalls:rc, projects:(typeof projects==="function"?projects().filter(function(p){ return !p.office && !p.hidden && p.stage!=="done"; }).length:0)};
+  var n={check:(typeof bwFixes==="function"&&D.bwLoaded?(function(){ var f=bwFixes(); return notInBw().length+followups().filter(function(x){ return x.state==="missing"; }).length+f.overdue.length+f.nobody.length+f.timer.length; })():0), repeats:rep, recalls:rc, projects:(typeof projects==="function"?projects().filter(function(p){ return !p.office && !p.hidden && p.stage!=="done"; }).length:0)};
   $("sect").innerHTML=TABS.map(function(t){ var c=n[t[0]];
     return '<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(S.tab===t[0])+'">'+esc(t[1])+
       (c?'<span class="n'+((t[0]==="recalls"||t[0]==="repeats")&&c?' hot':'')+'">'+c+'</span>':'')+'</button>'; }).join("");
@@ -839,7 +854,7 @@ function vToday(){
   var fresh=act.filter(function(j){ var c=j.created||j.when; return (j.src==="slack"||j.src==="desk"||j.src==="breezeway") && c && daysBetween(c,t)<=7 && daysBetween(c,t)>=0; });
   var waiting=act.filter(function(j){ return j.status==="waiting"; });
   var rep=repeats(90), rc=recallHits();
-  var missing=act.filter(function(j){ var s=bwState(j); return s==="missing"||s==="noprop"||s==="multi"; });
+  var missing=notInBw();
   var bwDone=act.filter(function(j){ return bwState(j)==="done"; });
   var fx=D.bwLoaded?bwFixes():{overdue:[],nobody:[],backlog:[],notime:[],timer:[],noreport:[],receipt:[]}, fuN=followups().filter(function(f){ return f.state==="missing"; }).length;
   var nFix=fx.overdue.length+fx.nobody.length+fx.timer.length;
@@ -903,6 +918,7 @@ function stat(tab,n,label,ui,cls){ return '<button class="stat '+(cls||"")+'" da
 /* ================= JOBS ================= */
 function filtered(){
   var u=S.ui, q=u.q.trim().toLowerCase(), anyKind=Object.keys(u.kind).length, anySrc=Object.keys(u.src).length, anySt=Object.keys(u.st).length;
+  var NB=u.bwf==="missing"?notInBw():null;
   return D.jobs.filter(function(j){
     if(j.status==="done") return false;   /* finished work lives in Expenses & Time */
     if(anySt && !u.st[j.status]) return false;
@@ -910,7 +926,7 @@ function filtered(){
     if(anyKind){ if(!u.kind[j.kind]) return false; }
     else { if(u.hideInfo && j.kind==="info") return false; if(j.kind==="seasonal") return false; }
     if(u.hideOld && old(j)) return false;
-    if(u.bwf==="missing"){ var bs=bwState(j); if(bs!=="missing" && bs!=="noprop") return false; }
+    if(NB && NB.indexOf(j)<0) return false;
     if(!anyKind && bwNoise(j)) return false;   /* Breezeway's own repeating schedule (bi-weekly inspections, softener salt...) stays in Breezeway */
     if(u.who && (j.who||"Unassigned")!==u.who) return false;
     if(u.vendor && (j.vendor||"")!==u.vendor) return false;
@@ -933,7 +949,7 @@ function vJobs(){
   h+='<div class="filters"><div class="chiprow"><span class="chipsep">Status</span>'+STATUS.filter(function(s){ return s[0]!=="done"; }).map(function(s){ return chip("st",s[0],s[1],cnt(function(j){return j.status===s[0] && !j.autoDone && !bwNoise(j);})); }).join("")+
     '<span class="chipsep" style="margin-left:8px">From</span>'+["asana","slack","breezeway","desk"].map(function(s){ return chip("src",s,SRCNAME[s],cnt(function(j){return j.src===s && j.status!=="done" && !j.autoDone && !bwNoise(j);})); }).join("")+'</div>'+
     '<div class="chiprow"><span class="chipsep">Kind</span>'+KINDS.map(function(k){ return chip("kind",k[0],k[1],cnt(function(j){return j.kind===k[0] && j.status!=="done";})); }).join("")+
-    '<button class="chip" data-bwf="1" aria-pressed="'+(u.bwf==="missing")+'">Not in Breezeway<span class="n">'+D.jobs.filter(function(j){ var s=bwState(j); return s==="missing"||s==="noprop"; }).length+'</span></button>'+
+    '<button class="chip" data-bwf="1" aria-pressed="'+(u.bwf==="missing")+'">Not in Breezeway<span class="n">'+notInBw().length+'</span></button>'+
     '<label class="toggle" style="margin-left:8px"><input type="checkbox" id="jold"'+(u.hideOld?" checked":"")+'> Hide anything older than a year (counted as done)</label></div></div></div>';
   h+='<div class="cols"><aside class="panel listp"><div class="rows">'+
     (rows.length?rows.slice(0,400).map(function(j){ return jobRow(j,j.id===u.sel); }).join("")+(rows.length>400?'<div class="empty">Showing the newest 400 — search to narrow.</div>':''):'<div class="empty">Nothing matches. Clear a filter.</div>')+
@@ -975,10 +991,10 @@ function jobDetail(j){
       (j.bw.how==="match"?' <span class="muted">(matched by home and words — check it\'s the same job)</span>':''):' — task being created')+
       (bs==="done"?'<div style="margin-top:6px"><button class="btn sm" data-act="donejob">Mark done here too</button></div>':'')+'</div>'; }
   else if(bs==="queued") h+='<div class="warnbox"><b>Going to Breezeway.</b> The hub creates it within a minute or two.</div>';
-  else if(bs==="missing") h+='<div class="stopbox">'+(((S.bwq[sid(j.id)]||{}).status==="failed")?'<b>Breezeway refused it:</b> '+esc(S.bwq[sid(j.id)].error||'')+'<br>':'')+'<b>Not in Breezeway.</b> Nobody will see this on the schedule. <button class="btn sm pri" data-act="bwq" style="margin-left:6px">Put it in Breezeway</button>'+
+  else if(bs==="missing") h+='<div class="stopbox">'+(((bwqOf(j)||{}).status==="failed")?'<b>Breezeway refused it:</b> '+esc(bwqOf(j).error||'')+'<br>':'')+'<b>Not in Breezeway.</b> Nobody will see this on the schedule. <button class="btn sm pri" data-act="bwq" style="margin-left:6px">Put it in Breezeway</button>'+
     '<div class="note" style="color:inherit;margin-top:4px">Already there? Paste the Breezeway task link in a note and it links up on the next refresh.</div></div>';
   else if(bs==="noprop") h+='<div class="warnbox"><b>No home on this job</b>, so I can\'t check Breezeway. Set the property below and save.</div>';
-  else if(bs==="multi"){ var hf=homesFor(j), qm=S.bwq[sid(j.id)];
+  else if(bs==="multi"){ var hf=homesFor(j), qm=bwqOf(j);
     h+='<div class="infobox"><b>This goes to '+hf.length+' home'+(hf.length===1?'':'s')+'</b> — matched on '+esc(hf[0].why)+'. Check the list, then put one Breezeway task on each.'+
       '<div class="chiprow" style="margin-top:8px">'+hf.map(function(x){ return '<button class="chip" data-home="'+esc(x.code)+'">'+esc(x.code)+'</button>'; }).join("")+'</div>'+
       '<div style="margin-top:8px">'+(qm&&qm.status==="queued"?'<span class="pill waiting">Going to Breezeway for '+(qm.props||[]).length+' homes</span>':qm&&qm.status==="created"?'<span class="pill done">In Breezeway at '+(qm.props||[]).length+' homes</span>':
@@ -4047,14 +4063,14 @@ function chkSection(title,rows,why,render){
     (rows.length?rows.slice(0,40).map(render).join("")+(rows.length>40?'<div class="pad note">+'+(rows.length-40)+' more</div>':''):'<div class="empty">All good.</div>')+'</section>'; }
 function vCheck(){
   var t=today(), act=activeJobs();
-  var missing=act.filter(function(j){ var s=bwState(j); return s==="missing"||s==="noprop"||s==="multi"; });
+  var missing=notInBw(), noHome=noHomeBw(), takenOff=offBw();
   var fx=bwFixes(), fu=followups().filter(function(f){ return f.state==="missing"; });
   var up=D.jobs.filter(function(j){ return ourBw(j) && j.status!=="done" && !j.auto && j.kind!=="recurring" && j.due && j.due>=t && daysBetween(t,j.due)<=7; })
     .sort(function(a,b){ return (a.due||"").localeCompare(b.due||""); });
   var nFix=fx.overdue.length+fx.nobody.length+fx.timer.length, nTs=fx.notime.length+fx.noreport.length;
   var h='<div class="sechead"><h2>Breezeway check</h2><p>Everything that should be in Breezeway and isn\'t, and what in Breezeway needs fixing so time and expenses come out right.</p></div>';
   h+='<div class="stats">'+
-    '<button class="stat'+(missing.length?' alert':'')+'" data-scroll="c-missing"><b>'+missing.length+'</b><span>Not in Breezeway (Slack, Asana, Freshdesk)</span></button>'+
+    '<button class="stat'+(missing.length?' alert':'')+'" data-scroll="c-missing"><b>'+missing.length+'</b><span>Not in Breezeway yet</span></button>'+
     '<button class="stat'+(fu.length?' alert':'')+'" data-scroll="c-fu"><b>'+fu.length+'</b><span>Follow-ups not scheduled</span></button>'+
     '<button class="stat'+(nFix?' warnish':'')+'" data-scroll="c-fix"><b>'+nFix+'</b><span>Late, nobody on it, timer running</span></button>'+
     '<button class="stat" data-scroll="c-back"><b>'+fx.backlog.length+'</b><span>Reported, never scheduled</span></button>'+
@@ -4063,9 +4079,11 @@ function vCheck(){
     '<button class="stat" data-scroll="c-up"><b>'+up.length+'</b><span>Maintenance next 7 days</span></button></div>';
   h+='<div class="grid2"><div style="display:flex;flex-direction:column;gap:14px">';
   h+='<section class="panel" id="c-missing"><div class="ph"><h3>Not in Breezeway yet</h3><span class="ct'+(missing.length?' hot':'')+'">'+missing.length+'</span>'+
-    (missing.filter(function(j){return j.prop;}).length?'<button class="btn sm pri" data-act="bwqall">Put all '+missing.filter(function(j){return j.prop;}).length+' in Breezeway</button>':'')+'</div>'+
-    '<div class="pad note" style="padding-bottom:0">Open items from Slack, Asana and Freshdesk links with no Breezeway task I can find. Put them in and the hub creates the tasks within a minute or two. Click one to open it right here.</div>'+
-    (missing.length?missing.slice(0,60).map(missRow).join(""):'<div class="empty">Everything open is in Breezeway.</div>')+'</section>';
+    '</div>'+
+    '<div class="pad note" style="padding-bottom:0">Open jobs from Slack, Asana and Freshdesk with no Breezeway task the hub can find. Tick the real ones and send them, or take the rest off this list. Tap one to read it.</div>'+
+    (missing.length?nbBar(missing)+missing.slice(0,60).map(function(j){ return nbRow(j,1); }).join("")+(missing.length>60?'<div class="pad note">+'+(missing.length-60)+' more</div>':''):'<div class="empty">Everything open is in Breezeway.</div>')+
+    (noHome.length?'<details class="nbf"'+((S.ui.nbo||{}).a?" open":"")+' data-nbo="a"><summary>'+noHome.length+' more with no home on '+(noHome.length===1?"it":"them")+'</summary><div class="pad note" style="padding-bottom:0">Mostly Slack chat. If one is a real job, open it, set the property and save, and it moves up to the list above.</div>'+noHome.slice(0,60).map(function(j){ return nbRow(j,0); }).join("")+'</details>':'')+
+    (takenOff.length?'<details class="nbf"'+((S.ui.nbo||{}).b?" open":"")+' data-nbo="b"><summary>'+takenOff.length+' taken off this list</summary>'+takenOff.slice(0,60).map(function(j){ return '<div class="nbr"><span class="nbt">'+(j.prop?'<b>'+esc(j.prop)+'</b> · ':'')+esc(j.title||"(untitled)")+'</span><button type="button" class="btn sm" data-nbback="'+esc(j.id)+'">Put back</button></div>'; }).join("")+'</details>':'')+'</section>';
   h+='<div id="c-fu">'+fuPanel(30)+'</div>';
   h+='</div><div style="display:flex;flex-direction:column;gap:14px" id="c-fix">';
   h+=chkSection("Late — past due, not done",fx.overdue,"Open maintenance tasks whose date has passed. Move the date or finish them.",function(j){ return chkRow(j,"overdue",esc((j.crew||[]).join(", ")||"")+' · '+daysBetween(j.due,t)+'d late'); });
@@ -4557,6 +4575,32 @@ function mFollow(id){ var j=D.byId[id]; if(!j) return; var d=blFollowDoc(j), ppl
     return qSlack(sid("fu_"+j.id),d).then(function(sent){ closeModal(); if(!sent) toast("Follow-up queued for "+(ch?"#maintenance_action_items"+(to.length?" + ":""):"")+to.join(", ")); }); },"Send"); }
 
 /* Not in Breezeway yet: rows drop open in place instead of jumping to the job page */
+/* ---- Not in Breezeway list (2026-12-28): tick, then send or take off. Nothing is ticked for you, and nothing goes without a yes. ---- */
+function nbTicked(){ var t=S.ui.nbt||{}; return notInBw().filter(function(j){ return t[j.id]; }); }
+function nbBar(ms){ var n=nbTicked().length; return '<div class="nbb"><label><input type="checkbox" data-nball="1"'+(n&&n===ms.length?" checked":"")+'> '+(n?n+" ticked":"Tick all")+'</label>'+
+  '<button type="button" class="btn sm pri" data-nbgo="1"'+(n?"":" disabled")+'>Put '+(n?n+" ":"")+'in Breezeway</button><button type="button" class="btn sm" data-nboff="1"'+(n?"":" disabled")+'>Take off this list</button></div>'; }
+function nbRow(j,tick){ return '<div class="nbw">'+(tick?'<label class="nbk"><input type="checkbox" data-nbt="'+esc(j.id)+'"'+((S.ui.nbt||{})[j.id]?" checked":"")+' aria-label="Tick '+esc((j.title||"this job").slice(0,60))+'"></label>':'')+'<div class="nbm">'+missRow(j)+'</div>'+(tick?'':'<button type="button" class="pnb" data-nbone="'+esc(j.id)+'" title="Take off this list" aria-label="Take off this list">✕</button>')+'</div>'; }
+function nbHide(js,on){ return Promise.all(js.map(function(j){ var k=sid("chk_notbw|"+j.id); return put("edits",k,{ignore:on},S.edits[k]); })); }
+document.addEventListener("change",function(ev){ var t=ev.target; if(!t||!t.dataset) return;
+  if(t.dataset.nbt!=null){ S.ui.nbt=S.ui.nbt||{}; if(t.checked) S.ui.nbt[t.dataset.nbt]=1; else delete S.ui.nbt[t.dataset.nbt]; return render(); }
+  if(t.dataset.nball!=null){ S.ui.nbt={}; if(t.checked) notInBw().forEach(function(j){ S.ui.nbt[j.id]=1; }); return render(); } });
+document.addEventListener("toggle",function(ev){ var t=ev.target; if(t&&t.dataset&&t.dataset.nbo){ S.ui.nbo=S.ui.nbo||{}; S.ui.nbo[t.dataset.nbo]=t.open?1:0; } },true);
+document.addEventListener("click",function(ev){ var b=ev.target.closest&&ev.target.closest("[data-nbgo],[data-nboff],[data-nbone],[data-nbback]"); if(!b) return; ev.preventDefault(); ev.stopPropagation(); if(!need()) return;
+  if(b.dataset.nbback){ return nbHide([{id:b.dataset.nbback}],false).then(function(){ render(); toast("Back on the list"); }); }
+  if(b.dataset.nbone){ return nbHide([{id:b.dataset.nbone}],true).then(function(){ render(); toast("Taken off the list"); }); }
+  var js=nbTicked(); if(!js.length) return toast("Tick the jobs first");
+  if(b.dataset.nboff){ return mmConfirm("Take "+(js.length===1?"this one":"these "+js.length)+" off the Not in Breezeway list? "+(js.length===1?"It stays":"They stay")+" under All jobs, and you can put "+(js.length===1?"it":"them")+" back.",{yes:"Take off",danger:false}).then(function(ok){ if(!ok) return; return nbHide(js,true).then(function(){ S.ui.nbt={}; render(); toast(js.length+" taken off the list"); }); }); }
+  var n=0, lines=js.map(function(j){ var hs=j.prop?[j.prop]:homesFor(j).map(function(x){ return x.code; }); n+=hs.length; return "• "+(j.prop||hs.length+" homes")+": "+String(j.title||"").slice(0,70); });
+  mmConfirm("This makes "+n+" Breezeway task"+(n===1?"":"s")+":\n\n"+lines.slice(0,12).join("\n")+(lines.length>12?"\n+"+(lines.length-12)+" more":""),{title:"Put "+(js.length===1?"this job":"these "+js.length+" jobs")+" in Breezeway?",yes:"Put "+(js.length===1?"it":"them")+" in",danger:false}).then(function(ok){ if(!ok) return;
+    return bwSend(js).then(function(){ S.ui.nbt={}; render(); }); }); },true);
+/* sends through desk_list_send (hub_batch_20261228.sql): the same people as "+ Job > Put it in Breezeway too". desk_sent_list says what happened to each one. */
+function bwSend(js){ var sb=window.MM_SB; if(!sb||!need()) return Promise.resolve();
+  var arr=js.map(function(j){ var q=bwqDoc(j); q.key=sid(j.id); if(!j.prop) q.props=homesFor(j).map(function(x){ return x.code; }); return q; });
+  return Promise.resolve(sb.rpc("desk_list_send",{p_jobs:arr})).then(function(r){ if(r.error){ toast("Not sent: "+niceE(r.error)); return; } var d=r.data||{}, sk=d.skipped||[];
+    toast(d.sent?(d.tasks===1?"On its way: the hub makes the Breezeway task":"On the way: the hub makes "+d.tasks+" Breezeway tasks")+" within a minute or two"+(sk.length?". "+sk.length+" not sent: "+sk[0].why:""):"Not sent: "+((sk[0]||{}).why||"try again"));
+    [75,180].forEach(function(s){ setTimeout(loadSent,s*1000); }); return loadSent(); }); }
+function loadSent(){ var sb=window.MM_SB; if(!sb) return Promise.resolve(); return Promise.resolve(sb.rpc("desk_sent_list")).then(function(r){ if(r.error||!r.data) return; S.sent=r.data; schedule(); }); }
+function bwqOf(j){ var k=sid(j.id); return S.bwq[k]||(S.sent||{})[k]; }
 function missRow(j){ var open=!!(S.ui.mOpen||{})[j.id];
   var head=jobRow(j,false).replace('<button class="row" data-job="'+esc(j.id)+'"','<button class="row" data-mopen="'+esc(j.id)+'"').replace('<span class="rt">','<span class="rt"><span class="caret" style="display:inline-block;margin-right:6px;transform:rotate('+(open?45:-45)+'deg)"></span>');
   return '<div style="border-bottom:1px solid var(--line)">'+head+(open?'<div style="padding:4px 14px 12px;background:var(--surface-2)">'+jobDetail(j)+'</div>':'')+'</div>'; }
@@ -5057,7 +5101,7 @@ function savedPop(msg){ var e=document.getElementById("savedpop"); if(!e){ e=doc
 function vMeet(){
   var mk=S.ui.meetDay||meetMon(), doc=(S.config["meet_"+mk]||{}), log=doc.items||{}, t=today(), items=meetItems(), past=prevMeets(mk);
   var covered=items.filter(function(it){ return meetPeople(log[sid(it.key)]||{}).some(function(x){ return String(x.text||"").trim(); }) || meetTouched(it,mk); }).length;
-  var act=activeJobs(), missing=act.filter(function(j){ var s=bwState(j); return s==="missing"||s==="noprop"||s==="multi"; });
+  var act=activeJobs(), missing=notInBw();
   var fu=followups().filter(function(f){ return f.state==="missing"; }), fx=bwFixes(), cb=careBoard().filter(function(b){ return b.due.length; });
   var trash=routines().filter(isTrash).map(function(r){ var p=trashPlan(r); return p?{r:r,p:p}:null; }).filter(Boolean);
   var seas=routinesDue().filter(function(r){ return r.cadence==="seasonal" && !r.doneNow; });
@@ -6157,11 +6201,8 @@ document.addEventListener("click",function(ev){
       return editJob(j,{notes:(cur.notes||[]).concat([jn])}).then(function(){ npClear(jnk); toast("Note added"); });
     case "expjob": if(!j) return; return mExpense(null,{jobId:j.id,prop:j.prop,vendor:j.vendor});
     case "timejob": if(!j) return; return mTime(null,{jobId:j.id,prop:j.prop,who:j.who});
-    case "bwq": if(!j||!need()) return; return S.db.doc("bwq/"+sid(j.id)).set(bwqDoc(j)).then(function(){ toast("Queued for Breezeway"); });
-    case "bwqmulti": if(!j||!need()) return; var hf=homesFor(j).map(function(x){ return x.code; }); var dd=bwqDoc(j); dd.props=hf;
-      return S.db.doc("bwq/"+sid(j.id)).set(dd).then(function(){ toast("Queued for "+hf.length+" homes in Breezeway"); });
-    case "bwqall": if(!need()) return; var ms=activeJobs().filter(function(x){ return bwState(x)==="missing"; });
-      return Promise.all(ms.map(function(x){ return S.db.doc("bwq/"+sid(x.id)).set(bwqDoc(x)); })).then(function(){ toast(ms.length+" jobs queued for Breezeway"); });
+    case "bwq": if(!j||!need()) return; return bwSend([j]);
+    case "bwqmulti": if(!j||!need()) return; return bwSend([j]);
     case "syncnow": if(!need()) return; return syncPoke(true).then(function(ok){ if(ok) toast("Asked the ThinkStation to read Breezeway now — give it about 15 minutes"); });
     case "partnerpush": if(!need()) return; var pm=S.ui.month, pts=Object.keys(S.taskbill).filter(function(tid){ var st=tbState(tid), t=S.taskbill[tid], jj=D.byId["bw-"+tid]; return st&&st.k==="done"&&(t.month||(jj&&(jj.finished||"").slice(0,7)))===pm; });
       return S.db.doc("bwq/"+sid("partner_"+pm)).set({kind:"partner_export",month:pm,tasks:pts.map(function(tid){ var jj=D.byId["bw-"+tid]; return {taskId:tid,taskUrl:jj?jj.srcUrl:"https://app.breezeway.io/task/"+tid,prop:jj?jj.prop:(S.taskbill[tid].prop||"")}; }),status:"queued",by:S.me,at:Date.now()}).then(function(){ toast("Queued. Export to Partner isn't automated yet, so run it in Breezeway"); });
