@@ -489,6 +489,10 @@ function open(id, pre){
     ${id ? `<div class="sec">Log what you did</div><div class="acts" id="acts">${Object.entries(KIND).filter(([k]) => k !== "other").map(([k, [ic, l]]) => `<button type="button" class="btn sm${k === "note" ? " primary" : ""}" data-kind="${k}">${ic} ${esc(l)}</button>`).join("")}</div>` : ""}
     <input type="hidden" name="nkind" value="note">
     <label id="nlbl">${id ? "Add a note" : "Note (what happened, who's getting an estimate)"}<textarea name="note" maxlength="6000" placeholder="e.g. Sent Cirilo to look at the door and give an estimate">${esc(r._note || "")}</textarea></label>
+    ${id ? "" : `<div class="sec">Photos &amp; papers</div><ul class="notes" id="npl"></ul>
+      <p style="margin:4px 0"><input type="file" id="npf" multiple accept="image/*,application/pdf,.heic" hidden>
+        <select id="npk" aria-label="What kind of file" style="font:inherit;width:auto;border:1px solid var(--line-2);border-radius:10px;padding:6px 8px;background:var(--card);color:var(--ink)"><option value="photo">Photos</option><option value="estimate">Estimate / quote</option><option value="receipt">Receipt / invoice</option><option value="email">Safely email</option><option value="other">Other</option></select>
+        <button class="btn sm" type="button" id="npb">📎 Add photos or papers</button> <span class="muted">They go on when you start the claim.</span></p>`}
     <p class="err" id="ferr"></p></form>
     ${id ? `<div class="sec">Photos &amp; papers</div><div class="files" id="fl"><p class="muted">Loading…</p></div>
       <p style="margin:4px 0"><input type="file" id="up" multiple accept="image/*,application/pdf,.heic" hidden>
@@ -550,6 +554,14 @@ function open(id, pre){
     $("#reshint").textContent = `${v.home || ""} · ${v.guest || ""} · ${fmtD(v.arrive)} – ${fmtD(v.depart)}${v.type ? " · " + v.type : ""}${v.earlier ? ` · ⚠ ${v.earlier} claim${v.earlier > 1 ? "s" : ""} already on this reservation` : ""}`;
   };
   $("#fx").onclick = () => d.close();
+  // a new claim: photos picked before it's saved wait here and go on right after (Pyper #129)
+  const pend = [];
+  if(!id){
+    const draw = () => { $("#npl").innerHTML = pend.map((p, i) => `<li>${p.kind === "photo" ? "📷" : "📄"} ${esc(p.file.name)} <button class="btn sm" type="button" data-npx="${i}" aria-label="Leave out ${esc(p.file.name)}">✕</button></li>`).join(""); };
+    $("#npb").onclick = () => $("#npf").click();
+    $("#npf").onchange = e => { [...e.target.files].forEach(file => pend.push({ file, kind:$("#npk").value })); e.target.value = ""; draw(); };
+    $("#npl").onclick = e => { const b = e.target.closest("[data-npx]"); if(!b || $("#fok").disabled) return; pend.splice(+b.dataset.npx, 1); draw(); };
+  }
   if(id) $("#ckw").onchange = async e => { const c = e.target.closest("[data-ck]"); if(!c) return; c.disabled = true;
     const x = await sb.rpc("claim_check", { p_claim:id, p_key:c.dataset.ck, p_on:c.checked });
     if(x.error){ await mmAlert(niceErr(x.error)); c.checked = !c.checked; c.disabled = false; return; }
@@ -574,8 +586,10 @@ function open(id, pre){
       const x = id ? await sb.from("hub_claims").update(p).eq("id", id).select().single() : await sb.from("hub_claims").insert(p).select().single();
       if(x.error) throw x.error;
       if(note){ const y = await sb.from("hub_claim_notes").insert({ claim_id:x.data.id, note, kind:f.nkind.value || "note" }); if(y.error) throw y.error; }
+      const up = pend.length ? await sendFiles(x.data.id, pend, t => { if($("#fok")) $("#fok").textContent = t; }) : null;
       toast("Saved ✓"); await load();
-      if(id) d.close(); else open(x.data.id);   // a new claim reopens so photos can be added
+      if(id) d.close(); else { open(x.data.id);   // a new claim reopens so more can be added
+        if(up) $("#upm").textContent = up.text; }
     } catch(e){ $("#ferr").textContent = "Couldn't save: " + niceErr(e); $("#fok").disabled = false; }
   };
   if(id){
@@ -601,23 +615,28 @@ async function shrink(file){
     return { blob, type:"image/jpeg", name:file.name.replace(/\.[^.]+$/, "") + ".jpg" };
   } catch(_){ return { blob:file, type:file.type, name:file.name }; }
 }
-async function upload(id, list, kind){
-  if(!list.length) return;
-  const m = $("#upm"); let ok = 0;
-  for(const file of list){
-    m.textContent = `Adding ${ok + 1} of ${list.length}…`;
-    if(file.size > 25 * 1024 * 1024){ m.textContent = file.name + " is over 25 MB."; continue; }
+// puts files on a claim; say = where the progress shows. Gives back { ok, text }, text names any that didn't go on
+async function sendFiles(id, list, say){
+  let ok = 0, n = 0; const bad = [];
+  for(const { file, kind } of list){
+    say(`Adding ${++n} of ${list.length}…`);
+    if(file.size > 25 * 1024 * 1024){ bad.push(file.name + " is over 25 MB."); continue; }
     const s = await shrink(file);
     const path = `${id}/${S.uid}/${Date.now()}-${s.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80)}`;
     const u = await sb.storage.from("claim-files").upload(path, s.blob, { contentType:s.type, upsert:false });
-    if(u.error){ m.textContent = "Couldn't add " + file.name + ": " + niceErr(u.error); continue; }
+    if(u.error){ bad.push("Couldn't add " + file.name + ": " + niceErr(u.error)); continue; }
     const k = /^image\//.test(s.type) && kind === "other" ? "photo" : kind;
     const y = await sb.from("hub_claim_files").insert({ claim_id:id, path, name:file.name, kind:k, size:s.blob.size, mime:s.type });
-    if(y.error){ m.textContent = "Couldn't save " + file.name + ": " + niceErr(y.error); continue; }
+    if(y.error){ bad.push("Couldn't save " + file.name + ": " + niceErr(y.error)); continue; }
     ok++;
   }
-  m.textContent = ok ? `Added ${ok} ✓` : m.textContent; $("#up").value = "";
-  S.nfiles[id] = (S.nfiles[id] || 0) + ok; files(id);
+  return { ok, text:[ok ? `Added ${ok} ✓` : "", ...bad].filter(Boolean).join(" ") };
+}
+async function upload(id, list, kind){
+  if(!list.length) return;
+  const m = $("#upm"), r = await sendFiles(id, list.map(file => ({ file, kind })), t => { m.textContent = t; });
+  m.textContent = r.text; S.nfiles[id] = (S.nfiles[id] || 0) + r.ok;
+  if(m.isConnected){ $("#up").value = ""; files(id); }
 }
 async function files(id){
   const box = $("#fl"); if(!box) return;
