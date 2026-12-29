@@ -311,6 +311,7 @@ const dayOf = s => !s ? "" : String(s).length <= 10 ? String(s) : new Date(s).to
 const dt = s => { const k = dayOf(s), t = today(); if(!k) return ""; if(k === t) return "today"; if(k === addDays(t, -1)) return "yesterday"; if(k === addDays(t, 1)) return "tomorrow";
   return new Date(k + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year: Math.abs(new Date(k) - new Date(t)) > 200 * 864e5 ? "numeric" : undefined }); };
 const Cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const noDot = s => String(s || "").replace(/[.\s]+$/, "");   // "Send it., today" reads badly
 const usd = n => "$" + Math.round(+n).toLocaleString("en-US");
 const first = n => String(n || "").trim().split(/[ &]+/)[0] || "them";
 const digits = p => { const d = String(p || "").replace(/\D/g, ""); return d.length === 11 && d[0] === "1" ? d.slice(1) : d; };
@@ -407,11 +408,11 @@ function card(l){
   const w = prefs().show, ln = (k, v) => `<p class="ln"><b>${k}:</b> ${v}</p>`, fx = homeFx(l);
   return `<article class="mc" draggable="true" tabindex="0" data-id="${l.id}" aria-label="Open ${esc(l.name)}"><div class="nm"><b>${esc(l.name)}</b>${w.rent && l.rent_mid ? `<span class="rent">${usd(l.rent_mid)}<i>/mo</i></span>` : ""}</div>${w.phone && l.phone ? `<p class="num">${esc(tel(l.phone))}</p>` : ""}
     <div class="hm">${spotTxt(l) ? `<p class="ha">📍 ${esc(spotTxt(l))}</p>` : `<button class="tk" data-place="${l.id}">📍 Add the home</button>`}${fx}</div>
-    ${w.rent && l.hopes ? ln("Hopes for", `${usd(l.hopes)} a month`) : ""}${w.sent ? ln(!l.sent_file && l.sent && /call|meeting/.test(l.sent.kind) ? "We said" : "Sent", sentLine(l)) : ""}${w.said ? ln("They said", l.said ? esc(l.said) : `<span class="mut">Nothing yet</span>`) : ""}${w.next && l.next_what ? ln("Next", `${esc(l.next_what)}${l.next_on ? `, <span class="${late(l) ? "red" : ""}">${late(l) ? "was due " : ""}${dt(l.next_on)}</span>` : ""}`) : ""}
+    ${w.rent && l.hopes ? ln("Hopes for", `${usd(l.hopes)} a month`) : ""}${w.sent ? ln(!l.sent_file && l.sent && /call|meeting/.test(l.sent.kind) ? "We said" : "Sent", sentLine(l)) : ""}${w.said ? ln("They said", l.said ? esc(l.said) : `<span class="mut">Nothing yet</span>`) : ""}${w.next && l.next_what ? ln("Next", `${esc(noDot(l.next_what))}${l.next_on ? `, <span class="${late(l) ? "red" : ""}">${late(l) ? "was due " : ""}${dt(l.next_on)}</span>` : ""}`) : ""}
     <div class="ft">${pill(l)}${w.tags ? furn(l) : ""}${w.rent ? rentTag(l) : ""}</div></article>`;
 }
 const row = l => `<article class="row" tabindex="0" data-id="${l.id}" aria-label="Open ${esc(l.name)}"><div class="t"><h3>${esc(l.name)}</h3><p>${esc([spotTxt(l) || "Home not set", Cap(beds(l.beds))].filter(Boolean).join(" · "))}${S.q ? ` · ${onTrail(l) ? esc(stepOf(l.stage).label) : inDrip(l) ? "Lease Drip" : "Off the board"}` : ""}</p>
-    <p class="do ${late(l) ? "late" : ""}">${l.place === "out" ? esc(l.out_why || "Not a fit") : inDrip(l) ? esc(l.drip_why || "Not ready yet") + ". " + (late(l) ? "Check-in was due " : "Check in ") + dt(l.drip_on) : esc(l.next_what || "Nothing planned") + (l.next_on ? ", " + (late(l) ? "was due " : "") + dt(l.next_on) : "")}</p></div>
+    <p class="do ${late(l) ? "late" : ""}">${l.place === "out" ? esc(l.out_why || "Not a fit") : inDrip(l) ? esc(l.drip_why || "Not ready yet") + ". " + (late(l) ? "Check-in was due " : "Check in ") + dt(l.drip_on) : esc(noDot(l.next_what) || "Nothing planned") + (l.next_on ? ", " + (late(l) ? "was due " : "") + dt(l.next_on) : "")}</p></div>
     <div class="ac">${inDrip(l) && needs(l) && !S.mine && !S.q ? `<button class="btn go s" data-done="${l.id}">✓ Checked in</button>` : inDrip(l) && !S.mine && !S.q ? "" : pill(l)}</div></article>`;
 const list = (h, L, none) => `<section class="mid"><h2 class="sec">${h}</h2>${L.map(row).join("") || `<p class="none">${none}</p>`}</section>`;
 
