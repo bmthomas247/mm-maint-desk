@@ -5,7 +5,7 @@
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
-<title>Improvements</title>
+<title>What guests mention</title>
 <link rel="icon" href="moose-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -132,10 +132,17 @@ const AREA = P.get("area") === "housekeeping" ? "housekeeping" : "maintenance";
 const SL = { new:"New", planned:"Planned", scheduled:"Scheduled", done:"Done", not_doing:"Not doing" };
 const S = { tab:P.get("tab") === "cleaners" ? "cleaners" : "list", rows:[], cl:null, q:"", topic:"", st:"open", stars:"", since:"", who:"", open:{} };
 
+/* which department an item belongs to; communication, check-in and listing items stay on Reviews ▸ Needs Attention */
+const WIDE = x => x.area === "cleaning" ? "housekeeping" : ["maintenance", "setup"].includes(x.area) ? "maintenance" : x.area === "amenities" ? ((x.teams || []).includes("maint_manager") ? "maintenance" : "housekeeping") : "";
 async function load(){
   const r = await sb.rpc("improvements_list", { p_area:AREA });
   if(r.error) throw r.error;
   S.rows = r.data;                                                    // null = can't open
+  if(S.rows){   // "Across our homes": Reviews ▸ Improvements split by department (Kimberley 2026-12-28)
+    const [w, hm, ed] = await Promise.all([sb.from("review_insights").select("id,area,teams,title,detail,suggestion,priority,homes,status,note,status_by,status_at,last_seen").eq("kind", "improve").eq("gone", false),
+      sb.from("hub_homes").select("code").eq("active", true), sb.rpc("review_insight_can_edit")]);
+    const act = new Set((hm.data || []).map(x => x.code)); S.canW = ed.data === true;
+    S.wide = (w.data || []).filter(x => WIDE(x) === AREA).map(x => ({ ...x, homes:(x.homes || []).filter(c => act.has(c)) })); }
   if(AREA === "housekeeping"){ const c = await sb.rpc("review_cleaners_list", { p_since:null }); S.cl = c.error ? null : c.data; }
   if(AREA === "maintenance" && S.rows && !S.ppl){       // "Assign to" + next empty days (Brandon 2026-11-02)
     const iso = d => d.toISOString().slice(0, 10);
@@ -146,16 +153,39 @@ async function load(){
 function render(){
   const app = $("#app");
   if(S.rows === null){ app.innerHTML = `<p class="empty">Nothing to show here.</p>`; return; }
-  const tabs = S.cl ? `<div class="tabs"><button class="tab${S.tab === "list" ? " on" : ""}" data-tab="list">Improvements</button>
+  const tabs = S.cl ? `<div class="tabs"><button class="tab${S.tab === "list" ? " on" : ""}" data-tab="list">What guests mention</button>
       <button class="tab${S.tab === "cleaners" ? " on" : ""}" data-tab="cleaners">Cleaning reviews by cleaner</button></div>` : "";
-  app.innerHTML = `<div class="head"><div><h1>${AREA === "maintenance" ? "Maintenance" : "Housekeeping"} · Improvements</h1>
-      <div class="muted">Anything guests mention in 2 or more separate reviews at the same home in the last year. Quotes are the guests' public words.</div></div>
+  app.innerHTML = `<div class="head"><div><h1>${AREA === "maintenance" ? "Maintenance" : "Housekeeping"} · What guests mention</h1>
+      <div class="muted">What guests keep bringing up in their reviews.</div></div>
       ${AREA === "housekeeping" ? `<a class="btn sm" href="housekeeping.html">← Housekeeping board</a>` : ""}</div>
     ${tabs}<div id="pane"></div>`;
   $$("[data-tab]").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
   if(S.tab === "cleaners" && S.cl) return cleaners($("#pane"));
-  list($("#pane"));
+  $("#pane").innerHTML = `<div id="wide"></div><h2 style="margin:22px 0 0">By home</h2><div class="muted">The same thing in 2 or more reviews at one home in the last year.</div><div id="byhome"></div>`;
+  wide($("#wide")); list($("#byhome"));
 }
+
+function wide(el){
+  const PR = { high:0, medium:1, low:2 }, shut = x => ["done", "not_doing"].includes(x.status), all = S.wide || [], done = all.filter(shut).length;
+  const rows = all.filter(x => S.wdone || !shut(x)).sort((a, b) => (PR[a.priority] ?? 3) - (PR[b.priority] ?? 3) || a.id - b.id);
+  if(!all.length){ el.innerHTML = ""; return; }
+  el.innerHTML = `<h2 style="margin:14px 0 8px">Across our homes</h2>${rows.map(x => { const o = S.open["w" + x.id]; return `<div class="icard"><div class="top"><b>${esc(x.title)}</b><span class="pill st-${x.status}">${WS[x.status] || x.status}</span></div>
+      ${x.homes.length ? `<div class="muted" style="margin-top:4px">${x.homes.map(esc).join(" · ")}</div>` : ""}
+      ${x.note ? `<div class="note">${esc(x.note)}${x.status_by ? ` <small class="muted">${esc(x.status_by)}, ${day(x.status_at)}</small>` : ""}</div>` : ""}
+      ${o ? `<p style="margin:10px 0 0"><b>What guests said.</b> ${esc(x.detail)}</p><p style="margin:10px 0 0"><b>Ideas.</b> ${esc(x.suggestion)}</p><p class="muted" style="margin:8px 0 0">Written by AI from our reviews and repair jobs, last on ${day(x.last_seen)}. Check it before acting on it.</p>` : ""}
+      <div class="ia"><button class="btn sm" data-wo="${x.id}" aria-expanded="${!!o}">${o ? "Close" : "See details"}</button>${S.canW && o ? `<select data-ws="${x.id}" aria-label="Status">${Object.entries(WS).map(([k, l]) => `<option value="${k}"${k === x.status ? " selected" : ""}>${l}</option>`).join("")}</select>
+        <textarea data-wn="${x.id}" aria-label="Note" placeholder="Add a note (what you found, the plan)"></textarea><button class="btn primary" data-wv="${x.id}">Save</button>` : ""}</div></div>`; }).join("") || `<div class="empty">Nothing open right now.</div>`}
+    ${done ? `<button class="btn ghost sm" id="wdn">${S.wdone ? "Hide finished" : `Show finished (${done})`}</button>` : ""}`;
+  $$("[data-wo]", el).forEach(b => b.onclick = () => { const k = "w" + b.dataset.wo, was = S.open[k]; Object.keys(S.open).forEach(q => { if(q[0] === "w") S.open[q] = false; }); S.open[k] = !was; wide(el); });
+  $$("[data-wv]", el).forEach(b => b.onclick = async () => {
+    const id = +b.dataset.wv, x = all.find(q => q.id === id), st = $(`[data-ws="${id}"]`).value, nt = $(`[data-wn="${id}"]`).value.trim();
+    if(st === x.status && !nt) return;
+    b.disabled = true; const r = await sb.rpc("review_insight_set", { p_id:id, p_status:st === x.status ? null : st, p_note:nt || null });
+    if(r.error){ await mmAlert("Couldn't save: " + errText(r.error)); b.disabled = false; return; }
+    await load(); wide(el); });
+  if($("#wdn")) $("#wdn").onclick = () => { S.wdone = !S.wdone; wide(el); };
+}
+const WS = { new:"New", planned:"Planned", doing:"Working on it", done:"Done", not_doing:"Not doing" };
 
 function list(el){
   const rows = S.rows;
@@ -226,7 +256,7 @@ function cleaners(el){
   const show = rows.filter(r => (!S.who || (S.who === "(no clean found)" ? !(r.cleaners || []).length : (r.cleaners || []).includes(S.who)))
     && (!q || (r.home + " " + (r.quote || "") + " " + (r.cleaners || []).join(" ") + " " + (r.clean_name || "")).toLowerCase().includes(q)));
   el.innerHTML = `<div class="note">Every review in the last 2 years that complains about cleaning (cleanliness 3★ or less, or words like dirty / hair / dust), and the last
-      finished Breezeway clean at that home in the 14 days before check-in. It's the clean before the stay, not proof of who missed it. Only the housekeeping manager and admins see this page.</div>
+      finished Breezeway clean at that home in the 14 days before check-in. It's the clean before the stay, not proof of who missed it. Only managers and admins see this page.</div>
     <div class="who">${who.map(([c, v]) => `<button class="${S.who === c ? "on" : ""}" data-who="${esc(c)}"><b>${esc(c)}</b><span>${v.n} review${v.n === 1 ? "" : "s"} · ${v.homes.size} home${v.homes.size === 1 ? "" : "s"} · last ${day(v.last)}</span></button>`).join("")}</div>
     <div class="bar"><input type="search" id="q" placeholder="Search home, cleaner, what guests wrote" value="${esc(S.q)}"><button class="btn" id="csv">Download CSV</button></div>
     <div class="tw"><table class="ct"><thead><tr><th>Review</th><th>Home</th><th>Stars</th><th>Clean ★</th><th>Guest wrote</th><th>Clean before the stay</th><th>Cleaned by</th></tr></thead><tbody>
@@ -248,7 +278,7 @@ function cleaners(el){
   try {
     const { data:{ session } } = await sb.auth.getSession();
     if(!session){ $("#app").innerHTML = `<p class="empty">Please sign in to the Moose Hub first.</p>`; return; }
-    await load(); render(); poll($("#pane"));
+    await load(); render(); poll($("#byhome") || $("#pane"));
   } catch(e){ $("#app").innerHTML = `<p class="empty">Couldn't load: ${esc(errText(e))}</p>`; }
 })();
 window.__impr = { S, render };   // for the stub test
