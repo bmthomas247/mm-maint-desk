@@ -292,6 +292,7 @@ function payroll(x){
       ${tile(hh(sum(P, p => p.pto_h)), "PTO hours", `${hh(sum(P, p => p.other_h))} h other paid · ${hh(sum(P, p => p.unpaid_h))} h unpaid`)}
       ${tile(`${okN}/${need.length}`, "Approved by a manager", okN === need.length && need.length ? "all approved ✓" : "")}</div>
     ${lockCard}
+    <div data-bonuspay></div>
     ${corrCard}
     ${apCard}
     ${pullCard}
@@ -603,6 +604,7 @@ async function fill(v, body){
   body.querySelectorAll("[data-apv]").forEach(b => b.onclick = e => { e.stopPropagation(); approve([b.dataset.apv], true, b); });
   body.querySelectorAll("[data-unapv]").forEach(b => b.onclick = e => { e.stopPropagation(); approve([b.dataset.unapv], false, b); });
   body.querySelectorAll("[data-apvall]").forEach(b => b.onclick = e => { e.stopPropagation(); approve(b.dataset.apvall.split(","), true, b); });
+  { const bp = body.querySelector("[data-bonuspay]"); if(bp && window.bonusPay) bonusPay(bp); }   // bonus.js: approved bonuses, only for whoever pays or approves them
   body.querySelectorAll("[data-pen]").forEach(b => b.onclick = e => { e.stopPropagation(); const [user, inId, outId, inAt, outAt] = b.dataset.pen.split("|");
     shiftDlg(v, { user, inId, outId, inAt, outAt }); });
   body.querySelectorAll("[data-addsh]").forEach(b => b.onclick = e => { e.stopPropagation(); shiftDlg(v, { user:b.dataset.addsh }); });
