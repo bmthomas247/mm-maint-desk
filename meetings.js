@@ -419,11 +419,16 @@ const OR_BLOCKS = [
   { t:"Owners coming to town", min:5, kinds:["ownerstays"] },
   { t:"Homes for sale", min:5, kinds:["sale"] }];
 /* Jeff 2026-12-29: "nice and easy ... its about recent owner communication and onboarding properties, that's about it".
-   The list has these two sections only. Topics added with + pick one of them; everything the hub adds by itself waits in one closed fold. */
+   The list has these sections only. Topics added with + pick one of them; everything the hub adds by itself waits in one closed fold. */
+/* Same day, round 2: "anything license to go first ... anything maintenance is not me, only rates and owners upset ... then onboarding".
+   Which list a topic lands in: its group (Licenses / Owner communication / Onboarding homes), or a prep note that starts with 📄 = Licenses.
+   A prep note may also start with 📣 (just say it) and a number like "3)" (its place in the list); none of that shows on the page. */
 const OR_TWO = [
+  { id:"lic", ic:"📄", t:"Licenses", empty:"No license topics today." },
   { id:"comm", ic:"📞", t:"Owner communication", empty:"No owner conversations on today's list. Tap + Add to put one here." },
   { id:"onb", ic:"🏡", t:"Onboarding homes", empty:"No homes being set up right now." }];
 const orOnb = it => kindOf(it) === "psu" || kindOf(it) === "new" || (kindOf(it) === "own" && /onboard|set.?up|new home/i.test(it.grp || ""));
+const OR_PRE = /^\s*(📄)?\s*(📣)?\s*(?:(\d{1,2})\)\s*)?/, orTxt = n => String(n || "").replace(OR_PRE, ""), orMark = n => { const m = String(n || "").match(OR_PRE) || []; return { lic:!!m[1], say:!!m[2], no:m[3] ? +m[3] : 99 }; };
 const orTkt = h => h.replace(/#(\d{5,7})\b(?!;)/g, '<a href="https://moosemanagement.freshdesk.com/a/tickets/$1" target="_blank" rel="noopener" title="Open the email">#$1</a>');
 const OR_ALWAYS = new Set(["ownerstays", "ofb", "off", "lich"]);   // weekly list, follow-ups that are due, homes leaving us: always talked about
 const orHash = s => { let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
@@ -666,7 +671,7 @@ function render(v, key, data, ppl){
     const tags = orTags(it, W).slice(0, 2).map(([c, l]) => `<span class="ortag ${c}">${esc(l)}</span>`).join("");
     const nt = tk.slice().sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")))[0];
     const ln = (it.lines || []).find(l => /^Next: /.test(l || "")), fact = (it.lines || []).filter(l => l && !/^Owner: /.test(l) && !/^Next: /.test(l))[0] || "";
-    const sub = pp && pp.note ? "📌 " + esc(short(pp.note, 120))
+    const sub = pp && pp.note ? "📌 " + esc(short(orTxt(pp.note), 120))
       : nt ? "👉 " + esc(short(nt.text, 110)) + `<span class="muted"> · ${esc(nt.who || "No one yet")}${nt.due ? " · " + esc(fmt(nt.due)) : ""}</span>`
       : P ? (P.next[0] ? "👉 " + esc(short(P.next[0], 120)) : esc(P.kind))
       : S ? esc([S.listed, S.mls ? "MLS # " + S.mls : "", S.agent || S.broker || ""].filter(Boolean).join(" · "))
@@ -680,7 +685,7 @@ function render(v, key, data, ppl){
   }
   /* top of the side window's Overview: why it's up, prep note, Next up, history (what the big cards showed) */
   function orPanelSimple(it, rest){
-    const pp = orPrep()[it.key], pn = pp && pp.note ? String(pp.note).replace(/^📣\s*/, "") : "";
+    const pp = orPrep()[it.key], pn = pp && pp.note ? orTxt(pp.note) : "";
     const bl = t => { t = String(t); const m = t.match(/^([^·•]{3,90}?):\s+([\s\S]*)$/), head = m && /·|•/.test(m[2]) ? m[1] : "", body = head ? m[2] : t;
       const parts = body.split(/\s+·\s+|\s*•\s*/).map(x => x.trim()).filter(Boolean);
       return (head ? `<div class="orpvh">${esc(head)}:</div>` : "") + (parts.length > 1 ? `<ul class="orpvl">${parts.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="orpvp">${esc(body)}</p>`); };
@@ -697,7 +702,7 @@ function render(v, key, data, ppl){
     const W = orWhy(it, data.or || {}), tk = tasks.filter(t => t.item_key === it.key && !t.off && !t.done_at), P = isPsu(it) ? psuInfo(it) : null, pp = orPrep()[it.key], nx = orNextUp(it, tk, P);
     const tags = orTags(it, W);
     return `${tags.length ? `<div class="ortags" style="margin:0 0 8px">${tags.map(([c, l]) => `<span class="ortag ${c}">${esc(l)}</span>`).join("")}</div>` : ""}
-      ${pp && pp.note ? `<div class="orprepn" style="margin-bottom:8px">📌 ${esc(pp.note)}<span class="muted"> · ${esc(pp.by || "")}</span></div>` : ""}
+      ${pp && pp.note ? `<div class="orprepn" style="margin-bottom:8px">📌 ${esc(orTxt(pp.note))}<span class="muted"> · ${esc(pp.by || "")}</span></div>` : ""}
       <div class="ornx" style="margin-bottom:10px">👉 <b>Next up:</b> ${nx || `<span class="muted">Nothing written yet. Add a task on Next steps.</span>`}</div>
       <div class="mbox">${orHist(it)}</div>`;
   }
@@ -732,12 +737,14 @@ function render(v, key, data, ppl){
   }
   /* quick list row (Jeff 2026-12-15 round 2: "say it out loud and move on ... quick and easy to go through and add quick notes").
      📣 = the prep note starts with 📣 (set in Monday prep) or the topic is waiting/scheduled: say it, tick it. Everything else: talk it through. */
-  const orSay = it => { const pp = orPrep()[it.key]; return !!(pp && /^📣/.test(String(pp.note || ""))) || /^(waiting|scheduled)$/.test(stItem(it)); };
+  const orSay = it => { const pp = orPrep()[it.key]; return !!(pp && orMark(pp.note).say) || /^(waiting|scheduled)$/.test(stItem(it)); };
+  const orNote = it => { const pp = orPrep()[it.key]; return orMark(pp && pp.note); };
+  const orList = it => orNote(it).lic || kindOf(it) === "lich" || (kindOf(it) === "own" && /licen/i.test(it.grp || "")) ? "lic" : orOnb(it) ? "onb" : "comm";
   function orQuick(it){
     try {
     const k = kindOf(it), P = isPsu(it) ? psuInfo(it) : null, S = k === "sale" ? saleOf(it) : null, pp = orPrep()[it.key], say = orSay(it);
     const title = (P ? P.home + (P.owner ? " · " + P.owner : "") : S ? S.home : it.title).replace(/^Licensing ·\s*/, "");
-    const line = pp && pp.note ? String(pp.note).replace(/^📣\s*/, "")
+    const line = pp && pp.note ? orTxt(pp.note)
       : P ? P.pct + "% set up" + (P.next[0] ? " · next: " + P.next[0] : "") : S ? [S.price, S.listed].filter(Boolean).join(" · ")
       : it.lichSum || (it.lines || []).filter(l => l && !/^Owner: /.test(l)).join(" · ");
     const dv = ST.drafts[key + "|" + it.key];
@@ -764,7 +771,7 @@ function render(v, key, data, ppl){
     return `<div class="orc2${W.must ? " must" : ""}">
       <div class="orc2h"><i class="orc2i">${ic}</i><div class="orc2tt"><b>${esc(title)}</b>${own ? `<span class="muted"> · ${esc(own)}</span>` : ""}${st ? " " + pill(st) : ""} ${tags}</div>
         <span class="orc2b"><button class="orib${W.must ? " on" : ""}" data-prep="must" data-pk="${esc(it.key)}" title="Must talk">★</button><button class="orib" data-prep="skip" data-pk="${esc(it.key)}" title="Skip this week">⏭</button><button class="orib" data-open="${esc(it.key)}" title="Everything on this topic: tasks, Slack, history">Open ↗</button></span></div>
-      ${pp && pp.note ? `<div class="orc2r orc2p">📌 ${esc(pp.note)}</div>` : ""}
+      ${pp && pp.note ? `<div class="orc2r orc2p">📌 ${esc(orTxt(pp.note))}</div>` : ""}
       ${fact ? `<div class="orc2r orc2f2 muted">${esc(short(fact, 300))}</div>` : ""}
       ${nx ? `<div class="orc2r orc2n">👉 ${nx}</div>` : ""}
       ${last ? `<div class="orc2r orc2l"><span class="muted">${esc(dshort2(last.day))} · ${esc(last.by || "Someone")}:</span> ${esc(short(last.text, 220))}${hist.length > 1 ? ` <button class="orhall" data-oh2="${esc(it.key)}">${hOpen ? "Hide history" : "History (" + hist.length + ")"}</button>` : ""}</div>` : ""}
@@ -781,7 +788,7 @@ function render(v, key, data, ppl){
     const btns = mode === "skip" ? `<button class="btn small" data-prep="none" data-pk="${esc(it.key)}">Undo skip</button>`
       : `<button class="btn small orpb${W.must ? " on" : ""}" data-prep="must" data-pk="${esc(it.key)}">★ Must talk</button>` +
         (mode === "prep" ? `<button class="btn small orpb${W.skip ? " on" : ""}" data-prep="skip" data-pk="${esc(it.key)}">⏭ Skip</button><button class="btn small" data-prepnote="${esc(it.key)}" title="A reminder that shows on the card">📌${pp && pp.note ? " ✓" : ""}</button>` : "");
-    return `<div class="orrow" data-open="${esc(it.key)}" tabindex="0" role="button"><div style="min-width:0"><b>${esc(t)}</b>${tg ? " " + tg : ""}<small class="muted">${esc(short(sub, 150))}${pp && pp.note ? " · 📌 " + esc(short(pp.note, 80)) : ""}</small></div><span class="orrb">${btns}</span></div>`;
+    return `<div class="orrow" data-open="${esc(it.key)}" tabindex="0" role="button"><div style="min-width:0"><b>${esc(t)}</b>${tg ? " " + tg : ""}<small class="muted">${esc(short(sub, 150))}${pp && pp.note ? " · 📌 " + esc(short(orTxt(pp.note), 80)) : ""}</small></div><span class="orrb">${btns}</span></div>`;
   }
   function orBody(){
     orCss();
@@ -802,7 +809,7 @@ function render(v, key, data, ppl){
       used.forEach(b => { out += head(b); out += b.items.length ? `<div class="card" style="padding:4px 14px">${b.items.map(it => orRow(it, orWhy(it, OR), "prep")).join("")}</div>` : `<p class="muted ornone">Nothing this week.</p>`; });
       orNum = n + 1; return out;
     }
-    let body = ""; const ord = [], allK = [], olRest = [], two = { comm:[], onb:[] };
+    let body = ""; const ord = [], allK = [], olRest = [], two = { lic:[], comm:[], onb:[] };
     used.forEach((b, bi) => {
       const W = b.items.map(it => ({ it, W:orWhy(it, OR) })), id = "b" + bi;
       const skip = noFold ? [] : W.filter(x => x.W.skip && !x.W.must), rest = W.filter(x => !skip.includes(x));
@@ -815,7 +822,8 @@ function render(v, key, data, ppl){
         W.forEach(x => { const k = kindOf(x.it), own = k === "own", lastN = own ? noteFor(null, x.it.key) : null,
             fresh = own && !(lastN && lastN.day < day && stOf(lastN) === "covered");   // an added topic stays up until it has been covered
           const up = !(x.W.skip && !x.W.must) && (x.W.must || k === "psu" || fresh || ((own || k === "new") && x.W.show));
-          if(up) two[orOnb(x.it) ? "onb" : "comm"].push(x); else rows.push(orRow(x.it, x.W, x.W.skip && !x.W.must ? "skip" : "fold")); });
+          if(k === "lich" && !x.W.must && !x.W.skip){ MX.lich = x; return; }   // the summary only shows when nobody put license topics on the list
+          if(up) two[orList(x.it)].push(x); else rows.push(orRow(x.it, x.W, x.W.skip && !x.W.must ? "skip" : "fold")); });
         if(rows.length) olRest.push({ t:b.kinds ? b.t : "Topics from past meetings", rows });
         return; }
       body += head(b);
@@ -825,8 +833,9 @@ function render(v, key, data, ppl){
     });
     MX.orOrder = ord; MX.orAll = allK;
     if(MX.oline){
+      if(MX.lich){ if(two.lic.length) olRest.push({ t:"Licensing heads-up", rows:[orRow(MX.lich.it, MX.lich.W, "fold")] }); else two.lic.push(MX.lich); MX.lich = null; }
       const rank = x => (orSay(x.it) ? 2 : 0) + (x.W.must ? 0 : 1), far = x => kindOf(x.it) === "psu" ? psuInfo(x.it).pct || 0 : kindOf(x.it) === "new" ? -1 : 200,   // onboarding: newest and least finished homes first
-        secs = OR_TWO.map(z => { const l = two[z.id].map((x, i) => [x, i]).sort((p, q) => rank(p[0]) - rank(q[0]) || (z.id === "onb" ? far(p[0]) - far(q[0]) : 0) || p[1] - q[1]).map(p => p[0].it); return Object.assign({ l }, z); });
+        secs = OR_TWO.map(z => { const l = two[z.id].map((x, i) => [x, i]).sort((p, q) => orNote(p[0].it).no - orNote(q[0].it).no || rank(p[0]) - rank(q[0]) || (z.id === "onb" ? far(p[0]) - far(q[0]) : 0) || p[1] - q[1]).map(p => p[0].it); return Object.assign({ l }, z); });
       const minOf = l => Math.max(1, Math.round(l.reduce((n0, it) => n0 + (orSay(it) ? 0.5 : 2.5), 0))), listed = secs.reduce((n0, z) => n0 + z.l.length, 0), nRest = olRest.reduce((n0, g) => n0 + g.rows.length, 0);
       const mins = secs.reduce((n0, z) => n0 + (z.l.length ? minOf(z.l) : 0), 0) + (open.length ? 2 : 0) + 3;
       MX.orOrder = secs.flatMap(z => z.l.map(it => it.key));
