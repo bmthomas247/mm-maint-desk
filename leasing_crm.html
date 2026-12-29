@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="media.js?v=20261123"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3c5f12">
+<title>Moose Leasing</title>
+<link rel="icon" href="moose-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- Moose Leasing: owners who want us to lease their home (never renters). Desk leasing_crm; database hub_leasing_crm.sql; Jeff 2026-12-23.
+     Lease Trail = the steps, Lease Drip = checking in with owners who aren't ready. An owner profile becomes a Property Profile under Lease once they sign.
+     Who gets in is checked by the database (lease_ok()), not by this page. Nothing is ever deleted. -->
+<style>
+/* Moose Leasing, look 2 (Jeff 2026-12-23): one center line, even rows, search on top, one thing to do at a time. */
+:root{color-scheme:light;
+  --f:#27400c;--f2:#3c5f12;--f3:#4f7a1c;--f4:#6f9a33;--lime:#c8e68a;--soft:#eef5e0;--pine:#dbe7c8;--sink:#2f4710;
+  --bg:#f4f3ec;--card:#fff;--col:#e4e8d6;--ink:#1a2214;--ink2:#434d39;--mut:#667059;--line:#e2e1d5;--line2:#cfd1c0;
+  --amb:#9a5b00;--ambs:#fdf0d3;--red:#b4342b;--reds:#fbe6e3;--blu:#2c4f8f;--blus:#e7eefb;--them:#fffaf0;
+  --sh:0 1px 2px rgba(30,45,10,.06),0 6px 18px rgba(30,45,10,.07);--sh2:0 16px 38px rgba(30,45,10,.16);--r:18px;
+  font-family:Manrope,system-ui,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
+  --soft:#24331a;--pine:#2c3d1e;--sink:#d3ea9f;--bg:#10160d;--card:#1a2215;--col:#070b05;--ink:#edf2e4;--ink2:#c3ccb6;--mut:#97a288;--line:#2b3522;--line2:#3a4730;
+  --amb:#f0be5c;--ambs:#3a2c0f;--red:#f09a90;--reds:#401d19;--blu:#a9c4f5;--blus:#1c2a45;--them:#292214;--sh:0 1px 2px rgba(0,0,0,.4);--sh2:0 16px 38px rgba(0,0,0,.5)}}
+:root[data-theme=dark]{color-scheme:dark;
+  --soft:#24331a;--pine:#2c3d1e;--sink:#d3ea9f;--bg:#10160d;--card:#1a2215;--col:#070b05;--ink:#edf2e4;--ink2:#c3ccb6;--mut:#97a288;--line:#2b3522;--line2:#3a4730;
+  --amb:#f0be5c;--ambs:#3a2c0f;--red:#f09a90;--reds:#401d19;--blu:#a9c4f5;--blus:#1c2a45;--them:#292214;--sh:0 1px 2px rgba(0,0,0,.4);--sh2:0 16px 38px rgba(0,0,0,.5)}
+:root[data-color=pine]{--f:#0d3b3a;--f2:#12524f;--f3:#1c706a;--f4:#3f968d;--lime:#a5e6da}
+:root[data-color=dusk]{--f:#2b2350;--f2:#40357a;--f3:#5a4c9e;--f4:#8375c4;--lime:#d6ccff}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--f4);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1500px;margin:0 auto;padding:16px clamp(14px,2vw,26px) 110px}
+.mut{color:var(--mut)}.ctr{text-align:center}.sp{flex:1}
+.mid{max-width:880px;margin-inline:auto}
+.btn{border:1px solid var(--line2);background:var(--card);border-radius:14px;padding:0 18px;min-height:48px;font-weight:800;font-size:15px;color:var(--ink);transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--f4)}
+.btn.go{background:var(--f2);border-color:var(--f2);color:#fff}.btn.go:hover{background:var(--f3)}
+.btn.s{min-height:42px;padding:0 15px;font-size:14px;border-radius:12px}
+.btn.w{background:#fff;color:#27400c;border-color:#fff}
+.btn.g{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.4);color:#fff}.btn.g:hover{background:rgba(255,255,255,.24)}
+.btn.full{width:100%}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px}
+.link{border:0;background:none;color:var(--mut);font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:12px;margin:14px auto 0;display:block}
+.none{text-align:center;color:var(--mut);font-weight:600;padding:26px 8px}.none img{width:54px;display:block;margin:0 auto 6px}
+.nopals .pal{display:none}
+
+/* top: the two of them on either side, the name in the middle */
+.hero{position:relative;border-radius:26px;color:#fff;display:grid;column-gap:26px;grid-template-columns:1fr auto 1fr;align-items:end;margin-top:14px;padding:0 clamp(10px,5vw,90px);
+  background:radial-gradient(700px 300px at 50% -40%,var(--f4),transparent 70%),linear-gradient(180deg,var(--f2),var(--f))}
+.hero>div{grid-column:2;text-align:center;padding:24px 0 26px}
+.hero img{height:168px;margin-top:-14px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.3));justify-self:end;grid-column:1;grid-row:1}.hero img+img,.hero div+img{justify-self:start;grid-column:3}
+.hero h1{font-size:clamp(29px,4.4vw,42px);line-height:1.05;letter-spacing:-.02em;font-weight:800}
+.hero p{opacity:.92;margin-top:5px;font-size:15.5px}
+.need{border:0;border-radius:99px;background:#fff;color:#27400c;font-weight:800;font-size:15px;padding:0 22px;min-height:44px;margin-top:14px}.need:hover{background:var(--lime)}
+
+/* search, always here; then two even tabs */
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;margin:18px auto 12px}
+.find{display:flex;align-items:center;gap:12px;background:var(--card);border:2px solid var(--line2);border-radius:16px;padding:0 18px;height:56px}
+.find:focus-within{border-color:var(--f3)}.find svg{width:22px;flex:none;fill:none;stroke:var(--mut);stroke-width:2.4;stroke-linecap:round}
+.find input{border:0;background:none;outline:0;width:100%;font-size:17px}
+.top .btn{min-height:56px;border-radius:16px;padding:0 24px}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:var(--col);border-radius:16px;padding:5px}
+.tabs button{border:0;background:none;border-radius:12px;min-height:46px;padding:6px;font-weight:800;font-size:16px;color:var(--ink2)}
+.tabs button:hover{background:var(--soft)}.tabs em{font-style:normal;font-weight:700;opacity:.75;margin-left:8px}
+.tabs .on,.tabs .on:hover{background:var(--card);color:var(--ink);box-shadow:var(--sh)}
+
+/* the row of circles */
+
+/* the trail */
+.board{display:grid;grid-template-columns:repeat(var(--n),minmax(244px,1fr));gap:12px;margin:18px -6px 0;padding:0 6px 14px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.col{background:var(--col);border-radius:20px;display:flex;flex-direction:column;min-width:0;min-height:300px;max-height:max(520px,calc(100vh - 170px))}
+.col h2{margin:0;padding:14px 14px 10px;display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;line-height:1.2}
+.col h2 em{margin-left:auto;font-style:normal;font-size:14px;background:var(--card);color:var(--ink2);border-radius:99px;min-width:30px;padding:3px 10px;text-align:center}
+.cb{flex:1;display:flex;flex-direction:column;gap:10px;padding:2px 10px 12px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}.cb .mc{flex:none}
+.col.drop{box-shadow:inset 0 0 0 3px var(--f4)}
+.mc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px 14px;box-shadow:var(--sh);cursor:pointer;display:grid;gap:8px;transition:border-color .15s,box-shadow .15s}
+.mc:hover{border-color:var(--f4);box-shadow:var(--sh2)}.mc.drag{opacity:.45}
+.nm{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 10px}.nm b{min-width:0;overflow-wrap:anywhere;font-size:16.5px;font-weight:800;line-height:1.2}
+.mc .num{font-size:14px;font-weight:600;color:var(--mut);margin-top:-6px}
+.hm{background:var(--soft);border-radius:12px;padding:8px 11px;display:grid;gap:2px}.ha{font-size:14px;font-weight:700;line-height:1.35}.hm .tk{justify-self:start;padding:2px 0}
+.hf{font-size:13.5px;color:var(--ink2)}.hf b{color:var(--ink);font-weight:800}
+.ln{font-size:14px;line-height:1.4;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.ln>b{color:var(--ink);font-weight:800}
+.see{border:0;background:none;padding:0;font-weight:800;color:var(--f3);text-decoration:underline;text-underline-offset:3px}
+.red{color:var(--red);font-weight:800}
+.st{font-size:13px;font-weight:800;border-radius:99px;padding:3px 10px;white-space:nowrap;background:var(--col);color:var(--ink2)}
+.st.turn{background:#ffd87a;color:#4a3200}.st.late{background:#ffd9d4;color:#8f1f16}.st.wait{background:var(--col);color:var(--ink2)}.st.yes{background:#d5efb0;color:#27400c}.st.out{background:#e2e1d5;color:#434d39}
+.ft{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rent{white-space:nowrap;font-weight:800;font-size:16px}.rent i{font-style:normal;font-weight:600;font-size:13px;color:var(--mut)}
+.tag{font-size:13px;font-weight:700;border-radius:99px;padding:3px 9px;white-space:nowrap;display:inline-block}
+.f1{background:#e1efc9;color:#2f4710}.f2{background:#dfe9fb;color:#24457c}.f3{background:#fdecc6;color:#7a4a00}
+
+/* one row, used for search, who needs you, and the drip */
+.sec{font-size:17px;font-weight:800;margin:24px 0 10px;text-align:center}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);margin-bottom:10px;padding:13px 18px;cursor:pointer}
+.row:hover{border-color:var(--f4);box-shadow:var(--sh2)}
+.row h3{font-size:16.5px;font-weight:800}.row p{font-size:14px;color:var(--mut)}.row .do{color:var(--ink);font-weight:700;margin-top:2px}.row .do.late{color:var(--red)}
+.panel{background:var(--card);border-radius:20px;box-shadow:var(--sh);padding:20px 22px}
+.panel h2{font-size:20px;font-weight:800;letter-spacing:-.01em}.panel.ctr{margin-top:18px}
+.fold summary{cursor:pointer;font-weight:800;font-size:15.5px;list-style:none;display:flex;align-items:center;gap:8px;min-height:28px}
+.fold summary::-webkit-details-marker{display:none}.fold summary:after{content:"";margin-left:auto;width:9px;height:9px;border:solid var(--mut);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-2px,-2px)}.fold[open]>summary:after{transform:rotate(225deg) translate(-2px,-2px)}
+.fold em{font-style:normal;font-size:13px;font-weight:700;background:var(--soft);color:var(--sink);border-radius:99px;padding:2px 11px}
+#autos{margin-top:24px}#autos .add{margin:16px 0 12px}#autos p{margin-top:8px}
+.tg{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14.5px;font-weight:600}.tg span{flex:1}.tg b{display:block}
+.sw{appearance:none;width:48px;height:28px;border-radius:99px;background:var(--line2);position:relative;cursor:pointer;margin:0;flex:none;transition:background .15s}
+.sw:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+.sw:checked{background:var(--f3)}.sw:checked:before{left:23px}
+select,.inp,textarea{width:100%;border:1px solid var(--line2);background:var(--card);border-radius:12px;padding:10px 13px;font-size:16px;min-height:46px}
+textarea{resize:vertical;line-height:1.45;display:block}
+label{font-weight:700;font-size:14.5px}label select,label .inp,label textarea{margin-top:5px;font-weight:500}
+
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tabs .on{background:#3a4a30;color:#fff}}:root[data-theme=dark] .tabs .on{background:#3a4a30;color:#fff}
+
+/* pop-ups */
+dialog{border:0;padding:0;background:none;color:var(--ink);max-width:none;max-height:none;overflow:visible}
+dialog::backdrop{background:rgba(16,24,8,.55);backdrop-filter:blur(3px)}
+.x{position:absolute;right:16px;top:16px;width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#1a2214;font-size:18px;font-weight:800;z-index:4;box-shadow:0 3px 12px rgba(0,0,0,.25)}
+#lead{position:fixed;inset:0 0 0 auto;margin:0;width:min(780px,100vw);height:100dvh;animation:slide .22s ease-out}@keyframes slide{from{transform:translateX(50px);opacity:.4}}
+.pane{background:var(--bg);height:100%;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(0,0,0,.4)}.scr{overflow-y:auto;flex:1}
+.bk{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:var(--f);color:#fff;padding:6px 10px;flex:none}.bk button{justify-self:start;border:0;border-radius:12px;background:none;color:#fff;font-weight:800;font-size:15px;min-height:44px;padding:0 14px}.bk .snd{white-space:nowrap;justify-self:end;background:#fff;color:#27400c}.bk .snd:hover{background:var(--lime)!important}.bk button:hover{background:rgba(255,255,255,.16)}
+.lh{color:#fff;background:linear-gradient(120deg,var(--f2),var(--f));display:flex;align-items:flex-start;gap:14px;padding:18px 18px 16px 24px;flex:none}.lh>div{flex:1}
+.lh h2{font-size:26px;font-weight:800;letter-spacing:-.015em;line-height:1.15}.lh p,.adr{font-size:15px;font-weight:600;opacity:.94;margin-top:3px}.adr{border:0;background:none;color:#fff;padding:0;text-decoration:underline;text-underline-offset:3px;display:block}
+.lh .ft{margin-top:10px}.src{background:rgba(255,255,255,.18);color:#fff}.cx{width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:17px;font-weight:800;flex:none}.cx:hover{background:rgba(255,255,255,.32)}
+.lb{padding:16px clamp(12px,2.6vw,20px) 34px;display:grid;gap:14px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}.acts .btn{flex:none}.lb .btn.red{color:var(--red)}
+.bx{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;box-shadow:var(--sh)}.bxs{gap:14px}
+.bx h3{font-size:16.5px;font-weight:800;margin-bottom:8px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.wb{border:2px solid var(--f4)}.wb .big{font-size:17px;font-weight:800}.wb textarea{margin:8px 0 10px;min-height:84px;background:var(--bg)}
+.nx{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);margin-top:14px;padding-top:13px}.nx p{flex:1 1 220px}.nx small{display:block;font-size:13.5px;font-weight:700;color:var(--mut)}.nx small.red{color:var(--red)}.nx b{font-size:16px;font-weight:800}
+.rest{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.rest b{display:block;font-size:16px}
+.rw{display:flex;gap:10px;align-items:center;margin-top:12px}.rw .mut{flex:1;font-size:13.5px}.wb .rw{margin-top:0}
+.pp{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--soft);border-radius:14px;padding:12px 14px;margin-top:14px}.pp p{flex:1 1 240px;font-weight:600}
+.rr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.rr .btn{margin-left:auto}
+.filed{display:flex;gap:14px;background:var(--soft);border-radius:16px;padding:14px 16px;margin-top:14px;align-items:flex-start}.filed img{width:56px}.filed ul{margin:4px 0 0;padding-left:18px}.filed .btn{margin-top:12px}
+.tl{display:grid;gap:12px}.ev{border-left:4px solid var(--line2);padding:1px 0 1px 13px}.ev.them{border-color:#e0a63a}.ev.us{border-color:var(--f4)}
+.ev small{font-size:13px;font-weight:700;color:var(--mut)}.ev p{font-size:15px}
+.panel h3{font-size:17px;font-weight:800;margin-bottom:6px}
+.fa{margin:0}.fa div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;align-items:center;min-height:38px;border-top:1px solid var(--line);padding:5px 0}.fa div:first-child{border:0}.fa dt{font-size:14px;color:var(--mut);font-weight:600}.fa dd{margin:0;font-weight:700;overflow-wrap:anywhere}.fa .tk{padding:4px 0}
+.huge{font-size:36px;font-weight:800;letter-spacing:-.03em;line-height:1.1}.huge i{font-style:normal;font-size:17px;font-weight:700;color:var(--mut);letter-spacing:0}
+.rg{position:relative;height:12px;margin:18px 0 10px}.rg u{position:absolute;inset:0;border-radius:9px;background:linear-gradient(90deg,#b9d489,var(--f4) 45%,var(--f2))}
+.rg s{position:absolute;top:-6px;width:6px;height:24px;border-radius:6px;background:var(--ink);transform:translateX(-3px);box-shadow:0 0 0 3px var(--card)}
+.rl{display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:var(--mut);margin-bottom:14px}
+.why{list-style:none;padding:0;margin:0}.why li{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--line)}.why b{white-space:nowrap}
+.ok{border-radius:14px;padding:12px 16px;font-weight:700;margin:12px 0 0;background:var(--soft);color:var(--sink)}.ok.w{background:var(--ambs);color:var(--amb);display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left}
+.ask{display:flex;gap:18px;align-items:center;font-weight:600}.ask img{height:104px}.ask span{max-width:36ch}
+
+#log,#own{width:min(560px,96vw);margin:auto}
+.dw{--p:clamp(18px,4vw,30px);background:var(--card);border-radius:26px;padding:28px var(--p);max-height:94dvh;overflow-y:auto;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.4)}
+.dw h2{font-size:26px;font-weight:800;letter-spacing:-.02em;text-align:center;padding:0 44px}.dw h2+.mut{text-align:center;display:block;margin:4px 0 16px;font-weight:600;font-size:15px}.dw h3{font-size:16px;font-weight:800;text-align:center;margin:26px 0 10px}
+#log .x{background:var(--col);color:var(--ink);box-shadow:none}#log label{display:block;margin-top:12px}#log .full{margin-top:18px}
+.kinds button{border:2px solid var(--line2);background:var(--card);border-radius:18px;padding:16px 8px 14px;text-align:center;line-height:1.25}.kinds button:hover{border-color:var(--f4)}
+.kinds i{font-style:normal;font-size:28px;display:block;margin-bottom:6px}.kinds b{display:block;font-size:15px;font-weight:800}.kinds small{font-size:13px;font-weight:600;color:var(--mut)}
+.kinds .on{border-color:var(--f2);background:var(--soft);box-shadow:inset 0 0 0 1px var(--f2)}.kinds .on small{color:var(--sink)}
+.th0{display:block;width:calc(100% + 2*var(--p));max-width:none;margin:-28px calc(-1*var(--p)) 18px;height:180px;object-fit:cover;object-position:50% 16%}
+.th1{background:var(--soft);border-radius:14px;padding:11px 15px;margin-top:10px;font-weight:600}
+#own .fold{border-top:1px solid var(--line);padding:13px 2px}#own .fold[open]>summary{margin-bottom:10px}
+.stp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;margin-bottom:8px}
+.days{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.days input{text-align:center;font-weight:800;padding:0 4px}
+.sws button{border:3px solid transparent;border-radius:16px;background:var(--bg);padding:6px 6px 9px;font-weight:700;font-size:13.5px}.sws i{display:block;height:38px;border-radius:10px;margin-bottom:7px}.sws .on{border-color:var(--f3)}
+.yours{position:absolute;right:16px;top:16px;border:1px solid rgba(255,255,255,.45);background:rgba(0,0,0,.14);color:#fff;border-radius:99px;min-height:40px;padding:0 16px;font-weight:700;font-size:14px}.yours:hover{background:rgba(255,255,255,.2)}
+.yours.low{position:static;display:none;margin:26px auto 0;background:var(--card);color:var(--ink);border-color:var(--line2);min-height:46px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:13px 22px;border-radius:14px;font-weight:700;z-index:99;box-shadow:var(--sh2);width:max-content;max-width:min(90vw,560px);text-align:center}
+#lead>.toast,#lead>.cheer{left:calc(100vw - min(780px,100vw)/2)}
+.cheer{position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:99;display:grid;justify-items:center;animation:up .45s cubic-bezier(.2,1.3,.4,1)}
+.cheer img{height:min(46vh,360px);filter:drop-shadow(0 14px 22px rgba(0,0,0,.35))}
+.cheer p{background:#fff;color:#1a2214;border-radius:18px 18px 0 0;padding:14px 30px 18px;text-align:center;font-weight:700;margin-top:-26px;box-shadow:0 -8px 30px rgba(0,0,0,.25);position:relative}.cheer b{display:block;font-size:22px;font-weight:800}
+@keyframes up{from{transform:translate(-50%,100%)}}
+
+/* the rent report */
+#rep{width:min(880px,96vw);height:min(95dvh,1160px);margin:auto}
+.rep .fr{height:100%;overflow-y:auto;border-radius:20px;background:#fff;color:#1a2214;box-shadow:0 30px 80px rgba(0,0,0,.45);color-scheme:light}
+.rep .bk{position:sticky;top:0;z-index:6}
+.rep .cv{height:330px;background:center 55%/cover;position:relative;color:#fff}
+.rep .cv:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,32,6,.15),rgba(20,32,6,.88))}
+.rep .cv>div{position:absolute;z-index:1;left:44px;right:250px;bottom:30px}
+.rep .cv h2{font-size:44px;line-height:1.02;letter-spacing:-.03em;font-weight:800}
+.rep .cv p{font-size:17px;margin-top:8px;font-weight:600}
+.rep .cv>.mz{position:absolute;z-index:2;right:42px;bottom:-34px;height:290px;filter:drop-shadow(0 10px 16px rgba(0,0,0,.35))}
+.rep .cv>.lg{position:absolute;z-index:2;left:40px;top:26px;bottom:auto;right:auto;height:58px;background:#fff;border-radius:14px;padding:5px;filter:none}
+.rep .rb{padding:34px 44px 40px;display:grid;gap:30px}
+.rep h2{text-wrap:balance}
+.rep h3{font-size:22px;font-weight:800;letter-spacing:-.015em;margin-bottom:4px}
+.rep .n{display:flex;align-items:flex-end;gap:26px;flex-wrap:wrap}
+.rep .n .amt{font-size:72px;color:#3c5f12;margin:0}.rep .n p{max-width:330px;font-size:15px;color:#434d39}
+.rep .rg{background:#e3ead4}.rep .rg s{background:#1a2214;box-shadow:0 0 0 3px #fff}
+.mt3{display:grid;gap:0;margin-top:12px}
+.mt3 div{display:flex;justify-content:space-between;gap:18px;padding:12px 2px;border-bottom:1px solid #e2e1d5;font-size:16px;font-weight:600}
+.mt3 b,.mt3 div:last-child span+span{white-space:nowrap;flex:none}
+.mt3 div:last-child{border:0;background:#eef5e0;border-radius:14px;padding:16px 18px;font-size:20px;font-weight:800;color:#2f4710;margin-top:8px}
+.vs{display:grid;gap:12px;margin-top:14px}
+.vs p{font-size:14.5px;font-weight:700;display:flex;justify-content:space-between;margin-bottom:5px}
+.vs i{display:block;height:30px;border-radius:0 9px 9px 0;background:#3c5f12}.vs i.z{background:#c9d2b6}
+.rep .src{font-size:13px;color:#667059;margin-top:12px}
+.nxt{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px}
+.nxt div{background:#f4f3ec;border-radius:16px;padding:16px}.nxt b{display:block;font-size:16px;margin-bottom:3px}.nxt span{font-size:14px;color:#434d39}
+.rep .x{position:sticky;float:right;margin:14px 14px -58px 0;top:14px;right:auto}
+
+.bye{display:grid;grid-template-columns:240px 1fr;gap:26px;align-items:center;background:#eef5e0;border-radius:22px;overflow:hidden}.bye div{padding:20px 24px 20px 0}.bye p{font-size:16px;color:#434d39;margin-top:4px}
+.amt{font-weight:800;letter-spacing:-.03em;line-height:1}
+
+/* narrower than a full screen: the columns slide sideways */
+@media (min-width:641px) and (max-width:1260px){.cb{padding-inline:8px}.mc{padding:12px}.tag{font-size:12.5px;padding:3px 7px}.rent{font-size:15px}.rent i{font-size:12.5px}}
+@media (max-width:1159px){
+  .hero{column-gap:12px}.hero img{height:140px}.hero .yours{right:12px;top:12px}}
+@media (max-width:820px){#lead,#rep{width:100vw;height:100dvh}.rep .fr{border-radius:0}
+  .rep .rb{padding:28px 20px}.rep .cv>div{left:20px;right:130px;bottom:20px}.rep .cv h2{font-size:30px}.rep .cv>.mz{right:8px;height:190px;bottom:-18px}.rep .cv>.lg{position:absolute;z-index:2;left:18px;top:18px}
+  .rep .n .amt{font-size:54px}.nxt{grid-template-columns:1fr}.bye{grid-template-columns:1fr;gap:0}.bye div{padding:16px 20px 22px}}
+@media (max-width:640px){.board{grid-template-columns:repeat(var(--n),82vw);margin-inline:-14px;padding-inline:14px;scroll-snap-type:x mandatory;scroll-padding:14px}.col{scroll-snap-align:start;max-height:none;min-height:0}.cb{overflow:visible}}
+@media (max-width:760px){.hero .yours{display:none}.yours.low{display:block}}
+@media (max-width:560px){.hero{padding:0 6px;column-gap:4px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.hero img{height:92px;margin-top:0}.hero>div{padding:18px 0 20px}.hero p{font-size:13.5px;max-width:24ch;margin-inline:auto}.need{padding:0 14px;font-size:14px}
+  .top{grid-template-columns:minmax(0,1fr)}
+  .row{grid-template-columns:minmax(0,1fr);gap:8px;padding:13px 14px}.lh{padding:14px 12px 14px 16px}.lh h2{font-size:23px}.bx{padding:14px}.acts .btn{flex:1 1 auto}.nx p{flex:1 0 100%}.nx .btn{flex:1;padding:0 6px;white-space:nowrap}.rr .btn{margin:6px 0 0;width:100%}.wb .rw{flex-wrap:wrap}.wb .rw .mut{order:9;flex:1 0 100%}.wb .rw .btn{flex:1}
+  .two:not(.add):has(h3){grid-template-columns:minmax(0,1fr)}.tabs button{font-size:14.5px}.panel{padding:16px}.btn{padding:0 12px}.rep .bk{grid-template-columns:1fr auto}.rep .bk b{display:none}}
+@media (max-width:370px){.hero img{height:74px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- what the real page adds to the approved look ---------- */
+[hidden]{display:none!important}
+a.btn{display:grid;place-items:center;text-decoration:none}
+.btn:disabled{opacity:.6;cursor:default}
+.need.ok{display:inline-grid;place-items:center;background:rgba(255,255,255,.16);color:#fff}.need.ok:hover{background:rgba(255,255,255,.16)}
+.tk{border:0;background:none;color:var(--f3);font-weight:700;font-size:13.5px;text-decoration:underline;text-underline-offset:3px;padding:6px 4px;flex:none}
+.hint{font-size:13px;color:var(--mut);font-weight:600;margin-top:8px}.mt{display:block;margin-top:14px}
+.hello{display:grid;grid-template-columns:190px minmax(0,1fr);gap:26px;align-items:center;margin-top:24px;padding:26px 30px}.hello img{width:100%}.hello .btn{margin-top:16px}.nopals .hello{grid-template-columns:1fr;text-align:center}
+.tg label{flex:1;cursor:pointer;font-size:14.5px;font-weight:600}
+#autos .addr{display:grid;grid-template-columns:minmax(0,1.5fr) 86px minmax(0,1.5fr);gap:10px;margin:18px 0 12px;align-items:end}
+#body:empty{min-height:300px}
+/* the owner profile */
+.ev small{display:flex;align-items:center;gap:8px;min-height:20px}.ev small .tk{margin-left:auto;padding:0 2px;opacity:0;transition:opacity .15s}.ev:hover .tk,.ev .tk:focus{opacity:1}.ev p{white-space:pre-wrap;overflow-wrap:anywhere}.ev>.tk{padding-left:0}
+@media (hover:none){.ev small .tk{opacity:1}}
+.clamp{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.au{text-align:center;font-size:13.5px;font-weight:600;color:var(--mut)}
+.filed>div{flex:1}.askb{display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:700;font-size:14.5px}.askb span{flex:1}.filed .askb .btn{margin:0}
+.rec{border-color:var(--red)!important;color:var(--red)}
+.pics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0 12px}.pics figure{margin:0;position:relative}.pics figure>button:first-child{border:0;padding:0;background:var(--col);border-radius:14px;overflow:hidden;width:100%;aspect-ratio:4/3;display:block}.pics img{width:100%;height:100%;object-fit:cover;display:block}
+.px{position:absolute;right:6px;top:6px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:12px}
+.fl{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-weight:700}.fl span{flex:1;overflow-wrap:anywhere}.fl small{color:var(--mut);font-weight:600;white-space:nowrap}.pap .acts{margin-top:12px}
+.form label{display:block}.form .wide{grid-column:1/-1}
+.sug{position:relative;margin-top:5px}.sugl{position:absolute;left:0;right:0;top:calc(100% + 5px);background:var(--card);border:1px solid var(--line2);border-radius:14px;box-shadow:var(--sh2);z-index:9;max-height:250px;overflow-y:auto;padding:6px}
+.sugl b{display:block;font-size:12.5px;color:var(--mut);padding:7px 11px 3px}.sugl button{display:block;width:100%;border:0;background:none;text-align:left;padding:10px 11px;border-radius:10px;font-weight:700}.sugl button:hover,.sugl .on{background:var(--soft)}.sugl small{font-weight:600;color:var(--mut)}
+/* rent */
+.huge.sm{font-size:24px;letter-spacing:-.01em}.ask .btn{margin-top:14px}.ask div{max-width:34ch}
+.bx h3.mt{margin:18px 0 4px;font-size:15.5px}.in{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+.why small{display:block;font-size:13px;color:var(--mut);font-weight:600}.why a{color:inherit;font-weight:700}.cl li{align-items:center}.cl li>span{flex:1}.off{opacity:.5}.off b{text-decoration:line-through}
+.bk .snd0{justify-self:end;font-size:14px;font-weight:700;opacity:.9;padding-right:8px}
+/* small questions */
+#ask{width:min(520px,96vw);margin:auto}#ask .x,#own .x{background:var(--col);color:var(--ink);box-shadow:none}#own .x{background:#fff;color:#1a2214;box-shadow:0 3px 12px rgba(0,0,0,.25)}
+#ask .full{margin-top:18px}#ask .dw>label:not(.mt){display:block}
+.lab label{display:block}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.chips button{border:2px solid var(--line2);background:var(--card);border-radius:99px;min-height:44px;padding:0 16px;font-weight:700;font-size:14.5px}.chips button:hover{border-color:var(--f4)}.chips .on{border-color:var(--f2);background:var(--soft)}
+.att{border-top:1px solid var(--line);margin-top:14px;padding-top:6px}.att>div{display:flex;align-items:center;gap:8px}.ck{flex:1;display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.ck input{width:20px;height:20px;accent-color:var(--f3);margin:0;flex:none}
+#ask .two.mt,#log .two.mt{display:grid}
+.th1 p{font-weight:600}.th1 small{display:block;color:var(--mut);font-weight:600;font-size:13px}.th1 .tk{padding-left:0}
+.stp{grid-template-columns:minmax(0,1fr) 40px 48px}.stp .up{border:0;background:var(--col);border-radius:10px;height:40px;font-weight:800;color:var(--ink2)}.stp .up:disabled{opacity:.35}
+.toast{pointer-events:none}
+.top .btn:focus-visible{outline-offset:3px}
+/* the report as letter pages */
+.rep.pdf{position:fixed;left:-9999px;top:0;width:816px;background:#fff;color:#1a2214;color-scheme:light;--ink:#1a2214;--ink2:#434d39;--mut:#667059;--line:#e2e1d5;--f:#27400c;--f2:#3c5f12;--f3:#4f7a1c;--f4:#6f9a33;--lime:#c8e68a}
+.nb{white-space:nowrap}.rep.pdf .cv{height:280px}.rep.pdf .cv .lg{top:20px;height:52px}.rep.pdf .cv>.mz{height:232px}.rep.pdf .rb{padding-top:26px!important;gap:22px}.rep.pdf section{margin-bottom:0}.rep.pdf .rb{padding-bottom:14px!important}
+.wv{height:230px;background:center 22%/cover}
+@media (max-width:820px){.rep:not(.pdf) .wv{height:240px}}
+@media (max-width:640px){.pics{grid-template-columns:repeat(3,minmax(0,1fr))}.hello{grid-template-columns:1fr;text-align:center;padding:22px}.hello img{width:150px;margin:0 auto}#autos .addr{grid-template-columns:minmax(0,1fr)}.fl{flex-wrap:wrap}.fl span{flex:1 0 100%}}
+@media (max-width:560px){.bk .snd0{font-size:13px}.askb{flex-wrap:wrap}.askb span{flex:1 0 100%}}
+
+.fresh{animation:fresh 2.4s ease-out}@keyframes fresh{0%,55%{box-shadow:0 0 0 4px var(--f4)}100%{box-shadow:0 0 0 4px transparent}}@media (prefers-reduced-motion:reduce){.fresh{animation:none;box-shadow:0 0 0 4px var(--f4)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.tk,.see){color:var(--sink)}}:root[data-theme=dark] :is(.tk,.see){color:var(--sink)}
+
+/* which column they're in, inside the owner profile */
+.moves{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.moves button{border:1.5px solid var(--line2);background:var(--card);color:var(--ink2);border-radius:99px;min-height:40px;padding:0 15px;font-size:14px;font-weight:700}.moves button:hover{border-color:var(--f4)}.moves .on{background:var(--f2);border-color:var(--f2);color:#fff}
+.say{text-align:center;margin:22px auto 0;text-wrap:balance}.sec em{font-style:normal;color:var(--mut);margin-left:4px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="hero" id="hero"></header>
+  <div class="mid">
+    <div class="top"><label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input id="q" type="search" placeholder="Search by name, home or phone" aria-label="Search by name, home or phone" autocomplete="off"></label><button class="btn go" data-log>📞 Log a call</button></div>
+    <div class="tabs" id="tabs"></div>
+  </div>
+  <div id="body"></div>
+  <button class="yours low" data-yours>💭 Make it yours</button>
+</main>
+<dialog id="lead" aria-label="Owner profile"></dialog><dialog id="rep" class="rep" aria-label="Rent report"></dialog><dialog id="own" aria-label="Make it yours"></dialog><dialog id="log" aria-label="Log a call"></dialog><dialog id="ask" aria-label="One question"></dialog>
+<script src="confirm.js?v=20261120c"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="idle.js"></script>
+<script>
+"use strict";
+{
+const DEMO = window.LEASE_DEMO || null, CFG = window.MM_CONFIG || {};
+const sb = DEMO ? null : supabase.createClient(CFG.url, CFG.anonKey, { auth:{ persistSession:true, detectSessionInUrl:true, flowType:"implicit" } });
+if(sb){ window.MM_SB = sb; if(window.MMIDLE) MMIDLE.watch(sb); }
+const FRAMED = window.top !== window; if(FRAMED && !DEMO) document.body.classList.add("inhub");
+const PHONE = "435-714-6544", EXT = { Pyper:105, Jeff:112, Janae:109, Kimberley:101 }, BUCKET = "lease-lead-files";
+const IMG = { thumbs:"rb_web_thumbs.png", arms:"rb_web_arms.png", tools:"rb_web_tools.png", penny:"rb_web_penny.png", face:"penny-face.png", cover:"rb_web_cover.jpg", winter:"rb_web_winter.jpg", summer:"rb_web_summer.jpg", logo:"moose-logo.png" };
+
+/* ---------- small helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone:"America/Denver" });
+const addDays = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
+const dayOf = s => !s ? "" : String(s).length <= 10 ? String(s) : new Date(s).toLocaleDateString("en-CA", { timeZone:"America/Denver" });
+const dt = s => { const k = dayOf(s), t = today(); if(!k) return ""; if(k === t) return "today"; if(k === addDays(t, -1)) return "yesterday"; if(k === addDays(t, 1)) return "tomorrow";
+  return new Date(k + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year: Math.abs(new Date(k) - new Date(t)) > 200 * 864e5 ? "numeric" : undefined }); };
+const Cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const usd = n => "$" + Math.round(+n).toLocaleString("en-US");
+const first = n => String(n || "").trim().split(/[ &]+/)[0] || "them";
+const digits = p => { const d = String(p || "").replace(/\D/g, ""); return d.length === 11 && d[0] === "1" ? d.slice(1) : d; };
+const tel = p => { const d = digits(p); return d.length === 10 ? `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}` : String(p || ""); };
+const errText = e => { const t = ((e && (e.message || e.error_description)) || String(e)).replace(/^.*?ERROR:\s*/, ""); return /failed to fetch|network|load failed/i.test(t) ? "Couldn't reach the hub. Check your signal and try again." : /JWT|expired/i.test(t) ? "You've been signed out. Refresh the hub and sign in." : t; };
+const go = h => { if(DEMO) return toast("In the hub this opens " + (/own_profiles/.test(h) ? "the owner profile." : "the Property Profile.")); if(FRAMED){ try { top.location.hash = h; return; } catch(_){} } location.href = "hub.html" + h; };
+async function rpc(name, args){ if(DEMO) return DEMO.rpc(name, args || {}); const r = await sb.rpc(name, args || {}); if(r.error) throw r.error; return r.data; }
+async function fn(name, body){
+  if(DEMO) return DEMO.fn(name, body);
+  const r = await sb.functions.invoke(name, { body });
+  if(r.error){ let m = ""; try { m = (await r.error.context.json()).error; } catch(_){} throw new Error(m || "That didn't go through. Try again in a minute."); }
+  if(r.data && r.data.error) throw new Error(r.data.error);
+  return r.data;
+}
+async function put(path, blob){ if(DEMO) return DEMO.put(path, blob); const r = await sb.storage.from(BUCKET).upload(path, blob, { contentType:blob.type || "application/pdf" }); if(r.error) throw r.error; }
+async function links(paths){ if(DEMO) return DEMO.links(paths); const r = await sb.storage.from(BUCKET).createSignedUrls(paths, 43200); if(r.error) throw r.error; return Object.fromEntries((r.data || []).filter(x => x.signedUrl).map(x => [x.path, x.signedUrl])); }
+
+/* ---------- what's on the page right now ---------- */
+const S = { b:null, tab:"trail", mine:false, q:"", open:0, d:null, filed:null, kind:"lease", edit:false, drag:0, pics:{}, wd:{}, words:"", all:false, out:new Set(), inn:new Set(), look:false, more:0, at:0, rec:null };
+const M = { ok:false, err:"", r:[], areas:[], ours:[], nightly:[], fresh:{} };
+const DEF = { color:"moose", show:{ phone:1, sent:1, said:1, next:1, rent:1, tags:1, pals:1 } };
+const prefs = () => ({ color:S.b.prefs.color || DEF.color, show:{ ...DEF.show, ...(S.b.prefs.show || {}) } });
+const steps = () => S.b.steps.filter(s => s.shown), stepOf = k => S.b.steps.find(s => s.key === k) || { key:k, label:k, kind:"open" };
+const byId = id => S.b.leads.find(l => l.id === id), onTrail = l => l.place === "trail", inDrip = l => l.place === "drip", won = l => onTrail(l) && stepOf(l.stage).kind === "won";
+const due = l => inDrip(l) ? l.drip_on : l.next_on;
+const late = l => l.place !== "out" && !!due(l) && due(l) < today();
+const needs = l => inDrip(l) ? l.drip_on <= today() : onTrail(l) && (l.turn || (l.next_on && l.next_on <= today()));
+const home = l => l.address || l.community || "", place = l => [l.address && l.community && !l.address.includes(l.community) ? l.address + ", " + l.community : home(l), l.town].filter(Boolean).join(", ");
+const beds = b => b == null ? "" : +b === 0 ? "studio" : b + " bed";
+const size = l => [Cap(beds(l.beds)), l.baths ? +l.baths + " bath" : "", l.sqft ? (+l.sqft).toLocaleString() + " sq ft" : ""].filter(Boolean).join(", ");
+const TYPES = { condo:"Condo", townhome:"Townhome", house:"House" }, SRC = { phone:"Phone call", email:"Email", website:"Website", referral:"Referral", slack:"Call form in Slack", crm:"Jeff's Moose CRM", other:"Another way" };
+const hit = l => { const t = S.q.toLowerCase(), n = t.replace(/\D/g, ""); return [l.name, l.address, l.community, l.town, l.email, l.home_code].join(" ").toLowerCase().includes(t) || (n.length >= 3 && n.length >= t.replace(/[\s().+-]/g, "").length && digits(l.phone).includes(n)); };
+const state = l => l.place === "out" ? ["out","Off the board"] : l.rent_state === "asked" && onTrail(l) && S.b.can_ok ? ["turn","🙋 Needs your OK"] : inDrip(l) ? (late(l) ? ["late","⏰ Overdue"] : needs(l) ? ["turn","🙋 Your turn"] : ["wait","Checking in later"]) : won(l) && !needs(l) ? ["yes","Signed"] : late(l) ? ["late","⏰ Overdue"] : needs(l) ? ["turn","🙋 Your turn"] : ["wait",l.rent_state === "asked" ? "Waiting on " + okWho() : "Waiting on them"];
+const pill = l => { const s = state(l); return `<span class="st ${s[0]}">${s[1]}</span>`; };
+const furn = l => `<span class="tag ${l.furnished === true ? "f1" : l.furnished === false ? "f2" : "f3"}">${l.furnished === true ? "Furnished" : l.furnished === false ? "Unfurnished" : "Furniture?"}</span>`;
+const pic = (l, w = 640) => { const p = l.photo && S.pics[l.photo]; if(p) return p; const a = M.areas.find(x => x.name === l.community); return a && a.photos.length ? `${CFG.url}/functions/v1/img-cache?u=${encodeURIComponent(a.photos[l.id % a.photos.length])}&w=${w}` : ""; };
+const bg = (l, w) => { const p = pic(l, w); return p ? `background-image:url('${esc(p)}'),linear-gradient(160deg,var(--f4),var(--f2))` : ""; };
+
+function toast(t, act){ $$(".toast").forEach(x => x.remove()); const o = $$("dialog[open]").pop() || document.body, d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.textContent = t; o.append(d); setTimeout(() => d.remove(), 3200); }
+/* redraw a window without wiping the little message on top of it */
+const keep = (D, html) => { const t = $$(".toast,.cheer", D); D.innerHTML = html; t.forEach(x => D.append(x)); };
+function cheer(l){ const o = $$("dialog[open]").pop() || document.body, d = document.createElement("div"); $$(".cheer,.toast").forEach(x => x.remove()); d.className = "cheer"; d.setAttribute("role", "status"); d.innerHTML = `<img src="${IMG.arms}" alt=""><p><b>${esc(first(l.name))} signed!</b>Next, make the home its own Property Profile</p>`; o.append(d); setTimeout(() => d.remove(), 3600); }
+const busy = async (b, f) => { if(b){ if(b.disabled) return; b.disabled = true; } try { return await f(); } catch(e){ toast(errText(e)); console.warn(e); } finally { if(b) b.disabled = false; } };
+
+/* ---------- getting the data ---------- */
+async function load(){
+  S.b = await rpc("lease_board"); S.at = Date.now(); S.b.prefs = S.b.prefs || {};
+}
+/* one owner, with links to their photos */
+async function details(id){ const d = await rpc("lease_lead", { p_id:id }), P = (d ? d.files : []).filter(f => f.kind === "photo" && !S.pics[f.path]).map(f => f.path); if(P.length) try { Object.assign(S.pics, await links(P)); } catch(_){} return d; }
+async function reload(){ await load(); const id = S.open; if(id){ const d = await details(id); if(S.open === id) S.d = d; } draw(); relead(); }
+const relead = () => { if(S.open && $("#lead").open) lead(); };
+/* every button that changes something goes through here: do it, get the new picture, say what happened */
+const act = (b, f, msg) => busy(b, async () => { const r = await f(); await reload(); const m = typeof msg === "function" ? msg(r) : msg; if(m) toast(m); return true; });
+async function loadMarket(){
+  try {
+    const m = await rpc("lease_market"), T = t => { t = String(t || "").toLowerCase(); return /condo|apartment/.test(t) ? "condo" : /town/.test(t) ? "townhome" : /single|house|duplex|multi/.test(t) ? "house" : ""; };
+    const seen = new Set(), split = (a, c) => { const z = String(a || "").match(/^(.*?),\s*([^,]+),\s*UT\b.*$/i); return z ? [z[1], z[2]] : [a || "", c || ""]; };
+    const akey = a => String(a || "").toUpperCase().split(",")[0].split(/[^A-Z0-9]+/).filter(x => x && !/^(N|S|E|W|NORTH|SOUTH|EAST|WEST)$/.test(x)).slice(0, 2).join(" ");
+    M.r = (m.rentals || []).map(x => { const s = split(x[1], x[2]); return { id:x[0], addr:s[0], city:s[1], beds:x[3], baths:x[4], sqft:x[5], price:x[6], on:x[7], seen:x[8], link:x[9], lat:x[10], lng:x[11], src:x[13], kind:T(x[14]) }; })
+      .filter(x => { const k = akey(x.addr) + "|" + x.beds + "|" + x.price; if(seen.has(k)) return false; seen.add(k); return true; });
+    M.areas = (m.areas || []).map(x => ({ name:x[0], homes:x[1], lat:x[2], lng:x[3], photos:x[4] || [] }));
+    M.ours = (m.ours || []).map(x => ({ area:x[0], beds:x[1], rent:x[2], lat:x[3], lng:x[4], since:x[5] }));
+    M.nightly = (m.nightly || []).map(x => x[0] + "|" + x[1]); M.fresh = m.fresh || {}; M.ok = true; M.err = "";
+  } catch(e){ M.err = errText(e); }
+  draw(); relead(); if(S.open && S.d) locate(byId(S.open));
+}
+
+/* ---------- moving between columns ---------- */
+/* the columns an owner can sit in, as one row of buttons (inside the owner profile) */
+const moves = l => `<div class="moves" role="group" aria-label="Which column they're in">${steps().map(s => `<button data-step="${esc(s.key)}" class="${s.key === l.stage ? "on" : ""}" aria-pressed="${s.key === l.stage}">${esc(s.label)}</button>`).join("")}</div>`;
+
+/* ---------- top of the page ---------- */
+function head(){
+  const L = S.b.leads, n = L.filter(needs).length, P = prefs();
+  $("#hero").innerHTML = `<img class="pal" src="${IMG.thumbs}" alt="Patrick the moose giving a thumbs up"><div><h1>Moose Leasing</h1><p>Owners who want us to lease their home</p>
+    ${n || S.mine ? `<button class="need" data-mine aria-pressed="${S.mine}">${S.mine ? "← Back to everyone" : `${n} owner${n === 1 ? " needs" : "s need"} you today`}</button>` : `<span class="need ok">${L.length ? "You're all caught up" : "Ready for the first owner"}</span>`}</div><img class="pal" src="${IMG.penny}" alt="Penny the moose"><button class="yours" data-yours>💭 Make it yours</button>`;
+  document.documentElement.dataset.color = P.color; document.body.classList.toggle("nopals", !P.show.pals);
+  $("#tabs").innerHTML = [["trail","Lease Trail",L.filter(onTrail).length],["drip","Lease Drip",L.filter(inDrip).length]].map(x => { const on = S.tab === x[0] && !S.mine && !S.q; return `<button data-tab="${x[0]}" class="${on ? "on" : ""}" aria-pressed="${on}">${x[1]}<em>${x[2]}</em></button>`; }).join("");
+}
+/* ---------- one card, one row ---------- */
+const spotTxt = l => [l.community, l.address].filter(Boolean).join(" · ");
+const ready = l => { const t = String(l.ready_txt || "").trim(); return !t ? "" : /^now$/i.test(t) ? "Ready now" : /^(empty|vacant|ready|open)/i.test(t) ? Cap(t) : "Ready " + t; };
+const homeFx = l => [[l.beds == null ? "" : +l.beds === 0 ? "<b>Studio</b>" : `<b>${+l.beds}</b> bd`, l.baths ? `<b>${+l.baths}</b> ba` : "", l.sqft ? `<b>${(+l.sqft).toLocaleString()}</b> sq ft` : ""], [TYPES[l.home_type] || "", esc(ready(l))]].map(L => L.filter(Boolean).join(" · ")).filter(Boolean).map(x => `<p class="hf">${x}</p>`).join("");
+const FILE = { report:"📊 Rent report", agreement:"✍️ Agreement" };
+function sentLine(l){
+  const f = l.sent_file, u = l.sent;
+  if(f && (!u || new Date(f.at) >= new Date(u.at) - 5e3)) return `${FILE[f.kind] || "📎 " + esc(f.title)}, ${dt(f.at)}. <button class="see" data-see="${l.id}">See it</button>`;
+  return u ? `${ICON[u.kind] || "📝"} ${esc(Cap(u.text.replace(/^sent (the |a |an |them )?/i, "").replace(/[.\s]+$/, "")))}, ${dt(u.at)}` : `<span class="mut">Nothing yet</span>`;
+}
+const rentTag = l => l.rent_state === "no" ? `<span class="tag f3">Rent needs a change</span>` : "";
+/* what's on a card: who, the home, what we sent, what they said, what's next */
+function card(l){
+  const w = prefs().show, ln = (k, v) => `<p class="ln"><b>${k}:</b> ${v}</p>`, fx = homeFx(l);
+  return `<article class="mc" draggable="true" tabindex="0" data-id="${l.id}" aria-label="Open ${esc(l.name)}"><div class="nm"><b>${esc(l.name)}</b>${w.rent && l.rent_mid ? `<span class="rent">${usd(l.rent_mid)}<i>/mo</i></span>` : ""}</div>${w.phone && l.phone ? `<p class="num">${esc(tel(l.phone))}</p>` : ""}
+    <div class="hm">${spotTxt(l) ? `<p class="ha">📍 ${esc(spotTxt(l))}</p>` : `<button class="tk" data-place="${l.id}">📍 Add the home</button>`}${fx}</div>
+    ${w.rent && l.hopes ? ln("Hopes for", `${usd(l.hopes)} a month`) : ""}${w.sent ? ln(!l.sent_file && l.sent && /call|meeting/.test(l.sent.kind) ? "We said" : "Sent", sentLine(l)) : ""}${w.said ? ln("They said", l.said ? esc(l.said) : `<span class="mut">Nothing yet</span>`) : ""}${w.next && l.next_what ? ln("Next", `${esc(l.next_what)}${l.next_on ? `, <span class="${late(l) ? "red" : ""}">${late(l) ? "was due " : ""}${dt(l.next_on)}</span>` : ""}`) : ""}
+    <div class="ft">${pill(l)}${w.tags ? furn(l) : ""}${w.rent ? rentTag(l) : ""}</div></article>`;
+}
+const row = l => `<article class="row" tabindex="0" data-id="${l.id}" aria-label="Open ${esc(l.name)}"><div class="t"><h3>${esc(l.name)}</h3><p>${esc([spotTxt(l) || "Home not set", Cap(beds(l.beds))].filter(Boolean).join(" · "))}${S.q ? ` · ${onTrail(l) ? esc(stepOf(l.stage).label) : inDrip(l) ? "Lease Drip" : "Off the board"}` : ""}</p>
+    <p class="do ${late(l) ? "late" : ""}">${l.place === "out" ? esc(l.out_why || "Not a fit") : inDrip(l) ? esc(l.drip_why || "Not ready yet") + ". " + (late(l) ? "Check-in was due " : "Check in ") + dt(l.drip_on) : esc(l.next_what || "Nothing planned") + (l.next_on ? ", " + (late(l) ? "was due " : "") + dt(l.next_on) : "")}</p></div>
+    <div class="ac">${inDrip(l) && needs(l) && !S.mine && !S.q ? `<button class="btn go s" data-done="${l.id}">✓ Checked in</button>` : inDrip(l) && !S.mine && !S.q ? "" : pill(l)}</div></article>`;
+const list = (h, L, none) => `<section class="mid"><h2 class="sec">${h}</h2>${L.map(row).join("") || `<p class="none">${none}</p>`}</section>`;
+
+/* ---------- the views ---------- */
+function body(){
+  const B = $("#body"), A = S.b.leads, bx = $(".board", B), at = bx ? [bx.scrollLeft, Object.fromEntries($$(".cb", bx).map(c => [c.parentNode.dataset.stage, c.scrollTop]))] : null;
+  if(S.q){ const L = A.filter(hit); return B.innerHTML = list(`${L.length} found`, L, "Nobody by that name, home or number."); }
+  if(S.mine) return B.innerHTML = list("Who needs you today", A.filter(needs).sort((a, b) => String(due(a) || "").localeCompare(due(b) || "")), "Nobody. Go enjoy the snow.");
+  if(S.tab === "drip") return drip(B);
+  if(!A.length) return B.innerHTML = `<section class="mid"><div class="panel hello"><img class="pal" src="${IMG.tools}" alt=""><div><h2>Your trail starts with one call</h2><p class="mut">Owners from the Slack call form show up here by themselves. If you took the call, tap Log a call and type what they said.</p></div></div></section>`;
+  const T = steps(), g = k => A.filter(l => onTrail(l) && l.stage === k).sort((a, b) => (needs(b) ? 1 : 0) - (needs(a) ? 1 : 0) || String(a.next_on || "9").localeCompare(b.next_on || "9"));
+  B.innerHTML = `<div class="board" style="--n:${T.length}">${T.map(s => { const L = g(s.key); return `<section class="col" data-stage="${esc(s.key)}" aria-label="${esc(s.label)}"><h2>${esc(s.label)}<em>${L.length}</em></h2><div class="cb">${L.map(card).join("") || `<p class="none">Nobody here yet</p>`}</div></section>`; }).join("")}</div>`;
+  if(at){ $(".board", B).scrollLeft = at[0]; $$(".cb", B).forEach(c => { c.scrollTop = at[1][c.parentNode.dataset.stage] || 0; }); }
+}
+const WHEN = { quiet:["nobody has talked in {d} days", 1], report:["a rent report gets no answer in {d} days", 1], agree:["the agreement isn't signed in {d} days", 1], nocontact:["an owner has no phone or email", 0], elsewhere:["an owner goes with someone else", 0], back:["someone in the drip calls or writes back", 0], morning:["an owner needs you that day", 0] };
+const THEN = { remind:"Remind me", draft:"Write a follow-up email for me to check", drip:"Move them to the Lease Drip", jeff:"Tell Jeff", checkin:"Check in {d} days before that lease ends", trail:"Put them back on the trail and ring my bell", bell:"Ring my bell in the morning" };
+const autoTxt = a => [WHEN[a.when][0].replace("{d}", a.days), a.when === "quiet" && a.then === "remind" ? "Remind me, and offer the Lease Drip" : THEN[a.then].replace("{d}", a.days)];
+function drip(B){
+  const L = S.b.leads.filter(inDrip).sort((a, b) => String(a.drip_on).localeCompare(b.drip_on)), D = S.b.days, on = S.b.autos.filter(a => a.on).length, now = L.filter(needs), wk = L.filter(l => !needs(l) && l.drip_on <= addDays(today(), 7)), lat = L.filter(l => !needs(l) && l.drip_on > addDays(today(), 7)), grp = (h, x) => x.length ? `<h2 class="sec">${h} <em>${x.length}</em></h2>${x.map(row).join("")}` : "";
+  B.innerHTML = `<section class="mid"><p class="mut say">Owners who aren't ready yet. We check in after ${D.slice(0, -1).join(", ")}${D.length > 1 ? " and " : ""}${D[D.length - 1]} days, then every 3 months.</p>
+    ${grp("Check in now", now)}${grp("This week", wk)}${grp("Later", lat)}${L.length ? "" : `<p class="none">Nobody is resting here right now.</p>`}
+    <details class="panel fold" id="autos"><summary>⚡ Reminders that run by themselves <em>${on} on</em></summary><p class="mut">Penny watches for these. Nothing ever sends to an owner without you.</p>
+      ${S.b.autos.map(a => { const t = autoTxt(a); return `<div class="tg"><label for="au${a.id}"><b>When ${t[0]}</b>${t[1]}</label>${a.built_in ? "" : `<button class="tk" data-auoff="${a.id}">Remove</button>`}<input type="checkbox" class="sw" id="au${a.id}" data-au="${a.id}" ${a.on ? "checked" : ""}></div>`; }).join("")}
+      <div class="addr"><label>When<select id="mw">${[["quiet","nobody has talked in"],["report","a rent report gets no answer in"],["agree","the agreement isn't signed in"],["nocontact","an owner has no phone or email"]].map(w => `<option value="${w[0]}">${w[1]}</option>`).join("")}</select></label><label id="mdl">Days<input class="inp" type="number" id="md" min="1" max="365" value="7"></label><label>Then<select id="mt">${["remind","draft","drip","jeff"].map(k => `<option value="${k}">${THEN[k].toLowerCase().replace("lease drip", "Lease Drip").replace("jeff", "Jeff")}</option>`).join("")}</select></label></div><button class="btn full" id="madd">＋ Add this one</button></details></section>`;
+}
+const draw = () => { const f = $("#autos")?.open; head(); body(); if(f && $("#autos")) $("#autos").open = true; };
+
+/* ---------- an owner's profile ---------- */
+const ICON = { call:"📞", email:"✉️", text:"💬", meeting:"🤝", note:"📝" };
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic = id => SR ? `<button class="btn" data-mic="${id}">🎤 Talk</button>` : "";
+const facts = F => `<dl class="fa">${F.map(f => `<div><dt>${f[0]}</dt><dd>${f[1]}</dd></div>`).join("")}</dl>`;
+const add = k => `<button class="tk" data-edit="${k}">＋ Add it</button>`;
+const fileOf = id => S.d.files.find(f => f.id === id), pics = () => S.d.files.filter(f => f.kind === "photo").reverse(), papers = () => S.d.files.filter(f => f.kind !== "photo");
+function rangeHtml(lo, mid, hi){ const m = hi > lo ? Math.min(100, Math.max(0, (mid - lo) / (hi - lo) * 100)) : 50; return `<div class="rg"><u></u><s style="left:${m}%"></s></div><div class="rl"><span>${usd(lo)} rents fast</span><span>${usd(hi)} takes longer</span></div>`; }
+function ev(n, l){
+  if(n.kind === "auto") return `<p class="au">${esc(n.note)}, ${dt(n.at)}</p>`;
+  const long = n.note.length > 420 || n.note.split("\n").length > 7, mine = n.by === S.b.my_name && dayOf(n.at) === today() && !n.ref;
+  return `<div class="ev ${n.dir || ""}"><small>${ICON[n.kind] || "📝"} ${n.dir === "them" ? "From " + esc(first(l.name)) : n.dir === "us" ? "From us, " + esc(first(n.by)) : "Note, " + esc(first(n.by))} · ${dt(n.at)}${mine ? `<button class="tk" data-noff="${n.id}">Take it off</button>` : ""}</small><p class="${long ? "clamp" : ""}">${esc(n.note)}</p>${long ? `<button class="tk" data-longer>Read it all</button>` : ""}</div>`;
+}
+const filedBox = l => { const f = S.filed; if(!f || f.id !== l.id) return ""; return `<div class="filed"><img class="pal" src="${IMG.face}" alt=""><div><b>${f.plain ? "Saved" : "Penny filed it"}</b><ul>${f.did.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+    ${f.ask.map((a, i) => `<div class="askb"><span>${esc(a.say)}</span><button class="btn go s" data-yes="${i}">${a.do === "signed" ? "Yes, signed" : a.do === "drip" ? "Lease Drip" : a.do === "out" ? "Take off" : "Change it"}</button><button class="btn s" data-no="${i}">No</button></div>`).join("")}</div>${f.undo ? `<button class="tk" data-undo>Undo</button>` : ""}</div>`; };
+/* the boxes on an owner, top to bottom, in the same order as the Moose CRM */
+const wordsBox = l => `<section class="bx wb"><label class="big" for="wh">✍️ What happened?</label><textarea id="wh" placeholder="Called ${esc(first(l.name))}, left a voicemail. Try again Friday.">${esc(S.words)}</textarea><div class="rw">${mic("wh")}<span class="mut">Say it like you'd tell a coworker. Penny files it.</span><button class="btn go" id="whs">Save</button></div>${filedBox(l)}${l.place === "out" ? "" : nextBox(l)}</section>`;
+function factBox(l){
+  if(S.edit) return `<section class="bx" id="facts"><h3>✏️ The details</h3>${editForm(l)}</section>`;
+  return `<div class="two bxs" id="facts"><section class="bx"><h3>🏠 The home<button class="tk" data-edit>Change</button></h3>${facts([["Size", size(l) ? esc(size(l)) : add("beds")],["Type", TYPES[l.home_type] || add("home_type")],["Furniture", l.furnished == null ? add("furnished") : furn(l)],["Ready", ready(l) ? esc(Cap(ready(l).replace(/^Ready /, ""))) : add("ready_txt")]])}</section>
+    <section class="bx"><h3>👤 The owner<button class="tk" data-edit="name">Change</button></h3>${facts([["Email", l.email ? esc(l.email) : add("email")],["Hopes for", l.hopes ? usd(l.hopes) + " a month" : add("hopes")],["Cares about", l.care ? esc(l.care) : add("care")],["Found us by", esc(SRC[l.source] || "Another way")]])}</section></div>`;
+}
+function trailBox(l){
+  const f = esc(first(l.name));
+  return `<section class="bx"><h3>🔑 Lease Trail</h3>${onTrail(l) ? moves(l) : `<div class="rest"><p><b>${inDrip(l) ? "Resting in the Lease Drip" : "Off the board"}</b>${esc(inDrip(l) ? l.drip_why || "Not ready yet" : l.out_why || "Not a fit")}</p><button class="btn s" data-back>Put back on the trail</button></div>`}
+    ${l.place === "out" || won(l) ? "" : `<div class="acts">${inDrip(l) ? "" : `<button class="btn s" data-todrip>💧 Not ready yet</button>`}<button class="btn s" data-jeff>Give to Jeff</button><button class="btn s red" data-out>Not a fit</button></div>`}
+    ${l.home_code ? `<div class="pp"><p>🏠 This home is <b>${esc(l.home_code)}</b> now, with its own Property Profile under Lease.</p><button class="btn go s" data-go="#/homes_lease/${encodeURIComponent(l.home_code)}">Open the home</button>${l.owner_new_id ? `<button class="btn s" data-go="#/own_profiles/o/-${l.owner_new_id}.-${l.owner_new_id}/over">Open the owner</button>` : ""}</div>`
+      : won(l) ? `<div class="pp"><p>🏠 ${f} signed, so this home can have its own Property Profile under Lease.</p><button class="btn go s" data-make>Make it</button></div>` : `<p class="hint">🏠 When ${f} signs, all of this becomes the home's Property Profile, under Lease.</p>`}</section>`;
+}
+function fileBox(){
+  const P = S.d ? pics() : [], F = S.d ? papers() : [];
+  return `<section class="bx pap"><h3>📎 Photos and papers</h3>${F.map(f => `<div class="fl"><span>${f.kind === "report" ? "📊" : f.kind === "agreement" ? "✍️" : "📎"} <button class="tk" data-open="${f.id}">${esc(f.title)}</button></span><small>${f.sent_at ? "Sent " + dt(f.sent_at) : "Added " + dt(f.at)}</small><button class="tk" data-foff="${f.id}">Take off</button></div>`).join("")}
+    ${P.length ? `<div class="pics">${P.map(f => `<figure><button data-open="${f.id}" aria-label="Open the photo"><img src="${esc(S.pics[f.path] || "")}" alt="${esc(f.title)}"></button><button class="px" data-foff="${f.id}" aria-label="Take the photo off">✕</button></figure>`).join("")}</div>` : ""}
+    <div class="acts"><button class="btn s" data-pick-photo>📷 Add photos</button><button class="btn s" data-pick-paper>📎 Add a paper</button></div></section>`;
+}
+function lineBox(l){
+  const N = S.d ? S.d.notes : null, show = N && (S.all ? N : N.slice(0, 8));
+  return `<section class="bx"><h3>🕘 Timeline</h3><div class="tl">${!N ? `<p class="mut">Getting the conversation…</p>` : show.map(n => ev(n, l)).join("") || `<p class="mut">Nothing said yet.</p>`}</div>${N && N.length > show.length ? `<button class="link" data-all>Show all ${N.length}</button>` : ""}</section>`;
+}
+const opt = (v, t, now) => `<option value="${v}" ${String(now ?? "") === String(v) ? "selected" : ""}>${t}</option>`;
+const placeBox0 = (id, v) => `<div class="sug"><input class="inp" id="${id}" autocomplete="off" value="${esc(v)}" placeholder="Street address or neighborhood"><div class="sugl" id="${id}_l" hidden></div></div>`;
+function editForm(l){
+  return `<form id="ef" class="two form"><label>Name<input class="inp" id="e_name" value="${esc(l.name)}" autocomplete="off"></label><label>Found us by<select id="e_source">${Object.entries(SRC).map(t => opt(t[0], t[1], l.source)).join("")}</select></label>
+    <label>Phone<input class="inp" id="e_phone" type="tel" value="${esc(l.phone ? tel(l.phone) : "")}" autocomplete="off"></label><label>Email<input class="inp" id="e_email" type="email" value="${esc(l.email || "")}" autocomplete="off"></label>
+    <div class="wide"><label for="e_place">Where's the home?</label>${placeBox0("e_place", l.address || l.community || "")}</div>
+    <label>Beds<select id="e_beds">${opt("", "Not sure yet", l.beds)}${[0,1,2,3,4,5,6,7,8].map(b => opt(b, b === 0 ? "Studio" : b, l.beds)).join("")}</select></label><label>Baths<input class="inp" id="e_baths" type="number" min="0" max="15" step="0.5" value="${l.baths ?? ""}"></label>
+    <label>Square feet<input class="inp" id="e_sqft" type="number" min="100" max="30000" value="${l.sqft ?? ""}"></label><label>Type<select id="e_home_type">${opt("", "Not sure yet", l.home_type)}${Object.entries(TYPES).map(t => opt(t[0], t[1], l.home_type)).join("")}</select></label>
+    <label>Furniture<select id="e_furnished">${opt("", "Not sure yet", l.furnished)}${opt("true", "Furnished", l.furnished)}${opt("false", "Unfurnished", l.furnished)}</select></label><label>Ready<input class="inp" id="e_ready_txt" value="${esc(l.ready_txt || "")}" placeholder="March 1" autocomplete="off"></label>
+    <label>Rent they hope for<input class="inp" id="e_hopes" type="number" min="0" max="100000" step="50" value="${l.hopes ?? ""}"></label><label>What they care about<input class="inp" id="e_care" maxlength="200" value="${esc(l.care || "")}" autocomplete="off" placeholder="A quiet renter, no pets"></label>
+    <button type="button" class="btn" data-noedit>Never mind</button><button class="btn go">Save</button></form>`;
+}
+const fkey = e => e.id ? "#" + e.id : ["nd","step","mic"].map(k => e.dataset && e.dataset[k] ? `[data-${k}="${e.dataset[k]}"]` : "").find(Boolean) || "";
+const contact = l => { const no = S.d && S.d.no_call, d = digits(l.phone), t = d.length === 10;
+  return `<div class="acts ct">${t && !no ? `<a class="btn s" href="tel:+1${d}" data-called>📞 ${esc(tel(l.phone))}</a><button class="btn s" data-write="text">💬 Text</button>` : t ? `<button class="btn s" data-stop>📞 ${esc(tel(l.phone))}</button>` : `<button class="btn s" data-edit="phone">＋ Add a phone</button>`}<button class="btn go s" data-write="email">✉️ Email</button></div>${no ? `<p class="ok w">🚫 ${esc(first(l.name))} asked us not to call or text.</p>` : ""}`; };
+/* what's next sits right under what happened */
+function nextBox(l){
+  const f = esc(first(l.name)), day = inDrip(l) ? l.drip_on : l.next_on;
+  const main = inDrip(l) ? `<button class="btn go s" data-done="${l.id}">✓ Checked in</button>` : l.next_do === "report" ? `<button class="btn go s" data-rep>Open it</button>` : l.next_do === "followup" ? `<button class="btn go s" data-write="email" data-tpl="follow">Open it</button>` : l.next_do === "profile" ? `<button class="btn go s" data-make>Make it</button>` : `<button class="btn go s" data-ndone>✓ Done</button>`;
+  return `<div class="nx"><p><small class="${late(l) ? "red" : ""}">${late(l) ? "⏰ Was due " + dt(day) : day ? "📅 Next, " + dt(day) : "📅 Next"}</small><b>${inDrip(l) ? "Check in with " + f : esc(l.next_what || "Nothing planned yet")}</b>${inDrip(l) ? "" : ` <button class="tk" data-renext>Change</button>`}</p>${main}<button class="btn s" data-nd="1">Tomorrow</button>${l.next_do === "quiet" && !inDrip(l) ? `<button class="btn s" data-todrip>💧 Lease Drip</button>` : `<button class="btn s" data-nd="7">Next week</button>`}</div>`;
+}
+function lead(){
+  const l = byId(S.open), D = $("#lead"); if(!l){ if(D.open) D.close(); return; }
+  const same = D.open && +D.dataset.id === l.id, y = same ? $(".scr", D).scrollTop : 0, foc = same && D.contains(document.activeElement) ? fkey(document.activeElement) : "", sel = foc === "#wh" ? [$("#wh").selectionStart, $("#wh").selectionEnd] : null, ef = same && S.edit === true ? $("#ef") : null;
+  D.dataset.id = l.id;
+  keep(D, `<div class="pane"><header class="lh"><div><h2>${esc(l.name)}</h2>${place(l) ? `<p>📍 ${esc(place(l))}</p>` : `<button class="adr" data-edit="place">📍 Add the home</button>`}<div class="ft"><span class="tag src">${onTrail(l) ? esc(stepOf(l.stage).label) : inDrip(l) ? "Lease Drip" : "Off the board"}</span>${l.place === "out" ? "" : pill(l)}</div></div><button class="cx" data-x aria-label="Close">✕</button></header>
+    <div class="scr"><div class="lb">${contact(l)}${wordsBox(l)}${factBox(l)}<section class="bx" id="rentbx"><h3>📊 Rent report</h3>${rentTab(l)}</section>${trailBox(l)}${fileBox()}${lineBox(l)}</div></div></div>`);
+  if(!D.open) D.showModal();
+  /* a half-filled form stays exactly as it is while the rest of the owner refreshes */
+  if(ef) $("#ef").replaceWith(ef); else if(S.edit) wireEdit(l);
+  $(".scr", D).scrollTop = y;
+  if(foc){ const e = $(foc, D); if(e){ e.focus({ preventScroll:true }); if(sel && e.setSelectionRange) e.setSelectionRange(...sel); } }
+}
+const showBox = s => $(s, $("#lead"))?.scrollIntoView({ block:"start", behavior:"smooth" });
+async function openLead(id, edit){
+  if(!byId(id)) return toast("That owner isn't on the board any more.");
+  Object.assign(S, { open:id, d:null, filed:null, edit:edit || false, words:S.wd[id] || "", all:false, out:new Set(), inn:new Set(), look:false });
+  cardHash(id); lead(); if(edit) showBox("#facts");
+  try { const d = await details(id); if(S.open !== id) return; S.d = d;
+    lead(); if(S.b.can_ok && byId(id) && byId(id).rent_state === "asked") showBox("#rentbx"); locate(byId(id)); } catch(e){ toast(errText(e)); }
+}
+/* an address someone typed on the phone: find it on the county map once, so the rent and the neighborhood fill in by themselves */
+const tried = new Set();
+async function locate(l){
+  if(!l || l.lat || !/^\d+\s+\S/.test(l.address || "") || tried.has(l.id) || !M.ok) return; tried.add(l.id);
+  try { const r = await rpc("lease_place", { p_addr:l.address }); if(!r || !r[0]) return; const p = spot(r[0]);
+    await rpc("lease_save", { p_id:l.id, p:{ lat:p.lat, lng:p.lng, ...(l.town ? {} : { town:p.city }), ...(l.community || !p.community ? {} : { community:p.community }) } }); await reload(); } catch(_){}
+}
+/* the open owner's number rides in the address, so a refresh opens the same one */
+function cardHash(id){ if(DEMO) return; try { if(!FRAMED) history.replaceState(null, "", location.pathname + location.search + (id ? "#" + id : "")); else if(/^#\/leasing_crm(\/|$)/.test(top.location.hash)) top.history.replaceState(null, "", "#/leasing_crm" + (id ? "/" + id : "")); } catch(_){} }
+
+/* ---------- where's the home: neighborhoods we know, or an address from the county records ---------- */
+const miles = (a, b, c, d) => Math.hypot((a - c) * 69, (b - d) * 69 * Math.cos(a * Math.PI / 180));
+const spot = p => { const n = M.areas.filter(a => a.lat).map(a => ({ a, d:miles(+p.lat, +p.lng, a.lat, a.lng) })).sort((x, y) => x.d - y.d)[0], near = n && n.d <= .25; return { label:p.address, sub:[near ? n.a.name : p.sub, p.city].filter(Boolean).join(", "), address:p.address, community:near ? n.a.name : "", city:p.city || "", lat:+p.lat, lng:+p.lng }; };
+function placeBox(id, onPick){
+  const inp = $("#" + id), box = $("#" + id + "_l"); let n = 0, tm, items = [], at = -1;
+  const show = () => { box.innerHTML = items.map((x, i) => x.h ? `<b>${esc(x.h)}</b>` : `<button type="button" data-i="${i}" class="${i === at ? "on" : ""}">${esc(x.label)}${x.sub ? ` <small>${esc(x.sub)}</small>` : ""}</button>`).join(""); box.hidden = !items.length;
+    $$("[data-i]", box).forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = e => { e.stopPropagation(); pick(+b.dataset.i); }; }); };
+  const pick = i => { const x = items[i]; items = []; at = -1; show(); inp.value = x.label; onPick(x); };
+  const run = () => { const q = inp.value.trim(), ql = q.toLowerCase(), me = ++n; at = -1;
+    const A = !q ? [] : M.areas.filter(a => a.name.toLowerCase().includes(ql)).slice(0, 7).map(a => ({ label:a.name, community:a.name, address:"", lat:a.lat, lng:a.lng })); items = A.length ? [{ h:"Neighborhoods" }, ...A] : []; show();
+    clearTimeout(tm); if(/^\d+\s+\S{2,}/.test(q)) tm = setTimeout(async () => { try { const r = await rpc("lease_place", { p_addr:q }); if(me !== n || document.activeElement !== inp) return; const P = (r || []).map(spot); items = [...(P.length ? [{ h:"Addresses" }, ...P] : []), ...items]; show(); } catch(_){} }, 260); };
+  inp.oninput = () => { onPick(null); run(); }; inp.onblur = () => setTimeout(() => { items = []; show(); }, 160);
+  inp.onkeydown = e => { const idx = items.map((x, i) => x.h ? -1 : i).filter(i => i >= 0); if(!idx.length) return;
+    if(e.key === "ArrowDown" || e.key === "ArrowUp"){ e.preventDefault(); const p = idx.indexOf(at); at = idx[(p + (e.key === "ArrowDown" ? 1 : -1) + idx.length) % idx.length]; show(); $(".on", box)?.scrollIntoView({ block:"nearest" }); }
+    else if(e.key === "Enter" && at >= 0){ e.preventDefault(); pick(at); } else if(e.key === "Escape" && !box.hidden){ e.preventDefault(); e.stopPropagation(); items = []; show(); } };
+}
+function wireEdit(l){
+  let p; placeBox("e_place", x => p = x); if(S.edit !== true){ const e = $("#e_" + S.edit); S.edit = true; if(e) e.focus(); }
+  $("#ef").onsubmit = e => { e.preventDefault(); const v = i => $("#e_" + i).value.trim(), typed = v("place"), was = l.address || l.community || "", c = {};
+    if(!v("name")) return $("#e_name").focus();
+    for(const k of ["name","phone","email","beds","baths","sqft","home_type","furnished","ready_txt","care","hopes","source"]) c[k] = v(k);
+    if(p) Object.assign(c, { address:p.address, community:p.community, lat:p.lat, lng:p.lng, ...(p.city ? { town:p.city } : {}) });
+    else if(typed !== was){ const a = M.areas.find(x => x.name.toLowerCase() === typed.toLowerCase()); Object.assign(c, a ? { address:"", community:a.name, lat:a.lat, lng:a.lng } : { address:typed, lat:"", lng:"" }); tried.delete(l.id); }
+    act(e.submitter, async () => { await rpc("lease_save", { p_id:l.id, p:c }); S.edit = false; S.look = false; }, "Saved").then(ok => ok && locate(byId(l.id))); };
+}
+
+/* ---------- small questions: one thing asked, one button ---------- */
+function dlg(html, o = {}){ const d = $("#ask"); S.ask = o; d.className = o.cls || ""; d.innerHTML = `<div class="dw"><button class="x" data-x aria-label="Close">✕</button>${html}</div>`; d.dataset.dirty = ""; if(!d.open) d.showModal(); if(o.open) o.open(d); return d; }
+/* chips to pick one from, an extra box or day when it helps, and what to do with the answer */
+function pick(o){
+  let v = o.chips[0][0];
+  dlg(`<h2>${o.title}</h2><p class="mut">${o.sub}</p><div class="${o.big ? (o.chips.length === 3 ? "three" : "two add") + " kinds" : "chips"}" id="pk">${o.chips.map((c, i) => `<button data-v="${esc(c[0])}" class="${i ? "" : "on"}" aria-pressed="${!i}">${o.big ? `<i>${c[2]}</i><b>${esc(c[1])}</b>` : esc(c[1])}</button>`).join("")}</div>
+    ${o.text ? `<label class="mt">${o.text}<input class="inp" id="pt" autocomplete="off" maxlength="150"></label>` : ""}${o.date ? `<label class="mt" id="pdl" hidden>${o.date}<input class="inp" type="date" id="pd" min="${today()}"></label>` : ""}<button class="btn go full" data-ok>${o.btn(v)}</button>`,
+    { open:d => { $("#pk").onclick = e => { const b = e.target.closest("[data-v]"); if(!b) return; v = b.dataset.v; $$("#pk button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); $("[data-ok]", d).textContent = o.btn(v); if(o.date) $("#pdl").hidden = !o.dateFor.includes(v); }; },
+      ok:b => o.ok(b, v, { text:$("#pt")?.value.trim() || "", date:o.date && !$("#pdl").hidden ? $("#pd").value : "" }) });
+}
+const shut = () => $("#ask").open && ($("#ask").dataset.dirty = "", $("#ask").close());
+const askDrip = l => pick({ title:"Not ready yet?", sub:`${esc(first(l.name))} rests in the Lease Drip, and we check in now and then.`, chips:[["Not ready yet","Not ready yet"],["Has a renter now","Has a renter now"],["Went with someone else","Went with someone else"],["Gone quiet","Gone quiet"]], date:"When does that lease end? (if you know)", dateFor:["Has a renter now","Went with someone else"], btn:() => "Move to the Lease Drip",
+  ok:(b, v, x) => act(b, async () => { const on = await rpc("lease_drip", { p_id:l.id, p_why:v, p_lease_ends:x.date || null }); shut(); $("#lead").close(); S.filed = null; return { on }; }, r => `${first(l.name)} is in the Lease Drip. First check-in ${dt(r.on)}.`) });
+const askJeff = l => pick({ title:"What do they want instead?", sub:"Everything said so far goes along to Jeff's Moose CRM.", big:1, chips:[["str","Short-term rental","🏔️"],["second_home","Second home","🏡"]], btn:() => "Give to Jeff",
+  ok:(b, v) => act(b, async () => { const r = await rpc("lease_give", { p_id:l.id, p_kind:v }); shut(); $("#lead").close(); return r; }, r => `${first(l.name)} went to ${r.to || "the Moose CRM"}.`) });
+const askOut = l => pick({ title:"Why isn't it a fit?", sub:"They come off the board. Search still finds them.", chips:[["Changed their mind","Changed their mind"],["Wants to sell","Wants to sell"],["Too far away","Too far away"],["Not a real lead","Not a real lead"]], text:"Or say it your way", btn:() => "Take them off the board",
+  ok:(b, v, x) => act(b, async () => { await rpc("lease_out", { p_id:l.id, p_why:x.text || v }); shut(); $("#lead").close(); }, `${first(l.name)} is off the board.`) });
+const askNext = l => dlg(`<h2>What's next with ${esc(first(l.name))}?</h2><p class="mut">Pick a day and it shows up then.</p><label>Do this<input class="inp" id="nw_" maxlength="150" value="${esc(l.next_what || "Call " + first(l.name))}" autocomplete="off"></label><div class="chips mt" id="nc">${[["Today",0],["Tomorrow",1],["In 3 days",3],["Next week",7],["In a month",30]].map(x => `<button data-n="${x[1]}">${x[0]}</button>`).join("")}</div><label class="mt">Or a day<input class="inp" type="date" id="nd_" min="${today()}" value="${l.next_on && l.next_on >= today() ? l.next_on : today()}"></label><button class="btn go full" data-ok>Save</button>`,
+  { open:() => $("#nc").onclick = e => { const b = e.target.closest("[data-n]"); if(b){ $("#nd_").value = addDays(today(), +b.dataset.n); $$("#nc button").forEach(x => x.classList.toggle("on", x === b)); } },
+    ok:b => { const w = $("#nw_").value.trim(), d = $("#nd_").value; if(!w) return $("#nw_").focus(); if(!d) return $("#nd_").focus(); act(b, async () => { await rpc("lease_next", { p_id:l.id, p_on:d, p_what:w, p_do:w === l.next_what ? l.next_do : null }); shut(); }, `Saved for ${dt(d)}.`); } });
+const askHome = l => dlg(`<h2>Make the Property Profile</h2><p class="mut">It goes under Property Profiles, in Lease. Everything on this card goes along.</p>${l.address ? "" : `<div class="lab"><label for="hp">Street address</label>${placeBox0("hp", "")}</div>`}<label class="mt">The home's short name<input class="inp" id="hc" value="${esc((S.d && S.d.code_guess) || "L-")}" autocomplete="off" spellcheck="false"></label><p class="hint">L, our letters for the neighborhood, then the unit or house number. Like L-BHL 1103.</p><button class="btn go full" data-ok>Make it</button>`,
+  { open:() => { if(!l.address) placeBox("hp", x => S.ask.p = x); }, ok:b => act(b, async () => { const p = S.ask.p, t = $("#hp")?.value.trim();
+      if(!l.address){ if(!t){ $("#hp").focus(); throw new Error("Type the street address first."); } await rpc("lease_save", { p_id:l.id, p:p && p.address ? { address:p.address, lat:p.lat, lng:p.lng, town:p.city, ...(p.community ? { community:p.community } : {}) } : { address:t } }); }
+      const r = await rpc("lease_profile_make", { p_id:l.id, p_code:$("#hc").value }); shut(); return r; }, r => `${r.code} has its Property Profile, under Lease.`) });
+async function stepTo(l, k, b){
+  if(onTrail(l) && l.stage === k) return; const s = stepOf(k);
+  if(s.kind === "won" && !(await mmConfirm(`Did ${first(l.name)} sign the agreement?`, { title:"Signed?", yes:"Yes, signed", no:"Not yet" }))) return;
+  const ok = await act(b, () => rpc("lease_step", { p_id:l.id, p_stage:k }), s.kind === "won" ? "" : `${first(l.name)} moved to ${s.label}.`); if(ok && s.kind === "won") cheer(l);
+}
+
+/* ---------- write to them ---------- */
+const sign = () => `${S.b.my_name}\nMoose Management\n${PHONE}${EXT[S.b.my_name] ? ", extension " + EXT[S.b.my_name] : ""}`;
+const MAILS = { blank:["Blank email","Leasing your home","Hi {first},\n\n\n\n{sign}"],
+  how:["How leasing works","How leasing your home works","Hi {first},\n\nThanks for reaching out about leasing {home}. Here's how it works with us:\n\n• We take the photos, list the home and set up the showings.\n• We check every renter's credit, background and references.\n• We handle the lease, collect the rent and take the calls.\n• The cost is 10% of the monthly rent.\n\nIf you tell me the beds, baths and when it's ready, I'll put together a rent report for you.\n\n{sign}"],
+  report:["Here's your rent report","Your rent report","Hi {first},\n\nHere's the rent report for {home}. Our best number is {rent} a month. The report shows the homes we looked at and what you'd keep in a year.\n\nCan I call you tomorrow to go over it?\n\n{sign}"],
+  follow:["Did you see the report?","Your rent report","Hi {first},\n\nDid you get a chance to look at the rent report for {home}? I'm happy to go over it with you or answer anything.\n\n{sign}"],
+  agree:["The agreement is coming","Your leasing agreement","Hi {first},\n\nYour leasing agreement is on its way to this email to sign. It takes a few minutes. Call me first if anything in it isn't clear.\n\n{sign}"],
+  hello:["Checking in","Still thinking about leasing?","Hi {first},\n\nJust checking in on {home}. Is leasing it still on your mind? Happy to help whenever you're ready.\n\n{sign}"] };
+const fill = (t, l) => t.replace(/\{first\}/g, first(l.name)).replace(/\{home\}/g, l.community ? "your home in " + l.community : "your home").replace(/\{rent\}/g, l.rent_mid ? usd(l.rent_mid) : "").replace(/\{sign\}/g, sign());
+function write(kind, tpl, files = []){
+  const l = byId(S.open), mail = kind === "email", on = S.b.email_on, can = Object.entries(MAILS).filter(m => m[0] !== "report" || l.rent_state === "ok"); if(!mail) tpl = "";
+  if(mail && S.d && S.d.no_email) return toast(`${first(l.name)} asked us not to email.`); if(!S.d) return;
+  tpl = tpl || (inDrip(l) ? "hello" : S.d.notes.some(n => n.dir === "us") ? "blank" : "how"); const P = papers();
+  dlg(`<h2>${mail ? "Email" : "Text"} ${esc(first(l.name))}</h2><p class="mut">${mail ? (l.email ? esc(l.email) : "We don't have an email yet") : esc(tel(l.phone))}</p>
+    ${mail ? `${l.email ? "" : `<label>Their email<input class="inp" id="mt_" type="email" autocomplete="off"></label>`}<label class="${l.email ? "" : "mt"}">Start with<select id="mtp">${can.map(m => opt(m[0], m[1][0], tpl)).join("")}</select></label><label class="mt">Subject<input class="inp" id="msu" maxlength="190"></label>` : ""}
+    <label class="mt">Message<textarea id="mb" rows="${mail ? 11 : 4}"></textarea></label>
+    ${mail && P.length ? `<div class="att">${P.map(f => `<div><label class="ck"><input type="checkbox" data-att="${f.id}" ${files.includes(f.id) ? "checked" : ""}>📎 ${esc(f.title)}</label>${on ? "" : `<button class="tk" data-open="${f.id}">Download</button>`}</div>`).join("")}</div>` : ""}
+    ${mail && on ? `<button class="btn go full" data-ok>Send it</button>` : `<div class="two add mt"><button class="btn" data-copy>📋 Copy</button><a class="btn" id="mo" target="_blank" rel="noopener">${mail ? "Open my email" : "Open my texts"}</a></div><button class="btn go full" data-ok>✓ I sent it</button>`}`, {
+    open:d => {
+      const to = () => l.email || $("#mt_")?.value.trim() || "", link = () => { const a = $("#mo"); if(a) a.href = mail ? `mailto:${encodeURIComponent(to())}?subject=${encodeURIComponent($("#msu").value)}&body=${encodeURIComponent($("#mb").value)}` : `sms:+1${digits(l.phone)}?&body=${encodeURIComponent($("#mb").value)}`; };
+      const use = k => { $("#msu").value = fill(MAILS[k][1], l); $("#mb").value = fill(MAILS[k][2], l); link(); d.dataset.dirty = ""; };
+      if(mail){ use(tpl); let cur = tpl; $("#mtp").onchange = async e => { const k = e.target.value; if(d.dataset.dirty && !(await mmConfirm("Swap out what you've written?", { yes:"Swap it", no:"Keep mine" }))){ e.target.value = cur; return; } cur = k; use(k); }; } else { $("#mb").value = `Hi ${first(l.name)}, it's ${S.b.my_name} with Moose Management. `; link(); }
+      d.oninput = e => { if(e.target.id !== "mtp") d.dataset.dirty = 1; link(); }; const m = $("#mb"); if(mail && tpl === "blank"){ m.focus(); const p = m.value.indexOf("\n\n") + 2; m.setSelectionRange(p, p); } else if(!mail){ m.focus(); m.setSelectionRange(m.value.length, m.value.length); } },
+    ok:b => act(b, async () => {
+      const t = $("#mb").value.trim(), su = mail ? $("#msu").value.trim() : "", at = $$("[data-att]:checked").map(x => +x.dataset.att), em = $("#mt_")?.value.trim(), K = at.map(i => fileOf(i).kind), sent = K.includes("agreement") ? "agreement" : K.includes("report") ? "report" : "";
+      if(!t) throw new Error("Write the message first."); if(mail && !su) throw new Error("Add a subject.");
+      if(mail && !l.email){ if(on && !em) throw new Error("What's their email?"); if(em) await rpc("lease_save", { p_id:l.id, p:{ email:em } }); }
+      if(mail && on) await fn("lease-email", { lead:l.id, to:l.email || em, subject:su, body:t, files:at, ticket:S.d.ticket || null });
+      else if(sent) await rpc("lease_sent", { p_id:l.id, p_kind:sent, p_note:su + "\n\n" + t });
+      else await rpc("lease_say", { p_id:l.id, p_kind:kind, p_dir:"us", p_note:(su ? su + "\n\n" : "") + t });
+      shut(); }, mail && on ? `Sent to ${first(l.name)}.` : "Saved to the conversation.") });
+}
+
+/* ---------- what a home like theirs rents for: homes listed for lease close by, nearest first ---------- */
+const med = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2 : null; };
+const qt = (a, p) => { const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * p, l = Math.floor(i); return s[l] + ((s[l + 1] ?? s[l]) - s[l]) * (i - l); };
+const r50 = n => Math.round(n / 50) * 50;
+const sameSize = (x, b) => b >= 6 ? x.beds >= 6 : b === 0 ? x.beds === 0 || (x.beds === 1 && x.sqft && x.sqft <= 500) : x.beds === b;
+const spotOf = l => { if(l.lat && l.lng) return [+l.lat, +l.lng]; const a = M.areas.find(x => x.name === l.community); return a && a.lat ? [+a.lat, +a.lng] : null; };
+function check(l){
+  const at = spotOf(l); if(!at || l.beds == null || !M.ok) return null;
+  const b = +l.beds, all = M.r.filter(x => sameSize(x, b)).map(x => ({ ...x, d:miles(at[0], at[1], +x.lat, +x.lng) })).filter(x => x.d <= 5).sort((p, q) => p.d - q.d);
+  const kind = l.home_type ? all.filter(x => x.kind === l.home_type) : [], near = kind.filter(x => x.d <= 2).length >= 5 ? kind : all, inR = r => near.filter(x => x.d <= r);
+  let rad = 5; for(const r of [.5, 1, 1.5, 2, 3, 5]) if(inR(r).length >= 6){ rad = r; break; }
+  let L = inR(rad); const m0 = med(L.map(x => x.price));
+  L = L.map(x => { const odd = L.length >= 5 && (x.price > m0 * 2.2 ? "far above the rest" : x.price < m0 * .45 ? "far below the rest" : ""); return { ...x, odd, off:S.out.has(x.id) || (!!odd && !S.inn.has(x.id)) }; });
+  const U = L.filter(x => !x.off), P = U.map(x => x.price), n = U.length;
+  return { all:L, used:U, n, rad, lo:n >= 3 ? r50(n < 5 ? Math.min(...P) : qt(P, .25)) : null, hi:n >= 3 ? r50(n < 5 ? Math.max(...P) : qt(P, .75)) : null, mid:n >= 3 ? r50(med(P)) : null, thin:n < 5 || rad > 2 };
+}
+const miTxt = d => d < .1 ? "next door" : d < 10 ? (Math.round(d * 10) / 10) + " mi" : Math.round(d) + " mi";
+const nearTxt = r => r <= .5 ? "within half a mile" : r === 1 ? "within a mile" : `within ${r} miles`;
+const dabs = s => s ? new Date(String(s).slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" }) : "";
+const srcTxt = c => { const by = {}; c.used.forEach(x => by[x.src] = (by[x.src] || 0) + 1); return `Asking rents on homes listed for lease: ${Object.entries(by).map(([k, n]) => `${n} on ${k} (read ${dabs(M.fresh[k])})`).join(", ")}.`; };
+const oursNear = l => { const at = spotOf(l); return M.ours.filter(o => +o.beds === +l.beds && (o.area === l.community || (at && o.lat && miles(at[0], at[1], +o.lat, +o.lng) <= .4))); };
+/* the numbers on the screen: the ones saved on the card, or the ones the hub just worked out */
+function nums(l){
+  const q = S.d && S.d.quote && l.quote_id === S.d.quote.id ? S.d.quote : null;
+  if(q && !S.look) return { saved:true, lo:+q.lo, mid:+q.mid, hi:+q.hi, n:+q.n, comps:q.comps || [], src:q.src, state:l.rent_state, ok_by:q.ok_by, ok_at:q.ok_at, ok_note:q.ok_note, note:q.note, by:q.by_name, id:q.id };
+  const c = check(l); if(!c) return null;
+  return { saved:false, c, lo:c.lo, mid:c.mid, hi:c.hi, n:c.n, state:"none", src:c.n ? srcTxt(c) : "", comps:c.used.map(x => ({ addr:x.addr, city:x.city, beds:x.beds, baths:x.baths, sqft:x.sqft, price:x.price, on:x.on, link:x.link, mi:+x.d.toFixed(2), src:x.src })) };
+}
+const okWho = () => S.b.ok_who || "Kim", kim = n => String(n || "").replace(/\bKimberley\b/, "Kim");
+const compLi = (x, tail = "") => `<li><span>${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.addr)}</a>` : esc(x.addr)}<small>${esc([Cap(beds(x.beds)), x.sqft ? (+x.sqft).toLocaleString() + " sq ft" : "", x.d != null || x.mi != null ? miTxt(x.d ?? x.mi) : "", x.on ? "listed " + dabs(x.on) : "", x.odd || ""].filter(Boolean).join(" · "))}</small></span><b>${usd(x.price)}</b>${tail}</li>`;
+function rentTab(l){
+  if(l.beds == null || !spotOf(l)) return `<div class="ask"><img class="pal" src="${IMG.tools}" alt=""><div><p>${l.beds == null && !spotOf(l) ? "Tell us where the home is and how many beds." : l.beds == null ? "How many beds does it have?" : "Pick the street address or neighborhood from the list."} Then the hub finds the rent.</p><button class="btn go" data-edit="${l.beds == null ? "beds" : "place"}">Add it</button></div></div>`;
+  if(!S.d || (!M.ok && !M.err)) return `<p class="mut ctr">Looking at homes nearby…</p>`;
+  const v = nums(l); if(!v) return `<p class="mut ctr">${esc(M.err || "The home listings didn't load.")}</p><button class="btn full" data-market>Try again</button>`;
+  const o = oursNear(l), okd = v.state === "ok", need = S.b.ok_needed, w = esc(okWho());
+  const line = !v.mid ? "" : okd ? `<div class="ok">✓ ${esc(kim(v.ok_by) || okWho())} is good with this rent</div>`
+    : v.state === "asked" && S.b.can_ok ? `<div class="ok w"><span>${v.note ? `${esc(first(v.by))}: “${esc(v.note)}”` : `${esc(first(v.by))} wants your OK on this rent`}</span><button class="btn s" data-decide>Answer</button></div>`
+    : v.state === "asked" ? `<div class="ok w"><span>${w} has it. You'll hear back here.</span></div>`
+    : v.state === "no" ? `<div class="ok w"><span>${esc(kim(v.ok_by) || okWho())}: “${esc(v.ok_note || "Needs a change")}”</span><button class="btn s" data-num>Change it</button></div>`
+    : S.b.can_ok || !need ? `<div class="ok w"><span>This rent isn't saved yet</span><button class="btn s" data-use>Use this rent</button></div>`
+    : `<div class="ok w"><span>${w} hasn't seen this rent yet</span><button class="btn s" data-kim>Ask ${w}</button></div>`;
+  return `${v.mid ? `<div class="rr"><p class="huge">${usd(v.mid)}<i> a month</i></p><button class="tk" data-num>Change it</button><button class="btn go s" data-rep>${okd ? "Open the rent report" : "See the rent report"}</button></div>${l.hopes ? `<p class="hint">${esc(first(l.name))} hopes for ${usd(l.hopes)}.</p>` : ""}${rangeHtml(v.lo, v.mid, v.hi)}` : `<div><p class="huge sm">${v.n ? `Only ${v.n} home${v.n === 1 ? "" : "s"} like it listed nearby` : "Nothing like it listed nearby"}</p><p class="mut">That's too few to go on, so this one needs a person.</p><button class="btn go s mt" data-num>Set the rent</button></div>`}
+    ${line}
+    ${o.length ? `<h3 class="mt">Homes like it that we lease</h3><ul class="why">${o.map(x => `<li><span>${esc(Cap(beds(+x.beds)))}, ${esc(x.area)}</span><b>${usd(x.rent)}</b></li>`).join("")}</ul><p class="hint">Just for you. Owners don't see each other's rents.</p>` : ""}
+    ${v.saved ? (v.comps.length ? `<details class="fold in"><summary>Where the number comes from</summary><ul class="why cl">${v.comps.map(x => compLi(x)).join("")}</ul><p class="hint">${esc(v.src)}</p></details>` : `<p class="hint ctr">${esc(v.src)}</p>`) + `<button class="link" data-look>Check today's listings again</button>`
+      : v.c.all.length ? `<details class="fold in" ${S.more ? "open" : ""} id="cmp"><summary>Where the number comes from</summary><p class="mut">${v.n} home${v.n === 1 ? "" : "s"} like it ${nearTxt(v.c.rad)}${v.c.thin && v.mid ? ". That's thin, so look them over" : ""}. Leave one out if it isn't like theirs.</p><ul class="why cl">${v.c.all.slice().sort((a, b) => a.off - b.off || a.d - b.d).map(x => compLi(x, `<button class="tk" data-cmp="${esc(x.id)}">${x.off ? "Use it" : "Leave out"}</button>`).replace("<li>", x.off ? `<li class="off">` : "<li>")).join("")}</ul><p class="hint">${esc(v.src)}</p></details>` : ""}`;
+}
+const quoteArgs = (l, v, x = {}) => ({ id:l.id, place:place(l) || "The home", beds:+l.beds, baths:l.baths, sqft:l.sqft, lo:v.lo, mid:v.mid, hi:v.hi, n:v.n, comps:v.comps, src:v.src, community:l.community, town:l.town, lat:l.lat, lng:l.lng, ...x });
+const useRent = async (l, v, x) => { await rpc("lease_rent_save", { p:quoteArgs(l, v, x) }); S.look = false; };
+const askKim = l => { const v = nums(l); dlg(`<h2>Ask ${esc(okWho())} about ${usd(v.mid)}?</h2><p class="mut">${esc(okWho())} sees the number and the homes behind it, and answers in the hub.</p><label>Anything ${esc(okWho())} should know?<textarea id="kn" rows="3" maxlength="900" placeholder="New kitchen, and the owner hopes for more."></textarea></label><button class="btn go full" data-ok>Send it to ${esc(okWho())}</button>`,
+  { ok:b => act(b, async () => { const n = $("#kn").value.trim(); if(!v.saved) await useRent(l, v); const r = await rpc("lease_rent_ask", { p_id:l.id, p_note:n || null }); shut(); return r; }, () => `${okWho()} has it. You'll hear back here.`) }); };
+const setNum = l => { const v = nums(l) || { lo:null, mid:null, hi:null, n:0, comps:[], src:"" };
+  dlg(`<h2>What's the rent?</h2><p class="mut">For ${esc(first(l.name))}'s ${esc(beds(l.beds))} home</p><label>Best number, a month<input class="inp" id="rm" type="number" step="50" min="100" value="${v.mid ?? ""}"></label><div class="two add mt"><label>Rents fast<input class="inp" id="rl_" type="number" step="50" min="100" value="${v.lo ?? ""}"></label><label>Takes longer<input class="inp" id="rh_" type="number" step="50" min="100" value="${v.hi ?? ""}"></label></div><label class="mt">Why this number?<input class="inp" id="rw_" maxlength="200" placeholder="Same as 4204 upstairs, signed in October" autocomplete="off"></label><button class="btn go full" data-ok>Save the rent</button>`,
+    { ok:b => { const m = +$("#rm").value, why = $("#rw_").value.trim(); if(!m) return $("#rm").focus(); const lo = +$("#rl_").value || r50(m * .94), hi = +$("#rh_").value || r50(m * 1.06); if(lo > m || hi < m) return toast("The best number goes between the other two."); if(!why){ $("#rw_").focus(); return toast("Say where the number comes from."); }
+        act(b, async () => { await useRent(l, { ...v, lo, mid:m, hi, src:`${why} (${S.b.my_name}, ${dabs(today())}).${v.src ? " " + v.src : ""}` }); shut(); }, S.b.can_ok || !S.b.ok_needed ? "Saved." : `Saved. Now ask ${okWho()}.`); } }); };
+const decide = l => { const v = nums(l); dlg(`<h2>OK this rent?</h2><p class="mut">${esc(place(l))}, ${esc(beds(l.beds))}${v.note ? `<br>${esc(first(v.by))}: “${esc(v.note)}”` : ""}</p><div class="three"><label>Rents fast<input class="inp" id="rl_" type="number" step="50" value="${v.lo}"></label><label>Best number<input class="inp" id="rm" type="number" step="50" value="${v.mid}"></label><label>Takes longer<input class="inp" id="rh_" type="number" step="50" value="${v.hi}"></label></div>${v.comps.length ? `<details class="fold in"><summary>The homes behind it</summary><ul class="why cl">${v.comps.map(x => compLi(x)).join("")}</ul></details>` : ""}<p class="hint">${esc(v.src)}</p><label class="mt">A note back<textarea id="kn" rows="2" maxlength="900"></textarea></label><div class="two add mt"><button class="btn" data-notok>Needs a change</button><button class="btn go" data-ok>OK it</button></div>`,
+  { ok:b => sendDecide(l, b, true), no:b => sendDecide(l, b, false) }); };
+function sendDecide(l, b, ok){ const n = $("#kn").value.trim(), lo = +$("#rl_").value, m = +$("#rm").value, hi = +$("#rh_").value; if(!ok && !n){ $("#kn").focus(); return toast("Say what to change."); } if(!(lo > 0 && m >= lo && hi >= m)) return toast("The best number goes between the other two.");
+  act(b, async () => { await rpc("lease_rent_decide", { p_quote:nums(l).id, p_ok:ok, p_note:n || null, p_lo:lo, p_mid:m, p_hi:hi }); shut(); }, ok ? "OK'd." : "Sent back with your note."); }
+
+/* ---------- the rent report the owner gets ---------- */
+const NIGHT = {};
+async function nightly(l){ const k = l.community + "|" + l.beds; if(!l.community || !M.nightly.includes(k)) return null; if(!(k in NIGHT)) try { NIGHT[k] = await rpc("lease_nightly", { p_community:l.community, p_beds:+l.beds }); } catch(_){ NIGHT[k] = null; } return NIGHT[k] && NIGHT[k].ok ? NIGHT[k] : null; }
+function reportHtml(l, v, night){
+  const yr = v.mid * 11, fee = yr * .1, net = yr - fee, nt = night ? night.rent * .7 : 0, mx = Math.max(net, nt), near = v.comps.slice().sort((a, b) => a.mi - b.mi).slice(0, 5), b = +l.beds, who = S.b.my_name;
+  return `<div class="cv blk" style="${bg(l, 1200)}"><img class="lg" src="${IMG.logo}" alt="Moose Management"><div><h2>What your home could rent for</h2><p>Made for ${esc(l.name)}<br>${esc(place(l))}</p></div><img class="mz" src="${IMG.thumbs}" alt="Patrick the moose giving a thumbs up"></div>
+   <div class="rb"><section class="blk"><h3>A year-long lease</h3><div class="n"><div class="amt">${usd(v.mid)}</div><p>a month is our best number for a ${b ? b + " bedroom" : "studio"} like yours${l.furnished === true ? ", furnished" : l.furnished === false ? ", leased empty" : ""}${l.ready_txt ? `, ready ${esc(/^now$/i.test(l.ready_txt) ? "now" : l.ready_txt)}` : ""}.</p></div>${rangeHtml(v.lo, v.mid, v.hi)}</section>
+   <section class="blk"><h3>What you'd keep in a year</h3><div class="mt3"><div><span>Rent for 11 months, leaving one month to find the right renter</span><b>${usd(yr)}</b></div><div><span>Our 10% for finding them, collecting rent and handling the calls</span><b>−${usd(fee)}</b></div><div><span>In your pocket</span><span>${usd(net)}</span></div></div><p class="src">Before HOA dues, property tax, insurance, repairs and any utilities you pay.</p></section>
+   ${night ? `<section class="blk"><h3>Leasing next to nightly</h3><div class="vs"><div><p><span>Year-long lease</span><span>${usd(net)}</span></p><i style="width:${net / mx * 100}%"></i></div><div><p><span>Nightly rental</span><span>about ${usd(r50(nt))}</span></p><i class="z" style="width:${nt / mx * 100}%"></i></div></div><p class="src">Nightly is the average year at ${night.homes} of our ${b ? b + "-bedroom" : "studio"} homes in ${esc(l.community)}, ${night.from} to ${night.to}, with the owner keeping 70% of the rent (Track bookings and our 2027 terms). Both are before HOA dues, utilities and repairs.</p></section>` : ""}
+   ${near.length ? `<section class="blk"><h3>Homes like yours, listed nearby</h3><ul class="why">${near.map(x => `<li><span>${esc(x.addr)}${x.city ? ", " + esc(x.city) : ""}<small>${esc([Cap(beds(x.beds)), x.baths ? +x.baths + " bath" : "", x.sqft ? (+x.sqft).toLocaleString() + " sq ft" : "", x.on ? "listed " + dabs(x.on) : ""].filter(Boolean).join(" · "))}</small></span><b>${usd(x.price)}</b></li>`).join("")}</ul><p class="src">${v.comps.length > near.length ? `The ${near.length} closest of the ${v.comps.length} we looked at. ` : ""}${esc(v.src)} An estimate, not a promise.</p></section>` : `<section class="blk"><p class="src">${esc(v.src)} An estimate, not a promise.</p></section>`}
+   <section class="blk"><h3>What happens next</h3><div class="nxt"><div><b>You say go</b><span>We send one agreement to sign. It takes a few minutes.</span></div><div><b>We get it ready</b><span>Photos, the listing and a check of every room.</span></div><div><b>We find your renter</b><span>We check them, you say yes, and rent lands every month.</span></div></div></section>
+   <section class="bye blk"><div class="wv" style="background-image:url('${IMG.winter}')"></div><div><h3>We'd love to look after it</h3><p>Questions? Call ${esc(who)} at Moose Management, <span class="nb">${PHONE}</span>${EXT[who] ? ", extension " + EXT[who] : ""}.</p></div></section></div>`;
+}
+async function report(){
+  const l = byId(S.open), v = l && nums(l), D = $("#rep"); if(!v || !v.mid) return; const night = await nightly(l); S.rp = { l, v, night };
+  D.innerHTML = `<div class="fr"><div class="bk"><button data-x>← Back</button><b>Rent report</b>${v.state === "ok" ? `<button class="snd" data-send>✉️ Send to ${esc(first(l.name))}</button>` : v.state === "asked" ? `<span class="snd0">Waiting on ${esc(okWho())}</span>` : S.b.can_ok || !S.b.ok_needed ? `<button class="snd" data-use>Use this rent</button>` : `<button class="snd" data-kim>Ask ${esc(okWho())} first</button>`}</div><div class="doc">${reportHtml(l, v, night)}</div></div>`;
+  if(!D.open) D.showModal();
+}
+const LIB = ["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];
+/* the same report on letter pages: a section never gets cut in half */
+async function pdf(l, v, night){
+  for(const u of LIB) if(!$(`script[src="${u}"]`)) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = u; s.onload = ok; s.onerror = () => { s.remove(); no(new Error("Couldn't make the PDF. Check your signal and try again.")); }; document.head.append(s); });
+  const h = document.createElement("div"); h.className = "rep pdf"; h.innerHTML = `<div class="doc">${reportHtml(l, v, night)}</div>`; document.body.append(h);
+  try {
+    await Promise.all($$("img", h).map(i => i.decode().catch(() => {}))); if(document.fonts) await document.fonts.ready;
+    const W = 816, H = 1056, top = h.getBoundingClientRect().top, B = $$(".blk", h).map(e => { const r = e.getBoundingClientRect(); return [r.top - top, r.bottom - top]; }), Z = 2, cv = await html2canvas(h, { scale:Z, backgroundColor:"#ffffff", useCORS:true, width:W, windowWidth:1200, logging:false }), all = cv.height / Z;
+    const doc = new jspdf.jsPDF({ unit:"in", format:"letter", compress:true }); let y = 0, pg = 0;
+    while(y < all - 24 && pg < 6){
+      const lead = pg ? 34 : 0, room = H - lead - 30, fits = B.filter(b => b[0] >= y - 1 && b[1] <= y + room), next = B.find(b => b[1] > y + room), end = !next ? all : fits.length ? next[0] - 10 : y + room;
+      const p = document.createElement("canvas"); p.width = W * Z; p.height = H * Z; const g = p.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, p.width, p.height); g.drawImage(cv, 0, y * Z, cv.width, (end - y) * Z, 0, lead * Z, cv.width, (end - y) * Z);
+      if(pg) doc.addPage(); doc.addImage(p.toDataURL("image/jpeg", .9), "JPEG", 0, 0, 8.5, 11); y = end; pg++;
+    }
+    return doc.output("blob");
+  } finally { h.remove(); }
+}
+async function sendReport(b){
+  const { l, v, night } = S.rp, old = S.d.files.find(f => f.kind === "report" && f.quote_id === v.id && !f.sent_at && dayOf(f.at) === today()); let id = old && old.id;
+  await busy(b, async () => { b.textContent = "Getting it ready…"; if(!id) id = await addFile(l.id, await pdf(l, v, night), "report", `Rent report for ${l.name}`, "pdf"); await reload(); $("#rep").close(); write("email", "report", [id]); }); if(b.isConnected) b.textContent = `✉️ Send to ${first(l.name)}`;
+}
+
+/* ---------- photos and papers ---------- */
+async function addFile(lead, blob, kind, title, ext){ const p = `${lead}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`; await put(p, blob); return rpc("lease_file_add", { p_id:lead, p_kind:kind, p_title:title.slice(0, 150), p_path:p, p_mime:blob.type || null }); }
+async function shrink(f){ const i = await createImageBitmap(f, { imageOrientation:"from-image" }).catch(() => { throw new Error(`Couldn't open ${f.name}. Try a JPG or PNG.`); }), k = Math.min(1, 2000 / Math.max(i.width, i.height)), c = document.createElement("canvas"); c.width = i.width * k; c.height = i.height * k; c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); return new Promise(r => c.toBlob(r, "image/jpeg", .86)); }
+const TYPE = { pdf:"application/pdf", docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document", png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg", webp:"image/webp" };
+function choose(photo){ const i = document.createElement("input"), id = S.open; i.type = "file"; i.multiple = photo; i.accept = photo ? "image/*" : ".pdf,.docx,.png,.jpg,.jpeg,.webp";
+  i.onchange = () => { const F = [...i.files]; if(!F.length) return; toast("Adding…"); act(null, async () => { for(const f of F){ const x = f.name.split(".").pop().toLowerCase(), t = f.name.replace(/\.[^.]+$/, "");
+      if(photo){ await addFile(id, await shrink(f), "photo", t, "jpg"); continue; } if(!TYPE[x]) throw new Error("A PDF, Word file or picture works here."); if(f.size > 25e6) throw new Error("That file is over 25 MB."); await addFile(id, new Blob([f], { type:TYPE[x] }), /agree|contract/i.test(t) ? "agreement" : "other", t, x); }
+    }, `Added ${F.length} ${photo ? "photo" : "paper"}${F.length === 1 ? "" : "s"}.`); }; i.click(); }
+async function openFile(f){ if(DEMO) return toast("In the hub this opens " + f.title + "."); const w = window.open("", "_blank"); try { const u = S.pics[f.path] || (await links([f.path]))[f.path]; if(!u) throw new Error("That file didn't open. Try again."); if(w) w.location.href = u; else location.href = u; } catch(e){ if(w) w.close(); toast(errText(e)); } }
+
+/* ---------- log a call: one button for the whole hub, three choices ---------- */
+const KINDS = () => [["lease","🔑","Leasing", S.b.runs_it || "Leasing"],["str","🏔️","Short-term rental", S.b.other_to || "Jeff"],["second_home","🏡","Second home", S.b.other_to || "Jeff"]];
+function logForm(){
+  const D = $("#log"), v = Object.fromEntries(["nn","np","nm","na","nb","nw"].map(i => [i, $("#" + i)?.value || ""])), to = KINDS().find(k => k[0] === S.kind)[3];
+  D.innerHTML = `<div class="dw"><button class="x" data-x aria-label="Close">✕</button><h2>An owner called</h2><p class="mut">What do they want help with?</p>
+    <div class="three kinds">${KINDS().map(k => `<button data-kind="${k[0]}" class="${k[0] === S.kind ? "on" : ""}" aria-pressed="${k[0] === S.kind}"><i>${k[1]}</i><b>${k[2]}</b><small>Goes to ${esc(k[3])}</small></button>`).join("")}</div>
+    <div class="two"><label>Name<input class="inp" id="nn" maxlength="120" autocomplete="off"></label><label>Phone<input class="inp" id="np" type="tel" maxlength="40" autocomplete="off"></label></div>
+    <label for="na">Where's the home?</label>${placeBox0("na", "").replace("<div class", `<div style="margin-top:5px" class`)}
+    <label>What did they say?<textarea id="nw" rows="3" maxlength="3500"></textarea></label><div class="two add mt">${mic("nw") || "<span></span>"}<input class="inp" id="nb" placeholder="Best time to call" aria-label="Best time to call back" maxlength="80" autocomplete="off"></div>
+    <button class="btn go full" id="nsave">Send to ${esc(to)}</button></div>`;
+  for(const i in v) if($("#" + i)) $("#" + i).value = v[i];
+  placeBox("na", x => S.np = x); if(!D.open) D.showModal(); if(!v.nn) $("#nn").focus();
+}
+function saveCall(b){
+  const g = i => $("#" + i).value.trim(), n = g("nn"), p = g("np"); if(!n) return $("#nn").focus(); if(digits(p).length < 7){ $("#np").focus(); return toast("What number do we call back?"); } if(S.kind !== "lease" && !g("na")){ $("#na").focus(); return toast("Where's the home?"); }
+  const x = S.np; let id = 0; act(b, async () => { const r = await rpc("lease_call_log", { p:{ kind:S.kind, name:n, phone:p, address:g("na"), best_time:g("nb"), said:g("nw") } }); $("#log").dataset.dirty = ""; $("#log").close();
+    if(r.lead && x && x.lat) try { await rpc("lease_save", { p_id:r.lead, p:{ lat:x.lat, lng:x.lng, ...(x.community ? { community:x.community } : {}), ...(x.city ? { town:x.city } : {}) } }); } catch(_){}
+    if(r.lead) Object.assign(S, { tab:"trail", mine:false, q:$("#q").value = "" }); id = r.lead; return r; }, r => S.kind === "lease" ? (r.new ? `${first(n)} is on the trail, under ${stepOf("new").label}.` : `${first(n)} was already here, so the call went on their card.`) : `${first(n)} went to ${r.to || "Jeff"}'s Moose CRM.`).then(() => showCard(id));
+}
+/* bring one owner's card into view and light it up for a moment */
+function showCard(id){
+  const l = byId(id); if(!l) return; 
+  const m = $(`.mc[data-id="${id}"],.row[data-id="${id}"]`); if(!m) return; m.scrollIntoView({ block:"center", inline:"center", behavior:"smooth" }); m.classList.add("fresh"); setTimeout(() => m.classList.remove("fresh"), 2600);
+}
+
+/* ---------- make it yours: say it first, a few switches under it ---------- */
+const TST = { planned:"On the list", done:"Done", no:"Not right now" };
+function yours(){
+  const D = $("#own"), was = $$("details", D).map(d => d.open), y = D.open ? $(".dw", D).scrollTop : 0, typed = $("#tt")?.value || "", P = prefs(), T = S.b.steps, fold = (t, h, i) => `<details class="fold" name="mine" ${was[i] ? "open" : ""}><summary>${t}</summary>${h}</details>`, mid = T.filter(s => s.key !== "new" && s.kind !== "won");
+  keep(D, `<div class="dw"><button class="x" data-x aria-label="Close">✕</button><img class="pal th0" src="${IMG.cover}" alt="Patrick the moose in front of a wall of ideas"><h2>Hey ${esc(S.b.my_name)}, this page is yours</h2><label class="mut" for="tt">Tell us how you want it to work. If something bugs you, say that too.</label>
+    <textarea id="tt" rows="3" maxlength="3000" placeholder="I want to see every home that opens up in February.">${esc(typed)}</textarea><div class="rw">${mic("tt")}<span class="sp"></span><button class="btn go" id="tsave">Send it</button></div>
+    ${S.b.thoughts.slice(0, 6).map(t => `<div class="th1"><p>${t.mine ? "" : `<b>${esc(first(t.by))}:</b> `}${esc(t.words)}</p>${t.answer || TST[t.state] ? `<small>${esc([TST[t.state], t.answer].filter(Boolean).join(". "))}</small>` : ""}${S.b.admin && !t.mine && t.state === "new" ? `<button class="tk" data-reply="${t.id}">Answer</button>` : ""}</div>`).join("")}
+    <h3>Or change it yourself</h3>
+    ${fold("What the cards show", [["phone","Phone number"],["rent","The rent"],["sent","The last thing we sent"],["said","The last thing they said"],["next","What to do next"],["tags","Furnished or not"],["pals","Patrick and Penny"]].map(s => `<label class="tg"><span>${s[1]}</span><input type="checkbox" class="sw" data-show="${s[0]}" ${P.show[s[0]] ? "checked" : ""}></label>`).join(""), 0)}
+    ${fold("The columns", T.map(s => { const fix = s.key === "new" || s.kind === "won"; return `<div class="stp"><input class="inp" data-sn="${esc(s.key)}" value="${esc(s.label)}" maxlength="40" aria-label="Column name">${fix ? "<span></span>" : `<button class="up" data-up="${esc(s.key)}" aria-label="Move ${esc(s.label)} earlier" title="Move it earlier" ${mid[0] === s ? "disabled" : ""}>↑</button>`}${fix ? "<span></span>" : `<input type="checkbox" class="sw" data-so="${esc(s.key)}" ${s.shown ? "checked" : ""} aria-label="Show ${esc(s.label)}">`}</div>`; }).join("") + `<button class="btn s" id="sadd">＋ Add a column</button>`, 1)}
+    ${fold("Days between check-ins", `<div class="days">${S.b.days.map((d, i) => `<input class="inp" type="number" min="1" max="365" data-dy="${i}" value="${d}" aria-label="Check-in ${i + 1}, in days">`).join("")}</div>`, 2)}
+    ${fold("Color", `<div class="three sws">${[["moose","Moose green","#3c5f12"],["pine","Alpine lake","#12524f"],["dusk","Dusk","#40357a"]].map(c => `<button data-color="${c[0]}" class="${P.color === c[0] ? "on" : ""}" aria-pressed="${P.color === c[0]}"><i style="background:${c[2]}"></i>${c[1]}</button>`).join("")}</div>`, 3)}
+    <button class="link" id="oreset">Put it all back</button></div>`);
+  if(!D.open) D.showModal(); $(".dw", D).scrollTop = y;
+}
+const setPrefs = p => { S.b.prefs = p; draw(); if($("#own").open) yours(); rpc("lease_prefs_set", { p }).catch(e => toast(errText(e))); };
+const saveSteps = async (fn_, msg) => { const L = S.b.steps.map(s => ({ key:s.key, label:s.label, shown:s.shown })), n = fn_(L) || L; const ok = await act(null, () => rpc("lease_steps_save", { p:n }), msg); if(!ok) await reload().catch(() => {}); if($("#own").open) yours(); };
+
+/* ---------- talk instead of typing ---------- */
+function talk(b){
+  if(S.rec){ S.rec.stop(); return; }
+  const id = b.dataset.mic, r = new SR(); Object.assign(r, { lang:"en-US", continuous:true, interimResults:false });
+  r.onresult = e => { const x = $("#" + id); if(!x) return r.stop(); for(let k = e.resultIndex; k < e.results.length; k++) if(e.results[k].isFinal){ const t = e.results[k][0].transcript.trim(); if(t){ x.value = (x.value.trim() ? x.value.trim() + " " : "") + Cap(t); x.dispatchEvent(new Event("input", { bubbles:true })); } } };
+  r.onend = () => { S.rec = null; $$("[data-mic]").forEach(m => { m.textContent = "🎤 Talk"; m.classList.remove("rec"); }); };
+  r.onerror = e => { if(e.error === "not-allowed") mmAlert("Your browser needs permission to use the microphone on this page."); };
+  S.rec = r; r.start(); b.textContent = "⏹ Stop"; b.classList.add("rec");
+}
+
+/* ---------- taps ---------- */
+async function closeDlg(d){ if(d.dataset.dirty && d.id !== "lead" && !(await mmConfirm("Close it and lose what you typed?", { title:"Close this?", yes:"Close it", no:"Keep typing" }))) return; if(S.rec) S.rec.stop(); d.dataset.dirty = ""; d.close(); }
+async function saveWords(b){
+  const l = byId(S.open), w = S.words.trim(), was = l.stage; if(!w) return $("#wh").focus(); if(S.rec) S.rec.stop();
+  await busy(b, async () => { b.textContent = "Filing…"; const r = await fn("lease-happened", { lead:l.id, words:w }); S.words = ""; delete S.wd[l.id]; $("#wh").value = ""; S.filed = { id:l.id, did:r.did || [], ask:r.ask || [], undo:r.undo, plain:!!r.plain }; await reload(); if(S.open === l.id && byId(l.id) && won(byId(l.id)) && was !== byId(l.id).stage) cheer(l); });
+  const n = $("#whs"); if(n) n.textContent = "Save";
+}
+function yes(b, i){ const l = byId(S.open), a = S.filed.ask[i], drop = () => { S.filed.ask.splice(i, 1); };
+  if(a.do === "signed"){ const w = S.b.steps.find(s => s.kind === "won"); return act(b, async () => { await rpc("lease_step", { p_id:l.id, p_stage:w.key }); drop(); }).then(ok => ok && cheer(l)); }
+  if(a.do === "fact") return act(b, async () => { await rpc("lease_save", { p_id:l.id, p:{ [a.field]:a.value } }); drop(); }, "Changed.");
+  if(a.do === "drip") return act(b, async () => { const on = await rpc("lease_drip", { p_id:l.id, p_why:a.why, p_lease_ends:a.ends || null }); drop(); return { on }; }, r => `${first(l.name)} is in the Lease Drip. First check-in ${dt(r.on)}.`);
+  if(a.do === "out"){ drop(); lead(); return askOut(l); } }
+addEventListener("click", e => {
+  const t = e.target, c = s => t.closest(s); let x;
+  if(t.matches("dialog")) return closeDlg(t);
+  if(c("[data-x]")) return closeDlg(c("dialog"));
+  if(c("[data-ok]")) return S.ask && S.ask.ok && S.ask.ok(c("[data-ok]"));
+  if(c("[data-notok]")) return S.ask.no(c("[data-notok]"));
+  if(x = c("[data-mic]")) return talk(x);
+  if(c("[data-log]")){ S.kind = "lease"; S.np = null; $("#log").innerHTML = ""; return logForm(); }
+  if(x = c("[data-kind]")){ S.kind = x.dataset.kind; return logForm(); }
+  if(x = c("#nsave")) return saveCall(x);
+  if(c("[data-mine]")){ S.mine = !S.mine; S.q = $("#q").value = ""; return draw(); }
+  if(x = c("[data-tab]")){ Object.assign(S, { tab:x.dataset.tab, mine:false, q:$("#q").value = "" }); return draw(); }
+  if(x = c("[data-done]")){ const l = byId(+x.dataset.done); return act(x, () => rpc("lease_checked_in", { p_id:l.id }), r => `Nice. ${first(l.name)} comes back ${dt(r.next_on)}.`); }
+  if(x = c("[data-auoff]")) return act(x, () => rpc("lease_auto_save", { p:{ id:+x.dataset.auoff, off:true } }), "Removed.");
+  if(x = c("#madd")){ const w = $("#mw").value, d = +$("#md").value; if(w !== "nocontact" && !(d >= 1 && d <= 365)){ $("#md").focus(); return toast("How many days? 1 to 365."); } return act(x, () => rpc("lease_auto_save", { p:{ when:w, days:d, then:$("#mt").value } }), "Added, and it's on."); }
+  if(c("[data-yours]")){ $("#own").innerHTML = ""; return yours(); }
+  if(x = c("#tsave")){ const v = $("#tt").value.trim(); if(v.length < 2) return $("#tt").focus(); if(S.rec) S.rec.stop(); return act(x, async () => { await rpc("lease_thought_add", { p_words:v, p_screen:S.tab }); $("#tt").value = ""; $("#own").dataset.dirty = ""; }, "Got it. We'll get on it.").then(ok => ok && yours()); }
+  if(x = c("[data-reply]")){ const id = +x.dataset.reply, th = S.b.thoughts.find(q => q.id === id); return pick({ title:"What do we tell them?", sub:esc(th.words), chips:[["planned","On the list"],["done","Done"],["no","Not right now"]], text:"Add a line", btn:() => "Send the answer", ok:(b, v, y) => act(b, async () => { await rpc("lease_thought_set", { p_id:id, p_state:v, p_answer:y.text || null }); shut(); }, "Answered.").then(ok => ok && yours()) }); }
+  if(x = c("button[data-color]")) return setPrefs({ ...prefs(), color:x.dataset.color });
+  if(x = c("[data-up]")) return saveSteps(L => { const i = L.findIndex(s => s.key === x.dataset.up); if(i > 1) [L[i - 1], L[i]] = [L[i], L[i - 1]]; }, "");
+  if(c("#sadd")) return saveSteps(L => { const n = L.findIndex(s => stepOf(s.key).kind === "won"); L.splice(n < 0 ? L.length : n, 0, { label:"New column", shown:true }); }, "Added. Give it a name.");
+  if(x = c("#oreset")) return mmConfirm("The columns, check-in days, reminders and colors go back to how they started. A column you added stays while someone is in it.", { title:"Put it all back?", yes:"Put it back", no:"Never mind" }).then(ok => ok && act(x, () => rpc("lease_reset"), "Back to how it started.").then(() => $("#own").open && yours()));
+  if(x = c("[data-see]")){ const id = +x.dataset.see, f = byId(id).sent_file; return DEMO && f.kind === "report" ? openLead(id).then(report) : openFile(f); }
+  if(x = c("[data-place]")) return openLead(+x.dataset.place, "place");
+  if((x = c(".mc,.row")) && !c("button")) return openLead(+x.dataset.id);
+  const l = S.open && byId(S.open); if(!l) return;
+  if(x = c("#whs")) return saveWords(x);
+  if(x = c("[data-yes]")) return yes(x, +x.dataset.yes);
+  if(x = c("[data-no]")){ S.filed.ask.splice(+x.dataset.no, 1); return lead(); }
+  if(x = c("[data-undo]")){ const u = S.filed.undo; return act(x, async () => { await rpc("lease_undo", { p_log:u }); S.filed = null; }, "Undone."); }
+  if(c("[data-all]")){ S.all = true; return lead(); }
+  if(x = c("[data-longer]")){ $("p", x.parentElement).classList.remove("clamp"); return x.remove(); }
+  if(x = c("[data-noff]")) return act(x, () => rpc("lease_note_off", { p_id:+x.dataset.noff }), "Taken off.");
+  if(x = c("[data-step]")) return stepTo(l, x.dataset.step, x);
+  if(c("[data-renext]")) return askNext(l);
+  if(x = c("[data-ndone]")) return act(x, () => rpc("lease_done", { p_id:l.id }), r => `Nice. ${first(l.name)} comes back ${dt(r.next_on)}.`);
+  if(x = c("[data-nd]")){ const d = addDays(today(), +x.dataset.nd); return act(x, () => rpc("lease_next", { p_id:l.id, p_on:d }), `Moved to ${dt(d)}.`); }
+  if(x = c("[data-back]")) return act(x, async () => { await rpc("lease_back", { p_id:l.id }); S.tab = "trail"; S.mine = false; }, `${first(l.name)} is back on the trail.`);
+  if(c("[data-todrip]")) return askDrip(l);
+  if(c("[data-jeff]")) return askJeff(l);
+  if(c("[data-out]")) return askOut(l);
+  if(c("[data-make]")) return askHome(l);
+  if(x = c("[data-go]")) return go(x.dataset.go);
+  if(x = c("[data-write]")) return write(x.dataset.write, x.dataset.tpl);
+  if(c("[data-called]")){ setTimeout(() => { lead(); $("#wh")?.focus(); toast("When you hang up, say what happened here."); }, 400); return; }
+  if(c("[data-stop]")) return toast(`${first(l.name)} asked us not to call or text.`);
+  if(x = c("[data-edit]")){ S.edit = x.dataset.edit || "name"; lead(); return showBox("#facts"); }
+  if(c("[data-noedit]")){ S.edit = false; return lead(); }
+  if(c("[data-pick-photo]")) return choose(true); if(c("[data-pick-paper]")) return choose(false);
+  if(x = c("[data-open]")){ e.preventDefault(); return openFile(fileOf(+x.dataset.open)); }
+  if(x = c("[data-foff]")){ const f = fileOf(+x.dataset.foff); return mmConfirm(`Take off "${f.title}"?`, { title:"Take it off?", yes:"Take it off", no:"Keep it" }).then(ok => ok && act(null, () => rpc("lease_file_off", { p_file:f.id }), "Taken off.")); }
+  if(c("[data-market]")){ M.err = ""; lead(); return loadMarket(); }
+  if(c("[data-num]")) return setNum(l);
+  if(c("[data-kim]")) return askKim(l);
+  if(c("[data-decide]")) return decide(l);
+  if(x = c("[data-use]")) return act(x, () => useRent(l, nums(l)), "Saved.").then(ok => ok && $("#rep").open && report());
+  if(c("[data-look]")){ S.look = true; S.more = 1; return lead(); }
+  if(x = c("[data-cmp]")){ const o = check(l).all.find(y => String(y.id) === x.dataset.cmp); if(o.off){ S.out.delete(o.id); if(o.odd) S.inn.add(o.id); } else { S.inn.delete(o.id); S.out.add(o.id); } S.more = 1; return lead(); }
+  if(c("[data-rep]")) return report();
+  if(x = c("[data-send]")) return sendReport(x);
+  if(c("[data-copy]")) return navigator.clipboard.writeText(($("#msu") ? $("#msu").value + "\n\n" : "") + $("#mb").value).then(() => toast("Copied."), () => toast("Couldn't copy here. Select the words instead."));
+});
+addEventListener("change", e => { const t = e.target, d = t.dataset;
+  if(d.au) act(null, () => rpc("lease_auto_save", { p:{ id:+d.au, on:t.checked } }), t.checked ? "On." : "Off.").then(ok => ok || draw());
+  if(d.show){ const p = prefs(); p.show[d.show] = t.checked ? 1 : 0; setPrefs(p); }
+  if(d.so) saveSteps(L => { L.find(s => s.key === d.so).shown = t.checked; });
+  if(d.sn){ const v = t.value.trim(); if(!v){ t.value = stepOf(d.sn).label; return toast("Every column needs a name."); } saveSteps(L => { L.find(s => s.key === d.sn).label = v; }, "Saved."); }
+  if(d.dy){ const v = Math.round(+t.value), D = [...S.b.days]; if(!(v >= 1 && v <= 365)){ t.value = D[d.dy]; return toast("1 to 365 days."); } D[d.dy] = v; act(null, () => rpc("lease_days_save", { p:D.sort((a, b) => a - b) }), "Saved.").then(() => $("#own").open && yours()); }
+  if(t.id === "mw") $("#mdl").hidden = t.value === "nocontact"; });
+addEventListener("input", e => { const t = e.target, D = t.closest("dialog");
+  if(t.id === "q"){ S.q = t.value.trim(); S.mine = false; head(); body(); }
+  if(t.id === "wh"){ S.words = t.value; S.wd[S.open] = t.value; }
+  if(D && /^(log|own|ask)$/.test(D.id) && t.matches("textarea,.inp") && !t.dataset.sn && !t.dataset.dy) D.dataset.dirty = t.value.trim() || D.dataset.dirty ? 1 : ""; });
+addEventListener("keydown", e => { if((e.key === "Enter" || e.key === " ") && e.target.matches?.(".mc,.row")){ e.preventDefault(); e.target.click(); } if(e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !$("dialog[open]")){ e.preventDefault(); $("#q").focus(); } });
+addEventListener("dragstart", e => { const m = e.target.closest?.(".mc"); if(m){ S.drag = +m.dataset.id; m.classList.add("drag"); e.dataTransfer.setData("text/plain", m.dataset.id); } });
+addEventListener("dragend", () => { S.drag = 0; $$(".drag,.drop").forEach(x => x.classList.remove("drag", "drop")); });
+const over = e => e.target.closest?.(".col");
+addEventListener("dragover", e => { const c = over(e); if(S.drag && c){ e.preventDefault(); $$(".drop").forEach(x => x !== c && x.classList.remove("drop")); c.classList.add("drop"); } });
+addEventListener("drop", e => { const c = over(e); if(!S.drag || !c) return; e.preventDefault(); const l = byId(S.drag); S.drag = 0; stepTo(l, c.dataset.stage); });
+$$("dialog").forEach(d => d.addEventListener("cancel", e => { if(e.target === d && d.dataset.dirty && d.id !== "lead"){ e.preventDefault(); closeDlg(d); } }));
+$("#lead").addEventListener("close", () => { S.open = 0; S.d = null; S.filed = null; S.edit = false; if(S.rec) S.rec.stop(); cardHash(0); });
+$("#rep").addEventListener("close", () => { $("#rep").innerHTML = ""; });
+
+/* ---------- start, and keep up with what others do ---------- */
+const linked = () => +((location.hash || "").replace(/^#\/?/, "")) || 0;
+const problem = (h, p, btn, f) => { $("#hero").innerHTML = ""; $("#tabs").innerHTML = ""; $("#body").innerHTML = `<section class="mid"><div class="panel hello"><img class="pal" src="${IMG.tools}" alt=""><div><h2>${h}</h2><p class="mut">${p}</p><button class="btn go" id="pgo">${btn}</button></div></div></section>`; $("#pgo").onclick = f; };
+async function start(){
+  try {
+    if(!DEMO){ const { data } = await sb.auth.getSession(); if(!data.session) return problem("You've been signed out", "Sign in and you'll land right back here.", "Sign in", () => { const h = "#/leasing_crm" + (linked() ? "/" + linked() : ""); if(FRAMED){ try { top.history.replaceState(null, "", h); top.location.reload(); return; } catch(_){} } location.href = "hub.html" + h; }); }
+    if(!(await rpc("lease_ok"))){ if(FRAMED){ try { top.location.hash = "#/home"; return; } catch(_){} } return location.replace("hub.html#/home"); }
+    await load(); draw(); document.body.classList.add("up"); if(linked()) openLead(linked()); loadMarket();
+  } catch(e){ console.warn(e); problem("The page didn't load", esc(errText(e)), "Try again", () => { $("#body").innerHTML = ""; start(); }); }
+}
+const quiet = () => S.b && !document.hidden && !$("dialog[open]") && !S.drag && document.activeElement?.id !== "q" && !$("#autos")?.open && Date.now() - S.at > 60e3 && load().then(draw).catch(() => {});
+document.addEventListener("visibilitychange", quiet); setInterval(quiet, 120e3);
+addEventListener("hashchange", () => { const id = linked(); if(id && id !== S.open && S.b) openLead(id); });
+start();
+}
+</script>
+</body>
+</html>
