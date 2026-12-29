@@ -312,13 +312,15 @@ function taskRow(t, showHome){
                  t.finished ? "Finished " + bwTime(t.finished) : "", t.minutes ? hm(t.minutes) : ""].filter(Boolean).join(" · ");
   const acts = (S.B.actions || []).filter(x => x.task === t.id).slice(0, 3), can = S.B.canAct;
   const pr = String(t.priority || "").toLowerCase();
+  // Done / Reopen already on its way (about a minute): say so instead of offering the button again
+  const going = acts.find(x => (x.kind === "close" || x.kind === "reopen") && (x.status === "waiting" || x.status === "sending"));
   return `<div class="task" data-id="${t.id}">
     <div><div class="nm">${showHome ? esc(t.home) + " · " : ""}${esc(t.name)} <span class="pill ${late ? "late" : k}">${late ? "Overdue · " : ""}${l}</span>
       ${pr && !["normal", "low", "watch"].includes(pr) ? `<span class="pill late">${esc(t.priority)}</span>` : ""}</div>
       <div class="sub">${times || (t.dept === "inspection" ? "Inspection" : "Clean")}${t.comments ? " · 💬 " + t.comments + " comment" + (t.comments === 1 ? "" : "s") : ""}</div></div>
     <div class="who">${t.who && t.who.length ? esc(t.who.join(", ")) : `<span class="muted">Nobody assigned</span>`}</div>
     <div class="acts"><a class="btn sm" href="${esc(t.url)}" target="_blank" rel="noopener">Open in Breezeway ↗</a>
-      ${can ? (k === "done" ? `<button class="btn sm" data-a="reopen">Reopen</button>` : `<button class="btn sm primary" data-a="close">✓ Done</button>`) +
+      ${can ? (going ? `<button class="btn sm" type="button" disabled>${going.kind === "close" ? "Marking done…" : "Reopening…"}</button>` : k === "done" ? `<button class="btn sm" data-a="reopen">Reopen</button>` : `<button class="btn sm primary" data-a="close">✓ Done</button>`) +
         `<button class="btn sm" data-a="assign">Assign</button><button class="btn sm" data-a="reschedule">Move</button><button class="btn sm" data-a="comment">Comment</button>` : ""}</div>
     ${acts.length ? `<div class="qlog">${acts.map(x => `<span class="${x.status === "failed" ? "failed" : ""}">${esc(KIND[x.kind] || x.kind)} by ${esc(x.by || "?")}: ${
       x.status === "waiting" || x.status === "sending" ? "sending to Breezeway…" : x.status === "done" ? "done in Breezeway" : "didn't go through — " + esc(x.result || "")}</span>`).join(" · ")}</div>` : ""}
@@ -348,7 +350,9 @@ function act(id, kind){
     $("#ago").disabled = true;
     const r = await sb.rpc("hk_action_add", { p_task:id, p_kind:kind, p_data:data });
     if(r.error){ $("#aerr").textContent = errText(r.error); $("#ago").disabled = false; return; }
-    d.close(); load(true);
+    // show it right away; the next board read brings the real row
+    if(S.B) (S.B.actions = S.B.actions || []).unshift({ id:r.data, task:id, kind, data, by:"you", at:new Date().toISOString(), status:"waiting" });
+    d.close(); render(); load(true);
   };
 }
 
