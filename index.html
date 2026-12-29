@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="mm-build" content="20261229perks">
+<meta name="mm-build" content="20261229bonus">
 <script src="media.js?v=20261123"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12">
@@ -400,6 +400,7 @@ details.hmore[open]>summary{margin-bottom:10px}
 <script src="banners.js?v=20261225bn"></script>
 <script src="signins.js?v=20261130multi"></script>
 <script src="staffing.js?v=20261228rep"></script>
+<script src="bonus.js?v=20261229a"></script>
 <script src="perks.js?v=20261229perks"></script>
 <script src="calls.js?v=20261225bn"></script>
 <script src="market_watch.js"></script>
@@ -407,7 +408,7 @@ details.hmore[open]>summary{margin-bottom:10px}
 <script src="signals.js"></script>
 <script src="config_guide.js?v=20261213pages"></script>
 <script src="build_list.js?v=20261118cb"></script>
-<script src="accounting.js?v=20261211update"></script>
+<script src="accounting.js?v=20261229bonus"></script>
 <script src="accounting_pnl.js?v=20261214pnlload"></script>
 <script>
 const C = window.MM_CONFIG;
@@ -439,7 +440,7 @@ const sb = supabase.createClient(C.url, C.anonKey, { auth:{ persistSession:true,
    These read-only calls with no inputs now share one answer for 3 s; any other call (a save) clears it. */
 { const SHARE = new Set(["overtime_watch","overtime_mine","hub_checks_alerts","hub_checks_mine","work_app_mine","calls_upload_due","hub_banners_mine","maint_alerts","gateway_alerts_mine","cal_people","sched_req_list","hub_feedback_board","meet_bell","my_meeting_tasks"]);
   // plain reads that run at start-up don't wipe the shared answers (only saves should)
-  const READ = new Set(["clock_people","sched_get","home_notes_recent","owner_notes_ok","owner_note_asks","cal_reminders_mine","hub_notify_mine","hub_me","hub_my_desks","hub_can","my_performance","my_pto","my_call_scores_has","hub_my_prefs","hub_can_post_news","lock_must_change_pw","hub_two_step_mode","meet_mine","ms_cal_mine","cal_office","cal_meetings","cal_stays","hub_click_log","res_board","hubstaff_exit_status","home_quick","home_quick_q","maint_alerts","res_returning","pp_ok","rev_desk_ok"]);
+  const READ = new Set(["clock_people","sched_get","home_notes_recent","owner_notes_ok","owner_note_asks","cal_reminders_mine","hub_notify_mine","hub_me","hub_my_desks","hub_can","my_performance","my_pto","my_call_scores_has","bonus_has","bonus_page","bonus_to_pay","hub_my_prefs","hub_can_post_news","lock_must_change_pw","hub_two_step_mode","meet_mine","ms_cal_mine","cal_office","cal_meetings","cal_stays","hub_click_log","res_board","hubstaff_exit_status","home_quick","home_quick_q","maint_alerts","res_returning","pp_ok","rev_desk_ok"]);
   const raw = sb.rpc.bind(sb), memo = new Map();
   sb.rpc = (fn, args, opts) => {
     if(!SHARE.has(fn) || (args && Object.keys(args).length) || opts){ if(!READ.has(fn)) memo.clear(); return raw(fn, args, opts); }
@@ -733,7 +734,7 @@ async function boot(){
   const mcP = (!OFFLINE && TS.mc === undefined) ? sb.rpc("lock_must_change_pw").then(r => !!r.data, () => false) : null;
   const meP = sb.rpc("hub_me").then(r => r, e => ({ error:e }));
   const sixP = Promise.all([sb.rpc("hub_can_post_news"), sb.rpc("hub_my_desks"), sb.rpc("hub_can", { p_desk:"maint_money" }),
-    sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("hub_my_prefs"), sb.rpc("my_call_scores_has"), sb.rpc("pp_ok"), sb.rpc("rev_desk_ok")].map(okP));
+    sb.rpc("my_performance"), sb.rpc("my_pto"), sb.rpc("hub_my_prefs"), sb.rpc("my_call_scores_has"), sb.rpc("pp_ok"), sb.rpc("rev_desk_ok"), sb.rpc("bonus_has")].map(okP));
   if(mcP) TS.mc = await mcP;
   if(!OFFLINE && (TS.mc || TS.weak)) return pwView();
   if(!OFFLINE && pwOfferDue()) return pwOfferView();
@@ -747,9 +748,9 @@ async function boot(){
     return noAccess(me.error ? niceErr(me.error) : ""); }
   ME = me.data;
   // 2026-11-03 (Brandon: "even faster"): these 6 reads don't need each other, so they run at the same time (were one after another, ~0.6 s)
-  const [nw, d, mm, mp, mt, pf, csh, ppk, rdk] = await sixP;
+  const [nw, d, mm, mp, mt, pf, csh, ppk, rdk, bnh] = await sixP;
   ME.canNews = !!nw.data; DESKS = d.data || []; { const dcb = DESKS.find(x => x.key === "damage_claims"); if(dcb && !/beta/i.test(dcb.label)) dcb.label += " (beta)"; }   /* Brandon 2026-12-03: beta tags */
-  const ex = { maint_money: !!mm.data, perf: !!((mp.data || []).length || (mt.data || []).length || (csh && csh.data)), out: !!(ppk && ppk.data === false), rd: !!(rdk && rdk.data === true) };
+  const ex = { maint_money: !!mm.data, perf: !!((mp.data || []).length || (mt.data || []).length || (csh && csh.data)), out: !!(ppk && ppk.data === false), rd: !!(rdk && rdk.data === true), bonus: !!(bnh && bnh.data === true) };
   addDerived(DESKS, ex); betaTrim(DESKS, !!ME.admin);
   if(pf.data) PREFS = Object.assign(PREFS, pf.data);
   PREFS.desk_order = fixOrder(PREFS.desk_order);
@@ -873,6 +874,7 @@ function addDerived(DESKS, ex){
     { key:"cal_off", label:"Staffing · Request Time Off", icon:"clock", url:"#cal", status:"live", sort:60.5 },   // time off + PTO (2026-10-29); in the Staffing drop-down since 2026-10-29
     { key:"stf_sched", label:"Staffing · Schedule", icon:"clock", url:"#/stf_sched", status:"live", sort:60.3 });   // staffing.js; same people as Calendar
   if(DESKS.some(x => x.key === "staffing" && x.status === "live")) DESKS.push({ key:"stf_perks", label:"Staffing · Perks", icon:"clock", url:"#/stf_perks", status:"live", sort:60.9 });   // perks.js: cheap-flight finder, same people as Staffing (Brandon 2026-10-30)
+  if(ex.bonus) DESKS.push({ key:"stf_bonus", label:"Staffing · Bonus", icon:"clock", url:"#/stf_bonus", status:"live", sort:60.6 });   // Brandon 2026-12-29: only people with a bonus plan + the two who approve (bonus_has())
   if(ex.perf) DESKS.push({ key:"stf_perf", label:"Staffing · My performance", icon:"clock", url:"#/stf_perf", status:"live", sort:60.7 });   // only people with scores or PTO (Brandon 2026-10-29)
 }
 function noAccess(err){
@@ -905,7 +907,7 @@ const NAV2 = [
     ["Set prices", "chart", { rates:"Pricing overview", rates_set:"Set rates", rates_strategy:"Pricing rules", rates_floors:"Floors", rates_promos:"Promotions" }],
     ["Market", "chart", { rates_compsets:"Comp sets", rates_market:"Market data", rates_fees:"Fees & payouts", rates_score:"Us vs Beyond", rates_beyond:"Beyond check", rates_home_rater:"Home Rater", rates_report:"Report a rate problem" }] ] },
   { g:"n_team", label:"Team", icon:"clock", secs:[
-    ["My time", "clock", { staffing:"Clock in / out", stf_sched:"Schedule", cal_off:"Time off & shift changes", stf_perf:"My performance", stf_perks:"Perks (beta)" }],
+    ["My time", "clock", { staffing:"Clock in / out", stf_sched:"Schedule", cal_off:"Time off & shift changes", stf_perf:"My performance", stf_bonus:"Bonus", stf_perks:"Perks (beta)" }],
     ["Managers", "badge", { payroll:"Payroll", staff_scorecard:"Scorecard", field_gps:"Phone GPS", accounting:"Accounting" }] ] },
   { g:"n_tools", label:"Tools", icon:"grid", secs:[
     ["Tools & reports", "grid", { psu_desc:"AI description writer", tools_listing:"Listing writer", tools_guestbook:"Guest books", psu_photos:"Photo compressor", psu_qr:"QR code maker", season_photos:"Seasonal photos", tools_revenue:"Revenue estimator", tools_report:"Report a problem (other)" }] ] } ];
@@ -979,7 +981,7 @@ function sideNavOld(DESKS, ORD, admin = !!(ME && ME.admin), noStar = false){
                    rev:{ label:"Reviews", icon:"star", kids:{ rd_main:"⭐ New Reviews", rd_ask:"❓ Should We Ask", rd_needs:"📌 Needs Attention", rd_stats:"📊 Review Stats", rd_guide:"📖 Review Guide", rev_superhost:"Superhost", rev_alerts:"Alerts", rev_respond:"Respond", rev_publish:"🌐 On Our Website", reviews:"Research", rev_patterns:"Patterns", rev_improve:"Improvements", rev_listing:"Listing ideas" } },   // Brandon 2026-11-03
                    rates:{ label:"Rates", icon:"chart", kids:{ rates:"The Lift", rates_strategy:"Pricing strategy", rates_set:"Set rates", rates_floors:"Set floors", rates_promos:"Promotions", rates_market:"Market Data", rates_score:"Scoreboard", rates_beyond:"Beyond watch", rates_fees:"Fees & payouts", rates_compsets:"Comp sets", rates_report:"Report folio", rates_home_rater:"Home Rater" } },   // Revenue Estimator under Rates: Brandon 2026-10-28
                    cal:{ label:"Calendar", icon:"calendar", kids:{ cal_res:"Reservations", cal_office:"Office", cal_me:"Personal", cal_meet:"Meetings" } },
-                   stf:{ label:"Staffing", icon:"clock", kids:{ staffing:"Clock In / Clock Out", stf_sched:"Schedule", cal_off:"Request Time Off", stf_perf:"My performance", payroll:"Payroll", staff_scorecard:"Scorecard", stf_perks:"Perks (beta)", field_gps:"Phone GPS" } } };   // Brandon 2026-10-29: Staffing drop-down   // Brandon 2026-10-29: the Meetings drop-down moved into Calendar ▸ Meetings (tiles)
+                   stf:{ label:"Staffing", icon:"clock", kids:{ staffing:"Clock In / Clock Out", stf_sched:"Schedule", cal_off:"Request Time Off", stf_perf:"My performance", stf_bonus:"Bonus", payroll:"Payroll", staff_scorecard:"Scorecard", stf_perks:"Perks (beta)", field_gps:"Phone GPS" } } };   // Brandon 2026-10-29: Staffing drop-down   // Brandon 2026-10-29: the Meetings drop-down moved into Calendar ▸ Meetings (tiles)
   // Damage claims + Vehicles sit under Maintenance (still "soon", Brandon 2026-10-28) only for people who also have Maintenance; others keep them on their own
   if(DESKS.some(x => x.key === "maintenance")) Object.assign(GROUPS.maint.kids, { vehicles:"Vehicles", trash:"Trash" });   /* Damage claims = its own desk since 2026-11-30 (Brandon) */   // crew without Maintenance see Trash on its own
   if(admin) Object.values(GROUPS).forEach(G => Object.keys(G.kids).forEach(k => { if(BETA_HIDE.includes(k) && !/\(beta\)/.test(G.kids[k])) G.kids[k] += " (beta)"; }));
@@ -1417,6 +1419,7 @@ function route(){
   if(k === "messages") return messagesView(v);
   if(d && k === "stf_sched" && window.staffSched) return staffSched(v);
   if(d && k === "stf_perks" && window.perksView) return perksView(v);   // perks.js (2026-10-30); searches gated by hub_can('staffing') in perks-flights
+  if(d && k === "stf_bonus" && window.bonusView) return bonusView(v);   // bonus.js
   if(d && k === "stf_perf" && window.myPerf) return myPerf(v);   // staffing.js: your own Team ratings rows   // staffing.js: Staffing ▸ Schedule
   if(d && k === "staffing" && window.staffingView) return staffingView(v);   // staffing.js: Staffing Desk, hub time clock (Brandon 2026-10-29); data RLS hub_staff_sees
   if(d && k === "res_report") return resReportView(v);
@@ -2391,7 +2394,7 @@ function setOneOpen(v){
 let SETOBS = null;
 function settingsView2(v){
   const INFO = ["home","info","homes","vendors"], FOOT = ["reports","maint_routines","freshdesk","rates_memory","rates_rank","rates_pulls","rates_pulse","rates_hotels","rates_pacing","rates_managers","revenue","inventory","inventory_edit","maint_weather","maint_recalls","team_ratings","pto_reports","work_check","staff_calls","guest_followups","owner_calls","sync","daily_checks","analytics","advertising","patrick_log","patrick_fix","calendar","meet_maint","meet_or","meet_bd","meet_kd","meet_beyond","meet_mgr","meet_fd","meet_track","meet_trackmk","config","build"];   // same list the sidebar leaves out (2026-11-03: monthly meetings + report-only pages showed here); calendar: its tabs show as "Calendar" under Moose Info
-  const G = { maint_dash:"maint", maintenance:"maint", maint_plan:"maint", maint_insp:"maint", maint_projects:"maint", maint_money:"maint", maint_routines:"maint", maint_recalls:"maint", maint_inv:"maint", maint_improve:"maint",  housekeeping:"hk", hk_checks:"hk", hk_moves:"hk", hk_cleans:"hk", linen_calc:"hk", hk_routines:"hk", hk_inv:"hk", hk_improve:"hk", licensing:"lic", lic_fire:"lic", lic_lease:"lic", guest_desk:"guest", breezeway_assist:"guest", call_review:"guest", lost_found:"guest", guest_book:"guest", guest_followups:"guest", owner_talk:"own", own_profiles:"own", owner_leads:"own", leasing_crm:"own", own_flyer:"own", own_campaigns:"own", own_listings:"own", competitor:"own", competitor_add:"own", adv_owners:"adv", adv_guest:"adv", adv_realtor:"adv", adv_general:"adv", locks_office:"locks", locks_field:"locks", locks_setup:"locks", locks_reports:"locks", locks_rules:"locks", patrick_log:"patrick", patrick_fix:"patrick", reservations:"res", reviews:"rev", rd_main:"rev", rd_ask:"rev", rd_needs:"rev", rd_stats:"rev", rd_guide:"rev", rev_superhost:"rev", rev_alerts:"rev", rev_respond:"rev", rev_publish:"rev", rev_patterns:"rev", rev_improve:"rev", rev_listing:"rev", res_report:"res", guest_leads:"res", damage_claims:"res", rates:"rates", rates_report:"rates", revenue:"rates", rates_pulse:"rates", rates_pacing:"rates", rates_beyond:"rates", rates_fees:"rates", rates_score:"rates", rates_compsets:"rates", rates_managers:"rates", rates_rank:"rates", rates_memory:"rates", rates_pulls:"rates", rates_set:"rates", rates_strategy:"rates", rates_promos:"rates", rates_floors:"rates", rates_hotels:"rates", rates_market:"rates", rates_home_rater:"rates", property_setup:"own", psu_desc:"tools", tools_listing:"tools", tools_guestbook:"tools", psu_photos:"tools", psu_qr:"tools", tools_revenue:"tools", tools_report:"tools", season_photos:"tools", meet_maint:"meet", meet_or:"meet", meet_bd:"meet", meet_kd:"meet", meet_beyond:"meet", meet_mgr:"meet", cal_res:"cal", cal_office:"cal", cal_me:"cal", cal_meet:"cal", cal_off:"stf", payroll:"stf", staff_scorecard:"stf", staffing:"stf", stf_sched:"stf", stf_perf:"stf", stf_perks:"stf", field_gps:"stf" },
+  const G = { maint_dash:"maint", maintenance:"maint", maint_plan:"maint", maint_insp:"maint", maint_projects:"maint", maint_money:"maint", maint_routines:"maint", maint_recalls:"maint", maint_inv:"maint", maint_improve:"maint",  housekeeping:"hk", hk_checks:"hk", hk_moves:"hk", hk_cleans:"hk", linen_calc:"hk", hk_routines:"hk", hk_inv:"hk", hk_improve:"hk", licensing:"lic", lic_fire:"lic", lic_lease:"lic", guest_desk:"guest", breezeway_assist:"guest", call_review:"guest", lost_found:"guest", guest_book:"guest", guest_followups:"guest", owner_talk:"own", own_profiles:"own", owner_leads:"own", leasing_crm:"own", own_flyer:"own", own_campaigns:"own", own_listings:"own", competitor:"own", competitor_add:"own", adv_owners:"adv", adv_guest:"adv", adv_realtor:"adv", adv_general:"adv", locks_office:"locks", locks_field:"locks", locks_setup:"locks", locks_reports:"locks", locks_rules:"locks", patrick_log:"patrick", patrick_fix:"patrick", reservations:"res", reviews:"rev", rd_main:"rev", rd_ask:"rev", rd_needs:"rev", rd_stats:"rev", rd_guide:"rev", rev_superhost:"rev", rev_alerts:"rev", rev_respond:"rev", rev_publish:"rev", rev_patterns:"rev", rev_improve:"rev", rev_listing:"rev", res_report:"res", guest_leads:"res", damage_claims:"res", rates:"rates", rates_report:"rates", revenue:"rates", rates_pulse:"rates", rates_pacing:"rates", rates_beyond:"rates", rates_fees:"rates", rates_score:"rates", rates_compsets:"rates", rates_managers:"rates", rates_rank:"rates", rates_memory:"rates", rates_pulls:"rates", rates_set:"rates", rates_strategy:"rates", rates_promos:"rates", rates_floors:"rates", rates_hotels:"rates", rates_market:"rates", rates_home_rater:"rates", property_setup:"own", psu_desc:"tools", tools_listing:"tools", tools_guestbook:"tools", psu_photos:"tools", psu_qr:"tools", tools_revenue:"tools", tools_report:"tools", season_photos:"tools", meet_maint:"meet", meet_or:"meet", meet_bd:"meet", meet_kd:"meet", meet_beyond:"meet", meet_mgr:"meet", cal_res:"cal", cal_office:"cal", cal_me:"cal", cal_meet:"cal", cal_off:"stf", payroll:"stf", staff_scorecard:"stf", staffing:"stf", stf_sched:"stf", stf_perf:"stf", stf_bonus:"stf", stf_perks:"stf", field_gps:"stf" },
     GL = { maint:["Maintenance","wrench"], hk:["Housekeeping","spark"], lic:["Licensing","badge"], guest:["Guest","chat"], own:["Owners","key"], adv:["Advertising","megaphone"], locks:["Locks","lock"], patrick:["Ask Patrick","chat"], res:["Reservations","calendar"], rev:["Reviews","star"], rates:["Rates","chart"], competitor:["Competitor Playbook","target"], psu:["Property Set Up","home"], tools:["Tools","grid"], meet:["Meetings","people"], cal:["Calendar","calendar"], stf:["Staffing","clock"] };
   const seen = {}, items = [];
   DESKS.filter(x => x.status === "live" && !FOOT.includes(x.key) && x.key !== "home" && x.key !== "info" && !/^homes_/.test(x.key)).forEach(x => { const g = x.key === "trash" ? (DESKS.some(y => y.key === "maintenance") ? "maint" : null) : G[x.key];   // Trash orders with Maintenance only for people who have it
@@ -2677,7 +2680,7 @@ async function homeClock(el){
 const TD_REPORT = new Set(["fee_change","comp_dead","comp_match","photo_copy","home_photo","home_stale","beyond_watch","rates_size","hub_usage_week"]);
 const TD_URG = { lease_new:1, lease_wrote:1, lease_ok:1, lease_said:1, lease_day:2, owner_callback:1, owner_promise:1, page_broken:1, check_engine:1, superhost_risk:1, arrival_balance:1, arrival_open_job:1, license_before_stay:1, rates_health:1, insp_plan:1, lead_task:1, claim_task:1, lead_disc:1,
   owner_lead:3, owner_lead_mail:3, moose_hand:1, scorecard_alert:3, trash_done:3, crew_done:3, payroll_ready:3, acct_health:3 };
-const TD_T = { perk_request:["🎁", n => `${n} perk${n === 1 ? "" : "s"} the team asked for`], lease_new:["🔑", n => `${n} new leasing owners to call back`], lease_wrote:["✉️", n => `${n} leasing owners got back to you`], lease_ok:["💲", n => `${n} leasing rents need your OK`],
+const TD_T = { bonus_due:["💵", n => n === 1 ? "A bonus is waiting for you" : `${n} bonuses are waiting for you`], bonus_ok:["💵", n => "Your bonus was approved"], perk_request:["🎁", n => `${n} perk${n === 1 ? "" : "s"} the team asked for`], lease_new:["🔑", n => `${n} new leasing owners to call back`], lease_wrote:["✉️", n => `${n} leasing owners got back to you`], lease_ok:["💲", n => `${n} leasing rents need your OK`],
   lease_said:["💲", n => `${n} answers on your leasing rents`], lease_day:["🔑", n => "Owners need you on Moose Leasing"], lease_jeff:["🔑", n => `${n} leasing owners handed to you`], lease_thought:["💡", n => "New thoughts on Moose Leasing"],
   ad_renew:["🎟", n => n === 1 ? "An advertising membership to renew" : `${n} advertising memberships to renew`], owner_callback:["📞", n => `${n} owners want a call back`], owner_promise:["🤝", n => `${n} things you told owners you'd do are due`], owner_part:["🧩", n => `${n} things to do from talks with owners`], page_broken:["🚨", n => `${n} hub pages keep breaking`], rates_hold:["💲", n => `Price changes held at ${n} homes`], res_mgr:["✅", n => `${n} check lists need a manager`], owner_lead:["🏡", n => `${n} owner leads to follow up`],
   owner_lead_mail:["✉️", n => `${n} owner lead emails to look at`], moose_hand:["🦌", n => `${n} owners raised a hand`], scorecard_alert:["📋", n => `${n} scorecard alerts`], superhost_risk:["⭐", n => `${n} stays to make perfect`],
