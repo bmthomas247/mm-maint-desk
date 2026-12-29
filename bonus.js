@@ -31,9 +31,9 @@ const inp = (n, l, v, t, x) => `<label>${esc(l)}<input name="${n}" type="${t || 
 const tiers = p => ((p.terms || {}).tiers || []).slice().sort((a, b) => a.min - b.min);
 function howIt(p){ const T = tiers(p), t = p.terms || {};
   return `<details class="card"><summary style="cursor:pointer;font-weight:800">How this bonus works</summary>
-    <ul style="margin:8px 0;padding-left:20px"><li><b>New home bonus:</b> paid once when a home is live and bookable. The amount depends on the home's projected yearly rent.</li>
-    <li><b>Every month:</b> ${esc(t.pct)}% of the management commission Moose collects on each home, for as long as the home stays with Moose and the person works here.</li>
-    ${t.second_home ? `<li><b>2nd home:</b> ${usd0(t.second_home)} once${t.second_home_months ? `, ${esc(t.second_home_months)} months after it goes live` : ""}.</li>` : ""}</ul>
+    <ul style="margin:8px 0;padding-left:20px"><li><b>New home bonus:</b> paid once when a nightly rental is live and bookable. The amount depends on the home's projected yearly rent.</li>
+    <li><b>Every month:</b> ${esc(t.pct)}% of the management commission Moose collects on each nightly rental, for as long as the home stays with Moose and the person works here.</li>
+    ${t.second_home ? `<li><b>2nd home:</b> ${usd0(t.second_home)} once${t.second_home_months ? `, ${esc(t.second_home_months)} months after its services start` : ""}.</li>` : ""}${t.lease ? `<li><b>Long-term lease:</b> once, equal to the ${esc(t.lease)}, after the first month's rent comes in.</li>` : ""}</ul>
     <div class="tw"><table><thead><tr><th>Projected yearly rent</th><th class="n">New home bonus</th></tr></thead><tbody>${T.map((x, i) => `<tr><td>${T[i + 1] ? `${usd0(x.min)} to ${usd0(T[i + 1].min - 1)}` : `${usd0(x.min)} or more`}</td><td class="n">${usd0(x.amount)}</td></tr>`).join("")}</tbody></table></div>
     <p class="mu">Source: ${esc(p.source)}. Commission comes from Track's ledger${p.ledger_to ? ` (read through ${day(p.ledger_to)})` : ""}. The 5% owner booking fee isn't counted. Taxes come out through payroll.</p></details>`; }
 
@@ -67,10 +67,10 @@ function planHtml(p, boss){
 function homeForm(p, h){ h = h || { kind:"str", status:"credited" }; const sug = h.proj_rent == null && h.suggest_rent != null;
   form(h.id ? h.home : "Add a home", `${inp("home", "Home (Track's code)", h.home)}<div class="two"><label>Type<select name="kind">${Object.keys(KIND).map(k => `<option value="${k}"${k === h.kind ? " selected" : ""}>${KIND[k]}</option>`).join("")}</select></label>
     <label>Theirs?<select name="status"><option value="credited"${h.status === "credited" ? " selected" : ""}>Yes</option><option value="waiting"${h.status === "waiting" ? " selected" : ""}>Not decided</option><option value="no"${h.status === "no" ? " selected" : ""}>No</option></select></label>
-    ${inp("go_live", "Live and bookable since", h.go_live, "date")}${inp("left_on", "Left Moose on (blank = still here)", h.left_on, "date")}</div>
+    ${inp("go_live", "Live since (lease: day the first rent came in)", h.go_live, "date")}${inp("left_on", "Left Moose on (blank = still here)", h.left_on, "date")}</div>
     ${inp("proj_rent", "Projected yearly rent (sets the new home bonus)", sug ? h.suggest_rent : h.proj_rent, "number", 'min="0" step="1"')}${sug ? `<p class="mu" style="margin:-4px 0 0">Suggested from comparable homes. Change it if you have a better number; saving uses it.</p>` : ""}
     ${inp("proj_source", "Where that number came from", sug ? h.suggest_source : h.proj_source)}
-    ${inp("onetime", "New home bonus set by hand (blank = use the table; a lease needs this)", h.onetime, "number", 'min="0" step="0.01"')}<label>Note (only you and the other approver see it)<textarea name="note" rows="2">${esc(h.note || "")}</textarea></label>`,
+    ${inp("onetime", "New home bonus set by hand (blank = use the table; for a lease, the first month's fee)", h.onetime, "number", 'min="0" step="0.01"')}<label>Note (only you and the other approver see it)<textarea name="note" rows="2">${esc(h.note || "")}</textarea></label>`,
     async (g, b) => run("bonus_home_save", { p:{ id:h.id || null, plan_id:p.id, home:g("home"), kind:g("kind"), status:g("status"), go_live:g("go_live"), left_on:g("left_on"), proj_rent:g("proj_rent"), proj_source:g("proj_source"), onetime:g("onetime"), note:g("note") } }, b)); }
 
 function termsForm(p, people){ const t = (p && p.terms) || { pct:5, tiers:[{ min:0, amount:200 }] };
