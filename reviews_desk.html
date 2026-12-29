@@ -75,7 +75,8 @@ ul.ck{list-style:none;padding:0;margin:8px 0 0}ul.ck li{padding:3px 0;font-size:
  if(b.error||d.error){w.innerHTML="Couldn't load. Check your signal, then <button class='btn' onclick='location.reload()'>Try again</button>";return}
  if(!b.data||!d.data){w.textContent="";try{(window.top||window).location.hash="#/home"}catch(e){}return}
  const p=new URLSearchParams(location.search).get("p")||"rev",LOCAL=new Set(["d","minor2","futx","penny","pdraft"]),state=b.data.state||{},base=cl(state)||{};
- let mark=b.data.mark||0,tm=0,busy=false,built=d.data.built;
+ let back={};try{const x=JSON.parse(sessionStorage.getItem("rd_back")||"null");sessionStorage.removeItem("rd_back");if(x&&x.p===p&&Date.now()-x.at<30000)back=x}catch(e){}
+ let rev0,mark=b.data.mark||0,tm=0,busy=false,built=d.data.built;
  const diff=(k)=>{const o=base[k],n=state[k];if(J(o)===J(n))return null;
   if(Array.isArray(n)){const O=(o||[]).map(J),N=n.map(J);return{patch:n.filter((x,i)=>!O.includes(N[i])),gone:(o||[]).filter((x,i)=>!N.includes(O[i]))}}
   if(n&&typeof n==="object"){const P={},O=o||{};for(const q in n)if(J(n[q])!==J(O[q]))P[q]=n[q];return{patch:P,gone:Object.keys(O).filter(q=>!(q in n))}}
@@ -84,16 +85,17 @@ ul.ck{list-style:none;padding:0;margin:8px 0 0}ul.ck li{padding:3px 0;font-size:
  async function flush(){clearTimeout(tm);if(busy){tm=setTimeout(flush,400);return}busy=true;let bad="";
   for(const k of dirty()){const x=diff(k),snap=cl(state[k]);const r=await sb.rpc("review_desk_save",{p_key:k,p_patch:x.patch,p_gone:x.gone});if(r.error){bad=r.error.message||"x";break}base[k]=snap;}
   busy=false;if(bad){sv.textContent="Not saved yet. Trying again…";sv.style.display="block";tm=setTimeout(flush,5000)}else{sv.style.display="none";if(dirty().length)tm=setTimeout(flush,300)}}
- window.RDESK={me:b.data.me||"",tab:p==="goo"||p==="rules"?p:"rev",data:d.data,
+ window.RDESK={me:b.data.me||"",tab:p==="goo"||p==="rules"?p:back.t||"rev",data:d.data,
   mem(k,v){if(LOCAL.has(k)){const K="rd_"+k;if(v===undefined){try{return JSON.parse(localStorage.getItem(K))}catch(e){return null}}try{localStorage.setItem(K,J(v))}catch(e){}return}
    if(v===undefined)return cl(state[k]);state[k]=cl(v);clearTimeout(tm);tm=setTimeout(flush,600)},
   async penny(id,guide,now){const r=await sb.functions.invoke("review-desk-reply",{body:{review:id,guide,now}});return r.data&&r.data.ok?r.data:{ok:false}}};
  window.open=(...a)=>wo(...a);
  const fs=(b.data.files||[]).filter(f=>/^\d/.test(f.name));
  for(const f of fs){const s=document.createElement("script");s.textContent=f.body.replace(/^\uFEFF/,"")+"\n//# sourceURL="+f.name+".js";if(f.name==="07app")document.querySelector(".page").hidden=false;document.body.appendChild(s);if(f.name==="06pre")window.rdGo=(t,u)=>{if(t)navigator.clipboard.writeText(t).catch(()=>{});if(u)wo(u,"_blank","noopener")}}
- w.remove();
+ w.remove();if(back.pick&&typeof S!=="undefined"&&S.pick!==undefined){S.pick=back.pick;rdRefresh()}if(back.y)scrollTo(0,back.y);
  // what other people saved comes in once a minute, never while you're in the middle of something
  setInterval(async()=>{if(document.hidden||busy||dirty().length||(window.rdBusy&&rdBusy()))return;const r=await sb.rpc("review_desk_since",{p_mark:mark});if(r.error||!r.data)return;
+  if(rev0===undefined)rev0=!back.at&&(r.data.rev||"")>built?"":r.data.rev;if(r.data.rev!==rev0&&!dirty().length&&!rdBusy()){try{sessionStorage.setItem("rd_back",J({p,t:typeof S!=="undefined"?S.tab:"",pick:typeof S!=="undefined"?S.pick:"",y:scrollY,at:Date.now()}))}catch(e){}location.reload();return} // new or changed reviews came in from Track
   if(dirty().length||rdBusy())return;const ch=r.data.state||{};let any=false;for(const k in ch)if(J(ch[k])!==J(base[k])){state[k]=cl(ch[k]);base[k]=cl(ch[k]);any=true}mark=r.data.mark;if(any)rdRefresh()},60000);
  addEventListener("visibilitychange",()=>{if(document.hidden)flush()});addEventListener("beforeunload",e=>{if(dirty().length){flush();e.preventDefault()}});
 })();
