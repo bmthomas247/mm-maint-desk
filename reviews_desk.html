@@ -87,9 +87,11 @@ ul.ck{list-style:none;padding:0;margin:8px 0 0}ul.ck li{padding:3px 0;font-size:
   busy=false;if(bad){sv.textContent="Not saved yet. Trying again…";sv.style.display="block";tm=setTimeout(flush,5000)}else{sv.style.display="none";if(dirty().length)tm=setTimeout(flush,300)}}
  // the hub's left menu: one line for each page, with how many are waiting
  const KEYS={rev:"rd_main",minor:"rd_ask",sug:"rd_needs",goo:"rd_stats",rules:"rd_guide"},inMenu=k=>{try{return window.top!==window?[...window.top.document.querySelectorAll('a[data-k="'+k+'"]')]:[]}catch(e){return[]}};
- window.rdJump=t=>{const k=KEYS[t];if(!k||!inMenu(k).length||t===(p in KEYS?p:"rev"))return false;(async()=>{for(let i=0;i<8&&dirty().length;i++){await flush();if(dirty().length)await new Promise(r=>setTimeout(r,250))}window.top.location.hash="#/"+k})();return true};
- window.rdCount=c=>{let any=false;for(const k in c)for(const a of inMenu(k)){any=true;const l=a.querySelector(".lb");if(l){const s=l.textContent.replace(/ \(\d+\)$/,"")+(c[k]?" ("+c[k]+")":"");if(l.textContent!==s)l.textContent=s}}return any};
- window.RDESK={me:b.data.me||"",tab:p in KEYS&&p!=="rev"?p:back.t||"rev",data:d.data,
+ window.rdJump=t=>{if(t!=="web")return false;(async()=>{for(let i=0;i<8&&dirty().length;i++){await flush();if(dirty().length)await new Promise(r=>setTimeout(r,250))}if(inMenu("rev_publish").length)window.top.location.hash="#/rev_publish";else location.href="review_publish.html"})();return true};
+ // switching with the top buttons keeps the hub's address, title and menu line in step, without loading the page again
+ window.rdCount=(c,t)=>{for(const k in c)for(const a of inMenu(k)){const l=a.querySelector(".lb");if(l){const s=l.textContent.replace(/ \(\d+\)$/,"")+(c[k]?" ("+c[k]+")":"");if(l.textContent!==s)l.textContent=s}}
+  const k=KEYS[t],m=k?inMenu(k):[];if(m.length)try{const T=window.top,h=T.location.hash.split("/")[1]||"";if(/^rd_/.test(h)&&h!==k){T.history.replaceState(T.history.state,"","#/"+k);T.document.querySelectorAll('a.dk[data-k^="rd_"]').forEach(a=>a.classList.toggle("on",a.dataset.k===k));const n=T.document.getElementById("ttl");if(n)n.textContent="Reviews · "+m[0].querySelector(".lb").textContent.replace(/^\S+ | \(\d+\)$/gu,"")}}catch(e){}};
+ window.RDESK={me:b.data.me||"",tab:back.t||(p in KEYS?p:"rev"),data:d.data,
   mem(k,v){if(LOCAL.has(k)){const K="rd_"+k;if(v===undefined){try{return JSON.parse(localStorage.getItem(K))}catch(e){return null}}try{localStorage.setItem(K,J(v))}catch(e){}return}
    if(v===undefined)return cl(state[k]);state[k]=cl(v);clearTimeout(tm);tm=setTimeout(flush,150)},
   async penny(id,guide,now){const r=await sb.functions.invoke("review-desk-reply",{body:{review:id,guide,now}});return r.data&&r.data.ok?r.data:{ok:false}}};
