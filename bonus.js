@@ -37,7 +37,13 @@ function howIt(p){ const T = tiers(p), t = p.terms || {};
     <div class="tw"><table><thead><tr><th>Projected yearly rent</th><th class="n">New home bonus</th></tr></thead><tbody>${T.map((x, i) => `<tr><td>${T[i + 1] ? `${usd0(x.min)} to ${usd0(T[i + 1].min - 1)}` : `${usd0(x.min)} or more`}</td><td class="n">${usd0(x.amount)}</td></tr>`).join("")}</tbody></table></div>
     <p class="mu">Source: ${esc(p.source)}. Commission comes from Track's ledger${p.ledger_to ? ` (read through ${day(p.ledger_to)})` : ""}. The 5% owner booking fee isn't counted. Taxes come out through payroll.</p></details>`; }
 
+// a hidden draft: only the approvers get it from the server
+function draftHtml(p){ const has = tiers(p).length || +((p.terms || {}).pct) > 0;
+  return `<section data-plan="${p.id}"><div class="rw" style="justify-content:space-between;margin:6px 0 10px"><h2 style="margin:0">${esc(p.person)} <span class="pill amber">Hidden draft</span></h2><span class="rw"><button class="btn small" data-terms="${p.id}">✎ Terms</button>${has ? `<button class="btn primary small" data-on="${p.id}">Turn it on</button>` : ""}</span></div>
+    <div class="card"><h3>${esc(p.name)}</h3><p style="margin:0 0 6px">${esc(p.person)} can't see this, and nothing can be approved on it, until you turn it on.${has ? "" : " It has no terms yet."}</p>${p.note ? `<p class="mu" style="margin:0">${esc(p.note)}</p>` : ""}</div>${has ? howIt(p) : ""}</section>`; }
+
 function planHtml(p, boss){
+  if(p.draft) return draftHtml(p);
   const cr = p.homes.filter(h => h.status === "credited"), wait = p.homes.filter(h => h.status === "waiting"), no = p.homes.filter(h => h.status === "no");
   const paid = p.payouts.filter(o => o.paid_on), coming = p.payouts.filter(o => !o.paid_on), sum = a => a.reduce((t, o) => t + +o.total, 0), mtd = cr.reduce((t, h) => t + (+h.mtd || 0), 0);
   const need = cr.filter(h => h.go_live && h.onetime_due == null && !(h.kind === "str" && h.proj_rent != null));
@@ -94,6 +100,7 @@ window.bonusView = async function(v){ css(); V = v; if(!v.querySelector(".bon"))
   const all = (s, f) => v.querySelectorAll(s).forEach(b => b.onclick = e => { e.preventDefault(); f(b, j.plans.find(p => String(p.id) === (b.closest("[data-plan]") || { dataset:{} }).dataset.plan)); }), again = ok => { if(ok) bonusView(v); };
   const hm = (p, id) => p.homes.find(h => String(h.id) === id);
   all("[data-new]", () => termsForm(null, j.people)); all("[data-terms]", (b, p) => termsForm(p)); all("[data-addh]", (b, p) => homeForm(p)); all("[data-home]", (b, p) => homeForm(p, hm(p, b.dataset.home)));
+  all("[data-on]", async (b, p) => { if(!await mmConfirm(`Turn on ${p.person}'s bonus plan? ${p.person} will see Bonus under Staffing.`)) return; again(await run("bonus_plan_draft", { p_plan:p.id, p_draft:false }, b)); });
   all("[data-yes]", (b, p) => homeForm(p, Object.assign({}, hm(p, b.dataset.yes), { status:"credited" })));
   all("[data-no]", async (b, p) => { const h = hm(p, b.dataset.no); if(!await mmConfirm(`Mark ${h.home} as not ${p.person}'s? You can change it later.`)) return; again(await run("bonus_home_save", { p:Object.assign({}, h, { status:"no" }) }, b)); });
   all("[data-extra]", (b, p) => form("Other bonus", `${inp("what", "What is it for?", "")}${inp("amount", "Amount $ (a minus takes money back)", "", "number", 'step="0.01"')}${inp("source", "Who said so, and when", "")}`, async (g, x) => run("bonus_extra_save", { p_plan:p.id, p_what:g("what"), p_amount:parseFloat(g("amount")) || 0, p_source:g("source") }, x)));
