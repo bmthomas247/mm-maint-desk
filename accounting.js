@@ -278,8 +278,8 @@ function payroll(x){
       ${QB.length ? `<tr class="tot"><td>Total</td><td class="n">${hh(sum(QB, p => p.reg_h))}</td><td class="n">${hh(sum(QB, p => p.ot_total))}</td><td class="n">${hh(sum(QB, p => p.hol_h))}</td><td class="n">${hh(sum(QB, p => p.pto_h))}</td><td class="n">${hh(sum(QB, p => p.other_h))}</td><td class="n">${hh(sum(QB, tot))}</td><td></td><td></td></tr>` : ""}</tbody></table></div></div>`;
 
   const row = (p, cols, ncol) => { const k = "p" + p.id, op = A.open[k];
-    return `<tr class="click" data-open="${k}"><td><b>${H(p.name)}</b>${p.no_clock && !p.salaried ? `<span class="pill o">Doesn't clock in</span>` : ""}${PC.changed && PC.changed.has(p.id) ? ` <span class="pill o" title="Hours changed after the accountant's last download">changed since download</span>` : ""}<br><span class="note">${H((p.teams || []).join(", "))}</span></td>${cols}<td class="noprint">${op ? "▴" : "▾"}</td></tr>`
-      + (op ? `<tr class="sub"><td colspan="${ncol}">${payDetail(p)}</td></tr>` : ""); };
+    return `<tr class="click" data-open="${k}" data-uid="${p.id}"><td><b>${H(p.name)}</b>${p.no_clock && !p.salaried ? `<span class="pill o">Doesn't clock in</span>` : ""}${PC.changed && PC.changed.has(p.id) ? ` <span class="pill o" title="Hours changed after the accountant's last download">changed since download</span>` : ""}<br><span class="note">${H((p.teams || []).join(", "))}</span></td>${cols}<td class="noprint">${op ? "▴" : "▾"}</td></tr>`
+      + (op ? `<tr class="sub" data-uid="${p.id}"><td colspan="${ncol}">${payDetail(p)}</td></tr>` : ""); };
   const hrRows = HR.map(p => row(p, `<td class="n">${z(p.reg_h)}</td><td class="n">${z(p.hol_h)}</td><td class="n">${Number(p.ot_total) ? `<span class="bad">${hh(p.ot_total)}</span>` : "–"}</td>
       <td class="n">${z(p.pto_h)}</td><td class="n">${z(p.other_h)}</td><td class="n"><b>${hh(tot(p))}</b></td><td class="n">${z(p.unpaid_h)}</td><td class="n">${ptoLeft(p) || "–"}</td><td class="apc">${apPill(p)}</td>`, 11)).join("");
   const salRows = SAL.map(p => row(p, `<td class="n">${z(p.pto_h)}</td><td class="n">${z(p.other_h)}</td><td class="n">${z(p.unpaid_h)}</td><td class="n">${ptoLeft(p) || "–"}</td><td class="apc">${(!p.no_clock && (tot(p) > 0 || Number(p.unpaid_h))) ? apPill(p) : `<span class="note">nothing to approve</span>`}</td>`, 7)).join("");
@@ -307,7 +307,7 @@ function payroll(x){
       ${idle ? `<p class="note" style="margin:6px 2px 0">${idle} more ${idle > 1 ? "people" : "person"} on the hub clock had no hours in these dates.</p>` : ""}</div>
     ${SAL.length ? `<div class="card"><h3 style="margin-top:0">Salaried</h3>
       <p class="note" style="margin:0 2px 8px">Paid their salary; no clocked hours or overtime. Time off and PTO left are here for the pay stub.</p>
-      <div class="tw"><table><thead><tr><th>Person</th><th class="n">PTO</th><th class="n">Other paid</th><th class="n">Unpaid off</th><th class="n">PTO left</th><th>Manager</th><th class="noprint"></th></tr></thead>
+      <div class="tw"><table data-sal data-to="${x.to}"><thead><tr><th>Person</th><th class="n">PTO</th><th class="n">Other paid</th><th class="n">Unpaid off</th><th class="n">PTO left</th><th data-mgr>Manager</th><th class="noprint"></th></tr></thead>
       <tbody>${salRows}</tbody></table></div></div>` : ""}
     ${EXT.length ? `<details class="card ext"><summary><b>Extended team</b> <span class="note">· ${EXT.length} ${EXT.length > 1 ? "people" : "person"}, ${hh(sum(EXT, p => p.hub_h))} h clocked · not on Moose payroll</span></summary>
       <p class="note" style="margin:8px 2px">They clock in so we know who's working. Their hours aren't in the totals, the QuickBooks sheet or the CSVs above.</p>
