@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#3c5f12"><title>Reviews</title><link rel="icon" href="moose-logo.png">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-<!-- Reviews desk (hub keys rd_main, rd_stats, rd_guide; hub_review_desk.sql, Kim 2026-12-28). This file holds no guest data and none of the page's code:
+<!-- Reviews desk (hub keys rd_main, rd_ask, rd_needs, rd_stats, rd_guide; hub_review_desk.sql, Kim 2026-12-28). This file holds no guest data and none of the page's code:
      both are read from review_desk_files after sign-in, and only for people rev_desk_ok() allows. Built by local_tests/reviews_desk/port.py. -->
 <style>
 :root{--moose:#88B535;--moose-ink:#2f4710;--moose-soft:#eef5e0;--forest:#3c5f12;--forest-2:#5b8a1e;--ground:#f5f7f0;--card:#fff;--ink:#15201a;--ink-2:#3d4a42;--muted:#5f6b63;--line:#e1e7de;--line-2:#cfd8cb;--red:#b93327;--red-soft:#fbe7e4;--amber:#8f5f06;--amber-soft:#fbf0d9;--blue:#2463a0;--blue-soft:#e3edf8;--pill-ink:#000;--mgr:#3a4854;--mgr-ink:#fff;--p-red:#b8433b;--p-salmon:#f3adb4;--p-amber:#ffc596;--p-green:#d3e8ab;--p-blue:#c3dcf6;--s1:#257de0;--s2:#f47230}
@@ -85,9 +85,13 @@ ul.ck{list-style:none;padding:0;margin:8px 0 0}ul.ck li{padding:3px 0;font-size:
  async function flush(){clearTimeout(tm);if(busy){tm=setTimeout(flush,400);return}busy=true;let bad="";
   for(const k of dirty()){const x=diff(k),snap=cl(state[k]);const r=await sb.rpc("review_desk_save",{p_key:k,p_patch:x.patch,p_gone:x.gone});if(r.error){bad=r.error.message||"x";break}base[k]=snap;}
   busy=false;if(bad){sv.textContent="Not saved yet. Trying again…";sv.style.display="block";tm=setTimeout(flush,5000)}else{sv.style.display="none";if(dirty().length)tm=setTimeout(flush,300)}}
- window.RDESK={me:b.data.me||"",tab:p==="goo"||p==="rules"?p:back.t||"rev",data:d.data,
+ // the hub's left menu: one line for each page, with how many are waiting
+ const KEYS={rev:"rd_main",minor:"rd_ask",sug:"rd_needs",goo:"rd_stats",rules:"rd_guide"},inMenu=k=>{try{return window.top!==window?[...window.top.document.querySelectorAll('a[data-k="'+k+'"]')]:[]}catch(e){return[]}};
+ window.rdJump=t=>{const k=KEYS[t];if(!k||!inMenu(k).length||t===(p in KEYS?p:"rev"))return false;(async()=>{for(let i=0;i<8&&dirty().length;i++){await flush();if(dirty().length)await new Promise(r=>setTimeout(r,250))}window.top.location.hash="#/"+k})();return true};
+ window.rdCount=c=>{let any=false;for(const k in c)for(const a of inMenu(k)){any=true;const l=a.querySelector(".lb");if(l){const s=l.textContent.replace(/ \(\d+\)$/,"")+(c[k]?" ("+c[k]+")":"");if(l.textContent!==s)l.textContent=s}}return any};
+ window.RDESK={me:b.data.me||"",tab:p in KEYS&&p!=="rev"?p:back.t||"rev",data:d.data,
   mem(k,v){if(LOCAL.has(k)){const K="rd_"+k;if(v===undefined){try{return JSON.parse(localStorage.getItem(K))}catch(e){return null}}try{localStorage.setItem(K,J(v))}catch(e){}return}
-   if(v===undefined)return cl(state[k]);state[k]=cl(v);clearTimeout(tm);tm=setTimeout(flush,600)},
+   if(v===undefined)return cl(state[k]);state[k]=cl(v);clearTimeout(tm);tm=setTimeout(flush,150)},
   async penny(id,guide,now){const r=await sb.functions.invoke("review-desk-reply",{body:{review:id,guide,now}});return r.data&&r.data.ok?r.data:{ok:false}}};
  window.open=(...a)=>wo(...a);
  const fs=(b.data.files||[]).filter(f=>/^\d/.test(f.name));
