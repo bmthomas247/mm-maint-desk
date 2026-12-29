@@ -57,9 +57,12 @@ details.reply{font-size:13px;color:var(--ink-2);margin:4px 0} details.reply summ
 .why{font-size:12.5px;color:var(--muted);margin-top:4px}
 .more{display:flex;justify-content:center;margin:14px 0}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 16px;border-radius:12px;font-weight:800;font-size:14px;z-index:9}
+.rdtop{margin:14px 16px 0;padding:12px 16px;border-radius:18px;background:linear-gradient(100deg,#2f4a10,#5a8a1c);display:flex;flex-wrap:wrap;gap:8px} .rdtop[hidden]{display:none}
+.rdtop button{border:0;border-radius:999px;padding:9px 15px;font:700 14px Manrope,system-ui,sans-serif;background:rgba(255,255,255,.16);color:#fff;cursor:pointer} .rdtop button.on{background:#fff;color:#2f4a10}
 </style>
 </head>
 <body>
+<div class="rdtop" id="rdtop" hidden></div>
 <div class="wrap" id="app"><p class="muted">Loading…</p></div>
 <script src="confirm.js?v=20261120"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -136,8 +139,8 @@ function render(){
              ["hid", "Hidden", r => r.state === "hide"], ["off", "Not on our website", r => place(r).k === "off"], ["all", "All reviews", () => true]];
   const list = filtered(), homes = [...new Set(all.map(r => r.home).filter(Boolean))].sort(), chans = [...new Set(all.map(r => site(r.channel)))].sort();
   $("#app").innerHTML = `
-    <h1>Publish reviews</h1>
-    <div class="muted">Every guest review we have, where it came from, and where it shows on our website. A written 4- or 5-star review about a home shows on that home's page by itself. <b>Feature</b> puts one first; <b>Hide</b> takes it off our website. Nothing under 4 stars ever shows. Changes reach the website in about 15–30 minutes.${S.can ? "" : " You can look; changes are made by managers and the front desk."}</div>
+    <h1>Reviews on our website</h1>
+    <div class="muted">This page decides which guest reviews show on <b>vacationrentalsparkcity.com</b>. The reviews come from Airbnb, Vrbo, Google and our own bookings. A written 4- or 5-star review about a home shows on that home's page by itself. <b>Feature</b> puts one first; <b>Hide</b> takes it off our website. Nothing under 4 stars ever shows. Changes reach the website in about 15–30 minutes.${S.can ? "" : " You can look; changes are made by managers and the front desk."}</div>
     <div class="tiles">${T.map(([k, l, f]) => `<button class="tile ${S.tile === k ? "on" : ""}" data-tile="${k}"><b>${cnt(f).toLocaleString()}</b><span>${l}</span></button>`).join("")}</div>
     <div class="bar">
       <input type="search" id="q" placeholder="Search words, home or site" value="${esc(S.q)}" autocomplete="off">
@@ -153,7 +156,7 @@ function render(){
 
 async function load(){
   const r = await sb.rpc("review_publish_list", { p_days:S.days });
-  if(r.error){ $("#app").innerHTML = `<h1>Publish reviews</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
+  if(r.error){ $("#app").innerHTML = `<h1>Reviews on our website</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
   S.rows = r.data.rows || []; S.can = !!r.data.can; render();
 }
 
@@ -187,14 +190,23 @@ document.addEventListener("change", e => {
   if(e.target.id === "days"){ S.days = Number(e.target.value); S.n = 50; load(); }
 });
 
+/* the same buttons as the new review pages, only for people who have them (Kim 2026-12-28) */
+async function rdTop(){
+  const P = [["rd_main", "⭐ New Reviews", ""], ["rd_ask", "❓ Should We Ask", "?p=minor"], ["rd_needs", "📌 Needs Attention", "?p=sug"], ["rev_publish", "🌐 On Our Website", null], ["rd_stats", "📊 Review Stats", "?p=goo"], ["rd_guide", "📖 Review Guide", "?p=rules"]];
+  const menu = k => { try { return window.top !== window ? window.top.document.querySelector('a[data-k="' + k + '"] .lb') : null; } catch(e){ return null; } };
+  const ok = await sb.rpc("rev_desk_ok"); if(ok.error || ok.data !== true) return;
+  const b = $("#rdtop"); b.hidden = false;
+  b.innerHTML = P.map(([k, t]) => `<button data-rd="${k}" class="${k === "rev_publish" ? "on" : ""}">${esc(t + ((menu(k) || {}).textContent || "").replace(/^.*?( \(\d+\))?$/, "$1"))}</button>`).join("");
+  b.onclick = e => { const x = e.target.closest("[data-rd]"); if(!x || x.dataset.rd === "rev_publish") return; if(menu("rd_main")) window.top.location.hash = "#/" + x.dataset.rd; else location.href = "reviews_desk.html" + P.find(p => p[0] === x.dataset.rd)[2]; };
+}
 (async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ $("#app").innerHTML = `<h1>Please sign in</h1><p><a class="btn" href="hub.html" target="_top">Go to the Moose Hub</a></p>`; return; }
   const ok = await sb.rpc("hub_can", { p_desk:"reviews" });
-  if(ok.error){ $("#app").innerHTML = `<h1>Publish reviews</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
+  if(ok.error){ $("#app").innerHTML = `<h1>Reviews on our website</h1><p class="muted">Couldn't load. Check your signal and reload the page.</p>`; return; }
   if(ok.data !== true){ try { top.location.hash = "#/home"; } catch(_){ location.href = "hub.html"; } return; }
   fetch(FEED).then(r => r.json()).then(f => { Object.entries(f.h || {}).forEach(([s, h]) => { if(h.c) S.slug[h.c] = s; }); render(); }).catch(() => {});
-  load();
+  rdTop(); load();
 })();
 </script>
 </body>
