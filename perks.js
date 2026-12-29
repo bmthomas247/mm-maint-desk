@@ -51,6 +51,11 @@ const CSS = `.prk .hd{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-star
 .prk .sdg{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;margin-top:12px}
 .prk .sdl{border:1px solid var(--line,#e5e7eb);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--card,#fff)}
 .prk .sdt{display:flex;gap:10px;align-items:flex-start}.prk .sdi{font-size:26px;line-height:1}.prk .sdd{color:var(--forest-2,#2f5d3a);font-weight:700}
+.prk .sdlogo{width:58px;height:58px;object-fit:contain;border-radius:12px;border:1px solid var(--line,#e5e7eb);background:#fff;flex:none}
+.prk .sdq{margin-top:16px;padding:14px 16px;border-radius:14px;background:#eef4e4;color:#1f2a1c}.prk .sdq .muted{color:#4d5a47}.prk .sdqr{display:flex;gap:8px;margin:8px 0 4px;align-items:center;flex-wrap:wrap}
+.prk .sdqr textarea{min-height:64px!important;height:64px}.prk .sdqr textarea,.prk .sdqr input{flex:1 1 220px;min-width:0;width:auto!important;margin:0!important;font:inherit;padding:9px 11px;border:1px solid var(--line,#d1d5db);border-radius:10px;background:#fff;color:#1f2a1c;box-sizing:border-box}.prk .sdqr select{width:auto!important;margin:0!important}
+.prk .sda{padding:8px 0;border-top:1px solid rgba(0,0,0,.09);font-size:14px}.prk .sdp{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 9px;background:#e4e7e0;color:#333;margin-right:4px}.prk .sdp.looking{background:#fdf0cf;color:#6b4a00}.prk .sdp.added{background:#cfe8c0;color:#1f4d12}
+.sdlg.sdman{width:min(900px,95vw)}
 .prk .sdh{font-weight:700;font-size:14px}.prk .sdl ol,.prk .sdl ul{margin:0;padding-left:20px;font-size:14px}.prk .sdl li{margin:3px 0}
 .prk .sdc{background:var(--line-2,#eef0ea);border-radius:10px;padding:8px 10px}.prk .go2{align-self:flex-start;text-decoration:none}
 .prk .sdn{font-size:13px;background:#fff6dd;color:#5b4300;border-radius:10px;padding:8px 10px}
@@ -412,30 +417,63 @@ const sdErr = e => window.niceErr ? window.niceErr(e) : String((e && e.message) 
 const sdUrl = u => /^https:\/\//i.test(u || "") ? u : "";
 const sdDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" });
 const sdLines = (t, tag) => { const l = String(t || "").split("\n").map(x => x.trim()).filter(Boolean); return l.length ? `<${tag}>${l.map(x => `<li>${esc(x)}</li>`).join("")}</${tag}>` : ""; };
-function sdCard(x, can){
+function sdCard(x, can, todo){
   const u = sdUrl(x.url), live = x.status === "live", old = x.expires && x.expires < new Date().toLocaleDateString("en-CA");
-  return `<div class="sdl"><div class="sdt"><span class="sdi">${esc(x.icon || "🎁")}</span><div><b>${esc(x.name)}</b><div class="sdd">${esc(x.deal)}</div></div></div>
+  return `<div class="sdl"><div class="sdt">${sdUrl(x.logo) ? `<img class="sdlogo" src="${esc(x.logo)}" alt="" data-mm-keep="1">` : `<span class="sdi">${esc(x.icon || "🎁")}</span>`}<div><b>${esc(x.name)}</b><div class="sdd">${esc(x.deal)}</div></div></div>
     ${x.how ? `<div class="sdh">How to use it</div>${sdLines(x.how, "ol")}` : ""}
     ${x.code ? `<div class="sdc">Team code <b>${esc(x.code)}</b> <button class="btn" data-sdcopy="${esc(x.code)}">Copy</button></div>` : ""}
-    ${u && (live || can) ? `<a class="btn go2" href="${esc(u)}" target="_blank" rel="noopener">${x.how ? "Book it ↗" : "Their website ↗"}</a>` : ""}
+    ${u && (live || can) ? `<a class="btn go2" href="${esc(u)}" target="_blank" rel="noopener">${x.code ? "Book it ↗" : "Their website ↗"}</a>` : ""}
     ${x.know ? `<details><summary>Good to know</summary>${sdLines(x.know, "ul")}</details>` : ""}
     ${x.contact ? `<div class="muted sm">Questions: ${esc(x.contact)}</div>` : ""}${x.expires ? `<div class="muted sm">${old ? "Ended" : "Good through"} ${sdDay(x.expires)}</div>` : ""}
-    ${can ? `${x.todo ? `<div class="sdn"><b>Still to do:</b> ${esc(x.todo)}</div>` : ""}<div class="row">${live ? "" : `<button class="btn" data-sdlive="${x.id}">✓ Show it to the team</button>`}<button class="btn" data-sded="${x.id}">✎ Edit</button></div>` : ""}</div>`;
+    ${can ? `${todo && x.todo ? `<div class="sdn"><b>Still to do:</b> ${esc(x.todo)}</div>` : ""}<div class="row">${live ? "" : `<button class="btn" data-sdlive="${x.id}">✓ Show it to the team</button>`}<button class="btn" data-sded="${x.id}">✎ Edit</button></div>` : ""}</div>`;
 }
 function sdDraw(v){
   const el = v.querySelector("#sdeals"); if(!el) return; const D = SD.d;
   if(!D){ el.innerHTML = SD.err ? `<div class="card"><b style="font-size:18px">🎁 Staff deals</b><p class="muted">${esc(SD.err)}</p></div>` : ""; return; }
-  const live = D.deals.filter(x => x.status === "live"), rest = D.deals.filter(x => x.status !== "live");
-  if(!live.length && !D.can){ el.innerHTML = ""; return; }
-  el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><b style="font-size:18px">🎁 Staff deals</b>${D.can ? `<button class="btn" data-sdnew="1">+ Add a deal</button>` : ""}</div>
+  const live = D.deals.filter(x => x.status === "live"), rest = D.deals.filter(x => x.status !== "live"), asks = (D.asks || []).filter(x => x.status === "new"), mine = (D.asks || []).filter(x => x.mine).slice(0, 6);
+  const typed = (el.querySelector("#sdask") || {}).value || "";
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><b style="font-size:18px">🎁 Staff deals</b>${D.can ? `<button class="btn" data-sdman="1">Manage${rest.length + asks.length ? ` (${rest.length + asks.length})` : ""}</button>` : ""}</div>
     <p class="muted" style="margin:4px 0 0">Discounts for the Moose team. Book it yourself, pay for it yourself, and go on your own time.</p>
     ${live.length ? `<div class="sdg">${live.map(x => sdCard(x, D.can)).join("")}</div>` : `<p class="muted">No deals are showing to the team yet.</p>`}
-    ${rest.length ? `<div class="sdh" style="margin-top:16px">Being set up (${rest.length})</div><div class="sdg">${rest.map(x => sdCard(x, true)).join("")}</div>` : ""}</div>`;
+    <div class="sdq"><div class="sdh" style="font-size:16px">💡 What perk would you like to have?</div>
+      <div class="muted sm">A gym, a restaurant, a ski shop, anything you'd really use. We'll ask them for a Moose deal.</div>
+      <div class="sdqr"><textarea id="sdask" rows="2" maxlength="500" placeholder="Example: a discount at a climbing gym">${esc(typed)}</textarea><button class="btn go2" data-sdask="1">Send request</button></div>
+      <div class="muted sm">Managers will see it with your name.</div>
+      ${mine.length ? `<div class="sdh" style="margin-top:10px">What you asked for</div>${mine.map(sdAsk).join("")}` : ""}</div></div>`;
   const on = (s, f) => el.querySelectorAll(s).forEach(b => b.onclick = () => f(b)), by = id => D.deals.find(x => x.id === +id);
   on("[data-sdcopy]", async b => { try { await navigator.clipboard.writeText(b.dataset.sdcopy); b.textContent = "Copied ✓"; } catch(e){ b.textContent = "Couldn't copy"; } });
-  on("[data-sdnew]", () => sdEdit(v, null)); on("[data-sded]", b => sdEdit(v, by(b.dataset.sded)));
+  on("[data-sdman]", () => sdManage(v));
+  on("[data-sdask]", async b => { const i = el.querySelector("#sdask"), w = i.value.trim(); if(w.length < 3){ i.focus(); return; } b.disabled = true;
+    let r; try { r = await sb.rpc("perk_request_add", { p_what:w }); } catch(e){ r = { error:e }; }
+    if(r.error){ b.disabled = false; await mmAlert("Not sent: " + sdErr(r.error)); return; }
+    i.value = ""; await sdLoad(v); await mmAlert("Thanks! Your request was sent. You'll see the answer right here."); });
+  on("[data-sded]", b => sdEdit(v, by(b.dataset.sded)));
+  sdLive(el, v);
+}
+const SDST = { "new":"Sent", looking:"We're asking", added:"Added ✓", no:"Not right now" };
+const sdAsk = x => `<div class="sda"><span class="sdp ${x.status === "new" ? "n" : x.status}">${SDST[x.status] || ""}</span> ${esc(x.what)}${x.answer ? `<div class="muted sm">${esc(x.answer)}</div>` : ""}</div>`;
+function sdLive(el, v){
+  const on = (s, f) => el.querySelectorAll(s).forEach(b => b.onclick = () => f(b)), by = id => SD.d.deals.find(x => x.id === +id);
   on("[data-sdlive]", async b => { const x = by(b.dataset.sdlive); if(!await mmConfirm(`Show "${x.name}" to the whole team?${x.todo ? `\n\nStill to do: ${x.todo}` : ""}`)) return;
     await sdSave(v, x.id, { status:"live" }); });
+}
+/* Managers + admins: what staff asked for, and the deals still being set up (kept off the page itself, Brandon 2026-12-29). */
+function sdManage(v){
+  const d = document.createElement("dialog"); d.className = "prk sdlg sdman"; document.body.appendChild(d); d.onclose = () => d.remove();
+  const go = () => { const D = SD.d, rest = D.deals.filter(x => x.status !== "live"), asks = D.asks || [];
+    d.innerHTML = `<div class="row" style="justify-content:space-between"><b style="font-size:18px">Manage staff deals</b><button class="btn" data-no="1">Close</button></div>
+      <div class="sdh" style="margin-top:14px">What the team asked for (${asks.length})</div>
+      ${asks.length ? asks.map(x => `<div class="sda" data-ask="${x.id}"><b>${esc(x.who || "")}</b> <span class="muted sm">${new Date(x.at).toLocaleDateString("en-US", { month:"short", day:"numeric" })}</span><div>${esc(x.what)}</div>
+        <div class="sdqr"><select data-st>${Object.keys(SDST).map(k => `<option value="${k}" ${k === x.status ? "selected" : ""}>${k === "new" ? "New" : SDST[k]}</option>`).join("")}</select><input data-an value="${esc(x.answer || "")}" placeholder="Note back to them (optional)" autocomplete="off"><button class="btn" data-sv="${x.id}">Save</button></div></div>`).join("") : `<p class="muted sm">Nothing yet.</p>`}
+      <div class="row" style="justify-content:space-between;margin-top:18px"><span class="sdh">Deals being set up (${rest.length})</span><button class="btn" data-sdnew="1">+ Add a deal</button></div>
+      <div class="sdg">${rest.map(x => sdCard(x, true, true)).join("")}</div>`;
+    d.querySelector("[data-no]").onclick = () => d.close(); sdLive(d, { querySelector:q => { d.close(); return v.querySelector(q); } });
+    d.querySelector("[data-sdnew]").onclick = () => { d.close(); sdEdit(v, null); };
+    d.querySelectorAll("[data-sded]").forEach(b => b.onclick = () => { d.close(); sdEdit(v, SD.d.deals.find(x => x.id === +b.dataset.sded)); });
+    d.querySelectorAll("[data-sv]").forEach(b => b.onclick = async () => { const c = b.closest("[data-ask]"); b.disabled = true; let r;
+      try { r = await sb.rpc("perk_request_set", { p_id:+b.dataset.sv, p_status:c.querySelector("[data-st]").value, p_answer:c.querySelector("[data-an]").value }); } catch(e){ r = { error:e }; }
+      if(r.error){ b.disabled = false; await mmAlert("Not saved: " + sdErr(r.error)); return; } await sdLoad(v); b.disabled = false; b.textContent = "Saved ✓"; }); };
+  go(); d.showModal();
 }
 async function sdLoad(v){
   let r; try { r = await sb.rpc("staff_deals"); } catch(e){ r = { error:e }; }
