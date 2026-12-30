@@ -118,11 +118,12 @@ const RULES = `House rules (Moose Hub):
 - Never put door codes, passwords, Wi-Fi, API keys, bank info or pay rates in anything you write.
 - Don't change who can see what - only Brandon or Kim do that.
 - Nothing gets deleted; things are switched off.
+- Every hub update includes the Configuration page. Write the new wording for that area, and say which old line it replaces.
 - Ask before sending any email, Slack or text to anyone; show the text first.
 - Plain, short words. Lead with what the reader needs to do.`;
 const prompt = i => {
   const head = `Moose Hub build list item "${i.id}": ${i.title}\n${i.detail || ""}${i.note ? "\nOur note: " + i.note : ""}${i.plan ? "\nHow to build it:\n" + i.plan : ""}${i.jeff_note ? "\nFor Jeff: " + i.jeff_note : ""}\nWhere it came from: ${i.source || "build list"}\nBuild list: https://crew.moosemanagement.com/#/build (item ${i.id})`;
-  if(typeof ME !== "undefined" && ME && ME.admin) return head + `\n\nRead CLAUDE.md first. Plan it, ask me anything you need, then build it. When it's done, set this item to Done on the hub's Build list (table hub_build_items, id ${i.id}) and add a line to CLAUDE.md.`;
+  if(typeof ME !== "undefined" && ME && ME.admin) return head + `\n\nRead CLAUDE.md first. Plan it, ask me anything you need, then build it. When it's done, set this item to Done on the hub's Build list (table hub_build_items, id ${i.id}) and add a line to CLAUDE.md.\n\nREMINDER (Brandon): the update is not finished until the Configuration page is updated too. Change that area's section on the page (table hub_guide; steps in its section "House rules for code"), fixing the old line instead of adding a note under it. In your last message, say which section you updated.`;
   return head + `\n\nI'm ${meName() || "on the Moose Management team"} and I'm working on this item with Brandon. You (Claude) can't change the live hub or its database from here; your job is to help me get it ready.\n${RULES}\n\nHow we work:\n1. Plan it with me step by step and ask me what you need. If it needs data from Track, Freshdesk, Key Data etc., tell me what to pull and where.\n2. Write the finished piece: the text, the exact steps, or the code with a short note on where it goes.\n3. Write a short summary for Brandon: what it is, what it changes, and anything he must decide.\n4. I send it to Brandon from the hub (Report a Bug / Upgrade, "Upgrade I want", mention item ${i.id}). For Launch Pad code: Launch Pad > </> Code.\n5. I set the item to Finishing touches on the Build list and put "waiting on Brandon" in its note.`;
 };
 function shownRows(){
