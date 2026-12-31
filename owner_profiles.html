@@ -646,6 +646,7 @@ const tel = p => { const d = String(p || "").replace(/\D/g, ""), t = d.length ==
 const link = s => esc(String(s ?? "").replace(/\bAsana\b/g, "old task list")).replace(/Freshdesk #(\d{4,7})/g, (m, n) => `<a class="tap" href="${FD}${n}" target="_blank" rel="noopener">Freshdesk #${n}</a>`);
 const ul = (a, empty) => (a && a.length) ? `<ul class="oul">${a.map(x => `<li>${link(x)}</li>`).join("")}</ul>` : `<div class="src">${empty || "Nothing on file."}</div>`;
 const okey = t => String(t || "").replace(/\[[^\]]*\]/g, "").replace(/\([^)]*\d{4}[^)]*\)/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").slice(0, 70);
+const ppHub = (code, kind, tab) => "#/homes_" + ppLink(code, kind).split("/")[1] + "/" + code + (tab ? "?tab=" + tab : "");
 const ppLink = (code, kind) => `property_profiles.html#/${/lease/i.test(kind || "") || /^L-/.test(code) ? "lease" : /^2H-/.test(code) || /2nd/i.test(kind || "") ? "2h" : "str"}/${encodeURIComponent(code)}`;
 function toast(t){ const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 2600); }
 function today(){ return new Date(Date.now() - 7 * 36e5).toISOString().slice(0, 10); }
@@ -933,7 +934,7 @@ function homeCard(X, h){
   return `<div class="hcard">
    <div class="hph" style="background-image:url('${esc(h.photo || "")}')"><span class="code">${esc(h.code)}</span></div>
    <div class="hbd"><div class="hti"><div><b>${esc(h.name || h.code)}</b><div class="src">${esc([h.community, h.beds ? h.beds + " bd" : "", h.baths ? h.baths + " ba" : "", h.plan ? h.plan + " plan" : "", h.since ? "with us since " + FMTY(D0(h.since)) : ""].filter(Boolean).join(" · "))}</div></div>
-     <div class="hacts"><a class="btn ghost sm" href="${ppLink(h.code, h.kind)}" target="_top">Property Profile →</a>${can.rates && pr.ours ? `<a class="btn ghost sm" href="#" data-top="#/rates_set">Set rates</a>` : ""}</div></div>
+     <div class="hacts"><a class="btn ghost sm" href="${ppLink(h.code, h.kind)}" data-hub="${esc(ppHub(h.code, h.kind))}">Property Profile →</a>${can.rates && pr.ours ? `<a class="btn ghost sm" href="#" data-top="#/rates_set">Set rates</a>` : ""}</div></div>
     ${fs ? `<div class="hwarn">🏷 Listed for sale${fs.price ? " at " + money(fs.price) : ""}${fs.listed_on ? " since " + esc(FMTY(D0(fs.listed_on))) : ""}${fs.broker ? " · " + esc(fs.broker) : ""}${fs.link ? ` · <a class="tap" href="${esc(fs.link)}" target="_blank" rel="noopener">Zillow ↗</a>` : ""}</div>` : ""}
     <div class="hsts">
      ${stat("Guest nights, 12 mo", (pf.nights12 || 0).toLocaleString(), (pf.nights_ly ? "year before " + pf.nights_ly + " " : "") + pct(dn))}
@@ -947,10 +948,10 @@ function homeCard(X, h){
     ${(h.licenses || []).length ? `<div class="ohr"><b>License</b><div class="licl">${h.licenses.map(l => { const ex = l.expires ? D0(l.expires) : null, dd = ex ? Math.round((ex - D0(today())) / 864e5) : null, st = String(l.step || "").replace(/_/g, " ");
       const cls = dd != null && dd < 0 ? "bad" : dd != null && dd <= 45 ? "warn" : "ok";
       return `<div class="lic1"><span class="licn">${esc(LK[l.kind] || l.kind)}</span><span class="licd">${ex ? "Expires " + esc(FMTY(ex)) : "No date"}</span>${st ? `<span class="pill2 ${cls === "ok" ? "rel-ok" : cls === "warn" ? "rel-watch" : "rel-risk"}">${esc(st)}</span>` : ""}</div>`; }).join("")}
-      <a class="btn sm licbtn" href="${ppLink(h.code, h.kind)}/lic" target="_top">📄 Open the License tab</a></div></div>` : ""}
+      <a class="btn sm licbtn" href="${ppLink(h.code, h.kind)}/lic" data-hub="${esc(ppHub(h.code, h.kind, "lic"))}">📄 Open the License tab</a></div></div>` : ""}
     ${vendRow(X, h)}
     ${(h.jobs || []).length ? `<div class="ohr"><b>Open jobs (${h.jobs.length})</b><div class="jobl">${h.jobs.slice(0, 5).map(j => `<div class="job1"><a class="tap" href="https://app.breezeway.io/task/${j.id}" target="_blank" rel="noopener">${esc(j.name)}</a>${j.date ? `<span class="src">${esc(FMT(D0(j.date)))}</span>` : ""}</div>`).join("")}${h.jobs.length > 5 ? `<div class="src">+ ${h.jobs.length - 5} more</div>` : ""}</div></div>` : ""}
-    ${(h.claims || []).length ? `<div class="ohr"><b>Damage claims</b> ${h.claims.map(c => `${can.claims ? `<a class="tap" href="damage_claims.html?home=${encodeURIComponent(h.code)}" target="_top">` : "<span>"}${esc(c.what || "Claim")}${can.claims ? "</a>" : "</span>"} (${esc(c.status)}${c.approved ? ", " + money(c.approved) + " approved" : ""}${c.money_to === "owner" || c.money_to === "split" ? c.owner_paid ? ", owner paid" : ", owner not paid yet" : ""})`).join(" · ")}</div>` : ""}
+    ${(h.claims || []).length ? `<div class="ohr"><b>Damage claims</b> ${h.claims.map(c => `${can.claims ? `<a class="tap" href="damage_claims.html?home=${encodeURIComponent(h.code)}">` : "<span>"}${esc(c.what || "Claim")}${can.claims ? "</a>" : "</span>"} (${esc(c.status)}${c.approved ? ", " + money(c.approved) + " approved" : ""}${c.money_to === "owner" || c.money_to === "split" ? c.owner_paid ? ", owner paid" : ", owner not paid yet" : ""})`).join(" · ")}</div>` : ""}
    </div></div>`;
 }
 const DK = { agreement:"📄 Agreement", addendum:"📎 Addendum", questionnaire:"📝 Questionnaire", termination:"🚪 Termination", sale:"🏷 Sale notice", authorization:"✍️ Authorization", other:"📄" };
@@ -1363,7 +1364,7 @@ function tabBody2(X){ const pr = X.profile || {}, p = pr.profile || {};
     return `<div class="ph3"><h2>Background</h2><span>how they found us, their realtor, and their history with Moose</span></div>
      ${realtorCard(X)}
      ${signCard(X)}
-     ${pe ? `<div class="fcard"><div class="fch"><b>Owner record</b><span class="src">${pe.first_seen ? "first seen " + esc(FMTY(D0(pe.first_seen))) : ""}</span>${X.can.leads ? `<a class="gbtn" href="owners.html?owner=${X.owner_id}" target="_top">Open their full owner record ↗</a>` : ""}</div>
+     ${pe ? `<div class="fcard"><div class="fch"><b>Owner record</b><span class="src">${pe.first_seen ? "first seen " + esc(FMTY(D0(pe.first_seen))) : ""}</span>${X.can.leads ? `<a class="gbtn" href="owners.html?owner=${X.owner_id}">Open their full owner record ↗</a>` : ""}</div>
        <div>${(pe.tags || []).map(t => `<span class="pill">${esc(String(t).replace(/_/g, " "))}</span> `).join("") || `<span class="src">No tags</span>`}</div>
        <div class="src" style="margin-top:6px">${(pe.homes || []).length ? "Homes in the county records: " + esc(pe.homes.length) : ""}${(pe.lead_ids || []).length ? " · " + pe.lead_ids.length + " owner lead(s) before they signed" : ""}</div></div>` : `<div class="src">No owner record from before they signed (they came before the owner CRM).</div>`}
      <h3 class="sh3">🗓 Timeline</h3>${(p.timeline || []).length ? `<div class="tl">${p.timeline.map(x => `<div class="e"><b style="font-weight:600">${link(x)}</b></div>`).join("")}</div>` : `<div class="src">Nothing on file.</div>`}`; }
@@ -1549,7 +1550,19 @@ document.addEventListener("change", async e => {
 document.addEventListener("input", e => { if(e.target.id === "q"){ S.q = e.target.value; const pos = e.target.selectionStart; list(); const q = $("#q"); q.focus(); q.setSelectionRange(pos, pos); } });
 document.addEventListener("keydown", e => { if(e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){ const q = $("#q"); if(q){ e.preventDefault(); q.focus(); } } });
 
+/* Owner Profile <-> Property Profile stay inside the hub (Brandon #132, 2026-12-30). data-hub = the hub's own address for that page.
+   The hub opens it when this person has that page in the sidebar; else it opens right here in the same frame. Ctrl / middle click still make a new tab. */
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest("a[data-hub]"); if(!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  try { const w = window.top; if(w === window) return;
+    const to = a.dataset.hub, want = encodeURI(to);
+    const has = x => !!w.document.querySelector(`a[href="#/${x.split("/")[1]}"]`); if(!has(to) || w.location.hash === want) return;
+    e.preventDefault(); const here = cur() ? "#/own_profiles/o/" + cur() + "/" + (S.tab || "over") : ""; if(here && has(here)) w.history.replaceState(w.history.state, "", encodeURI(here));   // so the browser's Back comes back to this one
+    w.location.hash = want; } catch(x){}
+});
 async function route(){
+  { const m = location.hash.match(/^#\/h\/(.+)$/);   // #/h/<home code> = that home's current owner (from a Property Profile)
+    if(m){ const c = decodeURIComponent(m[1]), o = S.L.find(x => (x.homes || []).includes(c)); history.replaceState(null, "", location.pathname + location.search + "#/" + (o ? "o/" + keyOf(o) : "")); } }
   const h = location.hash;
   if(h === "#/lessons") return lessons();
   const id = cur();
