@@ -140,7 +140,10 @@ function guide(){
 }
 
 /* ---- Lease Messages ---- */
-const M = { id:null, v:{}, edit:null, draft:{} };
+const M = { id:null, v:{}, edit:null, draft:{}, leave:null };
+const same = () => { const o = M.edit === "new" ? { name:"", subject:"", body:"" } : cur(); return ["name", "subject", "body"].every(k => (M.draft[k] || "") === (o[k] || "")); };
+const dayKey = d => new Date(d).toLocaleDateString("en-CA", { timeZone:"America/Denver" });
+const dayName = k => k === dayKey(Date.now()) ? "Today" : k === dayKey(Date.now() - 864e5) ? "Yesterday" : new Date(k + "T12:00:00").toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" });
 let S = { on:false, list:[] }, R = null;   // S = what was sent; R = the review window that's open
 const AUTO = "Application link", ADDR = "Address", PROP = "Property", isDate = f => /date$/i.test(f), filled = f => f === AUTO || f === ADDR;
 const SITES = { Zillow:"https://www.zillow.com/rental-manager/inbox", TurboTenant:"https://rental.turbotenant.com/owners/messages" };
@@ -163,15 +166,16 @@ function messages(){
   const t = cur(), left = D.homes.filter(h => !h.url).length;
   const input = f => f === PROP ? `<label>Property<select data-f="${PROP}"><option value="">Pick a lease home</option>${D.homes.map(h => `<option value="${esc(h.code)}" ${M.v[PROP] === h.code ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></label>`
     : isDate(f) ? `<label>${esc(f)}<input type="date" data-f="${esc(f)}" value="${esc(M.v[f] || "")}"></label>` : `<label>${esc(f)}<input data-f="${esc(f)}" value="${esc(M.v[f] || "")}" autocomplete="off"></label>`;
-  const ed = M.edit ? `<section class="card"><h2>${M.edit === "new" ? "New message" : "Edit wording"}</h2><label>Name of this message<input id="tn" data-d="name" value="${esc(M.draft.name)}"></label><label>Email subject<input id="ts" data-d="subject" value="${esc(M.draft.subject)}"></label><label>Message<textarea id="tb" data-d="body">${esc(M.draft.body)}</textarea></label><p class="muted">Put a blank to fill in inside curly brackets, like {Name} or {Showing time}. {Property} becomes the list of lease homes, and {Application link} and {Address} fill themselves in. A blank ending in "date" gets a calendar.</p><div class="foot"><button class="btn go" data-tsave>Save message</button><button class="btn" data-tcancel>Cancel</button></div></section>` : "";
+  const ed = M.edit ? `<section class="card"><h2>${M.edit === "new" ? "New message" : "Edit wording"}</h2><label>Name of this message<input id="tn" data-d="name" value="${esc(M.draft.name)}"></label><label>Email subject<input id="ts" data-d="subject" value="${esc(M.draft.subject)}"></label><label>Message<textarea id="tb" data-d="body">${esc(M.draft.body)}</textarea></label><p class="muted">Put a blank to fill in inside curly brackets, like {Name} or {Showing time}. {Property} becomes the list of lease homes, and {Application link} and {Address} fill themselves in. A blank ending in "date" gets a calendar.</p>${M.edit === "new" ? `<p class="muted">Once you save it, your message gets its own button at the top for everyone who uses this page.</p>` : ""}${M.leave ? `<div class="warn" role="alert">You have changes that aren't saved. Save them, or <button class="btn sm" data-tdrop>leave without saving</button></div>` : ""}<div class="foot"><button class="btn go" data-tsave>Save message</button><button class="btn" data-tcancel>Cancel</button></div></section>` : "";
   return `<header class="hero"><h1>Lease Messages</h1><p>Pick a message, fill in the blanks, then copy it or send it with Freshdesk. Nothing goes out until you look it over and press Send.</p></header>
   <div class="start"><strong>This wording is for Buildium.</strong> Hold it until Moose is ready to start and the listing is live.${D.note ? `<div class="md">${md(D.note.split("\n\n")[0], "note")}</div>` : ""}</div>
-  <div class="bar">${D.msgs.map(x => `<button class="btn ${x.id === t.id ? "on" : ""}" data-t="${x.id}" aria-pressed="${x.id === t.id}">${esc(x.name)}</button>`).join("")}<button class="btn" data-tnew>Add a message</button></div>
+  <div class="bar">${D.msgs.map(x => `<button class="btn ${x.id === t.id ? "on" : ""}" data-t="${x.id}" aria-pressed="${x.id === t.id}">${esc(x.name)}</button>`).join("")}<button class="btn ${M.edit === "new" ? "on" : ""}" data-tnew>Add a message</button></div>
+  ${(D.gone || []).length ? `<details class="hist" style="margin:0 0 14px"><summary>Removed messages (${D.gone.length})</summary>${D.gone.map(x => `<div class="sent"><strong>${esc(x.name)}</strong> <button class="btn sm" data-tback="${x.id}">Put back</button><div class="muted">Removed by ${esc(x.by)}, ${when(x.at)}</div></div>`).join("")}</details>` : ""}
   ${ed}
-  <div class="msgs"><section class="card"><h2>Fill in the blanks</h2>${fieldsOf(t).filter(f => !filled(f)).map(input).join("")}<div class="foot"><button class="btn sm" data-tedit>Edit wording</button><span class="muted">Last changed by ${esc(t.updated_by)}</span></div>${hist("msg:" + t.id)}</section>
+  <div class="msgs"><section class="card"><h2>Fill in the blanks</h2>${fieldsOf(t).filter(f => !filled(f)).map(input).join("")}<div class="foot"><button class="btn sm" data-tedit>Edit wording</button><button class="btn sm" data-toff="${t.id}">Remove</button><span class="muted">Last changed by ${esc(t.updated_by)}</span></div>${hist("msg:" + t.id)}</section>
   <section class="card"><h2>Preview</h2><div id="pv">${previewHtml()}</div></section></div>
   <section class="card"><h2>Application links ${left ? `<span class="tag w">${left} still needed</span>` : ""}</h2><p class="muted" style="margin-top:0">Each lease home has its own Buildium application link: Leasing, Listings, open the unit, then copy the "Apply for this unit" page.</p>${D.homes.map(h => `<div class="link"><strong>${esc(h.name)}</strong><input type="url" data-link="${esc(h.code)}" value="${esc(h.url || "")}" placeholder="https://" aria-label="Application link for ${esc(h.name)}"><span class="tag ${h.url && buildium(h.url) ? "" : "w"}">${!h.url ? "Needs a link" : buildium(h.url) ? "Link saved" : "Not a Buildium link"}</span></div>`).join("")}</section>
-  ${S.list.length ? `<section class="card"><h2>Recently sent</h2>${S.list.map(x => `<div class="sent"><strong>${esc(x.msg_name)}${x.test ? " (test)" : ""}</strong> to ${esc(x.to_name ? x.to_name + " (" + x.to_email + ")" : x.to_email)}${x.home ? ", " + esc(D.homes.find(h => h.code === x.home)?.name || x.home) : ""}<div class="muted">${esc(x.by_name)}, ${when(x.at)}. ${x.status === "sent" ? (x.reply ? "Reply on " : "") + `<a href="${tick(x.ticket)}" target="_blank" rel="noopener">Ticket #${x.ticket}</a>` : x.status === "failed" ? "Didn't send" : "Not confirmed. Look in Freshdesk."}${x.quiet >= (S.nudge_days || 2) ? ` <span class="tag w">No answer in ${x.quiet} days</span>` : ""}</div></div>`).join("")}</section>` : ""}
+  ${S.list.length ? `<section class="card"><h2>Recently sent</h2><p class="muted" style="margin-top:0">The last 14 days of emails sent from this page, so you can see who already answered someone. Removing a line only takes it off this list. The ticket stays in Freshdesk.</p>${[...new Set(S.list.map(x => dayKey(x.at)))].map((k, i) => { const l = S.list.filter(x => dayKey(x.at) === k); return `<details class="hist" data-day="${k}" ${(M.days?.[k] ?? i === 0) ? "open" : ""}><summary>${dayName(k)} (${l.length})</summary>${l.map(x => `<div class="sent"><strong>${esc(x.msg_name)}${x.test ? " (test)" : ""}</strong> to ${esc(x.to_name ? x.to_name + " (" + x.to_email + ")" : x.to_email)}${x.home ? ", " + esc(D.homes.find(h => h.code === x.home)?.name || x.home) : ""}<div class="muted">${esc(x.by_name)}, ${when(x.at)}. ${x.status === "sent" ? (x.reply ? "Reply on " : "") + `<a href="${tick(x.ticket)}" target="_blank" rel="noopener">Ticket #${x.ticket}</a>` : x.status === "failed" ? "Didn't send" : "Not confirmed. Look in Freshdesk."}${x.quiet >= (S.nudge_days || 2) ? ` <span class="tag w">No answer in ${x.quiet} days</span>` : ""} <button class="btn sm" data-hide="${x.id}" aria-label="Remove ${esc(x.msg_name)} to ${esc(x.to_name || x.to_email)} from this list">Remove</button></div></div>`).join("")}</details>`; }).join("")}</section>` : ""}
   ${(S.homes || []).length ? `<section class="card"><h2>Inquiries answered by home</h2>${S.homes.map(x => `<div class="sent"><strong>${esc(D.homes.find(h => h.code === x.home)?.name || x.home)}</strong>: ${x.total}<div class="muted">${x.month} in the last 30 days. ${[["Freshdesk", x.fd], ["Zillow", x.zillow], ["TurboTenant", x.turbo]].filter(y => y[1]).map(y => y[0] + " " + y[1]).join(", ")}</div></div>`).join("")}<p class="muted">Counts each person once per site, starting December 31, 2026. Zillow and TurboTenant count when someone copies the message to answer there.</p></section>` : ""}`;
 }
 
@@ -220,6 +224,12 @@ async function send(){
   try { await load(); draw(); } catch(e){ /* the list refreshes next time */ }
 }
 
+function openEd(k){ M.edit = k; M.leave = null; const t = cur(); M.draft = k === "new" ? { name:"", subject:"", body:"" } : { name:t.name, subject:t.subject, body:t.body }; draw(); $("#tn").focus(); }
+// a yes/no window in the same dialog; R stays null so nothing can be sent from it
+let answer = null;
+function sure(title, text, yes){ const d = $("#dlg"); d.innerHTML = `<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="foot"><button class="btn go" data-yes>${esc(yes)}</button><button class="btn" data-no>Cancel</button></div>`; d.showModal(); return new Promise(r => { answer = r; }); }
+function reply(v){ const a = answer; answer = null; if($("#dlg").open) $("#dlg").close(); if(a) a(v); }
+
 /* ---- load, draw, save ---- */
 async function load(){
   const r = await sb.rpc(TAB === "messages" ? "ldesk_msgs" : "ldesk_guide");
@@ -234,18 +244,26 @@ async function save(fn, args, done, after){
   catch(e){ say(words(e), 7000); return false; } finally { busy = false; }
   return true;
 }
+// a click on the dark area around the window
+const outside = e => { const d = $("#dlg"); if(e.target !== d) return false; const b = d.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
 document.addEventListener("click", async e => {
   const c = q => e.target.closest(q); let x;
   if(!D) return;
+  if(answer && (c("[data-yes]") || c("[data-no]") || outside(e))) return reply(!!c("[data-yes]"));
+  if(R && !R.busy && outside(e)){ if(R.sent || !R.touched){ $("#dlg").close(); R = null; } return; }   // a half-written email only closes with Cancel
   if(x = c(".toc a")){ e.preventDefault(); const k = x.hash.slice(1), d = document.getElementById(k); G.open.add(k); if(d){ d.open = true; d.scrollIntoView(); } return; }
   if(x = c("[data-only]")){ G.only = G.only === x.dataset.only ? "" : x.dataset.only; return draw(); }
   if(x = c("[data-edit]")){ if(G.edit && G.draft !== doc(G.edit).body) return say("Save or cancel the section you're editing first."); G.edit = x.dataset.edit; G.draft = doc(G.edit).body; G.open.add(G.edit); draw(); return $("#edbox").focus({ preventScroll:true }); }
   if(c("[data-cancel]")){ G.edit = null; return draw(); }
   if(x = c("[data-save]")){ const s = doc(x.dataset.save); return save("ldesk_doc_save", { p_key:s.key, p_body:G.draft, p_was:s.updated_at }, "Saved", () => { G.edit = null; }); }
-  if(x = c("[data-t]")){ if(M.edit) return say("Save or cancel the message you're editing first."); M.id = +x.dataset.t; return draw(); }
-  if(c("[data-tedit]") || c("[data-tnew]")){ if(M.edit) return say("Save or cancel the message you're editing first."); M.edit = c("[data-tnew]") ? "new" : "edit"; const t = cur(); M.draft = M.edit === "new" ? { name:"", subject:"", body:"" } : { name:t.name, subject:t.subject, body:t.body }; draw(); return $("#tn").focus(); }
-  if(c("[data-tcancel]")){ M.edit = null; return draw(); }
-  if(c("[data-tsave]")){ const t = cur(), isNew = M.edit === "new"; return save("ldesk_msg_save", { p_id:isNew ? null : t.id, p_name:M.draft.name, p_subject:M.draft.subject, p_body:M.draft.body, p_was:isNew ? null : t.updated_at }, "Saved", id => { M.edit = null; M.id = id; }); }
+  if(x = c("[data-t]")){ if(M.edit && !same()){ M.leave = x.dataset.t; draw(); return $("[data-tdrop]").focus(); } M.edit = M.leave = null; M.id = +x.dataset.t; return draw(); }
+  if(c("[data-tdrop]")){ const go = M.leave; M.edit = M.leave = null; if(go === "new" || go === "edit") return openEd(go); M.id = +go; return draw(); }
+  if(x = c("[data-toff]")){ const m = cur(); if(M.edit) return say("Save or cancel the message you're editing first."); if(!await sure(`Remove "${m.name}"?`, "It comes off this page for everyone. You can put it back any time from Removed messages.", "Remove")) return; return save("ldesk_msg_off", { p_id:m.id, p_off:true }, "Removed"); }
+  if(x = c("[data-tback]")){ const id = +x.dataset.tback; return save("ldesk_msg_off", { p_id:id, p_off:false }, "It's back", () => { if(!M.edit) M.id = id; }); }
+  if(x = c("[data-hide]")) return save("ldesk_sent_hide", { p_id:+x.dataset.hide }, "Taken off this list");
+  if(c("[data-tedit]") || c("[data-tnew]")){ const go = c("[data-tnew]") ? "new" : "edit"; if(M.edit === go) return $("#tn").focus(); if(M.edit && !same()){ M.leave = go; draw(); return $("[data-tdrop]").focus(); } return openEd(go); }
+  if(c("[data-tcancel]")){ M.edit = M.leave = null; return draw(); }
+  if(c("[data-tsave]")){ const t = cur(), isNew = M.edit === "new"; return save("ldesk_msg_save", { p_id:isNew ? null : t.id, p_name:M.draft.name, p_subject:M.draft.subject, p_body:M.draft.body, p_was:isNew ? null : t.updated_at }, "Saved", id => { M.edit = M.leave = null; M.id = id; }); }
   if(x = c("[data-site]")){   // the link itself opens the site; here we only copy, and note it for the count by home
     const t = cur(), n = x.dataset.site; if(fieldsOf(t).some(f => !val(f))) return;
     try { await navigator.clipboard.writeText(fill(t.body, false)); say("Copied. Paste it in " + n + "."); } catch(err){ return say("Couldn't copy. Come back and use Copy message.", 6000); }
@@ -262,6 +280,7 @@ document.addEventListener("input", e => {
   if(t.id === "edbox") G.draft = t.value;
   if(t.dataset.d) M.draft[t.dataset.d] = t.value;
   if(t.dataset.f){ M.v[t.dataset.f] = t.value; $("#pv").innerHTML = previewHtml(); }
+  if(R && /^r[esbt]$/.test(t.id)) R.touched = true;
   if(R && t.id === "re") R.to = t.value;
   if(R && t.id === "rs") R.subject = t.value;
   if(R && t.id === "rb") R.body = t.value;
@@ -272,8 +291,8 @@ document.addEventListener("change", async e => {
   if(t.dataset.tick){ if(!await save("ldesk_tick", { p_item:t.dataset.tick, p_on:t.checked }, t.checked ? "Checked off" : "Unchecked")) t.checked = !t.checked; }
   if(t.dataset.link) save("ldesk_link_save", { p_home:t.dataset.link, p_url:t.value }, t.value.trim() ? "Link saved" : "Link removed");
 });
-document.addEventListener("toggle", e => { if(e.target.matches?.("details.sec") && !G.q) G.open[e.target.open ? "add" : "delete"](e.target.id); }, true);
-document.addEventListener("cancel", e => { if(e.target.id === "dlg"){ if(R && R.busy) e.preventDefault(); else R = null; } }, true);
+document.addEventListener("toggle", e => { if(e.target.dataset?.day) (M.days = M.days || {})[e.target.dataset.day] = e.target.open; if(e.target.matches?.("details.sec") && !G.q) G.open[e.target.open ? "add" : "delete"](e.target.id); }, true);
+document.addEventListener("cancel", e => { if(e.target.id === "dlg"){ if(answer){ e.preventDefault(); return reply(false); } if(R && R.busy) e.preventDefault(); else R = null; } }, true);
 (async () => {
   try { for(let i = 0; i < 40; i++){ const s = await sb.auth.getSession(); if(s.data && s.data.session) break; await new Promise(r => setTimeout(r, 150)); }
     if(await load()) draw(); }
