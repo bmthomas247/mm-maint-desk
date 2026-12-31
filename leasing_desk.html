@@ -55,12 +55,13 @@ details.sec>summary::-webkit-details-marker{display:none}
 #say{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#15201a;color:#fff;border-radius:999px;padding:10px 18px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s}#say.on{opacity:1}
 @media(max-width:900px){.guide,.msgs{grid-template-columns:minmax(0,1fr)}.toc{position:static;max-height:260px}.link{grid-template-columns:1fr;gap:4px}}
 @media print{.demo,.bar,.toc,.foot,.btn{display:none}.guide{display:block}}
-.start{background:var(--amber-soft);border:1px solid var(--line);border-radius:14px;padding:10px 16px;margin:12px 0}.start .md>:first-child{margin-top:0}.start .md>:last-child{margin-bottom:0}
+.start{background:var(--amber-soft);border:1px solid var(--line);border-radius:14px;padding:10px 16px;margin:12px 0}.start .md>:first-child{margin-top:0}.start .md>:last-child{margin-bottom:0}#dlg{border:0;border-radius:18px;padding:20px 22px;width:min(640px,calc(100vw - 24px));max-height:92vh;overflow:auto;color:inherit;font:inherit}#dlg::backdrop{background:rgba(20,30,15,.5)}#dlg textarea{min-height:230px}#dlg .row{display:flex;gap:8px;align-items:center}#dlg .row input{flex:1;min-width:0}#dlg a.btn{text-decoration:none}.sent{padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <main class="wrap" id="app"><p class="muted">Loading...</p></main>
 <div id="say" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-label="Send this message"></dialog>
 <script src="confirm.js?v=20261120c"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
@@ -68,7 +69,7 @@ details.sec>summary::-webkit-details-marker{display:none}
 <script>
 "use strict";
 /* Leasing menu (Kim, 2026-12-31): ?tab=buildium = Buildium Instructions, ?tab=messages = Lease Messages. Database side: hub_leasing_desk.sql.
-   Nothing here sends anything or touches Buildium. Built by local_tests/leasing_desk/build_page.py: change app.js there, then rebuild. */
+   Lease Messages sends through Freshdesk (Edge Function ldesk-send) only after a person looks it over and presses Send. Nothing here touches Buildium. Built by local_tests/leasing_desk/build_page.py: change app.js there, then rebuild. */
 const $ = (q, r = document) => r.querySelector(q);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const CFG = window.MM_CONFIG || {}, sb = supabase.createClient(CFG.url, CFG.anonKey);
@@ -139,7 +140,8 @@ function guide(){
 }
 
 /* ---- Lease Messages ---- */
-const M = { id:null, v:{}, to:"", edit:null, draft:{} };
+const M = { id:null, v:{}, edit:null, draft:{} };
+let S = { on:false, list:[] }, R = null;   // S = what was sent; R = the review window that's open
 const AUTO = "Application link", DATE = "Available date", PROP = "Property";
 const cur = () => D.msgs.find(t => t.id === M.id) || D.msgs[0];
 const home = () => D.homes.find(h => h.code === M.v[PROP]);
@@ -152,26 +154,76 @@ function previewHtml(){
   const t = cur(), miss = fieldsOf(t).filter(f => !val(f)), noLink = miss.includes(AUTO) && home();
   return `${noLink ? `<div class="warn">${esc(home().name)} has no application link yet. Add it below before you send this.</div>` : miss.length ? `<div class="demo" style="margin-bottom:12px">Still needed: ${miss.filter(f => f !== AUTO).map(esc).join(", ")}</div>` : `<div class="ok">Ready to copy or email.</div>`}
   <div class="muted">Subject: ${fill(t.subject, true)}</div><div class="prev" style="margin-top:6px">${fill(t.body, true)}</div>
-  <div class="foot"><button class="btn go" data-copy ${miss.length ? "disabled" : ""}>Copy message</button><button class="btn" data-mail ${miss.length ? "disabled" : ""}>Open in email</button></div>`;
+  <div class="foot"><button class="btn go" data-copy ${miss.length ? "disabled" : ""}>Copy message</button>${S.on ? `<button class="btn" data-review ${miss.length ? "disabled" : ""}>Send with Freshdesk</button><button class="btn sm" data-review="test">Send me a test</button>` : `<span class="muted">Sending is switched off right now.</span>`}</div>`;
 }
 function messages(){
   const t = cur(), left = D.homes.filter(h => !h.url).length;
   const input = f => f === PROP ? `<label>Property<select data-f="${PROP}"><option value="">Pick a lease home</option>${D.homes.map(h => `<option value="${esc(h.code)}" ${M.v[PROP] === h.code ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></label>`
     : f === DATE ? `<label>Available date<input type="date" data-f="${DATE}" value="${esc(M.v[DATE] || "")}"></label>` : `<label>${esc(f)}<input data-f="${esc(f)}" value="${esc(M.v[f] || "")}" autocomplete="off"></label>`;
   const ed = M.edit ? `<section class="card"><h2>${M.edit === "new" ? "New message" : "Edit wording"}</h2><label>Name of this message<input id="tn" data-d="name" value="${esc(M.draft.name)}"></label><label>Email subject<input id="ts" data-d="subject" value="${esc(M.draft.subject)}"></label><label>Message<textarea id="tb" data-d="body">${esc(M.draft.body)}</textarea></label><p class="muted">Put a blank to fill in inside curly brackets, like {Name} or {Showing time}. {Property} becomes the list of lease homes, and {Application link} fills itself in.</p><div class="foot"><button class="btn go" data-tsave>Save message</button><button class="btn" data-tcancel>Cancel</button></div></section>` : "";
-  return `<header class="hero"><h1>Lease Messages</h1><p>Pick a message, fill in the blanks, then copy it or open it in your email. The hub never sends it for you.</p></header>
+  return `<header class="hero"><h1>Lease Messages</h1><p>Pick a message, fill in the blanks, then copy it or send it with Freshdesk. Nothing goes out until you look it over and press Send.</p></header>
   <div class="start"><strong>This wording is for Buildium.</strong> Hold it until Moose is ready to start and the listing is live.${D.note ? `<div class="md">${md(D.note.split("\n\n")[0], "note")}</div>` : ""}</div>
   <div class="bar">${D.msgs.map(x => `<button class="btn ${x.id === t.id ? "on" : ""}" data-t="${x.id}" aria-pressed="${x.id === t.id}">${esc(x.name)}</button>`).join("")}<button class="btn" data-tnew>Add a message</button></div>
   ${ed}
-  <div class="msgs"><section class="card"><h2>Fill in the blanks</h2>${fieldsOf(t).filter(f => f !== AUTO).map(input).join("")}<label>Their email (optional)<input type="email" data-to value="${esc(M.to)}" autocomplete="off"></label><div class="foot"><button class="btn sm" data-tedit>Edit wording</button><span class="muted">Last changed by ${esc(t.updated_by)}</span></div>${hist("msg:" + t.id)}</section>
+  <div class="msgs"><section class="card"><h2>Fill in the blanks</h2>${fieldsOf(t).filter(f => f !== AUTO).map(input).join("")}<div class="foot"><button class="btn sm" data-tedit>Edit wording</button><span class="muted">Last changed by ${esc(t.updated_by)}</span></div>${hist("msg:" + t.id)}</section>
   <section class="card"><h2>Preview</h2><div id="pv">${previewHtml()}</div></section></div>
-  <section class="card"><h2>Application links ${left ? `<span class="tag w">${left} still needed</span>` : ""}</h2><p class="muted" style="margin-top:0">Each lease home has its own Buildium application link: Leasing, Listings, open the unit, then copy the "Apply for this unit" page.</p>${D.homes.map(h => `<div class="link"><strong>${esc(h.name)}</strong><input type="url" data-link="${esc(h.code)}" value="${esc(h.url || "")}" placeholder="https://" aria-label="Application link for ${esc(h.name)}"><span class="tag ${h.url && buildium(h.url) ? "" : "w"}">${!h.url ? "Needs a link" : buildium(h.url) ? "Link saved" : "Not a Buildium link"}</span></div>`).join("")}</section>`;
+  <section class="card"><h2>Application links ${left ? `<span class="tag w">${left} still needed</span>` : ""}</h2><p class="muted" style="margin-top:0">Each lease home has its own Buildium application link: Leasing, Listings, open the unit, then copy the "Apply for this unit" page.</p>${D.homes.map(h => `<div class="link"><strong>${esc(h.name)}</strong><input type="url" data-link="${esc(h.code)}" value="${esc(h.url || "")}" placeholder="https://" aria-label="Application link for ${esc(h.name)}"><span class="tag ${h.url && buildium(h.url) ? "" : "w"}">${!h.url ? "Needs a link" : buildium(h.url) ? "Link saved" : "Not a Buildium link"}</span></div>`).join("")}</section>
+  ${S.list.length ? `<section class="card"><h2>Recently sent</h2>${S.list.map(x => `<div class="sent"><strong>${esc(x.msg_name)}${x.test ? " (test)" : ""}</strong> to ${esc(x.to_email)}${x.home ? ", " + esc(D.homes.find(h => h.code === x.home)?.name || x.home) : ""}<div class="muted">${esc(x.by_name)}, ${when(x.at)}. ${x.status === "sent" ? (x.reply ? "Reply on " : "") + `<a href="${tick(x.ticket)}" target="_blank" rel="noopener">Ticket #${x.ticket}</a>` : x.status === "failed" ? "Didn't send" : "Not confirmed. Look in Freshdesk."}</div></div>`).join("")}</section>` : ""}`;
+}
+
+/* ---- the review window: nothing goes out until Send ---- */
+const tick = n => "https://moosemanagement.freshdesk.com/a/tickets/" + Number(n);
+const RELAY = [[/furnishedfinder\.com$/i, "Furnished Finder"], [/zillow\.com$/i, "Zillow"], [/textbetter\.com$/i, "a text message"]];
+async function call(body){
+  const r = await sb.functions.invoke("ldesk-send", { body });
+  if(!r.error) return r.data;
+  let m = ""; try { m = (await r.error.context.json()).error; } catch(e){ /* no answer to read */ }
+  throw { message:m || "No answer came back. Look in Freshdesk before you try again: it may have gone out." };
+}
+function review(test){
+  const t = cur(), f = s => s.split(/(\{[^{}\n]+\})/).map(x => { const m = x.match(/^\{([^{}\n]+)\}$/); return m ? val(m[1]) || `[${m[1]}]` : x; }).join("");
+  R = { test, msg:t.id, home:home()?.code || "", name:(M.v.Name || "").trim(), to:"", ticket:"", found:null, subject:f(t.subject), body:f(t.body), err:"", busy:false, sent:null };
+  dlg(); const d = $("#dlg"); if(!d.open) d.showModal();
+}
+function dlg(){
+  const relay = R.found && RELAY.find(x => x[0].test(R.found.email));
+  $("#dlg").innerHTML = R.sent ? `<h2>Sent</h2><p>It went to ${esc(R.sent.to)}.${R.test ? "" : " The ticket is marked Pending until they answer."}</p>${R.sent.note ? `<div class="warn">${esc(R.sent.note)}</div>` : ""}<div class="foot"><a class="btn go" href="${tick(R.sent.ticket)}" target="_blank" rel="noopener">Open ticket #${R.sent.ticket}</a><button class="btn" data-close>Close</button></div>`
+  : `<h2>${R.test ? "Send me a test" : "Look it over, then send"}</h2>
+  ${R.test ? `<p class="muted">This goes only to your own Hub email, with TEST in the subject. Blanks show in [brackets].</p>`
+    : `<label>Freshdesk ticket number, if they already wrote to us (optional)<span class="row"><input id="rt" inputmode="numeric" value="${esc(R.ticket)}" autocomplete="off" ${R.busy ? "disabled" : ""}><button class="btn sm" data-look ${R.busy ? "disabled" : ""}>Find it</button></span></label>
+    ${R.found ? `<div class="ok">This will be a reply on #${R.found.id}, "${esc(R.found.subject)}". It goes to ${esc(R.found.name)} (${esc(R.found.email)}).</div>${relay ? `<div class="warn">This reply goes through ${relay[1]}, which may remove links. Check that they got the application link.</div>` : ""}`
+      : `<label>Their email<input id="re" type="email" value="${esc(R.to)}" autocomplete="off" ${R.busy ? "disabled" : ""}></label><p class="muted">Without a ticket number, this starts a new ticket.</p>`}`}
+  ${R.found ? "" : `<label>Subject<input id="rs" value="${esc(R.subject)}" ${R.busy || R.test ? "disabled" : ""}></label>`}
+  <label>Message<textarea id="rb" ${R.busy || R.test ? "disabled" : ""}>${esc(R.body)}</textarea></label>
+  <p class="muted">From hello@moosemanagement.com</p>${R.err ? `<div class="warn" role="alert">${esc(R.err)}</div>` : ""}
+  <div class="foot"><button class="btn go" data-send ${R.busy ? "disabled" : ""}>${R.busy ? "Working..." : R.test ? "Send test" : "Send"}</button><button class="btn" data-close ${R.busy ? "disabled" : ""}>Cancel</button></div>`;
+}
+async function find(){
+  const n = R.ticket.replace(/\D/g, ""); R.err = ""; R.found = null;
+  if(!n){ dlg(); return true; }
+  R.busy = true; dlg();
+  try { R.found = await call({ look:Number(n) }); } catch(e){ R.err = words(e); }
+  R.busy = false; dlg(); return !!R.found;
+}
+async function send(){
+  if(R.busy) return;
+  if(!R.test){
+    if(R.ticket.trim() && !R.found){ if(await find()) R.err = "Check who this goes to, then press Send."; return dlg(); }
+    if(!R.found && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(R.to.trim())){ R.err = "Type their email address first."; return dlg(); }
+  }
+  R.busy = true; R.err = ""; dlg();
+  try { R.sent = await call({ msg:R.msg, home:R.home, to:R.found ? "" : R.to.trim(), name:R.name, subject:R.subject, body:R.body, ticket:R.found?.id || null, test:R.test });
+    if(!R.test) delete M.v.Name;   // so the next person never gets this name
+  } catch(e){ R.err = words(e); }
+  R.busy = false; dlg();
+  try { await load(); draw(); } catch(e){ /* the list refreshes next time */ }
 }
 
 /* ---- load, draw, save ---- */
 async function load(){
   const r = await sb.rpc(TAB === "messages" ? "ldesk_msgs" : "ldesk_guide");
   if(r.error){ if(/not allowed/i.test(r.error.message)){ $("#app").innerHTML = '<p class="muted">Nothing to show here.</p>'; return false; } throw r.error; }
+  if(TAB === "messages"){ const s = await sb.rpc("ldesk_sent"); S = s.data || S; }
   D = r.data; if(TAB === "messages" && !D.msgs.some(m => m.id === M.id)) M.id = D.msgs[0]?.id ?? null; return true;
 }
 function draw(){ const y = scrollY; $("#app").innerHTML = TAB === "messages" ? messages() : guide(); scrollTo(0, y); }
@@ -194,7 +246,10 @@ document.addEventListener("click", async e => {
   if(c("[data-tcancel]")){ M.edit = null; return draw(); }
   if(c("[data-tsave]")){ const t = cur(), isNew = M.edit === "new"; return save("ldesk_msg_save", { p_id:isNew ? null : t.id, p_name:M.draft.name, p_subject:M.draft.subject, p_body:M.draft.body, p_was:isNew ? null : t.updated_at }, "Saved", id => { M.edit = null; M.id = id; }); }
   if(c("[data-copy]")){ try { await navigator.clipboard.writeText(fill(cur().body, false)); say("Copied"); } catch(err){ say("Couldn't copy. Select the message and copy it by hand."); } return; }
-  if(c("[data-mail]")) location.href = `mailto:${encodeURIComponent(M.to.trim())}?subject=${encodeURIComponent(fill(cur().subject, false))}&body=${encodeURIComponent(fill(cur().body, false).replace(/\n/g, "\r\n"))}`;
+  if(x = c("[data-review]")) return review(x.dataset.review === "test");
+  if(c("[data-look]")) return find();
+  if(c("[data-send]")) return send();
+  if(c("[data-close]")){ $("#dlg").close(); R = null; }
 });
 document.addEventListener("input", e => {
   const t = e.target;
@@ -202,7 +257,10 @@ document.addEventListener("input", e => {
   if(t.id === "edbox") G.draft = t.value;
   if(t.dataset.d) M.draft[t.dataset.d] = t.value;
   if(t.dataset.f){ M.v[t.dataset.f] = t.value; $("#pv").innerHTML = previewHtml(); }
-  if("to" in t.dataset) M.to = t.value;
+  if(R && t.id === "re") R.to = t.value;
+  if(R && t.id === "rs") R.subject = t.value;
+  if(R && t.id === "rb") R.body = t.value;
+  if(R && t.id === "rt"){ R.ticket = t.value; if(R.found){ R.found = null; dlg(); const b = $("#rt"); b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }
 });
 document.addEventListener("change", async e => {
   const t = e.target;
@@ -210,6 +268,7 @@ document.addEventListener("change", async e => {
   if(t.dataset.link) save("ldesk_link_save", { p_home:t.dataset.link, p_url:t.value }, t.value.trim() ? "Link saved" : "Link removed");
 });
 document.addEventListener("toggle", e => { if(e.target.matches?.("details.sec") && !G.q) G.open[e.target.open ? "add" : "delete"](e.target.id); }, true);
+document.addEventListener("cancel", e => { if(e.target.id === "dlg"){ if(R && R.busy) e.preventDefault(); else R = null; } }, true);
 (async () => {
   try { for(let i = 0; i < 40; i++){ const s = await sb.auth.getSession(); if(s.data && s.data.session) break; await new Promise(r => setTimeout(r, 150)); }
     if(await load()) draw(); }
