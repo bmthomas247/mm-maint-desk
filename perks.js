@@ -422,7 +422,7 @@ function sdCard(x, can, todo){
   return `<div class="sdl"><div class="sdt">${sdUrl(x.logo) ? `<img class="sdlogo" src="${esc(x.logo)}" alt="" data-mm-keep="1">` : `<span class="sdi">${esc(x.icon || "🎁")}</span>`}<div><b>${esc(x.name)}</b><div class="sdd">${esc(x.deal)}</div></div></div>
     ${x.how ? `<div class="sdh">How to use it</div>${sdLines(x.how, "ol")}` : ""}
     ${x.code ? `<div class="sdc">Team code <b>${esc(x.code)}</b> <button class="btn" data-sdcopy="${esc(x.code)}">Copy</button></div>` : ""}
-    ${u && (live || can) ? `<a class="btn go2" href="${esc(u)}" target="_blank" rel="noopener">${x.code ? "Book it ↗" : "Their website ↗"}</a>` : ""}
+    ${u && (live || can) ? `<a class="btn go2" href="${esc(u)}" target="_blank" rel="noopener">${/\.(jpe?g|png|webp|pdf)$/i.test(u) ? "Open the card ↗" : x.code ? "Book it ↗" : "Their website ↗"}</a>` : ""}
     ${x.know ? `<details><summary>Good to know</summary>${sdLines(x.know, "ul")}</details>` : ""}
     ${x.contact ? `<div class="muted sm">Questions: ${esc(x.contact)}</div>` : ""}${x.expires ? `<div class="muted sm">${old ? "Ended" : "Good through"} ${sdDay(x.expires)}</div>` : ""}
     ${can ? `${todo && x.todo ? `<div class="sdn"><b>Still to do:</b> ${esc(x.todo)}</div>` : ""}<div class="row">${live ? "" : `<button class="btn" data-sdlive="${x.id}">✓ Show it to the team</button>`}<button class="btn" data-sded="${x.id}">✎ Edit</button></div>` : ""}</div>`;
