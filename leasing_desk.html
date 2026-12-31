@@ -142,33 +142,37 @@ function guide(){
 /* ---- Lease Messages ---- */
 const M = { id:null, v:{}, edit:null, draft:{} };
 let S = { on:false, list:[] }, R = null;   // S = what was sent; R = the review window that's open
-const AUTO = "Application link", DATE = "Available date", PROP = "Property";
+const AUTO = "Application link", ADDR = "Address", PROP = "Property", isDate = f => /date$/i.test(f), filled = f => f === AUTO || f === ADDR;
+const SITES = { Zillow:"https://www.zillow.com/rental-manager/lead-management", TurboTenant:"https://rental.turbotenant.com/owners/messages" };
 const cur = () => D.msgs.find(t => t.id === M.id) || D.msgs[0];
 const home = () => D.homes.find(h => h.code === M.v[PROP]);
 const fieldsOf = t => [...new Set([...(t.subject + "\n" + t.body).matchAll(/\{([^{}\n]+)\}/g)].map(m => m[1]))];
 const nice = d => d ? new Date(d + "T12:00:00").toLocaleDateString("en-US", { month:"long", day:"numeric", year:"numeric" }) : "";
-const val = f => f === AUTO ? (home()?.url || "") : f === PROP ? (home()?.name || "") : f === DATE ? nice(M.v[DATE]) : (M.v[f] || "").trim();
+const val = f => f === AUTO ? (home()?.url || "") : f === ADDR ? (home()?.address || "") : f === PROP ? (home()?.name || "") : isDate(f) ? nice(M.v[f]) : (M.v[f] || "").trim();
 const fill = (s, html) => s.split(/(\{[^{}\n]+\})/).map(x => { const m = x.match(/^\{([^{}\n]+)\}$/); if(!m) return html ? esc(x) : x; const v = val(m[1]); return html ? (v ? esc(v) : `<mark>${esc(m[1])}</mark>`) : v; }).join("");
 const buildium = u => { try { return /(^|\.)managebuilding\.com$/i.test(new URL(u).hostname); } catch(e){ return false; } };
 function previewHtml(){
   const t = cur(), miss = fieldsOf(t).filter(f => !val(f)), noLink = miss.includes(AUTO) && home();
-  return `${noLink ? `<div class="warn">${esc(home().name)} has no application link yet. Add it below before you send this.</div>` : miss.length ? `<div class="demo" style="margin-bottom:12px">Still needed: ${miss.filter(f => f !== AUTO).map(esc).join(", ")}</div>` : `<div class="ok">Ready to copy or email.</div>`}
+  return `${noLink ? `<div class="warn">${esc(home().name)} has no application link yet. Add it below before you send this.</div>` : miss.length ? `<div class="demo" style="margin-bottom:12px">Still needed: ${(miss.filter(f => !filled(f)).map(esc).join(", ") || "the home's address")}</div>` : `<div class="ok">Ready to send or copy.</div>`}
   <div class="muted">Subject: ${fill(t.subject, true)}</div><div class="prev" style="margin-top:6px">${fill(t.body, true)}</div>
-  <div class="foot"><button class="btn go" data-copy ${miss.length ? "disabled" : ""}>Copy message</button>${S.on ? `<button class="btn" data-review ${miss.length ? "disabled" : ""}>Send with Freshdesk</button><button class="btn sm" data-review="test">Send me a test</button>` : `<span class="muted">Sending is switched off right now.</span>`}</div>`;
+  <div class="foot"><button class="btn go" data-copy ${miss.length ? "disabled" : ""}>Copy message</button>${S.on ? `<button class="btn" data-review ${miss.length ? "disabled" : ""}>Send with Freshdesk</button>` : `<span class="muted">Sending is switched off right now.</span>`}</div>
+  <div class="foot">${Object.entries(SITES).map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener" data-site="${n}">${miss.length ? "Open" : "Respond on"} ${n}</a>`).join("")}</div>
+  <p class="muted">${miss.length ? "Opens your messages there. Fill in the blanks first and it copies the message too." : "Copies the message and opens your messages there. Pick the person, then paste (Ctrl+V)."}</p>`;
 }
 function messages(){
   const t = cur(), left = D.homes.filter(h => !h.url).length;
   const input = f => f === PROP ? `<label>Property<select data-f="${PROP}"><option value="">Pick a lease home</option>${D.homes.map(h => `<option value="${esc(h.code)}" ${M.v[PROP] === h.code ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></label>`
-    : f === DATE ? `<label>Available date<input type="date" data-f="${DATE}" value="${esc(M.v[DATE] || "")}"></label>` : `<label>${esc(f)}<input data-f="${esc(f)}" value="${esc(M.v[f] || "")}" autocomplete="off"></label>`;
-  const ed = M.edit ? `<section class="card"><h2>${M.edit === "new" ? "New message" : "Edit wording"}</h2><label>Name of this message<input id="tn" data-d="name" value="${esc(M.draft.name)}"></label><label>Email subject<input id="ts" data-d="subject" value="${esc(M.draft.subject)}"></label><label>Message<textarea id="tb" data-d="body">${esc(M.draft.body)}</textarea></label><p class="muted">Put a blank to fill in inside curly brackets, like {Name} or {Showing time}. {Property} becomes the list of lease homes, and {Application link} fills itself in.</p><div class="foot"><button class="btn go" data-tsave>Save message</button><button class="btn" data-tcancel>Cancel</button></div></section>` : "";
+    : isDate(f) ? `<label>${esc(f)}<input type="date" data-f="${esc(f)}" value="${esc(M.v[f] || "")}"></label>` : `<label>${esc(f)}<input data-f="${esc(f)}" value="${esc(M.v[f] || "")}" autocomplete="off"></label>`;
+  const ed = M.edit ? `<section class="card"><h2>${M.edit === "new" ? "New message" : "Edit wording"}</h2><label>Name of this message<input id="tn" data-d="name" value="${esc(M.draft.name)}"></label><label>Email subject<input id="ts" data-d="subject" value="${esc(M.draft.subject)}"></label><label>Message<textarea id="tb" data-d="body">${esc(M.draft.body)}</textarea></label><p class="muted">Put a blank to fill in inside curly brackets, like {Name} or {Showing time}. {Property} becomes the list of lease homes, and {Application link} and {Address} fill themselves in. A blank ending in "date" gets a calendar.</p><div class="foot"><button class="btn go" data-tsave>Save message</button><button class="btn" data-tcancel>Cancel</button></div></section>` : "";
   return `<header class="hero"><h1>Lease Messages</h1><p>Pick a message, fill in the blanks, then copy it or send it with Freshdesk. Nothing goes out until you look it over and press Send.</p></header>
   <div class="start"><strong>This wording is for Buildium.</strong> Hold it until Moose is ready to start and the listing is live.${D.note ? `<div class="md">${md(D.note.split("\n\n")[0], "note")}</div>` : ""}</div>
   <div class="bar">${D.msgs.map(x => `<button class="btn ${x.id === t.id ? "on" : ""}" data-t="${x.id}" aria-pressed="${x.id === t.id}">${esc(x.name)}</button>`).join("")}<button class="btn" data-tnew>Add a message</button></div>
   ${ed}
-  <div class="msgs"><section class="card"><h2>Fill in the blanks</h2>${fieldsOf(t).filter(f => f !== AUTO).map(input).join("")}<div class="foot"><button class="btn sm" data-tedit>Edit wording</button><span class="muted">Last changed by ${esc(t.updated_by)}</span></div>${hist("msg:" + t.id)}</section>
+  <div class="msgs"><section class="card"><h2>Fill in the blanks</h2>${fieldsOf(t).filter(f => !filled(f)).map(input).join("")}<div class="foot"><button class="btn sm" data-tedit>Edit wording</button><span class="muted">Last changed by ${esc(t.updated_by)}</span></div>${hist("msg:" + t.id)}</section>
   <section class="card"><h2>Preview</h2><div id="pv">${previewHtml()}</div></section></div>
   <section class="card"><h2>Application links ${left ? `<span class="tag w">${left} still needed</span>` : ""}</h2><p class="muted" style="margin-top:0">Each lease home has its own Buildium application link: Leasing, Listings, open the unit, then copy the "Apply for this unit" page.</p>${D.homes.map(h => `<div class="link"><strong>${esc(h.name)}</strong><input type="url" data-link="${esc(h.code)}" value="${esc(h.url || "")}" placeholder="https://" aria-label="Application link for ${esc(h.name)}"><span class="tag ${h.url && buildium(h.url) ? "" : "w"}">${!h.url ? "Needs a link" : buildium(h.url) ? "Link saved" : "Not a Buildium link"}</span></div>`).join("")}</section>
-  ${S.list.length ? `<section class="card"><h2>Recently sent</h2>${S.list.map(x => `<div class="sent"><strong>${esc(x.msg_name)}${x.test ? " (test)" : ""}</strong> to ${esc(x.to_email)}${x.home ? ", " + esc(D.homes.find(h => h.code === x.home)?.name || x.home) : ""}<div class="muted">${esc(x.by_name)}, ${when(x.at)}. ${x.status === "sent" ? (x.reply ? "Reply on " : "") + `<a href="${tick(x.ticket)}" target="_blank" rel="noopener">Ticket #${x.ticket}</a>` : x.status === "failed" ? "Didn't send" : "Not confirmed. Look in Freshdesk."}</div></div>`).join("")}</section>` : ""}`;
+  ${S.list.length ? `<section class="card"><h2>Recently sent</h2>${S.list.map(x => `<div class="sent"><strong>${esc(x.msg_name)}${x.test ? " (test)" : ""}</strong> to ${esc(x.to_name ? x.to_name + " (" + x.to_email + ")" : x.to_email)}${x.home ? ", " + esc(D.homes.find(h => h.code === x.home)?.name || x.home) : ""}<div class="muted">${esc(x.by_name)}, ${when(x.at)}. ${x.status === "sent" ? (x.reply ? "Reply on " : "") + `<a href="${tick(x.ticket)}" target="_blank" rel="noopener">Ticket #${x.ticket}</a>` : x.status === "failed" ? "Didn't send" : "Not confirmed. Look in Freshdesk."}${x.quiet >= (S.nudge_days || 2) ? ` <span class="tag w">No answer in ${x.quiet} days</span>` : ""}</div></div>`).join("")}</section>` : ""}
+  ${(S.homes || []).length ? `<section class="card"><h2>Inquiries answered by home</h2>${S.homes.map(x => `<div class="sent"><strong>${esc(D.homes.find(h => h.code === x.home)?.name || x.home)}</strong>: ${x.total}<div class="muted">${x.month} in the last 30 days. ${[["Freshdesk", x.fd], ["Zillow", x.zillow], ["TurboTenant", x.turbo]].filter(y => y[1]).map(y => y[0] + " " + y[1]).join(", ")}</div></div>`).join("")}<p class="muted">Counts each person once per site, starting December 31, 2026. Zillow and TurboTenant count when someone copies the message to answer there.</p></section>` : ""}`;
 }
 
 /* ---- the review window: nothing goes out until Send ---- */
@@ -180,23 +184,22 @@ async function call(body){
   let m = ""; try { m = (await r.error.context.json()).error; } catch(e){ /* no answer to read */ }
   throw { message:m || "No answer came back. Look in Freshdesk before you try again: it may have gone out." };
 }
-function review(test){
+function review(){
   const t = cur(), f = s => s.split(/(\{[^{}\n]+\})/).map(x => { const m = x.match(/^\{([^{}\n]+)\}$/); return m ? val(m[1]) || `[${m[1]}]` : x; }).join("");
-  R = { test, msg:t.id, home:home()?.code || "", name:(M.v.Name || "").trim(), to:"", ticket:"", found:null, subject:f(t.subject), body:f(t.body), err:"", busy:false, sent:null };
+  R = { msg:t.id, home:home()?.code || "", name:(M.v.Name || "").trim(), to:"", ticket:"", found:null, subject:f(t.subject), body:f(t.body), err:"", busy:false, sent:null };
   dlg(); const d = $("#dlg"); if(!d.open) d.showModal();
 }
 function dlg(){
   const relay = R.found && RELAY.find(x => x[0].test(R.found.email));
-  $("#dlg").innerHTML = R.sent ? `<h2>Sent and saved as ticket #${R.sent.ticket}</h2><p>It went to ${esc(R.sent.to)}. ${R.test ? "You can close the test ticket when you're done." : "The ticket is marked Pending until they answer."}</p>${R.sent.note ? `<div class="warn">${esc(R.sent.note)}</div>` : ""}<div class="foot"><a class="btn go" href="${tick(R.sent.ticket)}" target="_blank" rel="noopener">Open ticket #${R.sent.ticket}</a><button class="btn" data-close>Close</button></div>`
-  : `<h2>${R.test ? "Send me a test" : "Look it over, then send"}</h2>
-  ${R.test ? `<p class="muted">This saves a test ticket in Freshdesk, just like a real one, and emails a copy to you instead of a renter. Blanks show in [brackets].</p>`
-    : `<label>Freshdesk ticket number, if they already wrote to us (optional)<span class="row"><input id="rt" inputmode="numeric" value="${esc(R.ticket)}" autocomplete="off" ${R.busy ? "disabled" : ""}><button class="btn sm" data-look ${R.busy ? "disabled" : ""}>Find it</button></span></label>
+  $("#dlg").innerHTML = R.sent ? `<h2>Sent and saved as ticket #${R.sent.ticket}</h2><p>It went to ${esc(R.sent.to)}. The ticket is marked Pending until they answer.</p>${R.sent.note ? `<div class="warn">${esc(R.sent.note)}</div>` : ""}<div class="foot"><a class="btn go" href="${tick(R.sent.ticket)}" target="_blank" rel="noopener">Open ticket #${R.sent.ticket}</a><button class="btn" data-close>Close</button></div>`
+  : `<h2>Look it over, then send</h2>
+  <label>Freshdesk ticket number, if they already wrote to us (optional)<span class="row"><input id="rt" inputmode="numeric" value="${esc(R.ticket)}" autocomplete="off" ${R.busy ? "disabled" : ""}><button class="btn sm" data-look ${R.busy ? "disabled" : ""}>Find it</button></span></label>
     ${R.found ? `<div class="ok">This will be a reply on #${R.found.id}, "${esc(R.found.subject)}". It goes to ${esc(R.found.name)} (${esc(R.found.email)}).</div>${relay ? `<div class="warn">This reply goes through ${relay[1]}, which may remove links. Check that they got the application link.</div>` : ""}`
-      : `<label>Their email<input id="re" type="email" value="${esc(R.to)}" autocomplete="off" ${R.busy ? "disabled" : ""}></label><p class="muted">Without a ticket number, this starts a new Freshdesk ticket.</p>`}`}
-  ${R.found ? "" : `<label>Subject<input id="rs" value="${esc(R.subject)}" ${R.busy || R.test ? "disabled" : ""}></label>`}
-  <label>Message<textarea id="rb" ${R.busy || R.test ? "disabled" : ""}>${esc(R.body)}</textarea></label>
+      : `<label>Their email<input id="re" type="email" value="${esc(R.to)}" autocomplete="off" ${R.busy ? "disabled" : ""}></label><p class="muted">Without a ticket number, this starts a new Freshdesk ticket.</p>`}
+  ${R.found ? "" : `<label>Subject<input id="rs" value="${esc(R.subject)}" ${R.busy ? "disabled" : ""}></label>`}
+  <label>Message<textarea id="rb" ${R.busy ? "disabled" : ""}>${esc(R.body)}</textarea></label>
   <p class="muted">From hello@moosemanagement.com</p>${R.err ? `<div class="warn" role="alert">${esc(R.err)}</div>` : ""}
-  <div class="foot"><button class="btn go" data-send ${R.busy ? "disabled" : ""}>${R.busy ? "Working..." : R.test ? "Send test" : "Send"}</button><button class="btn" data-close ${R.busy ? "disabled" : ""}>Cancel</button></div>`;
+  <div class="foot"><button class="btn go" data-send ${R.busy ? "disabled" : ""}>${R.busy ? "Working..." : "Send"}</button><button class="btn" data-close ${R.busy ? "disabled" : ""}>Cancel</button></div>`;
 }
 async function find(){
   const n = R.ticket.replace(/\D/g, ""); R.err = ""; R.found = null;
@@ -207,13 +210,11 @@ async function find(){
 }
 async function send(){
   if(R.busy) return;
-  if(!R.test){
-    if(R.ticket.trim() && !R.found){ if(await find()) R.err = "Check who this goes to, then press Send."; return dlg(); }
-    if(!R.found && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(R.to.trim())){ R.err = "Type their email address first."; return dlg(); }
-  }
+  if(R.ticket.trim() && !R.found){ if(await find()) R.err = "Check who this goes to, then press Send."; return dlg(); }
+  if(!R.found && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(R.to.trim())){ R.err = "Type their email address first."; return dlg(); }
   R.busy = true; R.err = ""; dlg();
-  try { R.sent = await call({ msg:R.msg, home:R.home, to:R.found ? "" : R.to.trim(), name:R.name, subject:R.subject, body:R.body, ticket:R.found?.id || null, test:R.test });
-    if(!R.test) delete M.v.Name;   // so the next person never gets this name
+  try { R.sent = await call({ msg:R.msg, home:R.home, to:R.found ? "" : R.to.trim(), name:R.name, subject:R.subject, body:R.body, ticket:R.found?.id || null });
+    delete M.v.Name;   // so the next person never gets this name
   } catch(e){ R.err = words(e); }
   R.busy = false; dlg();
   try { await load(); draw(); } catch(e){ /* the list refreshes next time */ }
@@ -245,8 +246,12 @@ document.addEventListener("click", async e => {
   if(c("[data-tedit]") || c("[data-tnew]")){ if(M.edit) return say("Save or cancel the message you're editing first."); M.edit = c("[data-tnew]") ? "new" : "edit"; const t = cur(); M.draft = M.edit === "new" ? { name:"", subject:"", body:"" } : { name:t.name, subject:t.subject, body:t.body }; draw(); return $("#tn").focus(); }
   if(c("[data-tcancel]")){ M.edit = null; return draw(); }
   if(c("[data-tsave]")){ const t = cur(), isNew = M.edit === "new"; return save("ldesk_msg_save", { p_id:isNew ? null : t.id, p_name:M.draft.name, p_subject:M.draft.subject, p_body:M.draft.body, p_was:isNew ? null : t.updated_at }, "Saved", id => { M.edit = null; M.id = id; }); }
+  if(x = c("[data-site]")){   // the link itself opens the site; here we only copy, and note it for the count by home
+    const t = cur(), n = x.dataset.site; if(fieldsOf(t).some(f => !val(f))) return;
+    try { await navigator.clipboard.writeText(fill(t.body, false)); say("Copied. Paste it in " + n + "."); } catch(err){ return say("Couldn't copy. Come back and use Copy message.", 6000); }
+    sb.rpc("ldesk_copied", { p_msg:t.id, p_home:home()?.code || null, p_name:M.v.Name || null, p_site:n }).then(async r => { if(!r.error){ await load(); draw(); } }, () => null); return; }
   if(c("[data-copy]")){ try { await navigator.clipboard.writeText(fill(cur().body, false)); say("Copied"); } catch(err){ say("Couldn't copy. Select the message and copy it by hand."); } return; }
-  if(x = c("[data-review]")) return review(x.dataset.review === "test");
+  if(x = c("[data-review]")) return review();
   if(c("[data-look]")) return find();
   if(c("[data-send]")) return send();
   if(c("[data-close]")){ $("#dlg").close(); R = null; }
