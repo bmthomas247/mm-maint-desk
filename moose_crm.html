@@ -282,6 +282,9 @@ details.fold > summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var
 .emit .t span{display:block;font-size:12.5px;color:var(--muted);line-height:1.35}
 .emit.off > label{cursor:default}
 .emit.off .t b{color:var(--muted)}
+.dkind{flex:none;width:auto;max-width:150px;height:30px;font:inherit;font-size:12.5px;font-weight:700;color:var(--moose-ink);background:var(--moose-soft);border:1px solid var(--line-2);border-radius:999px;padding:0 6px 0 10px;cursor:pointer}
+.dkind.ask{background:#fff4d6;border-color:#e0b24a;color:#6b4a00}
+@media (max-width:560px){ .emit:has(.dkind){flex-wrap:wrap;padding-bottom:8px} .emit:has(.dkind) > label{flex:1 0 100%;padding-bottom:4px} .emit .dkind{margin-left:27px} }
 .emeye{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:none;font-size:15px;cursor:pointer}
 .emeye:hover{background:var(--moose-soft)}
 .emgrp > details{padding:0 0 10px 27px}
@@ -586,6 +589,19 @@ const SRC = [["website","Website"],["estimator","Revenue Estimator"],["phone","P
 const SRCL = Object.fromEntries(SRC);
 const DOCK = [["proforma","Proforma"],["proposal","Proposal"],["report","Report"],["contract","Contract"],["addendum","Addendum"],["questionnaire","Home questionnaire"],["other","Other"]];
 const DOCL = Object.fromEntries([...DOCK, ["paper","Moose paper"]]);
+// What is this file? (Jeff 2026-12-30: a proposal added on the email screen was saved as "Other", so the card never moved.)
+// The name gives the first guess, a small label on the file changes it with one tap, and the send box says when the card will move.
+const DOC_GUESS = [["questionnaire", /question+n?aire/i], ["addendum", /addendum|amendment/i], ["proposal", /proposal/i], ["proforma", /pro\s*forma/i],
+  ["contract", /(management|moose|rental|lease).*(agreement|contract)|(agreement|contract).*(management|moose|rental)/i], ["report", /\breport\b/i]];
+const docGuess = n => { const t = String(n || "").replace(/[_\-.]+/g, " "); return (DOC_GUESS.find(x => x[1].test(t)) || [""])[0]; };
+const DOC_MOVES = { proforma:"proforma", report:"proforma", proposal:"proposal", contract:"agreement" };   // same as owner_lead_doc_sent
+const docKindSel = (x, ask) => `<select class="dkind${ask ? " ask" : ""}" data-dkind="${x.id}" aria-label="What is ${esc(x.title)}?" title="What this file is">${ask ? `<option value="" selected disabled>What is it?</option>` : ""}${
+  DOCK.map(k => `<option value="${k[0]}"${!ask && k[0] === x.kind ? " selected" : ""}>${k[1]}</option>`).join("")}</select>`;
+async function setDocKind(id, kind){
+  const r = await sb.rpc("owner_lead_doc_kind_set", { p_id:id, p_kind:kind });
+  if(r.error){ await mmAlert(niceErr(r.error)); return null; }
+  return r.data;
+}
 const KIND_I = { call:"📞", email:"✉️", text:"💬", meeting:"🤝", mail:"📮", note:"📝", auto:"🙋" };
 const STALE = 10;
 const S = { b:null, tab:"trail", mine:false, q:"", list:{ show:"old_open", q:"", rows:null, busy:false }, open:null, lead:null, logK:"call" };
@@ -1123,8 +1139,8 @@ function drawLead(){
           ${TIERS.map(x => `<option value="${x[0]}"${c.tier_set && c.tier === x[0] ? " selected" : ""}>${x[1]} (${x[2]})</option>`).join("")}</select></label></div></div>
 
       <div class="box"><b>📎 Files</b>
-        ${(L.docs || []).length ? (L.docs || []).map(x => `<div class="doc"><div class="dn"><b>${esc(x.title)}</b> <span class="small muted">· ${esc(DOCL[x.kind] || x.kind)}${x.version > 1 ? " v" + x.version : ""}</span><div class="small muted">${x.sent_at ? "Sent " + esc(dtime(x.sent_at)) + (x.sent_how ? " by " + esc(x.sent_how) : "") : "Saved, not sent yet"} · ${esc(x.by_name || "")}</div></div>
-            <button class="btn small" data-dopen="${x.id}">Open</button>${x.sent_at ? "" : `<button class="btn small primary" data-dsent="${x.id}">Mark sent</button>`}</div>`).join("")
+        ${(L.docs || []).length ? (L.docs || []).map(x => `<div class="doc"><div class="dn"><b>${esc(x.title)}</b>${x.kind === "paper" || x.version > 1 ? ` <span class="small muted">· ${x.kind === "paper" ? esc(DOCL.paper) : ""}${x.version > 1 ? " v" + x.version : ""}</span>` : ""}<div class="small muted">${x.sent_at ? "Sent " + esc(dtime(x.sent_at)) + (x.sent_how ? " by " + esc(x.sent_how) : "") : "Saved, not sent yet"} · ${esc(x.by_name || "")}</div></div>
+            ${x.kind === "paper" ? "" : docKindSel(x)}<button class="btn small" data-dopen="${x.id}">Open</button>${x.sent_at ? "" : `<button class="btn small primary" data-dsent="${x.id}">Mark sent</button>`}</div>`).join("")
           : `<p class="muted small" style="margin:0 0 6px">Nothing saved yet. Save proformas, proposals and any other file here, so the newest one is always one tap away.</p>`}
         <details class="fold" id="docadd"><summary>＋ Save one</summary>
           <div class="grid2" style="margin-top:8px"><label class="f"><span>What is it</span><select id="dk">${DOCK.map(x => `<option value="${x[0]}">${x[1]}</option>`).join("")}</select></label>
@@ -1184,13 +1200,19 @@ function drawLead(){
   $$("[data-dopen]", d).forEach(b => b.onclick = () => viewDoc(+b.dataset.dopen));
   $$("[data-dview]", d).forEach(b => b.onclick = e => { e.stopPropagation(); viewDoc(+b.dataset.dview); });
   const sa = $("#sadd", d);
-  if(sa) sa.onclick = () => { const f = $("#docadd", d); f.open = true; $("#dk", d).value = sa.dataset.kind; const ds = $("#dsent", d); if(ds) ds.checked = true;
+  if(sa) sa.onclick = () => { const f = $("#docadd", d); f.open = true; $("#dk", d).value = sa.dataset.kind; $("#dk", d)._set = true; const ds = $("#dsent", d); if(ds) ds.checked = true;
     f.scrollIntoView({ behavior:"smooth", block:"center" }); setTimeout(() => $("#df", d).focus(), 300); };
   $$("[data-dsent]", d).forEach(b => b.onclick = async () => {
     const how = await mmAsk("How did it go out? (email, text, in person or mail)", { value:"email" }); if(how == null) return;
     const h = /text/i.test(how) ? "text" : /person|meet/i.test(how) ? "meeting" : /mail/i.test(how) && !/e-?mail/i.test(how) ? "mail" : "email";
     const r = await sb.rpc("owner_lead_doc_sent", { p_id:+b.dataset.dsent, p_how:h }); if(r.error) return mmAlert(niceErr(r.error));
     toast("Marked sent"); await load(); openLead(c.id); });
+  $$("[data-dkind]", d).forEach(i => i.onchange = async () => { const r = await setDocKind(+i.dataset.dkind, i.value); if(r) toast("Saved as " + DOCL[r.kind]); await load(); openLead(c.id); });
+  const sfx = $("#sfix", d);
+  if(sfx) sfx.onclick = async () => { sfx.disabled = true; const r = await setDocKind(+sfx.dataset.id, sfx.dataset.kind); if(r) toast("Saved as " + DOCL[r.kind]); await load(); openLead(c.id); };
+  // picking a file fills in "What is it" from its name, unless they already chose
+  const dk = $("#dk", d), df = $("#df", d); dk.addEventListener("change", () => { dk._set = true; });
+  df.addEventListener("change", () => { const g = df.files[0] && docGuess(df.files[0].name); if(g && !dk._set) dk.value = g; });
   $("#dsave", d).onclick = () => saveDoc(c.id);
   $("#esave", d).onclick = () => {
     const upd = {}; $$("[data-ef]", d).forEach(i => { const v = i.value.trim(); upd[i.dataset.ef] = i.dataset.ef === "beds" ? (v === "" ? null : +v) : (v || null); });
@@ -1220,13 +1242,16 @@ function stageDoc(L, stage){ const ks = STAGE_DOC[stage]; if(!ks) return null; c
 function sentStrip(c, L, stLabel){
   const sent = sentDocs(L), want = STAGE_DOC[c.stage], missing = want && !stageDoc(L, c.stage);
   if(!sent.length && !missing) return "";
+  const wk = missing ? want[0].split("|")[0] : "", maybe = missing && sent.find(x => x.kind === "other" && docType(x) !== "page");
   return `<div class="box sent"><b>📄 What we sent them</b>
     ${sent.length ? `<div class="sdocs">${sent.slice(0, 6).map(x => `<button type="button" class="sdoc" data-dview="${x.id}"><span class="si">${docIcon(x)}</span>
       <span class="st"><b>${esc(DOCL[x.kind] || x.kind)}${x.version > 1 ? " v" + x.version : ""}${docType(x) === "page" ? " (the email)" : docType(x) === "pdf" ? " PDF" : ""}</b>
       <span class="small muted">Sent ${esc(dshort(x.sent_at))}${x.sent_how ? " by " + esc(HOWL[x.sent_how] || x.sent_how) : ""}${x.by_name ? " · " + esc(x.by_name) : ""}</span>
       <span class="small" title="${esc(x.title)}">${esc(x.title)}</span></span><span class="arr">👀 See it</span></button>`).join("")}</div>
       ${sent.length > 6 ? `<div class="small muted" style="margin-top:6px">${sent.length - 6} more under 📎 below.</div>` : ""}` : ""}
-    ${missing ? `<div class="mrow" style="gap:8px;margin-top:8px;flex-wrap:wrap"><span class="small muted">The card says ${esc(stLabel || c.stage)}, but what you sent isn't saved here yet.</span>
+    ${maybe ? `<div class="mrow" style="gap:8px;margin-top:8px;flex-wrap:wrap"><span class="small muted">Is ${sent.length > 1 ? `“${esc(maybe.title)}”` : "this"} the ${esc(DOCL[wk].toLowerCase())} you sent?</span>
+      <button type="button" class="btn small primary" id="sfix" data-id="${maybe.id}" data-kind="${wk}">Yes, that's it</button><button type="button" class="btn small" id="sadd" data-kind="${wk}">No, add it</button></div>`
+      : missing ? `<div class="mrow" style="gap:8px;margin-top:8px;flex-wrap:wrap"><span class="small muted">The card says ${esc(stLabel || c.stage)}, but what you sent isn't saved here yet.</span>
       <button type="button" class="btn small" id="sadd" data-kind="${want[0].split("|")[0]}">＋ Add the ${esc(DOCL[want[0].split("|")[0]].toLowerCase())} you sent</button></div>` : ""}</div>`;
 }
 async function docUrl(x){
@@ -3280,8 +3305,8 @@ function emDraw2(c, box){
       </div>
       <div class="emgrp"><div class="emgh"><span>📎 Files on this card</span><button type="button" class="btn small" id="em_addf">📎 Add a file</button><input type="file" id="em_file" hidden></div>
         ${cardDocs.length ? cardDocs.map(x => row(`<input type="checkbox" data-edoc="${x.id}"${st.docOn.has(x.id) ? " checked" : ""}>`, esc(x.title),
-            `${esc(DOCL[x.kind] || x.kind)}${x.version > 1 ? " v" + x.version : ""} · ${x.sent_at ? "sent " + esc(dshort(x.sent_at)) : x.path ? "not sent yet" : "a link"}`,
-            `<button type="button" class="emeye" data-eview="${x.id}" title="See it" aria-label="See ${esc(x.title)}">👀</button>`)).join("") : `<div class="emnone">None yet.</div>`}</div>
+            `${x.version > 1 ? "v" + x.version + " · " : ""}${x.sent_at ? "Sent " + esc(dshort(x.sent_at)) : x.path ? "Not sent yet" : "A link"}`,
+            docKindSel(x, (st.askKind || new Set()).has(x.id)) + `<button type="button" class="emeye" data-eview="${x.id}" title="See it" aria-label="See ${esc(x.title)}">👀</button>`)).join("") : `<div class="emnone">None yet.</div>`}</div>
       <div class="emgrp"><div class="emgh"><span>📚 Moose papers</span></div>
         ${(S.papers || []).length ? (S.papers || []).map(p => { const was = docs.find(x => x.path === p.path && x.sent_at);
           return row(`<input type="checkbox" data-epaper="${esc(p.path)}"${st.paperOn.has(p.path) ? " checked" : ""}>`, esc(p.title), `${esc(p.blurb || "")}${was ? ` · sent ${esc(dshort(was.sent_at))}` : ""}`,
@@ -3341,6 +3366,13 @@ function emDraw2(c, box){
   $$("[data-epview]", box).forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation();
     const u = await sb.storage.from("owner-lead-files").createSignedUrl(b.dataset.epview, 600); if(u.error) return mmAlert(niceErr(u.error));
     window.open(u.data.signedUrl, "_blank", "noopener"); });
+  // what the file is: one tap changes it (a sent one can move the card, so the board is read again)
+  $$("[data-dkind]", box).forEach(i => i.onchange = async () => { const id = +i.dataset.dkind; i.disabled = true;
+    const r = await setDocKind(id, i.value);
+    if(r){ if(st.askKind) st.askKind.delete(id); const lr = await sb.rpc("moose_crm_lead", { p_id:c.id });
+      if(!lr.error){ st.L = lr.data; if(S.open === c.id){ S.lead = lr.data; if($("#lead").open) drawLead(); } if(r.sent_at) load(); }
+      toast("Saved as " + DOCL[r.kind]); }
+    emDraw2(c, box); });
   // 📎 Add a file right here: saved on the card (not marked sent), ticked for this email; sent when the email goes out
   const af = $("#em_addf", box), fi = $("#em_file", box);
   if(af) af.onclick = () => fi.click();
@@ -3351,12 +3383,12 @@ function emDraw2(c, box){
       const path = `${c.id}/${Date.now()}-${f.name.replace(/[^\w.\-]+/g, "_").slice(-80)}`;
       const up = await sb.storage.from("owner-lead-files").upload(path, f, { contentType:f.type || undefined, upsert:false });
       if(up.error) return mmAlert(niceErr(up.error));
-      const r = await sb.rpc("owner_lead_doc_add", { p:{ lead:c.id, kind:"other", title:f.name.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 200), url:null, path, sent:false } });
+      const r = await sb.rpc("owner_lead_doc_add", { p:{ lead:c.id, kind:docGuess(f.name) || "other", title:f.name.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 200), url:null, path, sent:false } });
       if(r.error) return mmAlert(niceErr(r.error));
-      st.docOn.add(r.data.id);
+      st.docOn.add(r.data.id); if(!docGuess(f.name)) (st.askKind = st.askKind || new Set()).add(r.data.id);
       const lr = await sb.rpc("moose_crm_lead", { p_id:c.id });
       if(!lr.error){ st.L = lr.data; if(S.open === c.id){ S.lead = lr.data; if($("#lead").open) drawLead(); } }
-      emDraw2(c, box); toast("Added and ticked for this email");
+      emDraw2(c, box); toast(docGuess(f.name) ? `Added as ${DOCL[docGuess(f.name)]} and ticked for this email` : "Added and ticked. What is it?");
     } finally { af.disabled = false; af.textContent = "📎 Add a file"; }
   };
   const go = $("#ep_go", box); if(go) go.onclick = () => emRunEst(c, st, box);
@@ -3409,11 +3441,14 @@ function emDraw2(c, box){
     if(!tk && sub.length < 3){ err.textContent = "Add a subject."; return; }
     if(body.replace(/^Hi [^\n]*,/, "").replace(/Thanks,[\s\S]*$/, "").trim().length < 3){ err.textContent = "Write the email first."; return; }
     const sec = emSections(st), files = docs.filter(x => st.docOn.has(x.id) && x.kind !== "paper"), papers = (S.papers || []).filter(p => st.paperOn.has(p.path));
-    const withWhat = [sec.note, ...files.map(x => (x.path ? "📎 " : "🔗 ") + x.title), ...papers.map(p => "📚 " + p.title)].filter(Boolean).join(" · ");
+    const withWhat = [sec.note, ...files.map(x => (x.path ? "📎 " : "🔗 ") + x.title + (x.kind === "other" ? "" : ` (${DOCL[x.kind] || x.kind})`)), ...papers.map(p => "📚 " + p.title)].filter(Boolean).join(" · ");
     const who = tk ? `${c.name} (reply on Freshdesk #${tk})` : to;
     const left = [...new Set(((sub || "") + "\n" + body).match(/\{(first|name|home|community|me|my phone)\}|\[[^\]\n]{1,60}\]/gi) || [])];
     if(left.length && !await mmConfirm(`This email still has parts to fill in:\n${left.join("\n")}\n\nSend it anyway?`, { title:"Fill these in first?", yes:"Send anyway", no:"Go back" })) return;
-    if(!await mmConfirm(`Send this email to ${who} from hello@moosemanagement.com?${cc ? "\nCc: " + cc : ""}${withWhat ? "\n\nWith: " + withWhat : ""}`, { title:"Send this email?", yes:"Send it" })) return;
+    // a first-time proforma, proposal or contract moves the card forward: say so before it goes
+    const at = TRAILK.indexOf(L.card.stage), to2 = at < 0 ? -1 : Math.max(...files.filter(x => !x.sent_at).map(x => TRAILK.indexOf(DOC_MOVES[x.kind])), sec.html && st.inc.pro && st.est ? TRAILK.indexOf("proforma") : -1);
+    const moves = to2 > at ? `\n\nTheir card moves to ${TRAIL[to2][1]}.` : "";
+    if(!await mmConfirm(`Send this email to ${who} from hello@moosemanagement.com?${cc ? "\nCc: " + cc : ""}${withWhat ? "\n\nWith: " + withWhat : ""}${moves}`, { title:"Send this email?", yes:"Send it" })) return;
     const btn = $("#em_send", box); btn.disabled = true; btn.textContent = "Sending…";
     try {
       for(const p of papers){ const had = docs.find(x => x.path === p.path && !x.sent_at && !x.off);
