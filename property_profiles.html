@@ -76,6 +76,8 @@ button{font:inherit;cursor:pointer}a{color:inherit}
 .rows .grid{grid-template-columns:1fr;gap:10px}
 .empty{background:#fff;border:1px dashed var(--line);border-radius:20px;padding:40px;text-align:center;color:var(--mut)}
 /* ---------- profile ---------- */
+.crumb{flex-wrap:wrap}.crumb>b,.crumb>a{white-space:nowrap}.crumb a.cr{color:#3c5f12;font-size:14px;font-weight:700;text-decoration:none;padding:6px 2px}
+.crumb a.cr:hover,.crumb a.cr:focus-visible{text-decoration:underline;text-underline-offset:3px}.crumb b.crh{color:var(--ink);font-size:14px;font-weight:800}
 .crumb{font-size:13px;color:var(--mut);font-weight:600;margin:4px 2px 12px;display:flex;gap:8px;align-items:center}
 .hjump{position:relative;margin-left:auto;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #d6dfcb;border-radius:999px;padding:4px 12px;width:min(380px,48vw)}.hjump input{border:0;outline:0;background:transparent;font:inherit;font-weight:500;color:var(--ink);width:100%;min-height:0;padding:2px 0}.hjl{display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#fff;border:1px solid #d6dfcb;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:60;max-height:360px;overflow:auto}.hjr{display:flex;flex-wrap:wrap;gap:2px 8px;padding:8px 12px;color:var(--ink)!important;text-decoration:none!important;border-bottom:1px solid #f0f2ec}.hjr span{color:var(--mut);font-weight:500}.hjr em{flex-basis:100%;font-size:12px;color:#5b6b4a;font-style:normal}.hjr.on,.hjr:hover{background:#f1f7e8}.crumb a.tap{margin-left:8px}@media(max-width:700px){.crumb{flex-wrap:wrap}.hjump{width:100%;order:9}}.crumb a{cursor:pointer;text-decoration:none}.crumb a:hover{color:var(--f2);text-decoration:underline}
 .ph2{position:relative;border-radius:26px;overflow:hidden;color:#fff;min-height:230px;display:flex;background:var(--f)}
@@ -461,6 +463,7 @@ function list(){
   <section class="hero"><div class="eyebrow">Moose Management · Park City</div><h1>Property Profiles · ${esc(tl)}</h1>
    <p>Every home's story in one place. The home keeps its data forever; owners come and go with their own profile. <a href="desk.html?only=homes&htype=${S.type}" style="color:#dfeec4">Open the old page ↗</a></p>
    <div class="search"><label class="box">🔎<input id="q" placeholder="Search anything: home, owner, phone, email, guest, tenant, address…" value="${esc(S.q)}" autocomplete="off"><kbd>/</kbd></label></div></section>
+  ${S.hood && !q ? `<div class="crumb" style="margin-top:12px">${crumbs(S.type, S.hood, S.comm, "")}</div>` : ""}
   <div class="tiles2">${TILES.map(x => { const n = T.filter(x[2]).length; return n ? `<button class="tl2 ${S.tile === x[0] ? "on" : ""}" data-tile="${x[0]}"><b>${n}</b><span>${x[1]}</span></button>` : ""; }).join("")}</div>
   <div class="lay"><aside class="side"><h4>Neighborhood</h4><button data-hood="" class="${!S.hood ? "on" : ""}">All neighborhoods<em>${T.length}</em></button>
    ${Object.entries(hoods).sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => { const open = S.hood === k, cm = {};
@@ -502,6 +505,13 @@ function openSec(sec){ let n = 0; const t = setInterval(() => { if(++n > 50){ cl
 }, 150); }
 /* ---------- routing ---------- */
 function link(type, code, tab){ let x = "#/" + (type || S.type); if(code) x += "/" + encodeURIComponent(code) + (tab && tab !== "info" ? "/" + tab : ""); return x; }
+/* Kim 2026-12-31: the line on top of a home (and of a filtered list): each part opens that list */
+function ppCrumb(ty, hood, comm){ S.q = ""; S.tile = ""; S.hood = hood; S.comm = comm; const x = link(ty); if(location.hash !== x) location.hash = x; else list(); scrollTo(0, 0); }
+function crumbs(type, hood, comm, last){ const a = (h, c, l) => `<a class="cr" href="${link(type)}" data-cr="${esc(h)}" data-crc="${esc(c)}" data-crt="${type}">${esc(l)}</a>`;
+  const P2 = [a("", "", TYPES.find(t => t[0] === type)[1])]; if(hood) P2.push(a(hood, "", hood)); if(comm) P2.push(a(hood, comm, comm));
+  if(last) P2.push(`<b class="crh">${esc(last)}</b>`); else P2[P2.length - 1] = `<b class="crh">${esc(comm || hood)}</b>`; return P2.join(" › "); }
+document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a[data-cr]"); if(!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault(); ppCrumb(a.dataset.crt, a.dataset.cr, a.dataset.crc); });
 function go(x){ if(location.hash !== x) location.hash = x; else route(); }
 function parse(){ const raw = location.hash.replace(/^#\/?/, ""); const parts = raw.split("?")[0].split("/").map(decodeURIComponent);
   const type = TYPES.some(t => t[0] === parts[0]) ? parts[0] : S.type || "str"; return { type, code:parts[1] || "", tab:parts[2] || "info" }; }
@@ -578,8 +588,8 @@ function ppResolve(code){
 async function prof(code){
   const rs = ppResolve(code);
   if(rs && rs.go){ location.replace(link(rs.go.kind || S.type, rs.go.code, parse().tab || "")); return; }
-  if(rs){ $("#app").innerHTML = `<div class="fade"><div class="crumb"><a href="${link(S.type)}">Property Profiles</a> › <b>${esc(code)}</b></div><div class="empty">No home called “${esc(code)}”.${rs.maybe.length ? " Did you mean:<div style=\"margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center\">" + rs.maybe.map(h => `<a class="tap" href="${link(h.kind || S.type, h.code)}">${esc(h.code)}${h.name && h.name !== h.code ? " · " + esc(h.name) : ""}</a>`).join("") + "</div>" : ""} <div style="margin-top:10px"><a class="tap" href="${link(S.type)}">Back to the list</a></div></div></div>`; return; }
-  if(!P[code]){ $("#app").innerHTML = `<div class="fade"><div class="crumb"><a href="${link(S.type)}">Property Profiles</a> › <b>${esc(code)}</b></div><div class="empty">Loading ${esc(code)}…</div></div>`;
+  if(rs){ $("#app").innerHTML = `<div class="fade"><div class="crumb">${crumbs(S.type, "", "", code)}</div><div class="empty">No home called “${esc(code)}”.${rs.maybe.length ? " Did you mean:<div style=\"margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center\">" + rs.maybe.map(h => `<a class="tap" href="${link(h.kind || S.type, h.code)}">${esc(h.code)}${h.name && h.name !== h.code ? " · " + esc(h.name) : ""}</a>`).join("") + "</div>" : ""} <div style="margin-top:10px"><a class="tap" href="${link(S.type)}">Back to the list</a></div></div></div>`; return; }
+  if(!P[code]){ $("#app").innerHTML = `<div class="fade"><div class="crumb">${crumbs(S.type, "", "", code)}</div><div class="empty">Loading ${esc(code)}…</div></div>`;
     const r = await sb.rpc("pp_home", { p_code:code });
     if(r.error || !r.data){ $("#app").innerHTML = `<div class="empty">${r.error && /No such home/.test(r.error.message || "") ? "No home called “" + esc(code) + "”." : "Couldn't open " + esc(code) + ". " + esc(r.error ? nerr(r.error) : "Not found") + "."} <a class="tap" href="${link(S.type)}">Back</a></div>`; return; }
     P[code] = ppFix(r.data); sb.rpc("pp_note_links_get", { p_home:code }).then(x => { LNK[code] = x.data || {}; }); signFiles(r.data); trkExtra(code, true); obLoad(code); clubLoad(r.data); sectLoad(code); }
@@ -607,7 +617,7 @@ function draw(h){
   const licT = lic ? (D0(lic.expires) < D0(today()) ? "License expired " + FMTY(D0(lic.expires)) : "License good to " + FMTY(D0(lic.expires))) : "";
   const tku = h.track && h.track.facts && h.track.facts.website;
   $("#app").innerHTML = `<div class="fade">
-  <div class="crumb"><a href="${link(S.type)}">← Property Profiles</a> › <span>${esc(h.neighborhood || "")}</span> › <span>${esc(h.community || "")}</span> › <b style="color:var(--ink)">${esc(h.code)}</b><div class="hjump">🔎<input id="hj" placeholder="Search another home, owner, phone, guest…" autocomplete="off"><div id="hjl" class="hjl"></div></div><a style="float:right" class="tap" href="desk.html?only=homes&htype=${h.kind}&home=${encodeURIComponent(h.code)}">Old page ↗</a></div>
+  <div class="crumb">${crumbs(TYPES.some(t => t[0] === h.kind) ? h.kind : S.type, h.neighborhood || "", h.community || "", h.code)}<div class="hjump">🔎<input id="hj" placeholder="Search another home, owner, phone, guest…" autocomplete="off"><div id="hjl" class="hjl"></div></div><a style="float:right" class="tap" href="desk.html?only=homes&htype=${h.kind}&home=${encodeURIComponent(h.code)}">Old page ↗</a></div>
   <section class="ph2"><div class="img" style="background-image:url('${esc(h.photo || "")}')"></div><div class="in">
    <div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></div>
    <div><div class="eyebrow">${esc(h.community || "")} · ${esc(h.neighborhood || "")}</div><h1>${esc(h.code)}</h1>
@@ -649,17 +659,18 @@ function tab(h){ const t = S.tab;
 /* Quick look row -> the Home information section with more (Brandon 2026-12-15) */
 const QGO = [[/key box|front door|building|gate/i, "lockout|entry codes"], [/wi-?fi/i, "wi-?fi|internet|^(no )?tv\\b|tv info"], [/garage/i, "parking|garage"], [/water/i, "water shut|shut-?off"], [/breaker/i, "electric"], [/hot tub/i, "hot ?tub|\\bspa\\b"], [/bbq/i, "bbq|grill"], [/heat tape/i, "heat tape"], [/portable ac/i, "heating|hvac|\\bac\\b"]];
 const qgo = lab => { const m = QGO.find(x => x[0].test(lab)); return m ? ` class="qjump" data-qgo="${esc(m[1])}" title="Tap for more"` : ""; };
-function quickRows(h){ const q = Q[h.code] || {}, pe = h.pe || {};
+function quickRows(h){ const q = Q[h.code] || {}, pe = h.pe || {}, tc = tubCode(h), tub = (pe.hotTubKind && pe.hotTubKind !== "none") || tc.code || tc.hidden || tubNote(h);
   /* [label, shown, copy value, edit kind, raw value]; edit kind: t:<Track field> | f:<home fact> | sc = Track security code (changed in Track) */
   const R = [["🔑 Key box code", kbc(q.keybox_code), kbc(q.keybox_code), "sc"], ["📍 Key box location", pe.keybox || "", "", "f:keybox", pe.keybox || ""],
     ["📶 Wi-Fi", (wfClean(q.wifi_name) || wfClean(q.wifi_pass)) ? "x" : "", "", "wifi", "", wfClean(q.wifi_name), wfClean(q.wifi_pass)],
     ["🚪 Front door", kbc(q.door_code), kbc(q.door_code), "sc"], ["🅿️ Garage", kbc(q.garage_code).replace(/^garage\s*code\s*[:#-]\s*/i, ""), kbc(q.garage_code).replace(/^garage\s*code\s*[:#-]\s*/i, ""), "t:garage_code_private", q.garage_code || ""],
     ["⛩️ Building / gate", kbc(q.gate_code), kbc(q.gate_code), "sc"], ["💧 Water shut-off", pe.water || ddv(h, "water"), "", "f:water", pe.water || ddv(h, "water")], ["⚡ Breakers", pe.fuse || ddv(h, "fuse"), "", "f:fuse", pe.fuse || ddv(h, "fuse")],
     ["🛁 Hot tub", [pe.hotTubKind ? (HTK[pe.hotTubKind] || pe.hotTubKind) : ddFact(h, "hotTubKind"), pe.hotTubSeats ? "seats " + pe.hotTubSeats : ""].filter(Boolean).join(" · "), "", "pe"],
+    ...(tub ? [["🔢 Hot tub code", tc.hidden ? "🔒 Hidden for your login" : tc.code, tc.hidden ? "" : tc.code.replace(/\s*#$/, ""), "tub:" + (tc.n ? 0 : "new")]] : []),
     ["🔥 BBQ", pe.bbqType ? (BBQ[pe.bbqType] || pe.bbqType) : ddFact(h, "bbqType"), "", "pe"],
     ["🧊 Heat tape", pe.heatTapeYN === "yes" ? "Yes" : pe.heatTapeYN === "no" ? "No" : (pe.heatTapeYN || ddFact(h, "heatTapeYN")), "", "pe"],
     ["❄️ Portable AC", h.ac ? ({ installed:"In the window now", stored:"Stored for the season", keep:"Stays in all year" }[h.ac.state] || h.ac.state) : "", "", "ac"]];
-  return R.filter(r => r[1] || (h.can.edit && /^f:/.test(r[3])) || (h.can.track && (r[3] === "wifi" || (L.level === "full" && /^t:/.test(r[3]))))); }
+  return R.filter(r => r[1] || (h.can.info && /^tub:/.test(r[3])) || (h.can.edit && /^f:/.test(r[3])) || (h.can.track && (r[3] === "wifi" || (L.level === "full" && /^t:/.test(r[3]))))); }
 function infoTab(h){ const ro = quickRows(h);
   return `${h.can.edit ? `<div class="src" style="margin:-4px 2px 8px">Tap ✎ to change anything. Wi-Fi${L.level === "full" ? " and garage go" : " goes"} straight to Track. Every change keeps who and when.</div>` : ""}
   ${h.can.info ? `<div class="docbar"><div><b>📎 Fill this profile from a document</b><div class="src">Upload the owner's Home Amenities Questionnaire or a Breezeway deep dive (PDF or photos). The hub reads it and shows where each fact goes; you tick what to add.</div></div>
@@ -667,7 +678,7 @@ function infoTab(h){ const ro = quickRows(h);
   ${ro.length ? `<h3 class="hih">Quick look</h3><table class="kv ed">${ro.map(r => { const canEd = /^f:/.test(r[3]) ? h.can.edit : /^t:/.test(r[3]) ? h.can.track && L.level === "full" : false;
     if(r[3] === "wifi"){ const part = (lab, v, k) => `<span class="wfp"><span class="src">${lab}</span> ${v ? `<b>${esc(v)}</b> <button class="qic" data-copy="${esc(v)}" title="Copy ${lab.toLowerCase()}">📋</button>` : '<span class="src">Not filled in</span>'}${h.can.track ? `<button class="qic" data-qed="t:${k}" data-qlab="Wi-Fi ${lab.toLowerCase()}" data-qv="${esc(v || "")}" title="Edit">✎</button>` : ""}</span>`;
       return `<tr${qgo(r[0])}><td>${r[0]}</td><td colspan="2"><div class="wfrow">${part("Network", r[5], "wi_fi_name")}${part("Password", r[6], "wi_fi_password")}${qcam(h, r[0])}</div></td></tr>`; }
-    return `<tr${qgo(r[0])}><td>${r[0]}</td><td>${r[1] ? esc(r[1]) : '<span class="src">Not filled in</span>'}</td><td class="qact">${qcam(h, r[0])}${r[2] ? `<button class="qic" data-copy="${esc(r[2])}" title="Copy">📋</button>` : ""}${r[3] === "pe" && h.can.edit ? `<button class="qic" data-peed title="Edit">✎</button>` : canEd ? `<button class="qic" data-qed="${esc(r[3])}" data-qlab="${esc(r[0].replace(/^\S+\s/, ""))}" data-qv="${esc(r[4] || "")}" title="Edit">✎</button>` : r[3] === "sc" && h.can.edit ? `<span class="qic dim" title="Door, key box and gate codes are changed in Track (Security codes) or on the Locks desk">✎</span>` : ""}</td></tr>`; }).join("")}</table>` : ""}${keyBits(h)}
+    return `<tr${qgo(r[0])}><td>${r[0]}</td><td>${r[1] ? esc(r[1]) : '<span class="src">Not filled in</span>'}</td><td class="qact">${qcam(h, r[0])}${r[2] ? `<button class="qic" data-copy="${esc(r[2])}" title="Copy">📋</button>` : ""}${/^tub:/.test(r[3]) && h.can.info && !/^🔒/.test(r[1]) ? `<button class="qic" data-sced="hottub|${r[3].slice(4)}" title="Add or change the hot tub code">✎</button>` : r[3] === "pe" && h.can.edit ? `<button class="qic" data-peed title="Edit">✎</button>` : canEd ? `<button class="qic" data-qed="${esc(r[3])}" data-qlab="${esc(r[0].replace(/^\S+\s/, ""))}" data-qv="${esc(r[4] || "")}" title="Edit">✎</button>` : r[3] === "sc" && h.can.edit ? `<span class="qic dim" title="Door, key box and gate codes are changed in Track (Security codes) or on the Locks desk">✎</span>` : ""}</td></tr>`; }).join("")}</table>` : ""}${keyBits(h)}
   ${h.can && h.can.owners ? ownerSec(h) : ""}${homeInfoList(h)}`; }
 /* License status + button into Licensing (Brandon 2026-12-15) */
 const LIC_K = { pc:"Park City", summit:"Summit County", wasatch_clerk:"Wasatch Clerk", wasatch_health:"Wasatch Health", other:"Other" };
@@ -743,13 +754,13 @@ const SECT_DEF = [
     { k:"notes", l:"Parking notes (rules, oversized vehicles, snow)", ic:"⚠️", area:1, rest:1 }] },
   { key:"hottub", re:/hot ?tub|\bspa\b/i, icon:"🛁", title:"Hot tub", multi:"hot tub", vtrade:/hot ?tub|spa|pool/i, svc:1,
     pre:(h, t) => { const pe = h.pe || {}, g = re => (t.match(re) || [0, ""])[1].trim();
-      const code = g(/(?:lock|cover|padlock)[^:\n]{0,20}?(?:code|combo)\s*[:#-]?\s*([•\d]{3,}\s*#?)/i) || g(/\bcode\s*[:#-]\s*([•\d]{3,}\s*#?)/i);
+      const code = g(/(?:lock|cover|padlock)[^:\n]{0,20}?(?:code|combo)\s*[:#-]?\s*([•\d]{3,}\s*#?)/i) || g(/\bcode\s*[:#-]\s*([•\d]{3,}\s*#?)/i) || g(TUBCODE);
       const u = { location:g(/location\s*:\s*(.+)/i) || g(/\b((?:back|front|side|lower|upper|main)[^\n.]{0,40}(?:deck|patio|yard|level))/i), kind:pe.hotTubKind || "", seats:pe.hotTubSeats || g(/(\d+)\s*(?:person|seat|people)/i), code };
       return Object.values(u).some(Boolean) ? [u] : [{ kind:pe.hotTubKind || "" }]; }, fields:[
     { k:"location", l:"Where it is", ic:"📍" },
     { k:"kind", l:"Private or shared", ic:"🛁", opts:[["", "—"], ["private", "Private"], ["shared", "Shared (community)"], ["both", "Both"]] },
     { k:"seats", l:"Seats", ic:"👥" },
-    { k:"code", l:"Lock / cover code", ic:"🔢", code:1 },
+    { k:"code", l:"Hot tub code (lock, cover or gate)", ic:"🔢", code:1 },
     { k:"cover", l:"Cover, lock and how to use it", ic:"🧰", area:1 },
     { k:"notes", l:"Special notes", ic:"⚠️", area:1 }] },
   { key:"lockout", bare:1, re:/lockout|entry codes|owner closet/i, icon:"🔐", title:"Lock", multi:"lock or code", vtrade:/lock|locksmith|door/i, guest:false, codes:1,
@@ -805,6 +816,10 @@ const SECT_DEF = [
     { k:"tuneup", l:"Last tune-up", ic:"🧰", type:"date" },
     { k:"special", l:"Other special instructions (pilot light, glass is hot, flue, no wood…)", ic:"⚠️", area:1 }] }];
 /* a year inside a date ("Nov 2026", "11/20/2026") is never a lock code (Kim #123, 2026-12-23) */
+const TUBCODE = /\bcode\s+(?:is\s+)?(\d{3,6}\s*#?)/i;   // "Access Code 1234"
+const tubNote = h => ((h.profile || {}).info || []).find(x => !x.archived && /hot ?tub|\bspa\b/i.test(x.cat));
+function tubCode(h){ const i = tubNote(h), d = sectData(h, i || {}, SECT_DEF.find(x => x.key === "hottub")), c = (d.units || []).map(u => u.code).filter(Boolean);
+  return { code:[...new Set(c)].join(" / "), n:(d.units || []).length, hidden:!c.length && /\bcode\b[^\n\d]{0,12}•/i.test((i && i.notes) || "") }; }
 const LKDATE = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(?:19|20)\d\d\b|\b\d{1,2}[\/-]\d{1,2}[\/-](?:19|20)\d\d\b|\b(?:19|20)\d\d-\d\d-\d\d\b/gi;
 const sectDef = cat => SECT_DEF.find(d => d.re.test(cat || ""));
 function sectLoad(code){ sb.rpc("pp_sections_get", { p_home:code }).then(r => { SECTS[code] = r.data || {}; if(cur() && cur().code === code) reTab(); });
@@ -832,7 +847,8 @@ const DD_FILL = { electrical:{ fuse:"fuse" }, heattape:{ switch:"heatTape" }, ne
 function ddBlock(h, fields){ const L2 = fields.map(f => (h.dd || []).find(x => x.f === f)).filter(Boolean); if(!L2.length) return "";
   return `<div class="ddin"><div class="ddih">🔎 From the deep dive inspection${ddDate(h) ? " · " + esc(ddDate(h)) : ""}</div>${L2.map(x => `<div class="ddir"><span>${esc(x.l)}</span><b>${esc(x.v)}</b></div>`).join("")}</div>`; }
 function sectData(h, i, def){ const h_ = h; const sv = (SECTS[h.code] || {})[def.key]; if(sv){ const o = Object.assign({ _by:sv.by, _at:sv.at, _saved:1 }, sv.data);
-    if(def.multi && !o.units){ const u = {}; def.fields.forEach(f => { if(o[f.k]) u[f.k] = o[f.k]; delete o[f.k]; }); o.units = Object.keys(u).length ? [u] : []; } return o; }
+    if(def.multi && !o.units){ const u = {}; def.fields.forEach(f => { if(o[f.k]) u[f.k] = o[f.k]; delete o[f.k]; }); o.units = Object.keys(u).length ? [u] : []; }
+    if(def.key === "hottub" && o.units && o.units.length === 1 && !o.units[0].code){ const m = String(i.notes || "").match(TUBCODE) || String(i.notes || "").match(/\bcode\s*[:#-]\s*(\d{3,}\s*#?)/i); if(m) o.units = [Object.assign({}, o.units[0], { code:m[1].trim() })]; } return o; }
   let t = String(i.notes || "").replace(/^\[codes\]\s*/, "").replace(/^.*(asana\.com|get_asset).*$/gim, "").trim(); const d = { vendors:[] };
   if(def.svc){ const g = svcGuess(t); if(g){ d.svc = g.svc; t = g.rest; } }
   let rest = t;
