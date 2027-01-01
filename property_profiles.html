@@ -464,7 +464,7 @@ function list(){
     return Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0])).map(([g, hs]) => `<div class="grp"><h3>${esc(g)}</h3><span>${esc(hs[0].neighborhood || "")} · ${hs.length} home${hs.length > 1 ? "s" : ""}</span></div><div class="grid">${hs.map(card).join("")}</div>`).join(""); };
   const top = q ? Lh.filter(h => codeHit(h, q)) : [], rest = top.length ? Lh.filter(h => !top.includes(h)) : Lh;
   const tl = TYPES.find(t => t[0] === S.type)[1];
-  $("#app").innerHTML = `<div class="fade">
+  const html = `<div class="fade">
   <section class="hero"><div class="eyebrow">Moose Management · Park City</div><h1>Property Profiles · ${esc(tl)}</h1>
    <p>Every home's story in one place. The home keeps its data forever; owners come and go with their own profile. <a href="desk.html?only=homes&htype=${S.type}" style="color:#dfeec4">Open the old page ↗</a></p>
    <div class="search"><label class="box">🔎<input id="q" placeholder="Search anything: home, owner, phone, email, guest, tenant, address…" value="${esc(S.q)}" autocomplete="off"><kbd>/</kbd></label></div></section>
@@ -480,6 +480,11 @@ function list(){
    ${Lh.length ? byComm(top) + (top.length && rest.length ? `<div class="alsof"><h3>Also found in other details</h3><span>${rest.length} more home${rest.length > 1 ? "s" : ""} where “${esc(S.q.trim())}” is in the name, address, or owner or guest details</span></div>` : "") + byComm(rest)
      : `<div class="empty">No homes match. <a class="tap" data-clear>Clear the filters</a></div>`}
   </main></div></div>`;
+  /* someone is typing in the search box: leave the box alone (a new box makes phones drop the number keys) and swap only what is under it */
+  const box = $("#q"), hero = box && box.closest(".hero");
+  if(hero && document.activeElement === box && box.value === S.q && S.boxType === S.type){ const d = document.createElement("div"); d.innerHTML = html; const under = d.querySelector(".hero");
+    while(hero.nextSibling) hero.nextSibling.remove(); while(under.nextSibling) hero.parentNode.append(under.nextSibling); }
+  else { $("#app").innerHTML = html; S.boxType = S.type; }
 }
 function card(h){ const [sl, sc] = stLabel(h); const q = Q[h.code] || {};
   return `<a class="hc" style="text-decoration:none;color:inherit" href="${link(h.kind, h.code)}"><div class="ph" style="background-image:url('${esc(h.photo || "")}')">
@@ -1597,7 +1602,7 @@ document.addEventListener("keydown", e => { if(e.target.id !== "hj") return; con
   else if(e.key === "Enter" && rows.length){ e.preventDefault(); location.hash = rows[Math.max(0, i)].getAttribute("href").replace(/^[^#]*/, ""); }
   else if(e.key === "Escape"){ e.target.value = ""; hjDraw(); } });
 document.addEventListener("click", e => { if(!e.target.closest(".hjump")){ const b = $("#hjl"); if(b) b.style.display = "none"; } });
-document.addEventListener("input", e => { if(e.target.id === "hj"){ hjDraw(); return; } if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; list(); const q = $("#q"); q.focus(); q.setSelectionRange(p, p); } });
+document.addEventListener("input", e => { if(e.target.id === "hj"){ hjDraw(); return; } if(e.target.id === "q"){ S.q = e.target.value; const p = e.target.selectionStart; list(); const q = $("#q"); if(q !== e.target){ q.focus(); q.setSelectionRange(p, p); } } });
 document.addEventListener("keydown", e => { if(e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !parse().code){ e.preventDefault(); $("#q") && $("#q").focus(); } });
 addEventListener("hashchange", route);
 
