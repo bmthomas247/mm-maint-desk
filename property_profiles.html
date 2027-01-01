@@ -55,6 +55,7 @@ button{font:inherit;cursor:pointer}a{color:inherit}
 .seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:12px;padding:3px}
 .seg button{border:0;background:transparent;border-radius:9px;padding:6px 12px;font-weight:700;font-size:13px;color:var(--mut)}
 .seg button.on{background:var(--f2);color:#fff}
+.alsof{margin:34px 0 0;padding-top:18px;border-top:2px solid #d9ddd0}.alsof h3{margin:0;font-size:19px;font-weight:800}.alsof span{color:var(--mut);font-size:13px;font-weight:600}
 .grp{margin:22px 2px 10px;display:flex;align-items:baseline;gap:10px}
 .grp h3{margin:0;font-size:17px;font-weight:800}.grp span{color:var(--mut);font-size:13px;font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
@@ -436,6 +437,8 @@ const TILES = [["in","Guests in now",h => stLabel(h)[2] === "in"],["arr","Arrivi
 
 /* ---------- search: name, code, owner name/email/phone, guests, tenants, contacts, HOA, address, Track # ---------- */
 const DIG = v => { let d = String(v || "").replace(/\D/g, ""); if(d.length === 11 && d[0] === "1") d = d.slice(1); return d; };
+/* what they typed is the start of the home's shortcode: "ml", "bhv 54", "pl406" (M-, L- and 2H- in front don't matter) */
+function codeHit(h, q){ const k = q.replace(/\s/g, ""), c = h.code.toLowerCase().replace(/\s/g, ""); return !!k && (c.startsWith(k) || c.replace(/^(m|l|2h)-/, "").startsWith(k)); }
 function findHit(h, q){
   const words = q.split(/\s+/).filter(Boolean), qd = DIG(q), phoneQ = qd.length >= 4 && /^[\d\s().+-]+$/.test(q);
   const base = [h.code, h.code.replace(/\s/g, ""), h.name, h.community, h.neighborhood, h.owners, h.addr, h.city, h.zip].join(" ").toLowerCase();
@@ -453,18 +456,20 @@ function list(){
   const q = S.q.trim().toLowerCase();
   const T = H.filter(h => h.kind === S.type);
   /* typing searches every home (short-term, lease, 2nd home) and everything on file for it */
-  let Lh = (q ? H : T).filter(h => (q || ((!S.hood || h.neighborhood === S.hood) && (!S.comm || h.community === S.comm))) && (!q || (h._hit = findHit(h, q))));
-  const tf = TILES.find(x => x[0] === S.tile); if(tf) Lh = Lh.filter(tf[2]);
+  let Lh = (q ? H : T).filter(h => (q || ((!S.hood || h.neighborhood === S.hood) && (!S.comm || h.community === S.comm))) && (!q || (h._hit = findHit(h, q) || codeHit(h, q))));
+  const tf = q ? null : TILES.find(x => x[0] === S.tile); if(tf) Lh = Lh.filter(tf[2]);
   Lh.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric:true }));
   const hoods = {}; T.forEach(h => hoods[h.neighborhood || "Other"] = (hoods[h.neighborhood || "Other"] || 0) + 1);
-  const groups = {}; Lh.forEach(h => (groups[h.community || "Other"] = groups[h.community || "Other"] || []).push(h));
+  const byComm = L => { const groups = {}; L.forEach(h => (groups[h.community || "Other"] = groups[h.community || "Other"] || []).push(h));
+    return Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0])).map(([g, hs]) => `<div class="grp"><h3>${esc(g)}</h3><span>${esc(hs[0].neighborhood || "")} · ${hs.length} home${hs.length > 1 ? "s" : ""}</span></div><div class="grid">${hs.map(card).join("")}</div>`).join(""); };
+  const top = q ? Lh.filter(h => codeHit(h, q)) : [], rest = top.length ? Lh.filter(h => !top.includes(h)) : Lh;
   const tl = TYPES.find(t => t[0] === S.type)[1];
   $("#app").innerHTML = `<div class="fade">
   <section class="hero"><div class="eyebrow">Moose Management · Park City</div><h1>Property Profiles · ${esc(tl)}</h1>
    <p>Every home's story in one place. The home keeps its data forever; owners come and go with their own profile. <a href="desk.html?only=homes&htype=${S.type}" style="color:#dfeec4">Open the old page ↗</a></p>
    <div class="search"><label class="box">🔎<input id="q" placeholder="Search anything: home, owner, phone, email, guest, tenant, address…" value="${esc(S.q)}" autocomplete="off"><kbd>/</kbd></label></div></section>
   ${S.hood && !q ? `<div class="crumb" style="margin-top:12px">${crumbs(S.type, S.hood, S.comm, "")}</div>` : ""}
-  <div class="tiles2">${TILES.map(x => { const n = T.filter(x[2]).length; return n ? `<button class="tl2 ${S.tile === x[0] ? "on" : ""}" data-tile="${x[0]}"><b>${n}</b><span>${x[1]}</span></button>` : ""; }).join("")}</div>
+  <div class="tiles2">${TILES.map(x => { const n = T.filter(x[2]).length; return n ? `<button class="tl2 ${!q && S.tile === x[0] ? "on" : ""}" data-tile="${x[0]}"><b>${n}</b><span>${x[1]}</span></button>` : ""; }).join("")}</div>
   <div class="lay"><aside class="side"><h4>Neighborhood</h4><button data-hood="" class="${!S.hood ? "on" : ""}">All neighborhoods<em>${T.length}</em></button>
    ${Object.entries(hoods).sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => { const open = S.hood === k, cm = {};
      T.filter(h => (h.neighborhood || "Other") === k).forEach(h => cm[h.community] = (cm[h.community] || 0) + 1);
@@ -472,7 +477,7 @@ function list(){
        + (open ? `<div class="comms">${Object.entries(cm).sort((a, b) => a[0].localeCompare(b[0])).map(([c, n]) => `<button data-comm="${esc(c)}" class="${S.comm === c ? "on" : ""}">${esc(c)}<em>${n}</em></button>`).join("")}</div>` : ""); }).join("")}</aside>
   <main class="${S.view === "rows" ? "rows" : ""}"><div class="bar"><div class="cnt"><b>${Lh.length}</b> home${Lh.length === 1 ? "" : "s"}${tf ? ` · ${tf[1].toLowerCase()} <a class="tap" data-tile="">show all</a>` : ""}</div>
    <div class="seg">${[["grid","▦ Cards"],["rows","☰ List"]].map(x => `<button data-view="${x[0]}" class="${S.view === x[0] ? "on" : ""}">${x[1]}</button>`).join("")}</div></div>
-   ${Lh.length ? Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0])).map(([g, hs]) => `<div class="grp"><h3>${esc(g)}</h3><span>${esc(hs[0].neighborhood || "")} · ${hs.length} home${hs.length > 1 ? "s" : ""}</span></div><div class="grid">${hs.map(card).join("")}</div>`).join("")
+   ${Lh.length ? byComm(top) + (top.length && rest.length ? `<div class="alsof"><h3>Also found in other details</h3><span>${rest.length} more home${rest.length > 1 ? "s" : ""} where “${esc(S.q.trim())}” is in the name, address, or owner or guest details</span></div>` : "") + byComm(rest)
      : `<div class="empty">No homes match. <a class="tap" data-clear>Clear the filters</a></div>`}
   </main></div></div>`;
 }
@@ -1390,7 +1395,7 @@ document.addEventListener("click", async e => {
   if(!t) return; const d = t.dataset, h = cur();
   if(d.top != null){ e.preventDefault(); topGo(d.top); return; }
   if(d.tab){ S.tab = d.tab; history.replaceState(null, "", link(S.type, parse().code, d.tab)); document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab)); reTab(); return; }
-  if(d.tile != null && !parse().code){ S.tile = S.tile === d.tile ? "" : d.tile; list(); return; }
+  if(d.tile != null && !parse().code){ S.tile = !S.q.trim() && S.tile === d.tile ? "" : d.tile; S.q = ""; list(); return; }
   if(d.hood != null){ S.hood = S.hood === d.hood ? "" : d.hood; S.comm = ""; list(); return; }
   if(d.comm != null){ S.comm = S.comm === d.comm ? "" : d.comm; list(); return; }
   if(d.view){ S.view = d.view; localStorage.setItem("pp_view", d.view); list(); return; }
@@ -1585,7 +1590,7 @@ document.addEventListener("change", async e => {
 document.addEventListener("input", e => { if(e.target.id === "lkq" && S.lnk){ S.lnk.q = e.target.value; reTab(); const q = $("#lkq"); if(q){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return; } });
 /* Search from inside a home (Brandon 2026-12-16): same search as the list, jump straight to the home */
 function hjDraw(){ const el = $("#hj"), box = $("#hjl"); if(!el || !box) return; const q = el.value.trim().toLowerCase(); if(!q){ box.innerHTML = ""; box.style.display = "none"; return; }
-  const R = H.map(h => [h, findHit(h, q)]).filter(x => x[1]).sort((a, b) => { const pa = a[0].code.toLowerCase().startsWith(q) ? 0 : 1, pb = b[0].code.toLowerCase().startsWith(q) ? 0 : 1; return pa - pb || a[0].code.localeCompare(b[0].code, undefined, { numeric:true }); }).slice(0, 10);
+  const R = H.map(h => [h, findHit(h, q) || codeHit(h, q)]).filter(x => x[1]).sort((a, b) => { const pa = codeHit(a[0], q) ? 0 : 1, pb = codeHit(b[0], q) ? 0 : 1; return pa - pb || a[0].code.localeCompare(b[0].code, undefined, { numeric:true }); }).slice(0, 10);
   box.style.display = "block"; box.innerHTML = R.length ? R.map(([h, hit], i) => `<a class="hjr${i ? "" : " on"}" href="${link(h.kind, h.code)}"><b>${esc(h.code)}</b><span>${esc(h.community || "")}${h.kind !== "str" ? " · " + esc((TYPES.find(t => t[0] === h.kind) || [0, h.kind])[1]) : ""}</span>${Array.isArray(hit) ? `<em>${esc(hit[0])}: ${esc(String(hit[1]).slice(0, 60))}</em>` : ""}</a>`).join("") : `<div class="src" style="padding:8px 10px">No home matches</div>`; }
 document.addEventListener("keydown", e => { if(e.target.id !== "hj") return; const rows = [...document.querySelectorAll("#hjl .hjr")], i = rows.findIndex(r => r.classList.contains("on"));
   if(e.key === "ArrowDown" || e.key === "ArrowUp"){ e.preventDefault(); if(!rows.length) return; const n = (i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length; rows.forEach((r, k) => r.classList.toggle("on", k === n)); }
