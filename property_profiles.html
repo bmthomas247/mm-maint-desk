@@ -665,8 +665,8 @@ function quickRows(h){ const q = Q[h.code] || {}, pe = h.pe || {}, tc = tubCode(
     ["📶 Wi-Fi", (wfClean(q.wifi_name) || wfClean(q.wifi_pass)) ? "x" : "", "", "wifi", "", wfClean(q.wifi_name), wfClean(q.wifi_pass)],
     ["🚪 Front door", kbc(q.door_code), kbc(q.door_code), "sc"], ["🅿️ Garage", kbc(q.garage_code).replace(/^garage\s*code\s*[:#-]\s*/i, ""), kbc(q.garage_code).replace(/^garage\s*code\s*[:#-]\s*/i, ""), "t:garage_code_private", q.garage_code || ""],
     ["⛩️ Building / gate", kbc(q.gate_code), kbc(q.gate_code), "sc"], ["💧 Water shut-off", pe.water || ddv(h, "water"), "", "f:water", pe.water || ddv(h, "water")], ["⚡ Breakers", pe.fuse || ddv(h, "fuse"), "", "f:fuse", pe.fuse || ddv(h, "fuse")],
-    ["🛁 Hot tub", [pe.hotTubKind ? (HTK[pe.hotTubKind] || pe.hotTubKind) : ddFact(h, "hotTubKind"), pe.hotTubSeats ? "seats " + pe.hotTubSeats : ""].filter(Boolean).join(" · "), "", "pe"],
-    ...(tub ? [["🔢 Hot tub code", tc.hidden ? "🔒 Hidden for your login" : tc.code, tc.hidden ? "" : tc.code.replace(/\s*#$/, ""), "tub:" + (tc.n ? 0 : "new")]] : []),
+    ["🛁 Hot tub", [pe.hotTubKind ? (HTK[pe.hotTubKind] || pe.hotTubKind) : ddFact(h, "hotTubKind"), pe.hotTubSeats ? "seats " + pe.hotTubSeats : ""].filter(Boolean).join(" · "), "", "pe", "", tub && !tc.code && !tc.hidden && h.can.info ? "hottub|" + (tc.n ? 0 : "new") : ""],
+    ...(tub && (tc.code || tc.hidden) ? [["🔢 Hot tub code", tc.hidden ? "🔒 Hidden for your login" : tc.code, tc.hidden ? "" : tc.code.replace(/\s*#$/, ""), "tub:" + (tc.n ? 0 : "new")]] : []),
     ["🔥 BBQ", pe.bbqType ? (BBQ[pe.bbqType] || pe.bbqType) : ddFact(h, "bbqType"), "", "pe"],
     ["🧊 Heat tape", pe.heatTapeYN === "yes" ? "Yes" : pe.heatTapeYN === "no" ? "No" : (pe.heatTapeYN || ddFact(h, "heatTapeYN")), "", "pe"],
     ["❄️ Portable AC", h.ac ? ({ installed:"In the window now", stored:"Stored for the season", keep:"Stays in all year" }[h.ac.state] || h.ac.state) : "", "", "ac"]];
@@ -678,7 +678,7 @@ function infoTab(h){ const ro = quickRows(h);
   ${ro.length ? `<h3 class="hih">Quick look</h3><table class="kv ed">${ro.map(r => { const canEd = /^f:/.test(r[3]) ? h.can.edit : /^t:/.test(r[3]) ? h.can.track && L.level === "full" : false;
     if(r[3] === "wifi"){ const part = (lab, v, k) => `<span class="wfp"><span class="src">${lab}</span> ${v ? `<b>${esc(v)}</b> <button class="qic" data-copy="${esc(v)}" title="Copy ${lab.toLowerCase()}">📋</button>` : '<span class="src">Not filled in</span>'}${h.can.track ? `<button class="qic" data-qed="t:${k}" data-qlab="Wi-Fi ${lab.toLowerCase()}" data-qv="${esc(v || "")}" title="Edit">✎</button>` : ""}</span>`;
       return `<tr${qgo(r[0])}><td>${r[0]}</td><td colspan="2"><div class="wfrow">${part("Network", r[5], "wi_fi_name")}${part("Password", r[6], "wi_fi_password")}${qcam(h, r[0])}</div></td></tr>`; }
-    return `<tr${qgo(r[0])}><td>${r[0]}</td><td>${r[1] ? esc(r[1]) : '<span class="src">Not filled in</span>'}</td><td class="qact">${qcam(h, r[0])}${r[2] ? `<button class="qic" data-copy="${esc(r[2])}" title="Copy">📋</button>` : ""}${/^tub:/.test(r[3]) && h.can.info && !/^🔒/.test(r[1]) ? `<button class="qic" data-sced="hottub|${r[3].slice(4)}" title="Add or change the hot tub code">✎</button>` : r[3] === "pe" && h.can.edit ? `<button class="qic" data-peed title="Edit">✎</button>` : canEd ? `<button class="qic" data-qed="${esc(r[3])}" data-qlab="${esc(r[0].replace(/^\S+\s/, ""))}" data-qv="${esc(r[4] || "")}" title="Edit">✎</button>` : r[3] === "sc" && h.can.edit ? `<span class="qic dim" title="Door, key box and gate codes are changed in Track (Security codes) or on the Locks desk">✎</span>` : ""}</td></tr>`; }).join("")}</table>` : ""}${keyBits(h)}
+    return `<tr${qgo(r[0])}><td>${r[0]}</td><td>${r[1] ? esc(r[1]) : '<span class="src">Not filled in</span>'}</td><td class="qact">${r[5] && /^hottub/.test(r[5]) ? `<button class="qic" style="width:auto;padding:0 9px;font-size:12px" data-sced="${r[5]}" title="Add a hot tub code">＋ code</button>` : ""}${qcam(h, r[0])}${r[2] ? `<button class="qic" data-copy="${esc(r[2])}" title="Copy">📋</button>` : ""}${/^tub:/.test(r[3]) && h.can.info && !/^🔒/.test(r[1]) ? `<button class="qic" data-sced="hottub|${r[3].slice(4)}" title="Add or change the hot tub code">✎</button>` : r[3] === "pe" && h.can.edit ? `<button class="qic" data-peed title="Edit">✎</button>` : canEd ? `<button class="qic" data-qed="${esc(r[3])}" data-qlab="${esc(r[0].replace(/^\S+\s/, ""))}" data-qv="${esc(r[4] || "")}" title="Edit">✎</button>` : r[3] === "sc" && h.can.edit ? `<span class="qic dim" title="Door, key box and gate codes are changed in Track (Security codes) or on the Locks desk">✎</span>` : ""}</td></tr>`; }).join("")}</table>` : ""}${keyBits(h)}
   ${h.can && h.can.owners ? ownerSec(h) : ""}${homeInfoList(h)}`; }
 /* License status + button into Licensing (Brandon 2026-12-15) */
 const LIC_K = { pc:"Park City", summit:"Summit County", wasatch_clerk:"Wasatch Clerk", wasatch_health:"Wasatch Health", other:"Other" };
@@ -754,7 +754,7 @@ const SECT_DEF = [
     { k:"notes", l:"Parking notes (rules, oversized vehicles, snow)", ic:"⚠️", area:1, rest:1 }] },
   { key:"hottub", re:/hot ?tub|\bspa\b/i, icon:"🛁", title:"Hot tub", multi:"hot tub", vtrade:/hot ?tub|spa|pool/i, svc:1,
     pre:(h, t) => { const pe = h.pe || {}, g = re => (t.match(re) || [0, ""])[1].trim();
-      const code = g(/(?:lock|cover|padlock)[^:\n]{0,20}?(?:code|combo)\s*[:#-]?\s*([•\d]{3,}\s*#?)/i) || g(/\bcode\s*[:#-]\s*([•\d]{3,}\s*#?)/i) || g(TUBCODE);
+      const code = g(POOLCODE) || g(/(?:lock|cover|padlock)[^:\n]{0,20}?(?:code|combo)\s*[:#-]?\s*([•\d]{3,}\s*#?)/i) || g(/\bcode\s*[:#-]\s*([•\d]{3,}\s*#?)/i) || g(TUBCODE);
       const u = { location:g(/location\s*:\s*(.+)/i) || g(/\b((?:back|front|side|lower|upper|main)[^\n.]{0,40}(?:deck|patio|yard|level))/i), kind:pe.hotTubKind || "", seats:pe.hotTubSeats || g(/(\d+)\s*(?:person|seat|people)/i), code };
       return Object.values(u).some(Boolean) ? [u] : [{ kind:pe.hotTubKind || "" }]; }, fields:[
     { k:"location", l:"Where it is", ic:"📍" },
@@ -816,6 +816,7 @@ const SECT_DEF = [
     { k:"tuneup", l:"Last tune-up", ic:"🧰", type:"date" },
     { k:"special", l:"Other special instructions (pilot light, glass is hot, flue, no wood…)", ic:"⚠️", area:1 }] }];
 /* a year inside a date ("Nov 2026", "11/20/2026") is never a lock code (Kim #123, 2026-12-23) */
+const POOLCODE = /\bcode\s+for\s+(?:the\s+)?(?:hot ?tub|pool)[^:\n\d]{0,20}:\s*(\d{3,6}\s*#?)/i;
 const TUBCODE = /\bcode\s+(?:is\s+)?(\d{3,6}\s*#?)/i;   // "Access Code 1234"
 const tubNote = h => ((h.profile || {}).info || []).find(x => !x.archived && /hot ?tub|\bspa\b/i.test(x.cat));
 function tubCode(h){ const i = tubNote(h), d = sectData(h, i || {}, SECT_DEF.find(x => x.key === "hottub")), c = (d.units || []).map(u => u.code).filter(Boolean);
@@ -848,7 +849,7 @@ function ddBlock(h, fields){ const L2 = fields.map(f => (h.dd || []).find(x => x
   return `<div class="ddin"><div class="ddih">🔎 From the deep dive inspection${ddDate(h) ? " · " + esc(ddDate(h)) : ""}</div>${L2.map(x => `<div class="ddir"><span>${esc(x.l)}</span><b>${esc(x.v)}</b></div>`).join("")}</div>`; }
 function sectData(h, i, def){ const h_ = h; const sv = (SECTS[h.code] || {})[def.key]; if(sv){ const o = Object.assign({ _by:sv.by, _at:sv.at, _saved:1 }, sv.data);
     if(def.multi && !o.units){ const u = {}; def.fields.forEach(f => { if(o[f.k]) u[f.k] = o[f.k]; delete o[f.k]; }); o.units = Object.keys(u).length ? [u] : []; }
-    if(def.key === "hottub" && o.units && o.units.length === 1 && !o.units[0].code){ const m = String(i.notes || "").match(TUBCODE) || String(i.notes || "").match(/\bcode\s*[:#-]\s*(\d{3,}\s*#?)/i); if(m) o.units = [Object.assign({}, o.units[0], { code:m[1].trim() })]; } return o; }
+    if(def.key === "hottub" && o.units && o.units.length === 1 && !o.units[0].code){ const m = String(i.notes || "").match(POOLCODE) || String(i.notes || "").match(TUBCODE) || String(i.notes || "").match(/\bcode\s*[:#-]\s*(\d{3,}\s*#?)/i); if(m) o.units = [Object.assign({}, o.units[0], { code:m[1].trim() })]; } return o; }
   let t = String(i.notes || "").replace(/^\[codes\]\s*/, "").replace(/^.*(asana\.com|get_asset).*$/gim, "").trim(); const d = { vendors:[] };
   if(def.svc){ const g = svcGuess(t); if(g){ d.svc = g.svc; t = g.rest; } }
   let rest = t;
